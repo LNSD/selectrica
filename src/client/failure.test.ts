@@ -3,7 +3,7 @@ import { DateTime, Effect, Fiber, Option, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { read } from './call';
-import type { Failure } from './failure';
+import { type Failure, FeatureOffCodes } from './failure';
 import { LastFailure } from './last-failure';
 import { parameters } from './parameters';
 import { type Answer, clientLayer, json, testServerUrl, transportFailure } from './test-transport';
@@ -60,7 +60,22 @@ const rows: ReadonlyArray<readonly [string, Answer, Failure]> = [
     { kind: 'not-allowed', reason: 'not-allowed-on-server', nextStep: 'none' },
   ],
   [
-    'a 403 carries a code not on the feature-off list',
+    'the account was deleted, on a 403',
+    () => json(403, { error: 'account deleted', code: 'account_deleted' }),
+    { kind: 'not-allowed', reason: 'role', nextStep: 'none' },
+  ],
+  [
+    'the account is disabled, by code',
+    () => json(403, { error: 'account disabled', code: 'account_disabled' }),
+    { kind: 'not-allowed', reason: 'role', nextStep: 'none' },
+  ],
+  [
+    'the account is disabled, with no code',
+    () => json(403, { error: 'account disabled' }),
+    { kind: 'not-allowed', reason: 'role', nextStep: 'none' },
+  ],
+  [
+    'a 403 carries a code neither access_not_allowed nor on the app feature-off list',
     () => json(403, { error: 'feature disabled', code: 'feature_disabled' }),
     { kind: 'not-allowed', reason: 'role', nextStep: 'none' },
   ],
@@ -157,6 +172,20 @@ describe('the failure of a read', () => {
       //* Then
       expect(failure).toStrictEqual(expected);
     }),
+  );
+
+  it.effect(
+    'is a feature turned off when a 403 carries a code on the supplied feature-off list',
+    () =>
+      Effect.gen(function* () {
+        //* When
+        const { failure } = yield* readWith(() =>
+          json(403, { error: 'feature off', code: 'test_feature_off' }),
+        ).pipe(Effect.provideService(FeatureOffCodes, new Set(['test_feature_off'])));
+
+        //* Then
+        expect(failure).toStrictEqual({ kind: 'feature-turned-off', nextStep: 'none' });
+      }),
   );
 
   it.effect('carries the time the user may try again when a 429 has Retry-After', () =>

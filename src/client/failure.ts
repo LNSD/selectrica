@@ -1,4 +1,4 @@
-import { Cause, Data, DateTime, Effect, Option, Schema } from 'effect';
+import { Cause, Context, Data, DateTime, Effect, Option, Schema } from 'effect';
 import { HttpClientError, type HttpClientResponse } from 'effect/http';
 
 /** Why the user is not allowed. HYP-001: the disabled-account and app-credential 403s are not yet told apart. */
@@ -38,10 +38,16 @@ export interface RequestContext {
 }
 
 /**
- * The `code` values of a 403 that mean a feature is turned off on the server (FR-020). The ADR names none yet; a
- * route's issue adds the codes that route can return.
+ * The feature-off list: the `code` values of a 403 that mean a feature is turned off on the server (FR-020), read
+ * from this one place (adr-004 decision 11). The app's own list is empty: no route built so far returns one, and the
+ * work that adds a route adds its codes here. A test supplies its own list with `Effect.provideService`.
  */
-const featureOffCodes: ReadonlySet<string> = new Set();
+export const FeatureOffCodes = Context.Reference<ReadonlySet<string>>(
+  'selectrica/client/FeatureOffCodes',
+  {
+    defaultValue: () => new Set(),
+  },
+);
 
 const ErrorBody = Schema.Struct({ code: Schema.optionalKey(Schema.String) });
 const decodeErrorBody = Schema.decodeUnknownOption(ErrorBody);
@@ -82,10 +88,11 @@ const fromFailureStatus = (
     }
     if (status === 403) {
       const code = yield* readCode(response);
-      // adr-004 decision 11 at b0e9163: a 403 is a feature turned off only for a listed code; any other 403,
+      // adr-004 decision 11 at f04ee84: a 403 is a feature turned off only for a listed code; any other 403,
       // coded or not, is not allowed (HYP-001, DEF-002).
       if (Option.contains(code, 'access_not_allowed'))
         return { kind: 'not-allowed', reason: 'not-allowed-on-server', nextStep: 'none' };
+      const featureOffCodes = yield* FeatureOffCodes;
       if (Option.exists(code, (value) => featureOffCodes.has(value)))
         return { kind: 'feature-turned-off', nextStep: 'none' };
       return { kind: 'not-allowed', reason: 'role', nextStep: 'none' };
