@@ -41,7 +41,10 @@ Every fact this record rests on carries one of the grades below:
 - **Reported**: read in the Multica server's source at `multica-ai/multica@be5fae2`, and not yet observed
   against a running server. Reported facts count as contract evidence for this record. A reported fact that
   rests on one reading of the source and has not been checked against the evidence record is marked
-  **Reported, on one reading, not checked**.
+  **Reported, on one reading, not checked**. A fact marked **Reported, upstream `9a9818f`** was read in the same
+  source at the later version `multica-ai/multica@9a9818f` and written down in the project's evidence record, "How
+  the Multica API works", section "403 replies: what the body says", revision 2. It rests on that one reading:
+  it is not checked against a second reading, and not observed against a running server.
 - **Reported from published metadata**: read in a package's published manifest or code on npm, not run.
 - **Hypothesis**: an inference not yet checked. Each design point that rests on one is marked **HYP-nnn** and
   listed under [Hypotheses to Confirm](#hypotheses-to-confirm).
@@ -59,6 +62,7 @@ The CLI's behaviour is evidence of one client's practice, never a requirement.
 | Expo, `expo-network` reference | Network state listener | SDK 58, <https://docs.expo.dev/versions/latest/sdk/network/> |
 | React Native, `AppState` reference | Foreground and background changes | 0.88, <https://reactnative.dev/docs/appstate> |
 | Multica server source | Failure bodies, capabilities, live connection, allowed headers | `multica-ai/multica@be5fae2` (Reported) |
+| Multica server source | The `code` of each 403, and which routes of this record can send one | `multica-ai/multica@9a9818f` (Reported, upstream `9a9818f`), as recorded in "How the Multica API works", section "403 replies: what the body says", revision 2 |
 
 ### Corrections to the contract as first summarised
 
@@ -125,6 +129,19 @@ Each alternative is described as the user would meet it, where the user would me
   whatever the method, and it honours `Retry-After` as a minimum delay that `times` does not bound (Contract).
   The user would have an action applied twice, and a refusal for too many requests repeated after its wait,
   against FR-011 and FR-069. Rejected for a repeat policy of the client's own (decision 8).
+- **A 403 with a `code` the client does not recognise told as a feature turned off.** The server also sends coded
+  403s that refuse the user, such as a member limit, a role that may not run an agent, or a disabled account on
+  Google sign-in (Reported, upstream `9a9818f`). The user would read that a feature is off when they are the one
+  refused, and FR-020 keeps "feature turned off" for a feature that is off. Rejected, by the owner's decision, for
+  "not allowed" (decision 11).
+- **Feature-off codes recognised by their ending**, such as `_disabled` or `_not_configured`. No ending separates
+  the two groups: `account_disabled`, on Google sign-in, refuses the user and `plugin_api_disabled` is a feature
+  turned off (Reported, upstream `9a9818f`). Rejected for a named list of codes (decision 11).
+- **The feature-off list filled now with every feature-off code read from the server's source.** It would copy
+  about twenty codes for routes the app never calls, read from source and never recorded live; the list would go
+  stale with each server release, and nothing in the build could test it. Meanwhile the user would see no
+  difference, since an unlisted code gets the same next step, none. Rejected, as a proposal pending the owner's
+  approval, for a list that starts empty and grows with the routes (decision 11).
 - **One attempt limit for every request.** A change that is never repeated would be cut at the attempt limit, so
   the user would meet "may not have been saved" sooner, in the case where an unknown outcome costs most, and the
   app would have two user-wait limits. Rejected for an attempt limit that applies only to requests that will be
@@ -305,8 +322,10 @@ Each names the prd-003 requirements it answers.
        mapping inspects the cause.
     2. **A reply with a failure status.** The body is read as JSON whatever its `Content-Type`: `response.json`
        succeeds on a JSON body labelled `text/plain`, and the status stays readable when the body is an HTML page
-       (Observed). Where the body carries `code`, the code decides; otherwise the status, and for the rows below
-       that share a status, the server's error sentence, decides. A body that cannot be read leaves the status
+       (Observed). Where the body carries `code`, the code decides, matched only against the rows of the reply's
+       own status: a code that a row of another status names is not recognised there (for a 403, see the
+       paragraph under the table). Otherwise the status, and for the rows below that share a status, the server's
+       error sentence, decides. A body that cannot be read leaves the status
        alone to decide (FR-027).
     3. **A success reply whose body does not decode** is "the reply could not be read", with try again.
     4. **Any status the table does not name** is told by its class: another 4xx as "the request was not
@@ -322,8 +341,8 @@ Each names the prd-003 requirements it answers.
     | 403 for a disabled account (HYP-001) | Not allowed, account disabled | None | FR-019 |
     | 403 with `code` `access_not_allowed` | Not allowed on this server | None | FR-019 |
     | 403 for a credential that does not cover use from the app (HYP-001) | Not allowed, credential not covering the app | None | FR-019 |
-    | 403 for a feature turned off, with a `code` | Feature turned off | None | FR-020 |
-    | Any other 403 (*rule*) | Not allowed | None | FR-056 role row |
+    | 403 whose `code` is on the feature-off list (*rule*; whether the list starts empty is the owner's pending choice, see below) | Feature turned off | None | FR-020 |
+    | Any other 403: a `code` the client does not recognise, or no `code` and no other row matching (*rule*, owner's decision) | Not allowed | None | FR-056 role row; FR-019, and FR-020 until a code is listed (see below) |
     | 404, for a missing item, a workspace the user is not a member of, or an unknown route (Observed) | Not found | None | FR-021 |
     | 409 to a request carrying an `Idempotency-Key` | Outcome unknown, told by its cause under decision 9 | Try again with the same key | FR-010, FR-057 |
     | 400, 409, 422 and other 4xx (*rule*: fallback by status class) | Not accepted | Try again where the user entered something; else none | FR-022 |
@@ -338,9 +357,49 @@ Each names the prd-003 requirements it answers.
     shows whether the server sends other 401 sentences.
 
     How the disabled-account and app-credential 403s are told apart from each other and from the role refusal is
-    **HYP-001**: the evidence names these replies but not the code or sentence that distinguishes them. Until the
-    recorded-reply check pins them (DEF-002), a 403 that matches no row is told as "not allowed", with no next
-    step, which never asks the user to sign in again; FR-019's "which of these applies" is unmet until then.
+    **HYP-001**: the evidence names these replies but not the code or sentence that distinguishes them; for the
+    disabled account it reports a sentence (below), not a recorded live reply. Until the recorded-reply check pins
+    them (DEF-002), a 403 that matches no row is told as "not allowed", with no next step, which never asks the user
+    to sign in again; FR-019's "which of these applies" is unmet until then.
+
+    **A 403 that carries a `code` has one reading** (owner's decision). A code is matched only against the 403
+    rows, and the codes they recognise are `access_not_allowed` and those on the feature-off list.
+    `access_not_allowed` is "not allowed on this server". A code on the feature-off list is "feature turned off".
+    Any other code is "not allowed", with no next step, whether or not it looks like a feature turned off, and
+    including a code recognised under another status, such as `account_deleted` on a 403. Neither the code's
+    ending nor the error sentence makes a 403 "feature turned off". A `code` alone says nothing about the kind of
+    refusal: the server sends coded 403s that refuse the user as well as coded feature-off replies, and no ending
+    tells the two apart (Reported, upstream `9a9818f`).
+
+    **HYP-001 stays as it is.** The disabled-account 403 on a signed-in request is reported with no code and the
+    sentence `account disabled`; `account_disabled` is reported only on Google sign-in, a route this record does not
+    call (Reported, upstream `9a9818f`). Neither gives the disabled-account row a code or a sentence. That row and
+    the app-credential row adopt no code and no sentence until the recorded-reply check (DEF-002) records one, so
+    until then a 403 with `code` `account_disabled`, and a 403 `{"error":"account disabled"}` with no code, are both
+    "not allowed". A HYP-001 row can later match a coded 403 only through a code that DEF-002 records and this
+    record adds to that row, never through the error sentence, because the code decides wherever a body carries one.
+
+    **The client reads the feature-off list from one place, as decision 27 reads the parameters, and the work that
+    adds a route adds that route's codes to it.** That work names every feature-off 403 the route can return, or
+    "none", with the server source revision it was read at, and gives for each reply its `code` or says that it
+    carries none. Only coded 403 replies go on the list, in the same pull request. A feature-off 403 with no code is
+    recorded in the issue for that work and is not matched: the error sentence never makes a 403 "feature turned
+    off". A feature-off reply on any other status is recorded there in the same way and is not matched either, since
+    the list belongs to the 403 rows. That issue raises each such reply with the owner when one is found. Two
+    feature-off 403s with no code are reported, for workspace creation on the instance and for a Lark integration,
+    and neither is on a route of this record (Reported, upstream `9a9818f`); other routes may have more, and nobody
+    has looked. A test may supply a list of its own in place of the app's (decision 27). A refused live connection
+    is told by decision 20, not by this row.
+
+    **The app's own list starts empty.** *Proposal, not among the settled answers; it is the owner's pending
+    choice.* Neither HTTP route this record calls, `GET /api/config` and `GET /api/workspaces` with the middleware
+    in front of them, can return a feature-off code (Reported, upstream `9a9818f`). `GET /api/config` is public and
+    answers only 200, `GET /api/workspaces` answers 200, or 500 on a failed query, once authenticated, and the
+    middleware sends one coded 403, `access_not_allowed`, while its other 403s carry no code (Reported, upstream
+    `9a9818f`). Comment creation is outside this claim: this record describes its key handling
+    (decision 9) but builds no call for it, and its endpoints, with the feature-off codes they can return, arrive
+    with the feature for comments under decision 28 and the rule above. While the list is empty, FR-020's message
+    cannot be reached: a feature-off reply is told as "not allowed", with the same next step, none.
 12. **A refusal for too many requests carries the time the user may try again** (FR-023 to FR-025, FR-069,
     FR-070, FR-083).
     - Only `Retry-After`, in seconds, states a wait (Contract). The failure carries the time it ends. A 429
@@ -489,9 +548,10 @@ Each names the prd-003 requirements it answers.
 
     - **A classifying request catches a lost frame** (FR-050, FR-076, SC-009). After the number of consecutive ends
       before `auth_ack` that PAR-013 sets, and at every such number after that, the client makes one authenticated
-      request, the workspace list, and maps its reply with decision 11. Signed out, account deleted or account
-      disabled stop live updates with that reason, as the table would; any other result, success included, leaves
-      them paused and reconnecting. A lost "not available to you in this workspace" frame (FR-066) cannot be found
+      request, the workspace list, and maps its reply with decision 11. Signed out or account deleted stop live
+      updates with that reason, as the table would. Account disabled does so only once the recorded-reply check
+      (DEF-002) records the reply that tells it (HYP-001); until then the request finds "not allowed". Any other
+      result, success included, leaves them paused and reconnecting. A lost "not available to you in this workspace" frame (FR-066) cannot be found
       this way, because the ordinary requests of a guest succeed; that case keeps reconnecting at the back-off cap
       until DEF-001 shows whether frames are lost at all.
     - A first frame over 64 KiB closes with 1009 and no frame (Reported); the app's first frame is far below it.
@@ -610,6 +670,9 @@ Each names the prd-003 requirements it answers.
       (Contract), and a fake `WebSocketConstructor` service drives the live connection (Contract). Both paths ran
       against local stubs (Observed).
     - Each failure kind of decision 11 has a test that drives it and finds the message and next step (SC-001).
+      No kind is exempt. The feature-off kind is driven with a list the test supplies, holding a test-only code,
+      and a 403 carrying that code. A second test drives a 403 with a code that is neither `access_not_allowed`
+      nor on the app's own list, and finds "not allowed", with no next step.
     - Replies recorded from a real server, with one property added and one unknown value, decode and show
       (SC-003); the recorded live-connection ends drive decision 20 (SC-012).
     - Timing is tested against a never-answering stub for the wait limit (SC-006), and the parameters are read from
@@ -666,6 +729,11 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   foreground.
 - **Known limit until the device check: a lost "not available in this workspace" frame.** If such frames are
   lost on React Native, a guest's live updates reconnect at the 30 s cap instead of stopping, until DEF-001 runs.
+- **Known limit until the device check or the recorded-reply check: a lost "account disabled" frame.** If such
+  frames are lost on React Native, a disabled account's live updates reconnect at the 30 s cap instead of
+  stopping, until DEF-001 shows that frames are not lost or DEF-002 records the disabled-account reply. A received
+  frame stops them through decision 20's table, so the limit holds only when both the frame is lost and the reply
+  is not yet recorded.
 - **Every return from the background shows connecting, then running.** A short trip costs one ping; after more
   than PAR-012, the return costs a redial, and the feature for the data kept on the phone decides what is refreshed
   then. Either way the screen reader makes two announcements per return, "connecting" then "running" (NFR-003). If
@@ -685,6 +753,15 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   that says screens update when opened or refreshed.
 - **A credential limited to another workspace asks the user to sign in again on the live connection**, which does
   not help; this is prd-003's known limit, and the feature for choosing the workspace can prevent it.
+- **"Feature turned off" is not shown until a feature-off code is listed.** If the owner accepts the proposal
+  that the list starts empty (decision 11), FR-020's message cannot be reached until a later route adds a code,
+  as FR-019's "which of these applies" cannot under HYP-001. The list grows with the routes: a route whose work
+  does not add its feature-off codes tells a feature turned off as "not allowed", with the same next step, none.
+- **Known limit: a feature-off 403 with no code is told as "not allowed".** Decision 11 matches feature-off
+  403s by `code` only, so such a reply gets "not allowed", next step none, and FR-020 is unmet for it. This is
+  the existing default for a 403 with no code that matches no row (DEF-002), so no reading changes. Two such
+  replies are reported, on no route of this record (Reported, upstream `9a9818f`); the work that adds a route
+  records any it finds, and any feature-off reply on another status, and raises it with the owner.
 - **The X-Client-Capabilities list grows with the features.** A feature that relies on a newer reply form must add
   its token, or the server keeps sending the older form.
 
@@ -696,8 +773,8 @@ decision, and is open.
 
 | ID | What is open | Check | Requirements | Behaviour until the check runs |
 |---|---|---|---|---|
-| DEF-001 | On React Native: `fetch` honouring an abort; the frame-then-drop order on `WebSocket` (HYP-004); its answer to the server's protocol pings (HYP-009); timers in the background (HYP-010); what the app receives on wake; `@effect/atom-react` running | On a device, in the first build: repeat the abort, frame-then-drop and binding experiments; hold a connection idle for more than 60 s and count reconnects; background the app past PAR-012 and watch for the close, which only battery depends on; measure SC-005 after a network switch and a minute in the background | FR-004, FR-006, FR-008, FR-045, FR-048, FR-050, FR-051, FR-059 to FR-062, FR-065, FR-066, FR-076, FR-077, FR-078 to FR-080, SC-005, SC-009, SC-010 | An unaborted reply is discarded. A lost error frame is caught by the classifying request of decision 20, except a lost FR-066 frame, which reconnects at the back-off cap. Unanswered protocol pings show as repeated reconnects. A timer that does not run costs battery only, since the wall clock decides on return. After a wake with the app in the foreground, a dead connection is found by decision 22's ping within PAR-006 plus PAR-007; a wake that returns the app through `AppState` follows decision 23. A failed binding is replaced by hooks over `ManagedRuntime` |
-| DEF-002 | Replies to a signed-in user, the 403 discriminators of HYP-001, other 401 sentences, a 4xx after an applied change (HYP-008), whether the server answers 408 (HYP-011), and Cloud's rate-limit headers, recorded live | The recorded-reply check of the build | FR-010, FR-016 to FR-025, FR-033, FR-034, FR-057, FR-058, SC-003, SC-012 | Unknown properties are dropped; an unmatched 403 is "not allowed"; any other 401 is signed out; any 4xx other than a keyed 409 or a 408 is a known refusal; a 408 on a change is an unknown outcome; a 429 without `Retry-After` gives no time |
+| DEF-001 | On React Native: `fetch` honouring an abort; the frame-then-drop order on `WebSocket` (HYP-004); its answer to the server's protocol pings (HYP-009); timers in the background (HYP-010); what the app receives on wake; `@effect/atom-react` running | On a device, in the first build: repeat the abort, frame-then-drop and binding experiments; hold a connection idle for more than 60 s and count reconnects; background the app past PAR-012 and watch for the close, which only battery depends on; measure SC-005 after a network switch and a minute in the background | FR-004, FR-006, FR-008, FR-045, FR-048, FR-050, FR-051, FR-059 to FR-062, FR-065, FR-066, FR-076, FR-077, FR-078 to FR-080, SC-005, SC-009, SC-010 | An unaborted reply is discarded. A lost error frame is caught by the classifying request of decision 20, except two, which reconnect at the back-off cap: a lost FR-066 frame, and a lost FR-076 frame until DEF-002 records the disabled-account reply. Unanswered protocol pings show as repeated reconnects. A timer that does not run costs battery only, since the wall clock decides on return. After a wake with the app in the foreground, a dead connection is found by decision 22's ping within PAR-006 plus PAR-007; a wake that returns the app through `AppState` follows decision 23. A failed binding is replaced by hooks over `ManagedRuntime` |
+| DEF-002 | Replies to a signed-in user, the 403 discriminators of HYP-001, other 401 sentences, a 4xx after an applied change (HYP-008), whether the server answers 408 (HYP-011), and Cloud's rate-limit headers, recorded live | The recorded-reply check of the build | FR-010, FR-016 to FR-025, FR-033, FR-034, FR-057, FR-058, FR-076, SC-003, SC-012 | Unknown properties are dropped; a 403 with an unrecognised `code`, or with none, that matches no row is "not allowed"; any other 401 is signed out; any 4xx other than a keyed 409 or a 408 is a known refusal; a 408 on a change is an unknown outcome; a 429 without `Retry-After` gives no time |
 | DEF-003 | `GET /api/config` from a default self-hosted build, live | The same check against a self-hosted server | FR-003, FR-029, NFR-006, SC-002 | Every absent flag is unsupported |
 | DEF-004 | The frame for a malformed workspace identifier after a valid token | The recorded-reply check of the build (DEF-002) dials once with a malformed identifier and records the frame. Until then it is an accepted assumption: the app dials only with an identifier from the workspace list, so the case should not arise | FR-077 | An unrecognised reason pauses and reconnects |
 | DEF-005 | The comment lookup by key, `GET /api/issues/{id}/comments/idempotent`: whether it exists, its replies, and whether it applies the same issue, parent and type fingerprint as the key check | A read of the server's contract by the Researcher, before the feature for comments is built | FR-057, FR-058 | Comment creation counts as offering no lookup; an edit after an unknown outcome gets the check-first warning (FR-058) |
@@ -740,7 +817,7 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 | FR-062, FR-078 to FR-080 | 24 | FR-050 | 13, 20, PAR-013 (HYP-004) |
 | FR-083 | 12 | FR-051 | 20 (HYP-004) |
 | FR-009 | 9, 13, 25 | FR-065, FR-066 | 20 (HYP-004) |
-| FR-010 | 9 (HYP-008, HYP-011) | FR-076 | 20, PAR-013 (HYP-004) |
+| FR-010 | 9 (HYP-008, HYP-011) | FR-076 | 20, PAR-013 (HYP-004, HYP-001, DEF-002) |
 | FR-057, FR-058 | 9 (HYP-011), DEF-005 | FR-077 | 20 |
 | FR-011 | 8, PAR-002, PAR-003 | FR-082 | 6, 23 |
 | FR-059 | 10, 25 | FR-052 | 18, 23 |
@@ -749,8 +826,9 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 | FR-054 | 14 | | |
 | FR-072 | 14 | NFR-002, NFR-004, NFR-005 | 26 |
 | FR-055 | 26 | NFR-003 | 26, PAR-009 |
-| FR-015 to FR-018, FR-020 to FR-022, FR-026, FR-027 | 11 | NFR-006 | 1, 2, DEF-003 |
+| FR-015 to FR-018, FR-021, FR-022, FR-026, FR-027 | 11 | NFR-006 | 1, 2, DEF-003 |
 | FR-019 | 11 (HYP-001, DEF-002) | SC-001, SC-003, SC-006, SC-012 | 27 |
+| FR-020 | 11 (feature-off list; its empty start is the owner's pending choice) | | |
 | FR-016, FR-073, FR-074 | 13 | SC-002 | 4, 27, 28, DEF-003 |
 | FR-023 to FR-025, FR-069, FR-070 | 12 | SC-004 | 15, 27 |
 | FR-028 to FR-032, FR-063, FR-064, FR-081 | 15 | SC-005 | 21, 22, 23, PAR-004, PAR-010, DEF-001 |
@@ -774,6 +852,12 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 - [ ] Only repeat-safe requests are repeated, never after a 429; an `Idempotency-Key` is bound to one payload,
   reused only for that payload, and replaced after a known refusal or an edit
 - [ ] A refused-credential signal stamped with a credential that is no longer current raises no prompt
+- [ ] A 403 whose `code` is neither `access_not_allowed` nor on the feature-off list is told as not allowed, with
+  no next step; the feature-off list is read from one place, and a test can supply its own
+- [ ] The work that adds a route names every feature-off 403 the route can return, or "none", with the server
+  source revision it was read at, gives each reply's `code` or says it carries none, and adds only the coded 403
+  replies to the feature-off list; a feature-off 403 with no code, or a feature-off reply on another status, is
+  recorded in the issue for that work and raised with the owner
 - [ ] A feature whose capability flag is false or absent is refused before any request is sent; `server_version`
   decides nothing
 - [ ] Every value set a screen shows is decoded as an open union, and list items are decoded one by one
