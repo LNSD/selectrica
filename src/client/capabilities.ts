@@ -1,0 +1,126 @@
+import { Context, Effect, Layer, Option, Ref, Schema, Stream } from 'effect';
+import { type HttpClient, HttpClientRequest } from 'effect/http';
+import { read } from './call';
+import type { ClientFailure } from './failure';
+import type { LastFailure } from './last-failure';
+import { Server, type ServerSession } from './server';
+
+/** The capabilities a Multica server declares in `GET /api/config` as `*_supported` flags (adr-004 decision 15). */
+export const capabilityNames = [
+  'local_worktree_supported',
+  'agent_conversation_starters_supported',
+  'webhook_payload_conditions_supported',
+  'issue_create_properties_supported',
+  'issue_blockers_supported',
+  'comment_delete_keep_replies_supported',
+  'issue_batch_ops_supported',
+] as const;
+
+export type Capability = (typeof capabilityNames)[number];
+
+export interface Capabilities {
+  /** Whether the server declares each capability. An absent flag is unsupported (FR-029). */
+  readonly supports: { readonly [C in Capability]: boolean };
+  /** The version the server reports, for diagnostics only; support is never decided from it (FR-031). */
+  readonly serverVersion: Option.Option<string>;
+}
+
+const flag = Schema.optionalKey(Schema.Boolean);
+
+// Unknown properties, `feature_flags` among them, are dropped by the decode (decision 16, FR-033).
+const ServerConfig = Schema.Struct({
+  server_version: Schema.optionalKey(Schema.String),
+  local_worktree_supported: flag,
+  agent_conversation_starters_supported: flag,
+  webhook_payload_conditions_supported: flag,
+  issue_create_properties_supported: flag,
+  issue_blockers_supported: flag,
+  comment_delete_keep_replies_supported: flag,
+  issue_batch_ops_supported: flag,
+});
+
+const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
+  supports: Object.fromEntries(
+    capabilityNames.map((name) => [name, config[name] === true]),
+  ) as Capabilities['supports'],
+  serverVersion: Option.fromUndefinedOr(config.server_version),
+});
+
+const readConfig = read(HttpClientRequest.get('/api/config'), ServerConfig).pipe(
+  Effect.map(toCapabilities),
+);
+
+export class ServerCapabilities extends Context.Service<
+  ServerCapabilities,
+  {
+    /**
+     * The current server's capabilities. After a failed read it reads again; if that fails it keeps the last
+     * result from the same server (FR-081), and with nothing learned it fails with the read's failure (FR-032).
+     */
+    readonly current: Effect.Effect<Capabilities, ClientFailure>;
+    /** Reads the capabilities again now, keeping the last result from the same server if the read fails. */
+    readonly refresh: Effect.Effect<void>;
+  }
+>()('client/ServerCapabilities') {}
+
+interface State {
+  readonly session: ServerSession;
+  readonly learned: Option.Option<Capabilities>;
+  readonly failedRead: Option.Option<ClientFailure>;
+}
+
+/** Reads the capabilities at once and again on every change of server (FR-063). */
+export const layer = Layer.effect(
+  ServerCapabilities,
+  Effect.gen(function* () {
+    const server = yield* Server;
+    const context = yield* Effect.context<Server | LastFailure | HttpClient.HttpClient>();
+    const state = yield* Ref.make<State>({
+      session: yield* server.current,
+      learned: Option.none(),
+      failedRead: Option.none(),
+    });
+
+    const readNow = Effect.gen(function* () {
+      const session = yield* server.current;
+      const result = yield* Effect.result(readConfig);
+      yield* Ref.update(state, (previous) => {
+        const learned =
+          previous.session === session ? previous.learned : Option.none<Capabilities>();
+        return result._tag === 'Success'
+          ? { session, learned: Option.some(result.success), failedRead: Option.none() }
+          : { session, learned, failedRead: Option.some(result.failure) };
+      });
+    }).pipe(Effect.provideContext(context));
+
+    yield* server.sessions.pipe(
+      // A read cut short by a change of server must not end the loop, or no later change would read.
+      Stream.runForEach(() => Effect.exit(readNow)),
+      Effect.forkScoped,
+    );
+
+    return ServerCapabilities.of({
+      refresh: readNow,
+      current: Effect.gen(function* () {
+        const session = yield* server.current;
+        const before = yield* Ref.get(state);
+        // Read again for another server, after a failed read (FR-063), or with nothing learned yet; a failed read
+        // after a successful one keeps the earlier result (FR-081).
+        if (
+          before.session !== session ||
+          Option.isSome(before.failedRead) ||
+          Option.isNone(before.learned)
+        ) {
+          yield* readNow;
+        }
+        const after = yield* Ref.get(state);
+        if (Option.isSome(after.learned)) return after.learned.value;
+        return yield* Option.match(after.failedRead, {
+          // Reached only when the read was cut short by a change of server: there is no result to give.
+          onNone: () => Effect.interrupt,
+          onSome: (failure) => Effect.fail(failure),
+        });
+      }),
+    });
+  }),
+);

@@ -1,0 +1,76 @@
+import { DateTime, Duration, Effect, Fiber, Option, Random, Schedule, Schema } from 'effect';
+import { HttpClient, type HttpClientError, HttpClientRequest } from 'effect/http';
+import { ClientFailure, classify, type Failure, type RequestContext, tookTooLong } from './failure';
+import { LastFailure } from './last-failure';
+import { parameters } from './parameters';
+import { Server } from './server';
+
+// Decision 8: a repeat-safe request is repeated only after these replies; never after a 429.
+const repeatedStatuses: ReadonlySet<number> = new Set([408, 500, 502, 503, 504]);
+
+const isRepeatable = (error: HttpClientError.HttpClientError) =>
+  error.reason._tag === 'TransportError' ||
+  (error.reason._tag === 'StatusCodeError' && repeatedStatuses.has(error.reason.response.status));
+
+// PAR-003 with its jitter: the base delay doubles; each delay is the base times a factor in the jitter range.
+const repeatSchedule = Schedule.exponential(
+  parameters.repeats.firstDelay,
+  parameters.repeats.factor,
+).pipe(
+  Schedule.modifyDelay(({ duration }) =>
+    Effect.map(Random.nextBetween(parameters.jitter.min, parameters.jitter.max), (factor) =>
+      Duration.times(duration, factor),
+    ),
+  ),
+);
+
+/**
+ * Runs a request that only reads data and decodes its reply (adr-004 decisions 6 to 8 and 11).
+ *
+ * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt is repeated as
+ * PAR-003 sets. Every failure leaves as a `ClientFailure` and is kept as the last failure. The call runs in the
+ * current server's scope: when the server changes, it is interrupted and yields no result.
+ */
+export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
+  Effect.gen(function* () {
+    const session = yield* (yield* Server).current;
+    const lastFailure = yield* LastFailure;
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.filterStatusOk,
+      HttpClient.timeout(parameters.attemptLimit),
+      HttpClient.retry({
+        schedule: repeatSchedule,
+        times: parameters.repeats.times,
+        while: isRepeatable,
+      }),
+      HttpClient.withScope,
+    );
+    const decode = Schema.decodeUnknownEffect(schema, { errors: 'all' });
+    const context: RequestContext = { userEntered: false };
+
+    const fail = (failure: Failure, status: Option.Option<number>) =>
+      Effect.gen(function* () {
+        const at = yield* DateTime.now;
+        yield* lastFailure.record({ kind: failure.kind, at, server: session.url, status });
+        return yield* Effect.fail(new ClientFailure({ failure }));
+      });
+
+    const call = Effect.gen(function* () {
+      const response = yield* client.execute(HttpClientRequest.prependUrl(request, session.url));
+      const body = yield* response.json;
+      return yield* decode(body);
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.flatMap(classify(error, context), ({ failure, status }) => fail(failure, status)),
+      ),
+      Effect.timeout(parameters.waitLimit),
+      Effect.catchTag('TimeoutError', () => fail(tookTooLong, Option.none())),
+      // Each call has its own scope, so withScope's abort finalizers do not pile up on the server's scope.
+      Effect.scoped,
+    );
+
+    // Forked into the server's scope so a change of server interrupts the whole call, delays and decode included,
+    // not only the request in flight that withScope aborts.
+    const fiber = yield* Effect.forkIn(call, session.scope);
+    return yield* Fiber.join(fiber);
+  });
