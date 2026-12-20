@@ -120,3 +120,9 @@ export const liveStopText: { readonly [R in StopReason]: FailureMessage } = {
 };
 
 export const reconnectNowLabel = 'Reconnect now';
+
+/** The end of a long list while its next part loads (FR-038). */
+export const loadingMoreText = 'Loading more…';
+
+/** The end of a long list with nothing more to load (FR-040). */
+export const listEndText = 'That is everything.';

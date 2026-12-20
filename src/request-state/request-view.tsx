@@ -2,7 +2,7 @@ import { Cause, DateTime, Duration, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { type ClientFailure, type Failure, unreadable } from '../client/failure';
+import { type ClientFailure, type Failure, failureOf } from '../client/failure';
 import { parameters } from '../client/parameters';
 import {
   emptyText,
@@ -19,17 +19,6 @@ import {
 
 // The platform's minimum touch target, in density-independent pixels (NFR-005).
 const minimumTarget = Platform.OS === 'ios' ? 44 : 48;
-
-// A failure that is not a `ClientFailure` is a defect of the app. The user is told it as a reply not read; the
-// developer gets the cause, which the user's message drops.
-const failureOf = (cause: Cause.Cause<ClientFailure>): Failure =>
-  Option.match(Cause.findErrorOption(cause), {
-    onNone: () => {
-      if (__DEV__) console.error(Cause.pretty(cause));
-      return unreadable;
-    },
-    onSome: (error) => error.failure,
-  });
 
 /** The failure a read ended with, unless it is running again or was only interrupted. */
 const shownFailure = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>
@@ -104,7 +93,7 @@ export const Action = ({
 );
 
 /** A failure, what failed and its next step, with the control for that step where one applies (FR-014). */
-const FailureNotice = ({
+export const FailureNotice = ({
   failure,
   onTryAgain,
   onSignInAgain,

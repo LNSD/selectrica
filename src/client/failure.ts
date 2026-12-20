@@ -163,3 +163,16 @@ export const classify = (
       return Effect.succeed({ failure: unreadable, status: Option.none() });
   }
 };
+
+/**
+ * The failure a client call ended with. A failure that is not a `ClientFailure` is a defect of the app: the user is
+ * told it as a reply not read, and the developer gets the cause, which the user's message drops.
+ */
+export const failureOf = (cause: Cause.Cause<ClientFailure>): Failure =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => {
+      if (__DEV__) console.error(Cause.pretty(cause));
+      return unreadable;
+    },
+    onSome: (error) => error.failure,
+  });
