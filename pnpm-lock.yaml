@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@effect/atom-react':
+        specifier: ^4.2.1
+        version: 4.2.1(effect@4.2.1)(react@19.3.0)(scheduler@0.28.0)
       effect:
         specifier: ^4.2.1
         version: 4.2.1
@@ -924,6 +927,13 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@effect/atom-react@4.2.1':
+    resolution: {integrity: sha512-xM80ymZEG6ZfH3xyGnYZS+haJ2gL6ywkcF7o2bUhXb8/Buh5mGthNM8UDsH07R7L2RFixJu+rWDQtCt1QKGZjQ==}
+    peerDependencies:
+      effect: ^4.2.1
+      react: '>=19.0.0 <20.0.0'
+      scheduler: '>=0.25.0 <0.29.0'
 
   '@effect/vitest@4.2.1':
     resolution: {integrity: sha512-7F/u/v1xbegPssiyTjGUzpFe2U0V/+jJ4I0KgPPjdc4HNHb35fDPJBWd57Ok8GdT2EDF9n8DIa6EHMcFCCFQfg==}
@@ -4704,6 +4714,12 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.11':
     optional: true
+
+  '@effect/atom-react@4.2.1(effect@4.2.1)(react@19.3.0)(scheduler@0.28.0)':
+    dependencies:
+      effect: 4.2.1
+      react: 19.3.0
+      scheduler: 0.28.0
 
   '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)))':
     dependencies:

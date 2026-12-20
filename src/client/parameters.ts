@@ -13,4 +13,6 @@ export const parameters = {
   repeats: { times: 2, firstDelay: Duration.millis(500), factor: 2 },
   /** Jitter of PAR-003: each delay is its base value times a factor drawn uniformly in this range. */
   jitter: { min: 0.8, max: 1.2 },
+  /** PAR-009: how long a loading state or a refresh lasts before the screen reader announces it. */
+  announceDelay: Duration.seconds(1),
 } as const;

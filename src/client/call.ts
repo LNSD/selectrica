@@ -29,7 +29,8 @@ const repeatSchedule = Schedule.exponential(
  *
  * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt is repeated as
  * PAR-003 sets. Every failure leaves as a `ClientFailure` and is kept as the last failure. The call runs in the
- * current server's scope: when the server changes, it is interrupted and yields no result.
+ * current server's scope: when the server changes, it is interrupted and yields no result. Interrupting the caller
+ * interrupts the call.
  */
 export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
   Effect.gen(function* () {
@@ -72,5 +73,7 @@ export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Sc
     // Forked into the server's scope so a change of server interrupts the whole call, delays and decode included,
     // not only the request in flight that withScope aborts.
     const fiber = yield* Effect.forkIn(call, session.scope);
-    return yield* Fiber.join(fiber);
+    // Interrupting the caller, as leaving a screen does, stops the call and its repeats too (FR-008); joining
+    // alone would leave it running in the server's scope.
+    return yield* Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
   });
