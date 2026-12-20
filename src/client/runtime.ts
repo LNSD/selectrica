@@ -1,19 +1,33 @@
 import { Layer } from 'effect';
 import type { HttpClient } from 'effect/http';
 import { Atom } from 'effect/reactivity';
+import * as Credential from './credential';
+import { devCredentialLayer } from './dev-credential';
 import { identityLayer } from './device';
 import * as LastFailure from './last-failure';
 import * as Server from './server';
 import * as Transport from './transport';
 
-/** The services a client call needs: the transport, the current server and the last-failure record. */
-export type ClientServices = HttpClient.HttpClient | Server.Server | LastFailure.LastFailure;
+/**
+ * The services a client call needs: the transport, the current server, the last-failure record, the credential and
+ * where a refused credential is signalled.
+ */
+export type ClientServices =
+  | HttpClient.HttpClient
+  | Server.Server
+  | LastFailure.LastFailure
+  | Credential.Credential
+  | Credential.RefusedCredential;
 
 /** The client's services over `fetch`, as the app runs them. */
 export const liveClient: Layer.Layer<ClientServices> = Layer.mergeAll(
   Transport.layer.pipe(Layer.provide(identityLayer)),
   Server.layer(),
   LastFailure.layer,
+  Credential.refusedCredentialLayer.pipe(
+    Layer.provideMerge(devCredentialLayer),
+    Layer.provide(Credential.noPrompt),
+  ),
 );
 
 /**

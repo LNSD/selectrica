@@ -1,10 +1,11 @@
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Option, Redacted } from 'effect';
 import {
   HttpClient,
   HttpClientError,
   type HttpClientRequest,
   HttpClientResponse,
 } from 'effect/http';
+import { Credential, noPrompt, refusedCredentialLayer, type SignInPrompt } from './credential';
 import * as LastFailure from './last-failure';
 import * as Server from './server';
 import { ClientIdentity, transport } from './transport';
@@ -43,8 +44,29 @@ export const transportFailure = (request: HttpClientRequest.HttpClientRequest) =
 
 export const testServerUrl = 'https://multica.test';
 
-/** The client's services over the given answer: the real transport, server and last-failure record. */
-export const clientLayer = (answer: Answer, url: string = testServerUrl) =>
+/** The token a test credential carries unless a test supplies its own. */
+export const testToken = 'mul_test';
+
+/** A credential that is always `token`. */
+export const fixedCredential = (token: string = testToken) =>
+  Layer.succeed(Credential, { current: Effect.succeed(Option.some(Redacted.make(token))) });
+
+/**
+ * The client's services over the given answer: the real transport, server, last-failure record and refused-credential
+ * signal, with a fixed credential and a prompt that closes at once unless the test supplies its own.
+ */
+export const clientLayer = (
+  answer: Answer,
+  {
+    url = testServerUrl,
+    credential = fixedCredential(),
+    prompt = noPrompt,
+  }: {
+    readonly url?: string;
+    readonly credential?: Layer.Layer<Credential>;
+    readonly prompt?: Layer.Layer<SignInPrompt>;
+  } = {},
+) =>
   Layer.mergeAll(
     transport.pipe(
       Layer.provide(answering(answer)),
@@ -52,6 +74,7 @@ export const clientLayer = (answer: Answer, url: string = testServerUrl) =>
     ),
     Server.layer(url),
     LastFailure.layer,
+    refusedCredentialLayer.pipe(Layer.provideMerge(credential), Layer.provide(prompt)),
   );
 
 /** A JSON reply with the given status and headers. */

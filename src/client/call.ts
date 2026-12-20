@@ -1,6 +1,14 @@
 import { DateTime, Duration, Effect, Fiber, Option, Random, Schedule, Schema } from 'effect';
 import { HttpClient, type HttpClientError, HttpClientRequest } from 'effect/http';
-import { ClientFailure, classify, type Failure, type RequestContext, tookTooLong } from './failure';
+import { Credential, RefusedCredential } from './credential';
+import {
+  ClientFailure,
+  classify,
+  type Failure,
+  type RequestContext,
+  signedOut,
+  tookTooLong,
+} from './failure';
 import { LastFailure } from './last-failure';
 import { parameters } from './parameters';
 import { Server } from './server';
@@ -76,4 +84,27 @@ export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Sc
     // Interrupting the caller, as leaving a screen does, stops the call and its repeats too (FR-008); joining
     // alone would leave it running in the server's scope.
     return yield* Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
+  });
+
+/**
+ * `read` with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
+ * stamped with the credential the request was sent under (adr-004 decision 13). A 503 from the credential check is
+ * a server problem and signals nothing (FR-018).
+ */
+export const readSignedIn = <A>(
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A>,
+) =>
+  Effect.gen(function* () {
+    const sentUnder = yield* (yield* Credential).current;
+    const refused = yield* RefusedCredential;
+    if (Option.isNone(sentUnder)) {
+      yield* refused.signal(sentUnder);
+      return yield* Effect.fail(new ClientFailure({ failure: signedOut }));
+    }
+    return yield* read(HttpClientRequest.bearerToken(request, sentUnder.value), schema).pipe(
+      Effect.tapError((error) =>
+        error.failure.kind === 'signed-out' ? refused.signal(sentUnder) : Effect.void,
+      ),
+    );
   });
