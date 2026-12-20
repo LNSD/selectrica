@@ -1,7 +1,7 @@
 ---
 name: code-check
 description: Type-check and lint TypeScript code after changes. Use after editing .ts or .tsx files, when user mentions type errors, linting, Biome warnings, dependency versions, or before commits/PRs. Prefers IDE diagnostics when available, then runs `just check` (tsc) and `just lint` (Biome).
-allowed-tools: Bash(just check:*) Bash(just lint:*) Bash(just check-deps:*) Bash(just export:*) mcp__ide__getDiagnostics LSP
+allowed-tools: Bash(just check:*) Bash(just lint:*) Bash(just check-releases) Bash(just check-deps:*) Bash(just export:*) mcp__ide__getDiagnostics LSP
 ---
 
 # Code Checking Skill
@@ -51,6 +51,14 @@ just lint [EXTRA_FLAGS]
 Runs `biome lint`. `just lint --write` applies the safe fixes; re-run without it to list the residue, then
 hand-fix it. Re-run `/code-format` if fixes changed source.
 
+### Recorded server releases
+```bash
+just check-releases
+```
+Runs `scripts/server-releases.ts`, which parses `src/client/` without running it and fails for a call, schema,
+capability flag, header or failure code with no `@server` entry. Run it when `src/client/` changed; the notation is
+the code rule `module-client-server-release`.
+
 ### Dependency versions
 ```bash
 just check-deps
@@ -77,7 +85,7 @@ Before considering a task complete: `just check` and `just lint` MUST pass with 
 2. **Stage 0** — probe `mcp__ide__getDiagnostics`; fix what it reports.
 3. **Stage 1** — `just check` → fix type errors → repeat until clean.
 4. **Stage 2** — `just lint --write`, then `just lint` for the residue; hand-fix it.
-5. **Stage 3** — `just check-deps` after a dependency change; `just export` after a routing or build change.
+5. **Stage 3** — `just check-releases` after a change to `src/client/`; `just check-deps` after a dependency change; `just export` after a routing or build change.
 6. Done when every stage that ran is clean.
 
 ## Common Mistakes to Avoid
@@ -92,7 +100,7 @@ Before considering a task complete: `just check` and `just lint` MUST pass with 
 
 These commands can run without user permission:
 - `mcp__ide__getDiagnostics` and `LSP` operations — read-only.
-- `just check`, `just lint`, `just lint --write`, `just check-deps`, `just export`.
+- `just check`, `just lint`, `just lint --write`, `just check-releases`, `just check-deps`, `just export`.
 
 ## Next Steps
 

@@ -7,6 +7,9 @@ export class CurrentWorkspace extends Context.Service<
   { readonly current: Effect.Effect<Option.Option<string>> }
 >()('client/CurrentWorkspace') {}
 
+/** @server since Multica v0.1.8 */
+const workspaceIdHeader = 'X-Workspace-ID';
+
 /** Names the workspace of a request inside one, by `X-Workspace-ID` and never by `X-Workspace-Slug`. */
 export const inWorkspace = (workspaceId: string) =>
-  HttpClientRequest.setHeader('X-Workspace-ID', workspaceId);
+  HttpClientRequest.setHeader(workspaceIdHeader, workspaceId);
