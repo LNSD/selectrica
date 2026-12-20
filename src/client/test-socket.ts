@@ -69,14 +69,18 @@ export class FakeSocket implements Socket.WebSocketLike {
 /** A `WebSocketConstructor` that records every socket the client dials, in order. */
 export const fakeSockets = () => {
   const all: Array<FakeSocket> = [];
+  // For each dial, how many earlier sockets were still open or opening when it started.
+  const openAtDial: Array<number> = [];
   const layer = Layer.succeed(Socket.WebSocketConstructor, (url: string) => {
     const socket = new FakeSocket(url);
+    openAtDial.push(all.filter((earlier) => earlier.readyState < 2).length);
     all.push(socket);
     return socket;
   });
   return {
     layer,
     all,
+    openAtDial,
     /** The socket dialled last; throws when none was dialled. */
     last: () => {
       const socket = all.at(-1);

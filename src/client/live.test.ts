@@ -1,5 +1,16 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Duration, Effect, Layer, Option, Random, Redacted, Ref, Stream } from 'effect';
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Random,
+  Redacted,
+  Ref,
+  Stream,
+} from 'effect';
 import { TestClock } from 'effect/testing';
 import { Credential, SignInPrompt } from './credential';
 import {
@@ -12,6 +23,7 @@ import {
 } from './live';
 import { parameters } from './parameters';
 import { Server } from './server';
+import { fakeSignals } from './test-signals';
 import { fakeSockets } from './test-socket';
 import {
   type Answer,
@@ -47,6 +59,7 @@ const setup = (
     // The credential the client reads; a test may take it away.
     const token = yield* Ref.make(Option.some(Redacted.make(testToken)));
     const sockets = fakeSockets();
+    const signals = yield* fakeSignals;
     const received: Array<unknown> = [];
     const prompts = yield* Ref.make(0);
     const prompt = Layer.succeed(SignInPrompt, { open: Ref.update(prompts, (n) => n + 1) });
@@ -65,12 +78,32 @@ const setup = (
     const services = Layer.mergeAll(
       client,
       sockets.layer,
+      signals.layer,
       Layer.succeed(ClientIdentity, { version: '1.2.3', os: 'android' }),
       Layer.succeed(LiveUpdates, {
         receive: (frame) => Effect.sync(() => received.push(frame)),
       }),
     );
-    const context = yield* Layer.build(Layer.provideMerge(liveLayer, services));
+    // The wall clock runs ahead of the test clock by `suspended`: time that passes while no timer runs, as when
+    // the system suspends the app in the background (HYP-010).
+    const testClock = yield* Clock.Clock;
+    let suspended = 0;
+    const wallClock: Clock.Clock = {
+      currentTimeMillisUnsafe: () => testClock.currentTimeMillisUnsafe() + suspended,
+      currentTimeMillis: Effect.map(testClock.currentTimeMillis, (ms) => ms + suspended),
+      currentTimeNanosUnsafe: () =>
+        testClock.currentTimeNanosUnsafe() + BigInt(suspended) * 1_000_000n,
+      currentTimeNanos: Effect.map(
+        testClock.currentTimeNanos,
+        (ns) => ns + BigInt(suspended) * 1_000_000n,
+      ),
+      monotonicTimeNanosUnsafe: () => testClock.monotonicTimeNanosUnsafe(),
+      monotonicTimeNanos: testClock.monotonicTimeNanos,
+      sleep: (duration) => testClock.sleep(duration),
+    };
+    const context = yield* Layer.build(Layer.provideMerge(liveLayer, services)).pipe(
+      Effect.provideService(Clock.Clock, wallClock),
+    );
     const live = Context.get(context, LiveConnection);
     const server = Context.get(context, Server);
     const seen: Array<Option.Option<LiveState>> = [];
@@ -101,6 +134,7 @@ const setup = (
       live,
       server,
       sockets,
+      signals,
       received,
       seen,
       state,
@@ -109,6 +143,11 @@ const setup = (
       endWith,
       prompts: Ref.get(prompts),
       signOut: Ref.set(token, Option.none()),
+      /** Lets wall-clock time pass with no timer firing. */
+      suspend: (duration: Duration.Input) =>
+        Effect.sync(() => {
+          suspended += Duration.toMillis(Duration.fromInputUnsafe(duration));
+        }),
       requests: Ref.get(requests),
       context,
     };
@@ -622,4 +661,260 @@ describe('the live connection', () => {
       expect(t.sockets.all.length).toBe(1);
     }).pipe(jitterAt('high'), Effect.scoped),
   );
+
+  describe('follows the phone (decisions 21 and 23)', () => {
+    const pingsSent = (socket: { readonly sent: ReadonlyArray<string> }) =>
+      socket.sent.filter((frame) => JSON.parse(frame).type === 'ping').length;
+
+    const running = Effect.gen(function* () {
+      const t = yield* setup();
+      yield* t.dial();
+      yield* t.accept;
+      return t;
+    });
+
+    const pausedSeen = (seen: ReadonlyArray<Option.Option<LiveState>>) =>
+      seen.some((s) => Option.exists(s, (state) => state.state === 'paused'));
+
+    it.effect('a network change pings a running connection once, and a pong keeps it', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.networkChange;
+        yield* settle;
+        expect(pingsSent(t.sockets.last())).toBe(1);
+        t.sockets.last().receive({ type: 'pong' });
+        yield* advance(parameters.pongLimit);
+        expect(t.sockets.all.length).toBe(1);
+        expect(t.sockets.last().isOpen).toBe(true);
+        expect(yield* t.state).toEqual({ state: 'running' });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a network change with no pong within the pong limit dials', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.networkChange;
+        yield* advance(Duration.subtract(parameters.pongLimit, Duration.millis(1)));
+        expect(t.sockets.last().isOpen).toBe(true);
+        yield* advance(Duration.millis(1));
+        expect(t.sockets.last().isOpen).toBe(false);
+        yield* nextDial(t);
+        expect(t.sockets.all.length).toBe(2);
+      }).pipe(jitterAt('low'), Effect.scoped),
+    );
+
+    it.effect('stops the pings in the background', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.app('background');
+        yield* advance(Duration.subtract(parameters.gracePeriod, Duration.millis(1)));
+        expect(pingsSent(t.sockets.last())).toBe(0);
+        expect(t.sockets.last().isOpen).toBe(true);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a return within the grace period shows connecting, then running on the pong', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.app('background');
+        yield* advance(Duration.subtract(parameters.gracePeriod, Duration.millis(1)));
+        yield* t.signals.app('active');
+        yield* settle;
+        expect(yield* t.state).toEqual({ state: 'connecting' });
+        expect(pingsSent(t.sockets.last())).toBe(1);
+        t.sockets.last().receive({ type: 'pong' });
+        yield* settle;
+        expect(yield* t.state).toEqual({ state: 'running' });
+        expect(t.sockets.all.length).toBe(1);
+        expect(pausedSeen(t.seen)).toBe(false);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      'a return within the grace period with no pong dials at once and stays connecting',
+      () =>
+        Effect.gen(function* () {
+          const t = yield* running;
+          yield* t.signals.app('background');
+          yield* advance(Duration.seconds(1));
+          yield* t.signals.app('active');
+          yield* advance(parameters.pongLimit);
+          expect(t.sockets.all.length).toBe(2);
+          expect(t.sockets.openAtDial[1]).toBe(0);
+          yield* advance(parameters.pauseDelay);
+          expect(yield* t.state).toEqual({ state: 'connecting' });
+          t.sockets.last().open();
+          yield* t.accept;
+          expect(yield* t.state).toEqual({ state: 'running' });
+          expect(pausedSeen(t.seen)).toBe(false);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect.each([
+      ['the grace timer fired', 'fired'],
+      ['the grace timer did not run', 'suspended'],
+    ] as const)(
+      'a return after the grace period closes the old socket, then dials, when %s',
+      ([_, timer]) =>
+        Effect.gen(function* () {
+          const t = yield* running;
+          const old = t.sockets.last();
+          yield* t.signals.app('background');
+          yield* settle;
+          if (timer === 'fired') {
+            yield* advance(parameters.gracePeriod);
+            expect(old.isOpen).toBe(false);
+          } else {
+            yield* t.suspend(parameters.gracePeriod);
+            expect(old.isOpen).toBe(true);
+          }
+          yield* t.signals.app('active');
+          yield* settle;
+          expect(t.sockets.all.length).toBe(2);
+          expect(t.sockets.openAtDial[1]).toBe(0);
+          expect(yield* t.state).toEqual({ state: 'connecting' });
+          old.receive({ type: 'issue:updated' });
+          t.sockets.last().open();
+          yield* t.accept;
+          expect(yield* t.state).toEqual({ state: 'running' });
+          expect(t.received).toEqual([]);
+        }).pipe(Effect.scoped),
+    );
+
+    // Lets time pass in 1 s steps, answering every ping the client sends on the last socket.
+    const answeringPings = (
+      t: { readonly sockets: ReturnType<typeof fakeSockets> },
+      duration: Duration.Input,
+    ) =>
+      Effect.gen(function* () {
+        const steps = Duration.toSeconds(Duration.fromInputUnsafe(duration));
+        let answered = 0;
+        for (let i = 0; i < steps; i++) {
+          yield* advance(Duration.seconds(1));
+          const socket = t.sockets.last();
+          for (; answered < pingsSent(socket); answered++) socket.receive({ type: 'pong' });
+          yield* settle;
+        }
+      });
+
+    it.effect('a probe that gets its pong resumes the regular pings', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.networkChange;
+        yield* settle;
+        t.sockets.last().receive({ type: 'pong' });
+        yield* advance(parameters.pingInterval);
+        expect(pingsSent(t.sockets.last())).toBe(2);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a return within the grace period cancels the grace timer', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.app('background');
+        yield* advance(Duration.seconds(1));
+        yield* t.signals.app('active');
+        yield* settle;
+        t.sockets.last().receive({ type: 'pong' });
+        yield* settle;
+        yield* answeringPings(t, Duration.seconds(60));
+        expect(t.sockets.all.length).toBe(1);
+        expect(t.sockets.last().isOpen).toBe(true);
+        expect(yield* t.state).toEqual({ state: 'running' });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('measures the time away from the moment the app went to the background', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        // Well past the grace period since the clock's start, so a time not recorded reads as a long stay.
+        yield* answeringPings(t, Duration.seconds(60));
+        yield* t.signals.app('background');
+        yield* advance(Duration.seconds(1));
+        yield* t.signals.app('active');
+        yield* settle;
+        expect(t.sockets.all.length).toBe(1);
+        expect(t.sockets.last().isOpen).toBe(true);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a return while the back-off waits dials at once', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.endWith();
+        yield* t.signals.app('background');
+        yield* t.signals.app('active');
+        yield* settle;
+        expect(t.sockets.all.length).toBe(2);
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
+
+    it.effect('while stopped, neither a return nor a network change dials (SC-010)', () =>
+      Effect.gen(function* () {
+        const t = yield* setup();
+        yield* t.dial();
+        yield* t.endWith({ error: 'invalid token' });
+        yield* t.signals.app('background');
+        yield* advance(parameters.gracePeriod);
+        yield* t.signals.app('active');
+        yield* t.signals.networkChange;
+        yield* advance(parameters.backoff.cap);
+        expect(t.sockets.all.length).toBe(1);
+        expect(yield* t.state).toEqual(stopped('signed-out'));
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a burst of five signals starts one dial and keeps the back-off', () =>
+      Effect.gen(function* () {
+        const t = yield* setup();
+        yield* t.dial();
+        // The first drop waits the back-off of attempt 0.
+        yield* t.endWith();
+        for (let i = 0; i < 5; i++) yield* t.signals.networkChange;
+        yield* settle;
+        expect(t.sockets.all.length).toBe(2);
+        yield* advance(parameters.connectLimit);
+        expect(t.sockets.all.length).toBe(2);
+        // The next wait is attempt 1's, 2 s at the lowest jitter, not attempt 0's.
+        yield* advance(Duration.millis(1500));
+        expect(t.sockets.all.length).toBe(2);
+        yield* advance(Duration.millis(100));
+        expect(t.sockets.all.length).toBe(3);
+      }).pipe(jitterAt('low'), Effect.scoped),
+    );
+
+    it.effect('inactive followed by active does nothing', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        yield* t.signals.app('inactive');
+        yield* t.signals.app('active');
+        yield* settle;
+        expect(yield* t.state).toEqual({ state: 'running' });
+        expect(pingsSent(t.sockets.last())).toBe(0);
+        // No grace timer started: the regular ping still comes on time and keeps the connection.
+        yield* advance(parameters.pingInterval);
+        expect(pingsSent(t.sockets.last())).toBe(1);
+        t.sockets.last().receive({ type: 'pong' });
+        yield* advance(Duration.subtract(parameters.gracePeriod, parameters.pingInterval));
+        expect(t.sockets.all.length).toBe(1);
+        expect(t.sockets.last().isOpen).toBe(true);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('with no signal, a silent connection is running again within PAR-010 (SC-005)', () =>
+      Effect.gen(function* () {
+        const t = yield* running;
+        // The path dies at once: the pings go unanswered.
+        const start = yield* Clock.currentTimeMillis;
+        yield* nextDial(t);
+        // The first dial succeeds at the very end of the connect limit.
+        yield* advance(Duration.subtract(parameters.connectLimit, Duration.millis(1)));
+        t.sockets.last().open();
+        yield* t.accept;
+        expect(yield* t.state).toEqual({ state: 'running' });
+        const resumedAfter = Duration.millis((yield* Clock.currentTimeMillis) - start);
+        expect(Duration.isLessThanOrEqualTo(resumedAfter, parameters.liveResumeBound)).toBe(true);
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
+  });
 });

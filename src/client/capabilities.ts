@@ -4,6 +4,7 @@ import { read } from './call';
 import type { ClientFailure } from './failure';
 import type { LastFailure } from './last-failure';
 import { Server, type ServerSession } from './server';
+import { appMoves, DeviceSignals } from './signals';
 
 /** The capabilities a Multica server declares in `GET /api/config` as `*_supported` flags (adr-004 decision 15). */
 export const capabilityNames = [
@@ -88,11 +89,12 @@ interface State {
   readonly failedRead: Option.Option<ClientFailure>;
 }
 
-/** Reads the capabilities at once and again on every change of server (FR-063). */
+/** Reads the capabilities at once, again on every change of server and on every return to the foreground (FR-063). */
 export const layer = Layer.effect(
   ServerCapabilities,
   Effect.gen(function* () {
     const server = yield* Server;
+    const signals = yield* DeviceSignals;
     const context = yield* Effect.context<Server | LastFailure | HttpClient.HttpClient>();
     const state = yield* Ref.make<State>({
       session: yield* server.current,
@@ -114,6 +116,11 @@ export const layer = Layer.effect(
 
     yield* server.sessions.pipe(
       // A read cut short by a change of server must not end the loop, or no later change would read.
+      Stream.runForEach(() => Effect.exit(readNow)),
+      Effect.forkScoped,
+    );
+    yield* appMoves(signals.appPhases).pipe(
+      Stream.filter((move) => move === 'return'),
       Stream.runForEach(() => Effect.exit(readNow)),
       Effect.forkScoped,
     );
