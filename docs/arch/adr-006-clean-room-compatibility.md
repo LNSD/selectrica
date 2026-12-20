@@ -1,6 +1,6 @@
 ---
 name: "adr-006-clean-room-compatibility"
-description: "The ground rules every requirement, decision and line of code in selectrica is written under: the sources a document or code may come from and the upstream code nobody may read, the not-affiliated statement, what compatible with Multica means and how it is proven, which Multica releases selectrica targets and how that range moves, and the rule AGENTS.md carries for builders and reviewers. Load when writing or reviewing any PRD, ADR or code that relies on the Multica server, cites upstream Multica material, names a Multica release, records a server reply, or moves the supported range."
+description: "The ground rules every requirement, decision and line of code in selectrica is written under: the sources a document or code may come from and the upstream code nobody may read, the not-affiliated statement, what compatible with Multica means and how it is proven, which Multica releases selectrica targets and how that range moves, and the rule AGENTS.md carries for builders and reviewers. Load when writing or reviewing any PRD, ADR or code that relies on the Multica server, cites upstream Multica material, names a Multica release, records a server reply, starts a disposable Multica server for a test, or moves the supported range."
 type: "adr"
 status: "proposed"
 ---
@@ -16,6 +16,9 @@ status: "proposed"
 >
 > Owner exception, 2026-12-20: the README keeps the title Multica Mobile and the Multica logo, as an exception to
 > decisions 5 and 7: only the title and the logo; the README still carries the statement of decisions 6 and 7.
+>
+> Amendment, 2026-12-20, not yet accepted: decisions 22 to 25, and each bullet marked **Amendment** in decisions 4
+> and 13, were added after that acceptance. Each carries its own basis; those marked Proposed wait for the owner.
 
 ## Context
 
@@ -83,6 +86,55 @@ on its own. Checked so far, inbox `snooze`, `GET /comments/{commentId}` and `/qu
 on that one file; the rest of `server/` at `v0.15.0` was not searched. The comparison cannot see a change behind an
 unchanged route: a request or reply shape, a status code or a permission.
 
+**How the amendment marks its facts.** In the paragraphs and bullets marked **Amendment**, a fact marked
+**Observed** was seen on a running server, and a fact marked **Documented** was read in the upstream file cited.
+Elsewhere in this record, "Observed" keeps its earlier meaning, which covers both.
+
+**A server at each bound starts from its published image** (Amendment). On 2026-12-20 the backend image
+`ghcr.io/multica-ai/multica-backend:<tag>` was started at `v0.15.0` (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`),
+digest `sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3`, and at `v0.17.0`
+(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), digest
+`sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0`. Each ran beside
+`pgvector/pgvector:pg17` on an empty database, with its port published on `127.0.0.1` only, under Docker. Each
+answered `GET /health` with `200` and a `commit` equal to its tag's full 40-character commit, and then served
+requests (Observed). The following are Documented in `SELF_HOSTING.md` at `v0.17.0`
+(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`):
+- migrations run when the backend starts (Upgrading, line 509);
+- the database is PostgreSQL 17 with `pgcrypto` and `pg_trgm` (line 11);
+- the Kubernetes stack uses `pgvector/pgvector:pg17` (line 200).
+
+The image ran at both bounds (Observed). The images at `v0.15.1`, `v0.16.0` and `v0.16.1` were not started.
+
+**Upstream documents a fixed sign-in code for private testing, at both bounds** (Amendment). The following are
+Documented at `v0.15.0` (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and at `v0.17.0`
+(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). The sources are `SELF_HOSTING.md` ("Step 2 — Log In" and the
+Kubernetes login step) and `apps/docs/content/docs/environment-variables.mdx` (the `APP_ENV` and
+`MULTICA_DEV_VERIFICATION_CODE` rows):
+
+- `MULTICA_DEV_VERIFICATION_CODE` holds a fixed six-digit sign-in code.
+- The code is honoured only when `APP_ENV` is `development`, `dev`, `local` or `test`. An empty or any other value
+  counts as production.
+- Upstream's Docker stack and Helm chart default to `APP_ENV=production` (`SELF_HOSTING.md`, line 102 and lines
+  312 to 344 at `2e230d5e40549caa4ccafa71fb444274dfaccfbd`; lines 102 and 314 at
+  `1d0a81802feb37dd60091fd7c365a6035c1ed99e`).
+- `SELF_HOSTING.md` says never to set the code on a publicly reachable instance. That is lines 110 and 344 at
+  `2e230d5e40549caa4ccafa71fb444274dfaccfbd`, and lines 110 and 346 at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`.
+  The environment-variables page does not mention reachability. Its production callout (lines 26 to 28, at both
+  commits) ends "Do not set `MULTICA_DEV_VERIFICATION_CODE`."
+- A development `APP_ENV` also lets the server start with no `JWT_SECRET` (environment-variables page, lines 27 and
+  45, at both commits). That is a second reason such a server must not be reachable.
+- Without an email service, codes are written to the backend log. This bullet alone is Documented at `v0.17.0`
+  only (`SELF_HOSTING.md`, Step 2, line 105, at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`), and is not claimed
+  for `v0.15.0`.
+
+On the servers above, `APP_ENV=test` with the code set accepted the code. A second server on the same database with
+`APP_ENV=production` refused it (Observed, at both bounds). The other development values were not run.
+
+**The sign-in routes are named in neither of the two documentation files** (Amendment). `SELF_HOSTING.md` and the
+environment-variables page name the settings, but neither names a route that sends or verifies a sign-in code, at
+either commit (Documented, by their absence from both files). The wider documentation site was not searched for
+them. Everything this record states about those routes was Observed on the servers above.
+
 **The proposed records this one must fit.** Neither is settled: [prd-003](prd-003-server-connection.md) is a
 draft and [adr-004](adr-004-multica-client.md) is proposed. prd-003 proposes that the app decide what a server
 supports from what the server declares, and never from the version it reports (FR-031), that it show the version
@@ -145,6 +197,37 @@ became a gate at runtime would contradict both proposals.
    full commit SHA, or Cloud with the date it was recorded. A fixture is kept as recorded, with credentials and
    personal data replaced, and is never written by hand from upstream source. An actor a fixture names, such as
    the one who triggered an event, is named as a role or a test account, never as a person.
+   - **Amendment, Proposed: fixtures from a disposable server.** In a run against a disposable test server
+     (decision 22), every account is a test account that the run created, on a server the run started, as decision
+     23 states. No credential is stored, in the repository or as a CI secret: not the fixed sign-in code, not a
+     sign-in token (a JWT) and not a `mul_` token. The run generates the fixed code at run time (decision 22), and
+     each credential ends with the server. A fixture or recording from such a run says that the code setting was
+     set, and never gives its value. It has its credentials replaced and names its actor as a test account, as
+     this decision already requires. Counterexamples: a `mul_` token saved as a CI secret so that later runs can
+     skip creating an account; `const CODE = "888888"` in a test file, passed as the setting.
+   - **Amendment, Proposed: what the job may receive.** The job that starts disposable servers is judged by its
+     effective configuration, not by its own steps alone. That configuration includes workflow-level `env`,
+     job-level `env`, and the inputs and `secrets` passed to any reusable workflow or action it calls. The only
+     secret anything in it may supply is the automatic `GITHUB_TOKEN`.
+     - **Why `GITHUB_TOKEN` is allowed.** GitHub creates a unique `GITHUB_TOKEN` at the start of each job, and it
+       expires when the job ends. It is available as `secrets.GITHUB_TOKEN` with no setup by the repository, and
+       its permissions are limited to the repository that holds the workflow (Documented). The source is GitHub's
+       page on the token, docs.github.com/en/actions/concepts/security/github_token, lines 15 to 25 in
+       `github/docs` at `92b5c4d58ad626ce9babb7aef4e37f687f76f1ca`, read on 2026-12-20. The project neither
+       creates nor stores it, and it grants nothing on any Multica server, so it is not a stored test credential.
+     - The job, and any workflow that calls it, never uses `secrets: inherit`. That passes every secret the caller
+       can reach, organization, repository and environment secrets included. A secret passed to a called workflow
+       reaches a workflow nested below it only if it is passed on again (Documented). The source is GitHub's
+       workflow syntax reference, lines 1622 to 1624 and line 268, and its "Reuse workflows" page, lines 216 to 228,
+       in `github/docs` at `92b5c4d58ad626ce9babb7aef4e37f687f76f1ca`. What `secrets: inherit` hands over depends on
+       the repository's secrets, which can change with no change to the workflow, and which a review cannot see.
+     - **The list above is not known to be complete.** The GitHub pages read do not list every route by which a
+       value reaches a job. One documented route the list does not cover is an environment's secrets, selected with
+       `environment` ("Reuse workflows", line 79, at the same commit). For the same reason as `secrets: inherit`,
+       the job selects no `environment`. The rule is the one secret, whatever the route.
+     - Counterexamples: a workflow-level `env` entry set from a stored secret; a caller workflow with
+       `secrets: inherit`, even in a repository that defines no secret today; a job that names an `environment`
+       holding a stored token.
 
 5. **Selectrica's design is its own** (REQ-CLEANROOM-004). **Proposed.** Its screens, wording, icons and visual
    language are selectrica's. No upstream logo, screenshot, copy text, translation string or other asset is
@@ -297,10 +380,14 @@ became a gate at runtime would contradict both proposals.
       `ghcr.io/multica-ai/multica-backend:<tag>`, chosen with `MULTICA_IMAGE_TAG` (`SELF_HOSTING.md`, line 509,
       at `1d0a818`) (Observed). The release assets hold only CLI and desktop builds (Observed). On 2026-12-20 the
       public registry answered 200 to an anonymous manifest request for that image at `v0.15.0`, `v0.15.1`,
-      `v0.16.0`, `v0.16.1` and `v0.17.0`, and 404 for a made-up tag (Observed). Not checked: that any of these
-      images starts and serves.
+      `v0.16.0`, `v0.16.1` and `v0.17.0`, and 404 for a made-up tag (Observed). **Amendment:** the images at
+      both bounds, `v0.15.0` and `v0.17.0`, started on an empty database and served on 2026-12-20 (Observed,
+      Context). The images at `v0.15.1`, `v0.16.0` and `v0.16.1` were not started. Decision 22 states how a
+      server at a bound is started.
     - **Proposed:** the check runs in CI, and the route comparison is repeated each time a bound moves. No run of
-      the check requires a server.
+      the check requires a server. **Amendment, Proposed:** this stands as written. A run against a disposable
+      server (decisions 22 to 25) is a separate job and not part of the check. Decision 24 states what each one
+      proves.
     - **Advisor-settled, accepted by the owner:** exchanges may be recorded by an automated job or by a
       scripted run someone starts; this record requires neither, and the work that builds the recording setup
       chooses.
@@ -413,6 +500,213 @@ became a gate at runtime would contradict both proposals.
     exposure, and that a review treats a change derived from upstream source as a defect. It links this record
     for the rest.
 
+### Tests against a disposable server
+
+Decisions 22 to 25 are the amendment of 2026-12-20. A builder writes the test setup from them, and from no
+upstream source (decision 3).
+
+22. **A disposable test server runs a bound's published image, and nothing outside the run's machine reaches it**
+    (REQ-TESTSRV-001). **Amendment, Proposed.**
+    - **Images:** the server at a bound runs `ghcr.io/multica-ai/multica-backend:<tag>`, with `<tag>` the
+      bound's release read from the range file of decision 16. Its database is `pgvector/pgvector:pg17`, started
+      empty for the run.
+    - **Settings.** These are the settings of the test-configured runs, E1, E2, E3 and E5. A server under this
+      decision has at least these settings. It has any other setting only where this record proposes it, which today
+      means `RATE_LIMIT_AUTH` under decision 23. The runs E3 and E5 also ran a second backend with
+      `RATE_LIMIT_AUTH=2`. A configuration beyond these is outside what was observed.
+      - `DATABASE_URL` is a PostgreSQL connection string pointing at that database. It is Documented at both
+        commits (environment-variables page, line 34, with the `postgres://…` form at line 16). The form
+        `postgres://<user>:<password>@<database container>:5432/<database>?sslmode=disable` was Observed to work.
+      - `APP_ENV=test` is set.
+      - The run generates a random six-digit code at run time and passes it as `MULTICA_DEV_VERIFICATION_CODE`.
+        No six-digit literal in the repository is passed as that setting. Both this and `APP_ENV` are needed,
+        because upstream's own stacks default to `APP_ENV=production`, which ignores the code. `test` is the one
+        development value observed to honour the code.
+      - `DO_NOT_TRACK=1` is set, which stops upstream's first-party self-host telemetry. It is Documented at
+        `2e230d5e40549caa4ccafa71fb444274dfaccfbd` (environment-variables page, line 473) and at
+        `1d0a81802feb37dd60091fd7c365a6035c1ed99e` (line 489), and was set in every observed run. A run without it
+        was not observed.
+      - No email service is configured, and no `JWT_SECRET` is set (Context).
+      - `PORT` is left unset. The API then listens on container port 8080, its documented default (environment-
+        variables page, line 43, at both commits). Both images declare `8080/tcp`, and every run reached the API
+        there (Observed).
+    - **Identity:** before any test request, the run reads `GET /health`. It compares the reply's `commit` in
+      full, all 40 characters, with the bound's full commit SHA in the range file. Only exact equality passes; a
+      prefix match is not used. A run whose server reports another commit fails before any test request. The
+      commit was Observed in full at both bounds. This checks the image under test, and it is no decision the app
+      makes (decision 20).
+    - **Limit, from upstream:** the fixed code is never set on a publicly reachable instance (Context). Nothing
+      outside the machine running the test reaches the server. The server is never given a public address or a
+      shared host name, and it and its database are removed when the run ends.
+    - **Proposed observable for the limit, not yet known to hold:** either the backend's published host port is
+      bound to `127.0.0.1`, as the engine reports it, or the backend publishes no host port and the test reaches it
+      on an engine network the run created. Whether Testcontainers for Node on Podman can do either is open (Open
+      Questions).
+    - Counterexample: a long-lived test server on a shared host, with the fixed code set, that every CI run signs
+      in to.
+
+23. **A test account is made on the test server by test setup** (REQ-TESTSRV-002). **Amendment, Proposed.**
+    - **Sequence.** On a fresh server under decision 22, a run gets an account, a workspace and a credential
+      with the four requests below, in order. Each was Observed at `v0.15.0`
+      (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and at `v0.17.0` (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`)
+      on 2026-12-20. The two transcripts were identical once identifiers, tokens, timestamps and addresses were
+      normalised. Requests send `Content-Type: application/json`.
+
+      | Step | Request | Status | Reply |
+      |---|---|---|---|
+      | 1 | `POST /auth/send-code` `{"email"}` | `200` | `{"message"}` |
+      | 2 | `POST /auth/verify-code` `{"email", "code"}`, with the fixed code | `200` | `{"token", "user"}`. `user` holds `id`, `name`, `email`, `created_at` and `updated_at`, among other fields; sign-in cookies are set too |
+      | 3 | `POST /api/workspaces` `{"name", "slug"}`, `Authorization: Bearer <token from 2>` | `201` | the workspace: `id`, `name`, `slug`, `description`, `context`, `settings`, `repos`, `issue_prefix`, `avatar_url`, `created_at`, `updated_at` |
+      | 4 | `POST /api/tokens` `{"name"}`, the same header | `201` | `id`, `name`, `token_prefix`, `scopes`, `workspace_id`, `expires_at`, `last_used_at`, `created_at`, `token`. `token` starts with `mul_`, and `scopes` defaults to `["full"]` |
+
+    - **What else was seen and read.**
+      - The first verify for an unknown address created the account (Observed). Signup is open by default
+        (`ALLOW_SIGNUP`, environment-variables page, line 127 at `2e230d5e40549caa4ccafa71fb444274dfaccfbd` and line
+        128 at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`) (Documented).
+      - Both the token from step 2 and the `mul_` token from step 4 work as `Authorization: Bearer` on
+        `GET /api/workspaces`, which answers `200` with an array of the caller's workspaces (Observed).
+      - Step 4 also takes `workspace_id` and `expires_in_days`, and then gives `201` (Observed). In that reply
+        `workspace_id` is set, `expires_at` is one day after creation, and `workspace_slug` and `workspace_name`
+        are added. Whether the server enforces the binding was not observed.
+    - **Failures a setup meets** (Observed at both bounds). Every error reply seen has the shape `{"error":
+      string}`.
+      - `POST /auth/verify-code` with no earlier send for that address answers `400`, even with the fixed code.
+        A wrong code also answers `400`.
+      - A second `POST /auth/send-code` for the same address, under a second later, answers `429`
+        `{"error":"please wait before requesting another code"}`, with no `Retry-After` header.
+      - Sends from one client IP beyond the per-IP limit answer `429` `{"error":"too many requests"}` with a
+        `Retry-After` header. This was Observed with `RATE_LIMIT_AUTH=2`, at the third send.
+      - `400` for an empty email, a body that is not JSON, a bad slug or a token request with no name.
+      - `409` for a slug that already exists.
+      - `401` with no credential, or with an invalid one.
+    - **Rules for the setup that follow:**
+      - Send before verify.
+      - Use one fresh address per account, under a name reserved for testing by RFC 2606 and RFC 6761, such as a
+        `.test` domain or `example.com`. The observed address was `@example.test`.
+      - Use one fresh slug per workspace.
+    - **Rate limits.** The defaults are Documented at both commits (environment-variables page, "Redis and rate
+      limiting", lines 185 and 186 at `2e230d5e40549caa4ccafa71fb444274dfaccfbd`, lines 189 and 190 at
+      `1d0a81802feb37dd60091fd7c365a6035c1ed99e`):
+      - `RATE_LIMIT_AUTH` is 5 sends a minute per client IP;
+      - `RATE_LIMIT_AUTH_VERIFY` is 20 verifies a minute per client IP.
+
+      A plain whole number for `RATE_LIMIT_AUTH` was accepted and changed the limit (Observed, set to 2, at both
+      bounds). **Proposed:** a run that needs more sends a minute sets `RATE_LIMIT_AUTH` to a larger whole number.
+      Only a lower value was observed. `RATE_LIMIT_AUTH_VERIFY` was not exercised. The syntax, the range and what
+      `0` means are open.
+    - **Test setup is a use of a route, not a claim on it.**
+      - The setup's use of these requests establishes no compatibility claim, and owes no exchange.
+      - A feature may still claim any of these routes under decisions 9 and 13, with its own recorded exchanges.
+        For example, a sign-in feature claims the sign-in routes, and a workspace list claims
+        `GET /api/workspaces`.
+      - A feature's claim never cites this decision, or a live run, as its evidence.
+      - The sign-in routes are named in neither of the two documentation files (Context). A change to them at a
+        new release breaks the setup, whatever any feature claims.
+    - Counterexample: a sign-in PRD that lists `POST /auth/verify-code` as proven because the test setup calls it
+      on every run.
+
+24. **A run against a live server and the recorded-exchange check prove different things** (REQ-COMPAT-009).
+    **Amendment, Proposed.** This is the one place the record states both.
+
+    | | Recorded-exchange check (decision 13) | Run against a disposable server (decisions 22 to 25) |
+    |---|---|---|
+    | Needs a server | No | Yes, one per bound, started by the run |
+    | Proves | The app's client code still builds each recorded request, and each recorded reply or event still decodes, at both bounds | On the day of the run, that bound's published image accepted the requests the run sent and gave replies that decoded, for exactly those requests |
+    | Is the compatibility claim of decision 13 | Yes | No |
+    | Leaves unproven | Releases between the bounds; Cloud; outcomes not recorded | The same, and also the stated limit below: `APP_ENV=test` with no `JWT_SECRET`, `DO_NOT_TRACK=1`, and no email service |
+
+    - "No run of the check requires a server" (decision 13) stands as written. The live run is not the check,
+      and its passing is not a claim.
+    - **A recording may be taken by the same job.**
+      - A run against a disposable server may store exchanges, as decision 13 already allows for an automated job.
+      - An exchange stands for its bound when it names that bound's release by tag and full commit SHA.
+      - It also names every setting that differs from upstream's defaults. That is at least these five:
+        `APP_ENV=test`, `MULTICA_DEV_VERIFICATION_CODE` set, `DO_NOT_TRACK=1`, no `JWT_SECRET`, and no email
+        service. `DATABASE_URL` is named too, because it differs from its documented default. It is named by name
+        only, never with its value, which carries a database password; the same holds for the code. A run that also
+        sets `RATE_LIMIT_AUTH` (decision 23) names it, with its value.
+      - An exchange reaches the repository only through a change reviewed like any other (decisions 17 and 18).
+        A job never writes it to the main branch by itself.
+      - **Amendment, Proposed: the job cannot write to the repository.** It sets `permissions` explicitly, to
+        `contents: read` and no other permission. A person, or a separate workflow, opens the pull request that
+        adds the recorded exchanges, which is then reviewed like any other change.
+      - **Amendment, Proposed, not yet known to work: the handoff is a run artifact.** The job stores the exchanges it
+        records as an artifact of its run, under `contents: read` alone. GitHub's documentation is silent on whether
+        that works. Its "Workflow artifacts" page (lines 13 to 25) names no token permission for uploading or
+        downloading an artifact. None of the example workflows on its "Store and share data with workflow artifacts"
+        page sets `permissions`: the key does not occur anywhere in that page. Both are in `github/docs` at
+        `92b5c4d58ad626ce9babb7aef4e37f687f76f1ca`. The `permissions` reference does not mention artifacts. Those
+        pages neither support nor contradict the handoff. Until the check in Open Questions has run, this record does
+        not claim the handoff works. If the check fails, this decision returns to the owner, and the handoff stays
+        unclaimed until the owner accepts a change. Any permission added after a failed check, of any kind,
+        `actions: read` included, is a change to this decision and to its check. It is never the job's choice.
+      - **What GitHub documents about this** (GitHub's workflow syntax reference, lines 362 and 479 to 483, and its
+        reusable-workflow reference, lines 90, 91 and 110, in `github/docs` at
+        `92b5c4d58ad626ce9babb7aef4e37f687f76f1ca`, read on 2026-12-20):
+        - naming any one permission sets every permission not named to `none`, so `contents: read` alone leaves the
+          job's token with no write permission (Documented);
+        - a reusable workflow can keep or lower the permissions it receives, never raise them (Documented).
+      - **Not documented: that `contents: read` refuses a push or the opening of a pull request.** The pages read do
+        not say which permission either needs. **Proposed check, not yet run:** a job with `permissions:
+        contents: read` tries a `git push` and a pull-request create with its `GITHUB_TOKEN`, and both are refused.
+        Until that check passes, the configuration shows that the job holds no write permission. It does not yet show
+        by itself that a push is impossible.
+      - **For the separate-workflow route.** On github.com, a pull request opened or updated with a `GITHUB_TOKEN`
+        starts its `pull_request` runs in a state that needs approval by a user with write access. A GitHub App
+        installation token or a personal access token avoids that step (Documented: GitHub's page on the token,
+        lines 30 to 35, at the same commit). Which route opens the pull request, and with which token, is the work
+        that builds the recording setup's to choose, as decision 13 leaves it.
+      - Counterexample: a job with `contents: write` and `pull-requests: write` that pushes its recordings and opens
+        the pull request itself.
+      - The sign-in credentials in such an exchange are replaced. The `code` field of a `POST /auth/verify-code`
+        request is replaced, and the feature's document names it as a varying field under decision 13. The `token`
+        and the cookies of the verify reply are replaced under decision 4.
+    - **A stated limit of the claim: `APP_ENV=test` with no `JWT_SECRET`, `DO_NOT_TRACK=1`, and no email
+      service.** An exchange recorded from a disposable server stands for its bound with this limit.
+      - **Observed, 2026-12-20, at both bounds:** 21 requests were compared between two settings:
+        - `APP_ENV=test` with no `JWT_SECRET`;
+        - `APP_ENV=production` with a `JWT_SECRET` set.
+
+        The comparison varied `APP_ENV` and `JWT_SECRET` together, never one alone. No email service was set in
+        either, so what an email service changes is not observed. `DO_NOT_TRACK=1` was set on both sides, so what it
+        changes in a reply is not observed either. Statuses and reply bodies were compared; the record does not
+        state that reply headers were.
+      - The requests were health, config, the signed-in user, workspaces, tokens (including delete), issues, send
+        and verify. Every status and every reply body matched, after normalising, except one field:
+        `GET /api/config` returns `analytics_environment` as `"dev"` under `APP_ENV=test` and as `"production"`
+        under `APP_ENV=production`.
+      - So no exchange from a disposable server is evidence of what `analytics_environment` holds on a production
+        server, or of any behaviour that depends on `JWT_SECRET`, `DO_NOT_TRACK` or an email service.
+      - Other feature routes were not compared. For them, the limit stands as stated: the claim covers a server
+        under `APP_ENV=test`, with no `JWT_SECRET`, with `DO_NOT_TRACK=1` and with no email service.
+      - A feature document that finds a difference there names it beside its claim, as decision 13 names outcomes
+        not proven at a bound.
+    - Counterexample: a release whose features passed a live run once, with no stored exchange. Decision 13's gate
+      is not met.
+
+25. **The runs use Testcontainers in CI, with Podman as the engine** (REQ-TESTSRV-003).
+    - **Owner decision, 2026-12-20:** tests against a disposable server start it with Testcontainers in CI, as the
+      owner's `LNSD/terraform-provider-multica` project does.
+    - **Owner decision, 2026-12-20, the owner's added direction:** the container engine is Podman.
+    - **Amendment, Proposed:** the Testcontainers library for Node is used, since the tests are TypeScript run by
+      Vitest. The library enters the project through `package.json`.
+    - **Open: where Podman comes from.** `AGENTS.md` (Tooling) makes the Nix flake the only way a tool enters the
+      project. This record does not choose between Podman from the Nix flake and the Podman that ships on the CI
+      runner's image. No document on record supports a Nix-provided Podman serving Testcontainers on a GitHub-hosted
+      runner. The images have not been run under Podman at all (Open Questions).
+    - **What Testcontainers documents for Podman on Linux:** expose the Podman socket, rootless or rootful, and
+      set `DOCKER_HOST` to the socket path that `podman info` reports (Documented: `testcontainers-node`,
+      `docs/supported-container-runtimes.md`, Podman → Usage → Linux, at `v12.2.3`,
+      `33e8142f04446b94570627bcdd20f7e60c2434aa`).
+    - **Proposed observable for the engine, not yet known to hold:** before starting any container, the job
+      checks that the engine it reached is Podman, and fails if it is not. The check might rest on `DOCKER_HOST`
+      pointing at the Podman socket and on the engine's version reply naming Podman. Whether that reply names
+      Podman, and which engine Testcontainers uses when `DOCKER_HOST` is unset, are open.
+    - **Amendment, Proposed: the job is required for a merge** (REQ-TESTSRV-004). It runs against the two bounds
+      in the range file, which a change moves only on purpose, so a failure comes from the change or from the
+      infrastructure, not from a new upstream release. That does not touch "the claim does not block a merge"
+      (decision 13): the job is not the claim.
+
 ## Consequences
 
 - **The not-read list costs nothing the app needs.** The server is the contract, and every fact a screen needs
@@ -445,6 +739,17 @@ became a gate at runtime would contradict both proposals.
   already do more, or differently, and only the declarations it reports guard against that at runtime.
 - **What stays true:** support at runtime is decided from declarations, as prd-003 and adr-004 propose, and this
   record changes nothing the client sends.
+- **A builder can get a test account without reading upstream** (Amendment). Decision 23 carries the requests,
+  so the test setup is written from this record, and recording an exchange at a bound needs no person to sign in.
+- **CI pulls two upstream images per bound and runs a container engine** (Amendment). Every run depends on
+  `ghcr.io` answering. If the job is required for a merge (decision 25, Proposed), a registry or engine outage
+  blocks merges until it clears.
+- **The test setup depends on routes that neither documentation file names** (Amendment). A change to the
+  sign-in routes at a new release breaks setup before any feature test runs, and is found when the upper bound
+  moves. No exchange can be recorded at that release until the setup is fixed, so the upper bound waits, as
+  decision 18 states for a failing recording.
+- **A live run passing is not a release** (Amendment). The release gate still reads stored exchanges (decisions
+  13 and 24). A green live job and a missing exchange still hold the feature back.
 
 ## Alternatives Considered
 
@@ -460,7 +765,21 @@ became a gate at runtime would contradict both proposals.
   recordings at the bounds.
 - **A recording at the latest patch of every line.** It would prove the middle of the range, but it asks for
   servers nobody has yet: no runnable server per release has been confirmed. Rejected for the two bounds, with
-  the middle inferred; the claim can widen if a test server per release becomes available.
+  the middle inferred; the claim can widen if a test server per release becomes available. **Amendment:** the
+  images at both bounds have now been started (decision 13). The middle releases' images have not, so this stays
+  rejected.
+- **A live run as the claim, instead of stored exchanges** (Amendment). Nothing would be left to read the proof
+  from after the run, and a release would depend on the registry answering on the day of the tag. Rejected:
+  decision 24 keeps the claim on stored exchanges.
+- **A shared, long-lived test server, or a credential kept as a CI secret** (Amendment). `SELF_HOSTING.md` says
+  never to set the fixed code on a publicly reachable instance, and a stored credential is what decision 4 keeps
+  out. Rejected for a server per run (decisions 22 and 4).
+- **Reading the sign-in code from the server log** (Amendment). Upstream documents, at `v0.17.0` only, that codes
+  go to the log when no email service is set, but the setup would then depend on a log line's format. Rejected for
+  the documented fixed code.
+- **The setup's use of a route as that route's proof** (Amendment). Calling a route in setup on every run would
+  stand in for the feature's own recorded exchanges, and no exchange would be read from. Rejected: under decision
+  23 the setup's use establishes no claim, and a feature that claims the same route records its own exchanges.
 - **Sending a newer route and handling its 404.** The 404 is ambiguous, and a write would fail after the user
   acted. Rejected for decision 9.
 - **An analyst who may read the interface code for a behavioural report.** The report would carry into the
@@ -474,15 +793,60 @@ became a gate at runtime would contradict both proposals.
   that it shows a value badly, has no check a review can run. Rejected for values the server accepts
   (decision 11).
 
+## Open Questions
+
+These are open from the amendment of 2026-12-20. None is settled, so no decision rests on them.
+
+- **Podman and Testcontainers.** Every observed run used Docker. These are not observed:
+  - whether the images start under Podman, and under Testcontainers on Podman in CI;
+  - where Podman comes from, the Nix flake or the runner's image (decision 25);
+  - whether Testcontainers' Podman note on its resource reaper applies on Linux. The note sits under a heading
+    about macOS (`testcontainers-node`, `docs/supported-container-runtimes.md`, Known issues, at `v12.2.3`,
+    `33e8142f04446b94570627bcdd20f7e60c2434aa`);
+  - which runner image CI uses.
+- **The bind address (decision 22).** Whether Testcontainers for Node on Podman can publish the backend's port on
+  `127.0.0.1` only, or let the test reach the backend on a network the run created without publishing a port. The
+  second may also depend on whether Podman runs rootless or rootful.
+- **The engine check (decision 25).** Whether the engine's version reply names Podman, and which engine
+  Testcontainers reaches when `DOCKER_HOST` is unset and both engines are installed.
+- **`APP_ENV=test` with no `JWT_SECRET`, `DO_NOT_TRACK=1`, and no email service, on routes not compared.**
+  Decision 24 states the limit observed on 21 requests. Agents, runtimes, members and every other feature route
+  were not compared. On no route was a server with an email service compared with one without, or a server
+  without `DO_NOT_TRACK=1` with one that set it.
+- **The rate-limit settings:** their syntax, their range and what `0` means; whether a larger
+  `RATE_LIMIT_AUTH` raises the limit, since only a lower value was tried; and `RATE_LIMIT_AUTH_VERIFY`, which was
+  not exercised.
+- **Sign-in details not observed:** whether an address is trimmed and lower-cased; the length of the resend
+  window, since only a resend under a second later was tried; how long a code lives; the lockout after repeated
+  wrong codes; and `403` and `500` replies.
+- **The other development values** of `APP_ENV` (`development`, `dev`, `local`), and an empty value, were not run.
+  Nor was a fixed code that is not six digits.
+- **Create workspace, not observed:** whether a slug is lower-cased; which slugs are reserved; how
+  `issue_prefix` is validated; the `403` replies (workspace creation disabled with `DISABLE_WORKSPACE_CREATION`,
+  limited with `WORKSPACE_CREATION_ALLOWED_EMAILS`, or refused to an agent credential); and `500`.
+- **Create token, not observed:** `400` for an unknown scope or a bad `workspace_id`; the `403` replies; and
+  `500`.
+- **That `contents: read` refuses a push and a pull-request create** (decision 24). Not documented on the pages
+  read; the proposed check has not been run.
+- **That a job under `contents: read` alone can store and pass on an artifact** (decision 24). GitHub's pages read
+  are silent. **Settling check, not yet run:** in a throwaway repository, a workflow whose job-level `permissions`
+  is `contents: read` and nothing else. One job uploads an artifact, and a later job in the same run downloads it.
+  The outcome of each step and the runner image are recorded.
+- **Every route by which a value reaches a CI job** (decision 4). The list in decision 4 is not known to be
+  complete.
+- **Credentials and ownership not observed:** the cookie path and its CSRF check; that the creator of a workspace
+  becomes its owner; enforcement of a token's workspace binding and of its scopes; and the token route to renew
+  the current token.
+
 ## Follow-ups, not decisions of this record
 
 - **A route removed, or a value changed in meaning, on a server newer than the upper bound.** Cloud is always
   such a server. No rule in this record depends on it (decision 20). It belongs to prd-003 FR-033 to FR-035 and
   adr-004 decision 16, which cover an added property, an unknown value and an unreadable list item but not a
   route that is gone or a value that now means something else.
-- **Whether a server runs at the lower bound** for decision 13's recordings. The per-release backend image is
-  published for every release in the range; that any of them starts and serves has not been checked. It belongs
-  to the work that builds the recording setup.
+- **Whether a server runs at the lower bound** for decision 13's recordings. **Amendment:** settled for both
+  bounds, which started and served on 2026-12-20 (decision 13). What remains for the work that builds the
+  recording setup is to run them under Podman and Testcontainers (Open Questions).
 - **Whether every route 0.0.1 uses exists at the lower bound.** Only the route groups have been checked. Each
   feature's PRD or ADR establishes its own routes against the lower bound, per decision 9.
 
@@ -595,6 +959,33 @@ those names appear, is not exposure.
 - [ ] Code kept only for older releases is removed only after a merged change raised the lower bound, accepted by
   the owner unless it is the rolling raise
 - [ ] `AGENTS.md` carries the source rule and links this record
+- [ ] A disposable test server runs the bound's `multica-backend` image with at least `DATABASE_URL`, `APP_ENV=test`
+  and `DO_NOT_TRACK=1`, with no `JWT_SECRET`, no email service and `PORT` unset, on an empty
+  `pgvector/pgvector:pg17` database, and it is removed at the end. Its only other setting is one this record
+  proposes, today `RATE_LIMIT_AUTH`
+- [ ] Nothing outside the run's machine reaches the disposable server. Not checkable until the bind-address question
+  of decision 22 closes
+- [ ] The fixed code is generated at run time. No six-digit literal in the repository is passed as
+  `MULTICA_DEV_VERIFICATION_CODE`
+- [ ] Before testing, the run compares the full 40-character `commit` from `GET /health` with the bound's SHA in
+  the range file, and fails on any difference
+- [ ] Test setup gets its account by send, then verify with the fixed code. It uses a fresh address under a name
+  reserved by RFC 2606 or RFC 6761 and a fresh slug each time, and creates the workspace and token with the
+  requests of decision 23
+- [ ] No sign-in code, JWT or `mul_` value is in the repository or its history. Nothing in the effective
+  configuration of the job that starts disposable servers supplies a secret other than the automatic `GITHUB_TOKEN`.
+  That configuration includes workflow- and job-level `env` and what is passed to reusable workflows and actions.
+  Neither the job nor any workflow that calls it uses `secrets: inherit`, and the job selects no `environment`
+- [ ] The job that starts disposable servers sets `permissions` explicitly to `contents: read` and no other
+  permission. A person or a separate workflow opens the pull request that adds its recorded exchanges. The run
+  artifact as the handoff waits for the check in Open Questions
+- [ ] No feature's compatibility claim cites decision 23 or a live run as its evidence, and no release relies on a
+  live run in place of stored exchanges
+- [ ] An exchange recorded against a disposable server names its bound by tag and full SHA. It names every setting
+  that differs from upstream's defaults: at least the five of decision 24, and `DATABASE_URL`. It never gives the
+  code's value or the value of `DATABASE_URL`. It reaches main only through a reviewed change
+- [ ] Tests against a disposable server use Testcontainers in CI, with Podman as the engine. Whether the engine is
+  Podman is not checkable until the engine-check question of decision 25 closes
 
 ## References
 
