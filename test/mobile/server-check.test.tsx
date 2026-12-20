@@ -504,3 +504,33 @@ describe('a server missing one declaration', () => {
     expect(stub.asked).toEqual([configUrl]);
   });
 });
+
+describe('a server whatever version it reports', () => {
+  test.each([
+    ['a release below the supported range', '0.14.0', 'Version: 0.14.0'],
+    ['a release above the supported range', '0.99.0', 'Version: 0.99.0'],
+    ['no version', undefined, 'Version: not reported'],
+  ])('is accepted when it reports %s', async (_, serverVersion, shown) => {
+    //* Given
+    const {
+      server_version: _version,
+      issue_blockers_supported: _blockers,
+      ...declarations
+    } = config('0.0.0');
+    stub.answer = () =>
+      json(
+        200,
+        serverVersion === undefined
+          ? declarations
+          : { ...declarations, server_version: serverVersion },
+      );
+
+    //* When
+    await openServerCheck();
+
+    //* Then
+    expect(await screen.findByText(shown)).toBeOnTheScreen();
+    expect(screen.getAllByText(tooOldText)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});

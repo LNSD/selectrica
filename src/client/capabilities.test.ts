@@ -272,4 +272,28 @@ describe('the server capabilities', () => {
         });
       }),
   );
+
+  it.effect.each([
+    ['a release below the supported range', '0.14.0'],
+    ['a release above the supported range', '0.99.0'],
+  ] as const)('report the same support for %s as for no reported version', ([_, version]) =>
+    Effect.gen(function* () {
+      //* Given
+      const { issue_blockers_supported: _removed, ...config } = cloudConfig;
+      const unversioned = yield* withConfig(config);
+      const versioned = yield* withConfig({ ...config, server_version: version });
+
+      //* When
+      const without = yield* ServerCapabilities.use((s) => s.current).pipe(
+        Effect.provide(unversioned.services),
+      );
+      const withVersion = yield* ServerCapabilities.use((s) => s.current).pipe(
+        Effect.provide(versioned.services),
+      );
+
+      //* Then
+      expect(withVersion.supports).toStrictEqual(without.supports);
+      expect(without.supports).toStrictEqual({ ...allSupported, issue_blockers_supported: false });
+    }),
+  );
 });
