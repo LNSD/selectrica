@@ -1,0 +1,4 @@
+{
+  "lower": { "tag": "v0.15.0", "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd" },
+  "upper": { "tag": "v0.17.0", "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e" }
+}
