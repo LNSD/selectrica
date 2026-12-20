@@ -162,7 +162,10 @@ record that became a gate at runtime would contradict those proposals.
      that takes a value from the site states the URL and the date it was read. Decision 2 is unchanged: this allows
      what a browser receives from the public site, never the upstream interface code in the repository.
    - **Advisor-settled, within the owner's 2026-12-20 answers:** the permission covers the public site only; the
-     signed-in web app's delivered HTML and CSS are not an allowed source.
+     web app's delivered HTML and CSS, signed in or signed out, are not an allowed source. Observing the web app as
+     a user stays an allowed source for its look, by eye: a document may describe what the screen shows, and takes
+     no exact value (a colour code, a size, or a typeface or icon-set name not recognisable on the screen by eye)
+     from it.
    - Example: "`GET /api/config` omits `server_version` on Cloud, read at `1d0a818` in
      `server/internal/handler/config.go`" is admissible. Counterexample: "the upstream web app shows the inbox
      as a list", read from its source, is not; seen in a browser as a user, it is.
@@ -934,8 +937,11 @@ those names appear, is not exposure.
   or counts
 - [ ] Every fact a document takes from `server/` is cited with the commit it was read at
 - [ ] Every value a document takes from the public Multica site is a colour value, a typeface's name or the name of
-  an icon set, stated with the URL and the date read; no font file or icon artwork comes from the site, and no icon
-  without an open licence is used
+  an icon set with an open licence, stated with the URL of a public-site page outside the web app and the date read;
+  no such value comes from a web-app page's HTML or CSS, signed in or signed out, including sign-in, and no
+  document gives an exact value (a colour code, a size, or a typeface or icon-set name not recognisable on the
+  screen by eye) for the web app's look; no font file or icon artwork comes from the site, and no icon without an
+  open licence is used
 - [ ] Code takes contract facts from `docs/arch/` or recorded fixtures, never from upstream source
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
 - [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except the README
