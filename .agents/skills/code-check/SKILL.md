@@ -56,8 +56,9 @@ hand-fix it. Re-run `/code-format` if fixes changed source.
 just check-releases
 ```
 Runs `scripts/server-releases.ts`, which parses `src/client/` without running it and fails for a call, schema,
-capability flag, header or failure code with no `@server` entry. Run it when `src/client/` changed; the notation is
-the code rule `module-client-server-release`.
+capability flag, header or failure code with no `@server` entry, and for a call whose route arrived after the
+lower bound in `multica-releases.json` unless a `@server covered by` entry names the declaration covering it.
+Run it when `src/client/` changed; the notation is the code rule `module-client-server-release`.
 
 ### Supported release range
 ```bash

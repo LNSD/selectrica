@@ -25,6 +25,20 @@ field, an enum value or a parameter carries a tag of its own only when it arrive
 or route it belongs to. A recorded release is documentation: no code reads it, compares it with the server's
 version or shows it.
 
+A call uses a route only if the route exists at the lower bound of the supported range, or a server declaration
+covers it (adr-006 decision 9, REQ-COMPAT-007). `just check-releases` reads the lower bound from
+`multica-releases.json` (decision 16, REQ-PIN-007) and compares each call's recorded release with it, "present by"
+entries included:
+
+- a release at or below the lower bound passes, so raising the bound allows a newer call with no edit to the code;
+- a later release fails, naming the call, its release and the lower bound, unless the call carries
+  `@server covered by \`<declaration>\` in docs/arch/<document>.md`: the server declaration that covers the route
+  and the document that maps the declaration to it. The check requires both, and that the document exists; the
+  document's review judges the mapping.
+
+Only calls are compared. A later capability flag, header or failure code is not a failure: the client works
+without it, and its tag says since when it can appear.
+
 `just check-releases` parses the source, never runs it, and fails for a part with no tag or a malformed one. It
 finds a part by its form, so write each part in that form:
 
@@ -52,6 +66,15 @@ const inProject = (projectId: string) => HttpClientRequest.setHeader(projectIdHe
 ```
 
 ```ts
+// ✅ Good — the route is newer than the lower bound, and a declaration a document maps to it covers it.
+/**
+ * @server since Multica v0.16.0
+ * @server covered by `inbox_snooze_supported` in docs/arch/prd-NNN-inbox.md
+ */
+const snooze = HttpClientRequest.post('/api/inbox/snooze');
+```
+
+```ts
 // ✅ Good — the flag arrived after the reply it sits in, so it carries its own entry.
 /** @server since Multica v0.2.0 */
 const ProjectConfig = Schema.Struct({
@@ -67,6 +90,9 @@ Before committing code, verify:
 - [ ] Each new call, schema, capability flag, header and failure code is written in the form the check finds
 - [ ] Its `@server` tag names the Multica release with the product name, "since" when confirmed and "present
       by … , unconfirmed" with its evidence otherwise
+- [ ] Each new call's release is at or below the lower bound in `multica-releases.json`, or the call carries
+      `@server covered by \`<declaration>\` in docs/arch/<document>.md` naming the declaration and the document
+      that maps it to the route
 - [ ] A field, enum value or parameter carries its own tag only when it arrived later than its shape or route
 - [ ] A deprecation is tagged only where the server marks it, with what replaces it or "no replacement"
 - [ ] No `@since` or `@deprecated` tag describes a server part, and no code reads a recorded release
@@ -76,3 +102,5 @@ Before committing code, verify:
 
 - [adr-004-multica-client](../arch/adr-004-multica-client.md) - Foundation: Decision 29, what is recorded and
   what an entry means
+- [adr-006-clean-room-compatibility](../arch/adr-006-clean-room-compatibility.md) - Decision 9, a route at the
+  lower bound or covered by a declaration; decision 16, the range file
