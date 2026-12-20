@@ -65,6 +65,11 @@ export *EXTRA_FLAGS:
 check-releases:
     node .agents/skills/code-check/scripts/server-releases.ts
 
+# Fail when multica-releases.json, the supported Multica release range, is wrong (adr-006 decisions 14 to 16, 20)
+[group: 'check']
+check-release-range:
+    node .agents/skills/code-check/scripts/release-range.ts
+
 # Run every generator whose output is committed. None yet: add each new generator here.
 [group: 'check']
 gen:

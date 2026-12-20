@@ -1,7 +1,7 @@
 ---
 name: code-check
 description: Type-check and lint TypeScript code after changes. Use after editing .ts or .tsx files, when user mentions type errors, linting, Biome warnings, dependency versions, or before commits/PRs. Prefers IDE diagnostics when available, then runs `just check` (tsc) and `just lint` (Biome).
-allowed-tools: Bash(just check:*) Bash(just lint:*) Bash(just check-releases) Bash(just check-deps:*) Bash(just export:*) mcp__ide__getDiagnostics LSP
+allowed-tools: Bash(just check:*) Bash(just lint:*) Bash(just check-releases) Bash(just check-release-range) Bash(just check-deps:*) Bash(just export:*) mcp__ide__getDiagnostics LSP
 ---
 
 # Code Checking Skill
@@ -59,6 +59,16 @@ Runs `scripts/server-releases.ts`, which parses `src/client/` without running it
 capability flag, header or failure code with no `@server` entry. Run it when `src/client/` changed; the notation is
 the code rule `module-client-server-release`.
 
+### Supported release range
+```bash
+just check-release-range
+```
+Runs `scripts/release-range.ts`, which fails when `multica-releases.json` does not hold exactly a lower and an upper
+bound, each a tag and full SHA of a published, non-draft, non-prerelease release of `multica-ai/multica`, when the
+lower bound is not a `.0` release, or when a bound's tag or SHA is written in code under `src/` outside comments,
+tests and fixtures (adr-006 decisions 14 to 16 and 20). It calls the GitHub API; set `GITHUB_TOKEN` to lift the rate
+limit. Run it when `multica-releases.json` changed.
+
 ### Dependency versions
 ```bash
 just check-deps
@@ -100,7 +110,7 @@ Before considering a task complete: `just check` and `just lint` MUST pass with 
 
 These commands can run without user permission:
 - `mcp__ide__getDiagnostics` and `LSP` operations — read-only.
-- `just check`, `just lint`, `just lint --write`, `just check-releases`, `just check-deps`, `just export`.
+- `just check`, `just lint`, `just lint --write`, `just check-releases`, `just check-release-range`, `just check-deps`, `just export`.
 
 ## Next Steps
 

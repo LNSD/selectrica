@@ -5,6 +5,7 @@
 # lint:  the code passes the lint rules (biome).
 # deps:  the dependency versions match the Expo SDK's expected versions.
 # releases: each part of the server's contract in src/client/ carries a recorded Multica release.
+# release-range: multica-releases.json holds two published Multica releases at their recorded commits.
 # gen:   the generated code is committed and matches what its generators produce.
 name: check
 on:
@@ -101,6 +102,25 @@ jobs:
 
       - name: Check each part of the server's contract has a recorded release
         run: nix develop -c just check-releases
+
+  release-range:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: Install dependencies
+        run: nix develop -c just install
+
+      - name: Check the supported Multica release range
+        env:
+          # Lifts GitHub's anonymous API rate limit; the check only reads public releases.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: nix develop -c just check-release-range
 
   gen:
     runs-on: ubuntu-latest
