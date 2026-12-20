@@ -109,6 +109,18 @@ as `*.test.tsx` with `vitest-native`. Tests import from `vitest`, never call `je
 Maestro runs device journeys in `test/android/`. `/android-loop` is the one
 command for checking a change on an Android target, for Builder and Verifier alike.
 
+When `nix` is not on PATH, an agent shell may simply have skipped the Nix profile. Check the default profile
+before reporting Nix missing, and use it for the current shell:
+
+```bash
+command -v nix || { [ -x /nix/var/nix/profiles/default/bin/nix ] && export PATH="/nix/var/nix/profiles/default/bin:$PATH"; }
+command -v nix || echo "Nix is not installed: install it (https://nixos.org/download), then open a new shell" >&2
+```
+
+Report Nix missing only when the second check fails. An empty `adb devices` list before `/android-loop` starts
+does not mean the emulator is missing: the loop boots this worktree's emulator itself and stops it when it
+exits. Report a target problem only when the loop fails at `android-target`.
+
 ### Tooling
 
 Use the latest stable release of the standard tooling for Expo and React Native development, and get every
