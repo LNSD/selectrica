@@ -13,7 +13,7 @@ its own, named after the kind, which adds its sections and vocabulary on top of 
 
 ## 1. What the Corpus Holds
 
-The corpus in `docs/arch/` holds the documents written **before and while** a feature is built: what it must do,
+The corpus in `docs/arch/` holds the documents written **before and while** a release is built: what it must do,
 how it is built, and the decisions taken on the way. Each document is one kind, and its kind is the prefix of its
 filename. What shipped is described in `docs/feat/`, and how the code is written in `docs/code/`. An architecture
 document restates neither. It may link the code rules, and it never links a feat doc: a feat doc links the
@@ -22,7 +22,7 @@ architecture documents behind it, and the link goes that way only.
 **What binds code is the document's kind and status.** A kind's namespace spec says whether its
 accepted documents bind code; where they do, an accepted document binds like any code rule in `docs/code/`, loaded by
 its frontmatter trigger and checked by its checklist. Any other document records what was required or decided,
-and binds nothing. Once a feature ships, its feat doc is the authority on its behaviour.
+and binds nothing. Once a feature ships, its merged implementation and tests establish its behaviour, and its feat doc describes it.
 
 ## 2. Naming
 
