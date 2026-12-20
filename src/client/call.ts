@@ -1,4 +1,14 @@
-import { DateTime, Duration, Effect, Fiber, Option, Random, Schedule, Schema } from 'effect';
+import {
+  DateTime,
+  Duration,
+  Effect,
+  Fiber,
+  Option,
+  Random,
+  type Redacted,
+  Schedule,
+  Schema,
+} from 'effect';
 import { HttpClient, type HttpClientError, HttpClientRequest } from 'effect/http';
 import { Credential, RefusedCredential } from './credential';
 import {
@@ -87,6 +97,16 @@ export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Sc
   });
 
 /**
+ * Sends the credential as `Authorization: Bearer`, kept redacted.
+ *
+ * @server since Multica v0.1.8
+ */
+const authorizationHeader = (
+  request: HttpClientRequest.HttpClientRequest,
+  token: Redacted.Redacted<string>,
+) => HttpClientRequest.bearerToken(request, token);
+
+/**
  * `read` with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
  * stamped with the credential the request was sent under (adr-004 decision 13). A 503 from the credential check is
  * a server problem and signals nothing (FR-018).
@@ -102,7 +122,7 @@ export const readSignedIn = <A>(
       yield* refused.signal(sentUnder);
       return yield* Effect.fail(new ClientFailure({ failure: signedOut }));
     }
-    return yield* read(HttpClientRequest.bearerToken(request, sentUnder.value), schema).pipe(
+    return yield* read(authorizationHeader(request, sentUnder.value), schema).pipe(
       Effect.tapError((error) =>
         error.failure.kind === 'signed-out' ? refused.signal(sentUnder) : Effect.void,
       ),

@@ -60,6 +60,11 @@ check-deps:
 export *EXTRA_FLAGS:
     pnpm exec expo export --platform all {{EXTRA_FLAGS}}
 
+# Fail when a part of the server's contract in src/client/ has no recorded Multica release (adr-004 decision 29)
+[group: 'check']
+check-releases:
+    node .agents/skills/code-check/scripts/server-releases.ts
+
 # Run every generator whose output is committed. None yet: add each new generator here.
 [group: 'check']
 gen:

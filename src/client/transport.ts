@@ -7,9 +7,19 @@ export class ClientIdentity extends Context.Service<
   { readonly version: string; readonly os: 'ios' | 'android' }
 >()('client/ClientIdentity') {}
 
+/** @server since Multica v0.2.14 */
+const platformHeader = 'X-Client-Platform';
+/** @server since Multica v0.2.14 */
+const versionHeader = 'X-Client-Version';
+/** @server since Multica v0.2.14 */
+const osHeader = 'X-Client-OS';
+/** @server since Multica v0.4.2 */
+const replyFormsHeader = 'X-Client-Capabilities';
+
 /**
  * The reply forms the client can process, sent as `X-Client-Capabilities` (adr-004 decision 4). A feature that
- * processes a newer form adds its token here when it lands. While the list is empty the header is not sent.
+ * processes a newer form adds its token here when it lands, with the Multica release that honours it in a
+ * `@server` tag beside it. While the list is empty the header is not sent.
  */
 export const replyForms: ReadonlyArray<string> = [];
 
@@ -20,10 +30,10 @@ export const transport = Layer.effect(
     const identity = yield* ClientIdentity;
     const client = yield* HttpClient.HttpClient;
     const headers: Record<string, string> = {
-      'X-Client-Platform': 'mobile',
-      'X-Client-Version': identity.version,
-      'X-Client-OS': identity.os,
-      ...(replyForms.length > 0 ? { 'X-Client-Capabilities': replyForms.join(',') } : {}),
+      [platformHeader]: 'mobile',
+      [versionHeader]: identity.version,
+      [osHeader]: identity.os,
+      ...(replyForms.length > 0 ? { [replyFormsHeader]: replyForms.join(',') } : {}),
     };
     // Decision 2: trace propagation is off for every request, so no `b3` or `traceparent` header is sent.
     return client.pipe(

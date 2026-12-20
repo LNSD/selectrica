@@ -27,15 +27,28 @@ export interface Capabilities {
 
 const flag = Schema.optionalKey(Schema.Boolean);
 
-// Unknown properties, `feature_flags` among them, are dropped by the decode (decision 16, FR-033).
+/**
+ * The reply of `GET /api/config`. Unknown properties, `feature_flags` among them, are dropped by the decode
+ * (decision 16, FR-033).
+ *
+ * @server since Multica v0.2.0
+ */
 const ServerConfig = Schema.Struct({
+  /** @server since Multica v0.4.2 */
   server_version: Schema.optionalKey(Schema.String),
+  /** @server since Multica v0.4.30 */
   local_worktree_supported: flag,
+  /** @server since Multica v0.4.35 */
   agent_conversation_starters_supported: flag,
+  /** @server since Multica v0.11.0 */
   webhook_payload_conditions_supported: flag,
+  /** @server since Multica v0.5.2 */
   issue_create_properties_supported: flag,
+  /** @server since Multica v0.13.0 */
   issue_blockers_supported: flag,
+  /** @server since Multica v0.4.44 */
   comment_delete_keep_replies_supported: flag,
+  /** @server since Multica v0.10.0 */
   issue_batch_ops_supported: flag,
 });
 
@@ -49,6 +62,8 @@ const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
 /**
  * One read of `GET /api/config`, needing no credential. Only for the development proof screen, which needs a refresh
  * that can fail beside content; screens learn capabilities from `ServerCapabilities` (decision 15).
+ *
+ * @server since Multica v0.2.0
  */
 export const readCapabilities = read(HttpClientRequest.get('/api/config'), ServerConfig).pipe(
   Effect.map(toCapabilities),

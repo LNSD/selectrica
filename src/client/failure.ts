@@ -50,7 +50,31 @@ export const FeatureOffCodes = Context.Reference<ReadonlySet<string>>(
   },
 );
 
-const ErrorBody = Schema.Struct({ code: Schema.optionalKey(Schema.String) });
+/** @server since Multica v0.14.1 */
+const accountDeletedCode = 'account_deleted';
+/** @server since Multica v0.14.0 */
+const accessNotAllowedCode = 'access_not_allowed';
+
+/**
+ * Read only on a 429; response header keys are lower case.
+ *
+ * @server since Multica v0.17.0
+ */
+const retryAfterHeader = 'retry-after';
+
+/**
+ * The error body, `{"error": <sentence>}`; only its `code` is read.
+ *
+ * @server since Multica v0.1.8
+ */
+const ErrorBody = Schema.Struct({
+  /**
+   * @server present by Multica v0.14.0, unconfirmed (evidence record "How the Multica API works", revision 13,
+   * section "The entry of each part the client defines today")
+   */
+  code: Schema.optionalKey(Schema.String),
+});
+
 const decodeErrorBody = Schema.decodeUnknownOption(ErrorBody);
 
 // The body is read as JSON whatever its Content-Type; a body that cannot be read leaves the status to decide.
@@ -65,7 +89,7 @@ const readCode = (response: HttpClientResponse.HttpClientResponse) =>
 // Only `Retry-After` in whole seconds states a wait; X-RateLimit-Requests-Reset is not read (decision 12).
 const retryAt = (response: HttpClientResponse.HttpClientResponse) =>
   Effect.gen(function* () {
-    const header = response.headers['retry-after'];
+    const header = response.headers[retryAfterHeader];
     if (header === undefined || !/^\d+$/.test(header.trim())) return Option.none<DateTime.Utc>();
     const now = yield* DateTime.now;
     return Option.some(DateTime.add(now, { seconds: Number(header.trim()) }));
@@ -83,7 +107,7 @@ const fromFailureStatus = (
     const status = response.status;
     if (status === 401) {
       const code = yield* readCode(response);
-      return Option.contains(code, 'account_deleted')
+      return Option.contains(code, accountDeletedCode)
         ? { kind: 'not-allowed', reason: 'account-deleted', nextStep: 'none' }
         : { kind: 'signed-out', nextStep: 'sign-in-again' };
     }
@@ -91,7 +115,7 @@ const fromFailureStatus = (
       const code = yield* readCode(response);
       // adr-004 decision 11 at f04ee84: a 403 is a feature turned off only for a listed code; any other 403,
       // coded or not, is not allowed (HYP-001, DEF-002).
-      if (Option.contains(code, 'access_not_allowed'))
+      if (Option.contains(code, accessNotAllowedCode))
         return { kind: 'not-allowed', reason: 'not-allowed-on-server', nextStep: 'none' };
       const featureOffCodes = yield* FeatureOffCodes;
       if (Option.exists(code, (value) => featureOffCodes.has(value)))
