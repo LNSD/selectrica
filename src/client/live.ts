@@ -1,4 +1,5 @@
 import {
+  Clock,
   Context,
   Data,
   Deferred,
@@ -21,6 +22,7 @@ import { accessNotAllowedCode, accountDeletedCode, type Failure } from './failur
 import { parameters } from './parameters';
 import type { ClientServices } from './runtime';
 import { Server } from './server';
+import { appMoves, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
 import { readWorkspaces } from './workspaces';
 
@@ -49,10 +51,26 @@ const stopEndsOn: Readonly<Record<StopReason, ReadonlySet<StopEnd>>> = {
   'not-allowed-on-server': new Set(['sign-in', 'server-change']),
 };
 
-/** What the connection should do: the workspace to hold it for, and the stop that keeps it closed. */
+/**
+ * What the connection should do: the workspace to hold it for, the stop that keeps it closed, and whether the
+ * client closed it in the background, which only a return to the foreground reopens (decision 23).
+ */
 interface Control {
   readonly workspace: Option.Option<string>;
   readonly stop: Option.Option<StopReason>;
+  readonly closedInBackground: boolean;
+}
+
+/** A connection the server accepted, as the rest of the client may touch it. */
+interface Link {
+  /** Stops the regular pings (decision 23). */
+  readonly pause: Effect.Effect<void>;
+  /**
+   * Pings at once (decision 21): true on the `pong`, after which the regular pings resume; false when none arrives
+   * within PAR-007, which drops the connection. A miss on a return to the foreground ends the connection with
+   * `redialAtOnce` (decision 23).
+   */
+  readonly probe: (onReturn: boolean) => Effect.Effect<boolean>;
 }
 
 /**
@@ -199,6 +217,10 @@ const connectOnce = (options: {
   readonly consumer: (typeof LiveUpdates)['Service'];
   /** Runs once, when `auth_ack` arrives. */
   readonly onAccepted: Effect.Effect<void>;
+  /** Holds the connection while the server accepts it. */
+  readonly link: Ref.Ref<Option.Option<Link>>;
+  /** Whether the app is in the foreground, where the regular pings run (decision 22). */
+  readonly inForeground: Effect.Effect<boolean>;
 }) =>
   Effect.gen(function* () {
     const socket = yield* Socket.makeWebSocket(options.url, {
@@ -238,9 +260,11 @@ const connectOnce = (options: {
       }),
     );
 
-    const pinger = Effect.forever(
+    // A missing pong drops the connection, whichever ping it answered.
+    const dead = yield* Deferred.make<void, Dropped>();
+    const missedOnReturn = yield* Ref.make(false);
+    const probe = (onReturn: boolean) =>
       Effect.gen(function* () {
-        yield* Effect.sleep(parameters.pingInterval);
         const answered = yield* Deferred.make<void>();
         yield* Ref.set(pong, Option.some(answered));
         yield* writer.write(pingFrame);
@@ -250,19 +274,55 @@ const connectOnce = (options: {
             orElse: () => Effect.fail(new Dropped()),
           }),
         );
-      }),
+      }).pipe(
+        Effect.as(true),
+        Effect.catch(() =>
+          Ref.set(missedOnReturn, onReturn).pipe(
+            Effect.andThen(Deferred.fail(dead, new Dropped())),
+            Effect.as(false),
+          ),
+        ),
+      );
+
+    const pings = yield* FiberHandle.make<void, never>();
+    const pingRegularly = FiberHandle.run(
+      pings,
+      Effect.forever(
+        Effect.andThen(
+          Effect.sleep(parameters.pingInterval),
+          // A miss has already failed `dead`, which ends the run, so the loop only has to stop.
+          Effect.flatMap(probe(false), (answered) => (answered ? Effect.void : Effect.never)),
+        ),
+      ),
     );
+    const link: Link = {
+      pause: FiberHandle.clear(pings),
+      probe: (onReturn) =>
+        Effect.gen(function* () {
+          yield* FiberHandle.clear(pings);
+          const answered = yield* probe(onReturn);
+          if (answered) yield* pingRegularly;
+          return answered;
+        }),
+    };
 
     const run = Effect.gen(function* () {
       const pull = yield* handshake;
+      if (yield* options.inForeground) yield* pingRegularly;
+      yield* Ref.set(options.link, Option.some(link));
       yield* options.onAccepted;
-      yield* Effect.raceFirst(Effect.forever(Effect.flatMap(pull, handle)), pinger);
+      yield* Effect.raceFirst(Effect.forever(Effect.flatMap(pull, handle)), Deferred.await(dead));
     });
 
     // Decision 20 classifies an end by its last error frame only, so every way the run fails (a close, a socket
     // error, the connect limit, a missing pong) counts as the same drop.
-    yield* Effect.ignore(run);
-    return { acked: yield* Ref.get(acked), lastError: yield* Ref.get(lastError) };
+    yield* Effect.ignore(run).pipe(Effect.ensuring(Ref.set(options.link, Option.none())));
+    return {
+      acked: yield* Ref.get(acked),
+      lastError: yield* Ref.get(lastError),
+      /** The ping on a return got no `pong`: dial at once and stay connecting (decision 23). */
+      redialAtOnce: yield* Ref.get(missedOnReturn),
+    };
   }).pipe(Effect.scoped);
 
 export const layer = Layer.effect(
@@ -274,15 +334,25 @@ export const layer = Layer.effect(
     const identity = yield* ClientIdentity;
     const consumer = yield* LiveUpdates;
     const makeSocket = yield* Socket.WebSocketConstructor;
+    const signals = yield* DeviceSignals;
     const services = yield* Effect.context<ClientServices>();
 
     const shown = yield* SubscriptionRef.make(Option.none<LiveState>());
     const show = (state: LiveState) => SubscriptionRef.set(shown, Option.some(state));
-    const control = yield* Ref.make<Control>({ workspace: Option.none(), stop: Option.none() });
+    const control = yield* Ref.make<Control>({
+      workspace: Option.none(),
+      stop: Option.none(),
+      closedInBackground: false,
+    });
     const runner = yield* FiberHandle.make<void, never>();
     const pauseTimer = yield* FiberHandle.make<void, never>();
     const wake = yield* Ref.make(Option.none<Deferred.Deferred<void>>());
     const lock = yield* Semaphore.make(1);
+    const link = yield* Ref.make(Option.none<Link>());
+    const foreground = yield* Ref.make(true);
+    const backgroundAt = yield* Ref.make(0);
+    const graceTimer = yield* FiberHandle.make<void, never>();
+    const probing = yield* FiberHandle.make<void, never>();
 
     // Called only from the runner fiber, as its last step. It needs no lock: `transition` takes the lock and
     // interrupts the runner, and awaits it, before it reads or writes `control`, so the two never interleave.
@@ -310,6 +380,11 @@ export const layer = Layer.effect(
       }),
     );
 
+    // Ends the back-off wait at once, if the client is waiting; a dial in flight is left alone (decision 21).
+    const wakeNow = Effect.flatMap(Ref.get(wake), (waiting) =>
+      Option.isSome(waiting) ? Deferred.succeed(waiting.value, undefined) : Effect.void,
+    );
+
     // Waits out the back-off, or less when the user asks to reconnect now.
     const waitToReconnect = (delay: Duration.Duration) =>
       Effect.gen(function* () {
@@ -335,6 +410,8 @@ export const layer = Layer.effect(
             token: sentUnder.value,
             consumer,
             onAccepted: accepted,
+            link,
+            inForeground: Ref.get(foreground),
           }).pipe(Effect.provideService(Socket.WebSocketConstructor, makeSocket));
           if (end.acked) {
             attempt = 0;
@@ -345,6 +422,7 @@ export const layer = Layer.effect(
             if (reason.value === 'signed-out') yield* refused.signal(sentUnder);
             return yield* stop(reason.value);
           }
+          if (end.redialAtOnce) continue;
           yield* dropped;
           if (endsBeforeAck > 0 && endsBeforeAck % parameters.classifyEvery === 0) {
             // The workspace list signals a refused credential itself.
@@ -359,20 +437,100 @@ export const layer = Layer.effect(
 
     // Every change of what the connection should do: the old connection is closed, and awaited, before the next
     // dial, so two sockets are never open and no frame from the old one reaches the consumer (FR-052).
-    const transition = (update: (c: Control) => Control) =>
-      lock.withPermit(
-        Effect.gen(function* () {
-          yield* FiberHandle.clear(runner);
-          yield* FiberHandle.clear(pauseTimer);
-          const next = yield* Ref.updateAndGet(control, update);
-          if (Option.isNone(next.workspace))
-            return yield* SubscriptionRef.set(shown, Option.none());
-          if (Option.isSome(next.stop))
-            return yield* show({ state: 'stopped', reason: next.stop.value });
-          yield* show({ state: 'connecting' });
-          yield* FiberHandle.run(runner, supervise(next.workspace.value));
-        }),
-      );
+    // Runs only under the lock.
+    const change = (update: (c: Control) => Control) =>
+      Effect.gen(function* () {
+        yield* FiberHandle.clear(probing);
+        yield* FiberHandle.clear(runner);
+        yield* FiberHandle.clear(pauseTimer);
+        const next = yield* Ref.updateAndGet(control, update);
+        if (Option.isNone(next.workspace)) return yield* SubscriptionRef.set(shown, Option.none());
+        if (Option.isSome(next.stop))
+          return yield* show({ state: 'stopped', reason: next.stop.value });
+        // Closed in the background: the return to the foreground dials.
+        if (next.closedInBackground) return;
+        yield* show({ state: 'connecting' });
+        yield* FiberHandle.run(runner, supervise(next.workspace.value));
+      });
+
+    const transition = (update: (c: Control) => Control) => lock.withPermit(change(update));
+
+    // Whether a signal may act: a workspace is open, live updates are not stopped, and the connection was not
+    // closed in the background (decision 21).
+    const live = Effect.map(
+      Ref.get(control),
+      (c) => Option.isSome(c.workspace) && Option.isNone(c.stop) && !c.closedInBackground,
+    );
+
+    // Decision 21: a network change pings a connection that looks open, and dials one that is down. The pings
+    // stop in the background (decision 23), so a change there waits for the return.
+    const networkChanged = lock.withPermit(
+      Effect.gen(function* () {
+        if (!(yield* Ref.get(foreground)) || !(yield* live)) return;
+        const open = yield* Ref.get(link);
+        if (Option.isNone(open)) return yield* wakeNow;
+        // A burst of changes sends one ping.
+        yield* FiberHandle.run(probing, Effect.asVoid(open.value.probe(false)), {
+          onlyIfMissing: true,
+        });
+      }),
+    );
+
+    // Decision 23: record the time, stop the pings and start the grace timer.
+    const wentToBackground = lock.withPermit(
+      Effect.gen(function* () {
+        yield* Ref.set(foreground, false);
+        yield* Ref.set(backgroundAt, yield* Clock.currentTimeMillis);
+        yield* FiberHandle.clear(probing);
+        const open = yield* Ref.get(link);
+        if (Option.isSome(open)) yield* open.value.pause;
+        yield* FiberHandle.run(
+          graceTimer,
+          Effect.andThen(
+            Effect.sleep(parameters.gracePeriod),
+            transition((c) => ({ ...c, closedInBackground: true })),
+          ),
+        );
+      }),
+    );
+
+    // Decision 23: on a return the wall clock decides, not the timer, and the state is connecting until the
+    // server accepts the connection, by `auth_ack` or by the `pong` to the immediate ping.
+    const returned = lock.withPermit(
+      Effect.gen(function* () {
+        yield* Ref.set(foreground, true);
+        yield* FiberHandle.clear(graceTimer);
+        const timeAway = Duration.millis(
+          (yield* Clock.currentTimeMillis) - (yield* Ref.get(backgroundAt)),
+        );
+        const c = yield* Ref.get(control);
+        // A stop outlives the background (SC-010): `change` dials nothing while stopped. Otherwise the old socket
+        // is closed, and awaited, before the dial, so none of its frames reaches the consumer.
+        if (
+          Option.isNone(c.workspace) ||
+          Option.isSome(c.stop) ||
+          c.closedInBackground ||
+          Duration.isGreaterThanOrEqualTo(timeAway, parameters.gracePeriod)
+        )
+          return yield* change((previous) => ({ ...previous, closedInBackground: false }));
+        yield* FiberHandle.clear(pauseTimer);
+        yield* show({ state: 'connecting' });
+        const open = yield* Ref.get(link);
+        if (Option.isNone(open)) return yield* wakeNow;
+        const probe = open.value.probe(true);
+        yield* FiberHandle.run(
+          probing,
+          Effect.flatMap(probe, (answered) => (answered ? accepted : Effect.void)),
+        );
+      }),
+    );
+
+    yield* Effect.forkScoped(Stream.runForEach(signals.networkChanges, () => networkChanged));
+    yield* Effect.forkScoped(
+      Stream.runForEach(appMoves(signals.appPhases), (move) =>
+        move === 'return' ? returned : wentToBackground,
+      ),
+    );
 
     const endStop =
       (event: StopEnd) =>
@@ -383,7 +541,7 @@ export const layer = Layer.effect(
     // server is chosen (FR-082).
     yield* Effect.forkScoped(
       Stream.runForEach(Stream.drop(server.sessions, 1), () =>
-        transition(() => ({ workspace: Option.none(), stop: Option.none() })),
+        transition((c) => ({ ...c, workspace: Option.none(), stop: Option.none() })),
       ),
     );
 
@@ -392,6 +550,7 @@ export const layer = Layer.effect(
       changes: SubscriptionRef.changes(shown),
       open: (workspaceId) =>
         transition((c) => ({
+          ...c,
           workspace: Option.some(workspaceId),
           stop: endStop('workspace-chosen')(c.stop),
         })),
@@ -400,8 +559,7 @@ export const layer = Layer.effect(
       reconnectNow: Effect.gen(function* () {
         const state = yield* SubscriptionRef.get(shown);
         if (!Option.exists(state, (s) => s.state === 'paused')) return;
-        const waiting = yield* Ref.get(wake);
-        if (Option.isSome(waiting)) yield* Deferred.succeed(waiting.value, undefined);
+        yield* wakeNow;
       }),
     });
   }),

@@ -23,6 +23,10 @@ export const parameters = {
   pingInterval: Duration.seconds(15),
   /** PAR-007: how long the app waits for a `pong` before it counts the connection as dropped. */
   pongLimit: Duration.seconds(5),
+  /** PAR-012: how long the live connection stays open in the background before the client closes it. */
+  gracePeriod: Duration.seconds(30),
+  /** PAR-010: the bound within which live updates resume with no device signal, when the first dial succeeds. */
+  liveResumeBound: Duration.seconds(30),
   /** PAR-008: how long a drop waits for `auth_ack` before "paused" shows. */
   pauseDelay: Duration.seconds(2),
   /**

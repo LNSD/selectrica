@@ -1,8 +1,11 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Layer, Option, Ref } from 'effect';
-import { capabilityNames, layer, ServerCapabilities } from './capabilities';
+import { layer as capabilitiesLayer, capabilityNames, ServerCapabilities } from './capabilities';
 import { Server } from './server';
+import { fakeSignals, noSignals } from './test-signals';
 import { clientLayer } from './test-transport';
+
+const layer = Layer.provide(capabilitiesLayer, noSignals);
 
 // A reply of GET /api/config as Multica Cloud sends it, without a credential.
 const cloudConfig = {
@@ -294,6 +297,49 @@ describe('the server capabilities', () => {
       //* Then
       expect(withVersion.supports).toStrictEqual(without.supports);
       expect(without.supports).toStrictEqual({ ...allSupported, issue_blockers_supported: false });
+    }),
+  );
+
+  it.effect('read the capabilities again on each return to the foreground (FR-063)', () =>
+    Effect.gen(function* () {
+      //* Given
+      const signals = yield* fakeSignals;
+      const asked = yield* Ref.make(0);
+      const services = Layer.provideMerge(
+        Layer.provide(capabilitiesLayer, signals.layer),
+        clientLayer(() =>
+          Effect.as(
+            Ref.update(asked, (n) => n + 1),
+            Response.json(cloudConfig),
+          ),
+        ),
+      );
+      const settle = Effect.repeat(Effect.yieldNow, { times: 20 });
+
+      //* When
+      const reads = yield* Effect.gen(function* () {
+        yield* ServerCapabilities;
+        yield* settle;
+        const atStart = yield* Ref.get(asked);
+        yield* signals.app('inactive');
+        yield* signals.app('active');
+        yield* settle;
+        const afterInactive = yield* Ref.get(asked);
+        yield* signals.app('background');
+        yield* settle;
+        const inBackground = yield* Ref.get(asked);
+        yield* signals.app('active');
+        yield* settle;
+        // iOS passes through inactive on the way back.
+        yield* signals.app('background');
+        yield* signals.app('inactive');
+        yield* signals.app('active');
+        yield* settle;
+        return { atStart, afterInactive, inBackground, afterReturns: yield* Ref.get(asked) };
+      }).pipe(Effect.provide(services));
+
+      //* Then
+      expect(reads).toEqual({ atStart: 1, afterInactive: 1, inBackground: 1, afterReturns: 3 });
     }),
   );
 });
