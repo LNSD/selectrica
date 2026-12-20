@@ -1,6 +1,6 @@
 ---
 name: "arch-prd"
-description: "Structure template for `docs/arch/prd-*.md` product requirements documents, one per feature, each stating what the feature must do, for whom and why, before it is built. Load when writing or reviewing a PRD in docs/arch/"
+description: "Structure template for `docs/arch/prd-*.md` product requirements documents, one per release, each stating what the release must do, for whom and why. Load when writing or reviewing a PRD in docs/arch/"
 type: "meta"
 scope: "global"
 ---
@@ -8,12 +8,12 @@ scope: "global"
 # Product Requirements Document Spec
 
 **Applies to every document in `docs/arch/` named `prd-*.md`.** The namespace also matches a bare `prd.md`, and
-no such file may exist: every PRD is about one feature, and its name says which. It is a namespace layer on the
+no such file may exist: every PRD is about one release, and its name says which. It is a namespace layer on the
 [arch](arch.md) corpus spec, and states only what it adds to it. Its machine-checkable half is
 [arch-prd.spec.json](arch-prd.spec.json), applied on its own beside the corpus file.
 
-A PRD states **what** a feature must do and **why**, and nothing about **how**. Its reader is an agent or a
-person who will build the feature without a follow-up conversation, so every requirement is explicit, numbered
+A PRD states **what** a release must do and **why**, and nothing about **how**. Its reader is an agent or a
+person who will build the release without a follow-up conversation, so every requirement is explicit, numbered
 and checkable. How the feature is built goes in a design document, and each decision taken while building it
 goes in a decision record; the PRD links them. What shipped goes in the feat doc, which links the PRD; the PRD
 never links it back, as the [arch](arch.md#4-cross-references) corpus states.

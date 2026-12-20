@@ -42,14 +42,15 @@ The corpus describes existing behavior; it does not reserve names for planned fe
 Do not seed the corpus with documents for features that do not exist. A feat doc describing
 unimplemented behaviour is indistinguishable from a feat doc describing broken behaviour.
 
-### Feat Docs Are Authoritative
+### Feat Docs Describe Shipped Behaviour
 
-**CRITICAL**: Feature documentation is the **ground truth** for what a feature should do.
+Merged implementation and its tests establish what a feature does; its feat doc describes that behaviour for a
+reader, and is kept accurate.
 
-- If a feat doc exists, the implementation **MUST** align with it
-- If code behaves differently than documented, the code is wrong OR the document must be updated
-- Engineers **MUST** keep feat docs accurate - outdated documents are unacceptable
-- When implementation changes, update the feat doc in the same change
+- A change that alters a feature's behaviour updates its feat doc in the same pull request
+- If code behaves differently than documented, investigate which one matches the intended behaviour, then fix the
+  code or the document; neither is presumed right
+- Outdated documents are a defect
 
 ### Describe Behaviour, Not Implementation
 

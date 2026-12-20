@@ -6,10 +6,10 @@ talks to a Multica server over the same HTTP API the `multica` CLI uses. The API
 schemas and the app's services are written with [Effect](https://effect.website): `Schema` for every shape that
 crosses the network, tagged errors for every failure, and services provided by layers.
 
-The design is not settled. The screens, the API client, the data the app keeps on the phone and the module
-layout are decided in `docs/arch/`, one requirement document (PRD) or decision record (ADR) at a time, before
-the code that implements them. Do not infer a design that is not recorded there, and do not infer structure
-that is not on disk.
+The design is not settled. The release requirement document (PRD) in `docs/arch/` states what the release must
+do, and decision records (ADRs) settle its consequential decisions. Within that approved scope, a short issue with
+a goal and observable acceptance checks is enough to start building; [Brief-Led Changes](#brief-led-changes) says
+what still needs a document. Do not infer structure that is not on disk.
 
 ## The Goal: The Experience on a Phone
 
@@ -36,8 +36,8 @@ that seat:
 
 When this experience conflicts with another concern, such as a simpler implementation, fewer requests, internal
 elegance, or a faster path to a feature, the experience wins. The code absorbs the complexity so the user does
-not. A trade against it is made on purpose: record it in an ADR in `docs/arch/`, with what the user loses and
-why.
+not. A trade against it is made on purpose: state what the user loses and why in the pull request, and in an ADR
+when the trade is consequential in the sense of [Brief-Led Changes](#brief-led-changes).
 
 What this asks of each kind of work:
 
@@ -108,7 +108,8 @@ When guidance conflicts, use this precedence:
 2. `AGENTS.md` defines repository-level workflow, policy, and navigation.
 3. `docs/code/` defines the authoritative code rules. An accepted decision record in `docs/arch/` binds code
    the same way.
-4. `docs/feat/` defines authoritative feature behavior, once a feature ships.
+4. Merged implementation and its tests establish shipped behavior. `docs/feat/` describes it and is kept in
+   step with it.
 5. Any other document in `docs/arch/` records what was required or decided, and binds nothing.
 6. Other docs are supporting context.
 
@@ -121,9 +122,9 @@ Do not duplicate command recipes in project docs. Put command behavior in the re
 | `AGENTS.md` | Project-level agent policy and workflow |
 | `.agents/skills/` | Canonical command workflows and operational instructions |
 | `.claude/` | Claude Code settings; `.claude/skills` is a compatibility symlink to `.agents/skills/` |
-| `docs/arch/` | Architecture documents written before and while a feature is built: product requirements (PRDs) and decision records (ADRs), numbered in one shared sequence |
+| `docs/arch/` | Architecture documents written before and while a release is built: product requirements (PRDs) and decision records (ADRs), numbered in one shared sequence |
 | `docs/code/` | Authoritative code rules |
-| `docs/feat/` | Authoritative feature documentation |
+| `docs/feat/` | Feature documentation describing shipped behavior |
 | `docs/__meta__/` | Specs: the rules for writing each corpus under `docs/` and the skills, a prose `.md` plus the JSON half `lorecraft check` applies |
 
 ## Skill Routing
@@ -159,7 +160,7 @@ Only run direct `pnpm`, `just`, or tool-specific commands when no skill covers t
 Follow this workflow for code changes, feature work, and bug fixes:
 
 1. Research the code. Identify affected modules, screens, architecture documents, feature docs, tests, and existing patterns.
-2. Start from the architecture documents. A feature is built to its PRD and ADRs in `docs/arch/`. When the change needs a requirement or a decision that is not recorded, write the document first, through `/docs-rules`.
+2. Start from the issue and the architecture documents. A change is built to its issue's goal and acceptance checks, the release PRD and the accepted ADRs in `docs/arch/` that bind it. Write a new document first only when [Brief-Led Changes](#brief-led-changes) says the decision needs one.
 3. Invoke `/code-rules`. Load the module-specific, core, architectural, or principle rules that match the task before drafting a plan or editing code.
 4. Load feature context when shipped behavior is involved. Use `/feat-discovery` for feature semantics and `/feat-validate` when checking implementation against documented behavior.
 5. Plan from loaded guidance. The plan must reflect repository conventions for module layout, error handling, documentation, tests, and validation boundaries.
@@ -172,6 +173,21 @@ Follow this workflow for code changes, feature work, and bug fixes:
 
 If validation fails, fix the issue and return to `/code-format`, then `/code-check`, then `/code-test` as needed.
 
+## Brief-Led Changes
+
+Within the approved scope of the current release, an issue with a goal and observable acceptance checks is a
+sufficient brief. Reuse the release PRD; do not open a separate specification issue or document for an ordinary
+change.
+
+- **Reversible choices are made in the implementation.** A layout, a copy string, a loading state or a module
+  split is chosen by the implementer and stated in the pull request, not decided in a document first.
+- **Consequential decisions need an ADR first.** Write one, through `/docs-rules`, when a change sets or moves a
+  trust boundary, changes how or where data is stored on the phone (credentials included), or changes
+  compatibility with a Multica server, a stored format or a published update.
+- **Some things stay fixed whatever the brief says.** Public contracts, the clean-room boundary, security,
+  explicit product decisions, formal approval of a PRD or ADR, and the review and testing requirements in this
+  guide all still apply.
+
 ## Planning Requirements
 
 Plans must be grounded in the loaded rules and the recorded decisions, not assumptions. This applies equally when the user explicitly asks for a plan.
@@ -179,11 +195,11 @@ Plans must be grounded in the loaded rules and the recorded decisions, not assum
 Before drafting a plan, agents must:
 
 1. Understand the request and likely affected modules.
-2. Read the PRD and the ADRs in `docs/arch/` that the request touches.
+2. Read the issue, the release PRD and the accepted ADRs in `docs/arch/` that the request touches.
 3. Invoke `/code-rules` for the relevant implementation guidance.
 4. Load the boundary rules when the change parses external input, such as a response from the Multica API or data read back from the phone's storage.
 5. Write down what the user sees and does after the change, online and offline, and check it against [The Goal: The Experience on a Phone](#the-goal-the-experience-on-a-phone).
-6. Ask a concise question if requirements are ambiguous enough that implementation would be guesswork.
+6. Take a reversible choice yourself and state it in the pull request. Ask a concise question only when the choice is not reversible, or when the requirements are ambiguous enough that implementation would be guesswork.
 
 Skipping `/code-rules` commonly causes invalid plans, such as using the wrong module layout, error pattern, or validation boundary.
 
@@ -218,9 +234,9 @@ Pragmatism Caveat to argue a decision.
 ## Documentation Rules
 
 - The code rules in `docs/code/` are authoritative for implementation style; "code rules" and "code guidelines" name the same corpus.
-- Architecture documents in `docs/arch/` come before the code: a PRD states what a feature must do and why, and an ADR states how it is built and why. An accepted ADR binds code like a code rule.
-- Feat docs in `docs/feat/` are authoritative for shipped behavior. A feat doc links the PRD and the ADRs it comes from; an architecture document never links a feat doc.
-- If code and docs disagree, fix the code or update the doc in the same change.
+- Architecture documents in `docs/arch/` state what a release must do (PRD) and record its consequential decisions (ADR). An accepted ADR binds code like a code rule.
+- Feat docs in `docs/feat/` describe shipped behavior; merged implementation and its tests establish it. A feat doc links the PRD and the ADRs it comes from; an architecture document never links a feat doc.
+- A change that alters behavior updates the affected feat doc in the same pull request. When code and a doc disagree, investigate which one matches the intended behavior before changing either, then fix the other in the same change.
 - Use `/docs-rules` before writing or editing anything under `docs/`; it routes to the specs that govern the document.
 - Use `/docs-rules-check` after editing anything under `docs/`; it resolves a document's specs from its path.
 - Use `/feat-discovery` for feature context before behavior changes.
