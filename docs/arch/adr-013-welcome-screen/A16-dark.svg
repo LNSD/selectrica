@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640">
+<title>A16 Failed: the server took too long (dark, text 100%)</title>
+<defs><clipPath id="clip-A16-dark-100"><rect x="0" y="80.0" width="360" height="440.0"/></clipPath></defs>
+<rect width="360" height="640" fill="#0A0A0B"/>
+<g id="content" clip-path="url(#clip-A16-dark-100)"><g transform="translate(0,88.0)">
+<text x="16.0" y="17.8" font-family="Noto Sans, Roboto, sans-serif" font-size="16.0" font-weight="400" fill="#BDBDBD" text-anchor="start">Enter your Multica server&#x27;s API address. If</text>
+<text x="16.0" y="41.0" font-family="Noto Sans, Roboto, sans-serif" font-size="16.0" font-weight="400" fill="#BDBDBD" text-anchor="start">its web app has an address of its own, use</text>
+<text x="16.0" y="64.2" font-family="Noto Sans, Roboto, sans-serif" font-size="16.0" font-weight="400" fill="#BDBDBD" text-anchor="start">the API&#x27;s instead.</text>
+<rect x="16" y="86.8" width="328" height="56.0" rx="4" fill="#0A0A0B" fill-opacity="0.92" stroke="#8A8A8A" stroke-width="1"/>
+<rect x="24" y="78.4" width="91.7" height="16.8" fill="#0A0A0B"/>
+<text x="28.0" y="91.0" font-family="Noto Sans, Roboto, sans-serif" font-size="12.0" font-weight="400" fill="#BDBDBD" text-anchor="start">Server address</text>
+<text x="32.0" y="120.4" font-family="Noto Sans, Roboto, sans-serif" font-size="16.0" font-weight="400" fill="#F2F2F2" text-anchor="start">multica.example.com</text>
+<circle cx="320" cy="114.8" r="10" fill="#BDBDBD"/><path d="M316,110.8 L324,118.8 M324,110.8 L316,118.8" stroke="#0A0A0B" stroke-width="2" stroke-linecap="round"/>
+<text x="44.0" y="168.3" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#FFB4AB" text-anchor="start">The server took too long (step 1 of 3).</text>
+<circle cx="26" cy="162.95000000000002" r="8" fill="#FFB4AB"/><path d="M26,159.0 v4.4" stroke="#0A0A0B" stroke-width="1.8" stroke-linecap="round"/><circle cx="26" cy="166.6" r="1.2" fill="#0A0A0B"/>
+<rect x="16.5" y="187.6" width="112.328125" height="39.0" rx="20.0" fill="#0A0A0B" fill-opacity="0.92" stroke="#8A8A8A" stroke-width="1.5"/>
+<text x="72.7" y="212.4" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#F2F2F2" text-anchor="middle">Check again</text>
+<text x="16.0" y="256.6" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">Checked for 10 seconds with no answer.</text>
+<text x="16.0" y="286.9" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#F2F2F2" text-anchor="start">Likely causes</text>
+<text x="16.0" y="312.4" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#BDBDBD" text-anchor="start">1.</text>
+<text x="38.0" y="313.2" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">The address may be wrong. Check it above.</text>
+<text x="16.0" y="338.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#BDBDBD" text-anchor="start">2.</text>
+<text x="38.0" y="339.5" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">The server may be off or asleep. Start or wake</text>
+<text x="38.0" y="359.8" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">it.</text>
+<text x="16.0" y="385.3" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#BDBDBD" text-anchor="start">3.</text>
+<text x="38.0" y="386.1" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">Your phone may not be on the server&#x27;s</text>
+<text x="38.0" y="406.4" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">network. Connect to that network.</text>
+<circle cx="28" cy="441.35" r="9" fill="#FFB4AB"/><path d="M24.6,437.9 L31.4,444.8 M31.4,437.9 L24.6,444.8" stroke="#0A0A0B" stroke-width="2.0" stroke-linecap="round"/>
+<text x="48.0" y="446.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#F2F2F2" text-anchor="start">Reach the server</text>
+<text x="344.0" y="446.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#FFB4AB" text-anchor="end">Failed</text>
+<circle cx="28" cy="473.35" r="7.5" fill="none" stroke="#8A8A8A" stroke-width="1.5" stroke-dasharray="2.5 2.5"/><path d="M24.4,473.35 h7.2" stroke="#8A8A8A" stroke-width="1.5"/>
+<text x="48.0" y="478.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#BDBDBD" text-anchor="start">Secure the connection</text>
+<text x="344.0" y="478.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#BDBDBD" text-anchor="end">Not run</text>
+<circle cx="28" cy="505.35" r="7.5" fill="none" stroke="#8A8A8A" stroke-width="1.5" stroke-dasharray="2.5 2.5"/><path d="M24.4,505.35 h7.2" stroke="#8A8A8A" stroke-width="1.5"/>
+<text x="48.0" y="510.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="400" fill="#BDBDBD" text-anchor="start">Confirm it&#x27;s Multica</text>
+<text x="344.0" y="510.7" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#BDBDBD" text-anchor="end">Not run</text>
+</g></g>
+<g id="scroll-hint"><rect x="354" y="88.0" width="3" height="363.1" rx="1.5" fill="#8A8A8A"/></g>
+<rect x="0" y="24" width="360" height="56.0" fill="none"/>
+<path d="M30,52.0 h-12 M18,52.0 l7,-7 M18,52.0 l7,7" stroke="#F2F2F2" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<text x="56.0" y="59.7" font-family="Noto Sans, Roboto, sans-serif" font-size="22.0" font-weight="400" fill="#F2F2F2" text-anchor="start">Self-hosted server</text>
+<rect x="0" y="0" width="360" height="24" fill="none"/>
+<text x="16.0" y="17.0" font-family="Noto Sans, Roboto, sans-serif" font-size="13.0" font-weight="500" fill="#F2F2F2" text-anchor="start">10:24</text>
+<rect x="312" y="8" width="18" height="9" rx="2" fill="none" stroke="#F2F2F2"/><rect x="314" y="10" width="11" height="5" fill="#F2F2F2"/><path d="M288,17 l10,-10 v10 z" fill="#F2F2F2"/>
+<g id="dock" transform="translate(0,520.0)">
+<rect x="0" y="0" width="360" height="72.0" fill="#0A0A0B" opacity="0.88"/>
+<path d="M0,0.5 H360" stroke="#3A3A3A"/>
+<rect x="16" y="16.0" width="328" height="40.0" rx="20.0" fill="#2A2A2A"/>
+<text x="180.0" y="41.3" font-family="Noto Sans, Roboto, sans-serif" font-size="14.0" font-weight="500" fill="#8E8E8E" text-anchor="middle">Continue to sign-in</text>
+</g>
+<rect x="0" y="592" width="360" height="48" fill="none"/>
+<path d="M96.0,609.0 v14 l-12,-7 z" fill="#BDBDBD"/>
+<circle cx="180.0" cy="616.0" r="7" fill="none" stroke="#BDBDBD" stroke-width="2"/>
+<rect x="264.0" y="610.0" width="12" height="12" rx="1" fill="none" stroke="#BDBDBD" stroke-width="2"/>
+</svg>
