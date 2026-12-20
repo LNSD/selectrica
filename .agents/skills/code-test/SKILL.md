@@ -90,11 +90,34 @@ To list the survivors, in the files a change touched or in every file without ar
 Kill a survivor in the new code with a new or stronger test of the kind the table above picks. A survivor in a
 `StyleSheet` literal is expected: behaviour tests cannot observe it. Leave it.
 
+## Negative assertions about asynchronous effects
+
+A test that asserts an effect did **not** happen (no prompt opened, no request sent, a counter still at zero)
+passes just as well when its observer cannot see the effect at all. Before trusting the zero, prove that the
+same observer, in the same setup, reports the effect when it does happen:
+
+- **A matching positive case**: a sibling test that uses the same observer and setup and expects the effect, such as
+  "raises one prompt" next to "raises none".
+- **A temporary fault**: when no positive case shares the setup and the mutation report does not cover the line,
+  break the code so the forbidden effect happens, run the focused test, see it fail, then restore the code. Keep
+  the fault out of the commit and say in the PR's Verification what you broke and how the test failed.
+
+Common reasons an observer cannot fire: the layer or scope that runs the effect is closed before the assertion
+(the effect is forked into a scope that ended with a forked fiber), or the assertion runs before the forked effect
+gets a turn (add `Effect.yieldNow`).
+
+Example: in `src/client/workspaces.test.ts`, "tells a 503 from the credential check as a server problem and
+raises none" first provided the client inside a forked fiber. Its prompt counter stayed at zero even when the
+code signalled on every error, because the client's scope closed with that fiber before the prompt could open.
+The corrected test provides the client around the whole observation and yields before counting. Changing
+`readSignedIn` in `src/client/call.ts` to signal on every error now fails it with `expected 1 to be +0`.
+
 ## Anti-patterns
 
 - Running tests before `/code-check` is green.
 - Using `just test` (whole suite) when the change is internal to one module.
 - Reporting a run that matched no test as a pass.
+- Trusting a zero count from an observer that was never seen to fire.
 - Running `vitest` or `pnpm test` directly instead of `just test` or `just test-mobile`.
 - Skipping tests on a behavior change (docs/comments-only is the only acceptable skip).
 
