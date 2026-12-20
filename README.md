@@ -14,6 +14,9 @@ Selectrica (the project's codename) is an Expo app, written in TypeScript with R
 Multica server over the same HTTP API the `multica` CLI uses, through a client written with
 [Effect](https://effect.website).
 
+selectrica is an independent client built on Multica. It is not affiliated with or endorsed by Index Labs.
+Upstream project: [multica-ai/multica](https://github.com/multica-ai/multica).
+
 > [!NOTE]
 > Selectrica is at the design stage: the app is a runnable skeleton with no features yet. The requirements and
 > the decisions it is built to are recorded in [`docs/arch/`](docs/arch/) as they are made.
