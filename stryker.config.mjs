@@ -8,6 +8,7 @@ export default {
   plugins: ['@stryker-mutator/vitest-runner'],
   mutate: ['src/**/*.{ts,tsx}', '!src/**/*.test.{ts,tsx}'],
   vitest: {
+    configFile: 'vitest.mutation.config.ts',
     // renderRouter loads route files by path, so Vitest cannot relate them to the screen tests and
     // `vitest related` would run none for mutants in src/app. Remove once routes load through Vite.
     related: false,

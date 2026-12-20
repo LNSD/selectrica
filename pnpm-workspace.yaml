@@ -1,7 +1,12 @@
 # pnpm fails an install on an unreviewed build script. @parcel/watcher (pulled in by Expo)
 # ships prebuilt binaries as optional packages, so its build script is refused.
+# Testcontainers reaches the engine over its local socket, so ssh2 and its native cpu-features
+# speed-up are never used, and protobufjs's script only prints a version notice.
 allowBuilds:
   '@parcel/watcher': false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
 # StrykerJS 10.2.0 is the first release that supports Vitest 5, and is newer than pnpm's minimum
 # release age.
 minimumReleaseAgeExclude:

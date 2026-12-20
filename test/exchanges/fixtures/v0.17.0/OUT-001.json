@@ -1,0 +1,60 @@
+{
+  "outcome": "OUT-001",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-20T21:59:45.522Z",
+  "inputs": {
+    "os": "android",
+    "credential": "none"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/config",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "cdn_domain": "",
+      "cdn_signed": true,
+      "allow_signup": true,
+      "daemon_setup_target": "self_host",
+      "theme_store_enabled": true,
+      "posthog_key": "",
+      "posthog_host": "",
+      "analytics_environment": "dev",
+      "feature_flags": {
+        "agents_agent_builder": true,
+        "agents_skill_toggles": true,
+        "billing_workspace_subscriptions": false,
+        "composio_mcp_apps": false,
+        "dashboard_history_365d": true,
+        "docs_v1": true,
+        "plugins_v1": false,
+        "project_workflows_v1": true,
+        "settings_resource_labels": true,
+        "skill_member_access": true,
+        "workspace_guests": true
+      },
+      "local_worktree_supported": true,
+      "agent_conversation_starters_supported": true,
+      "webhook_payload_conditions_supported": true,
+      "issue_create_properties_supported": true,
+      "issue_blockers_supported": true,
+      "comment_delete_keep_replies_supported": true,
+      "issue_batch_ops_supported": true,
+      "server_version": "v0.17.0"
+    }
+  }
+}
