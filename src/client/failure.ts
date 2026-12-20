@@ -30,7 +30,7 @@ export class ClientFailure extends Data.TaggedError('ClientFailure')<{
 
 const unreachable: Failure = { kind: 'unreachable', nextStep: 'try-again' };
 export const tookTooLong: Failure = { kind: 'took-too-long', nextStep: 'try-again' };
-const unreadable: Failure = { kind: 'unreadable', nextStep: 'try-again' };
+export const unreadable: Failure = { kind: 'unreadable', nextStep: 'try-again' };
 
 /** What the request was: whether the user entered something they can change and send again. */
 export interface RequestContext {

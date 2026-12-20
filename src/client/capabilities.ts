@@ -46,7 +46,11 @@ const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
   serverVersion: Option.fromUndefinedOr(config.server_version),
 });
 
-const readConfig = read(HttpClientRequest.get('/api/config'), ServerConfig).pipe(
+/**
+ * One read of `GET /api/config`, needing no credential. Only for the development proof screen, which needs a refresh
+ * that can fail beside content; screens learn capabilities from `ServerCapabilities` (decision 15).
+ */
+export const readCapabilities = read(HttpClientRequest.get('/api/config'), ServerConfig).pipe(
   Effect.map(toCapabilities),
 );
 
@@ -83,7 +87,7 @@ export const layer = Layer.effect(
 
     const readNow = Effect.gen(function* () {
       const session = yield* server.current;
-      const result = yield* Effect.result(readConfig);
+      const result = yield* Effect.result(readCapabilities);
       yield* Ref.update(state, (previous) => {
         const learned =
           previous.session === session ? previous.learned : Option.none<Capabilities>();

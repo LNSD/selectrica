@@ -1,5 +1,10 @@
 import { Stack } from 'expo-router';
+import { ClientProvider } from '../client/provider';
 
 export default function RootLayout() {
-  return <Stack />;
+  return (
+    <ClientProvider>
+      <Stack />
+    </ClientProvider>
+  );
 }

@@ -1,0 +1,92 @@
+import { DateTime, Option } from 'effect';
+import type { Capability } from '../client/capabilities';
+import type { Failure } from '../client/failure';
+
+// Every text the request states show, in one place so a later change can revise the wording at once (NFR-002).
+// Each failure message says what failed and the next step; one with no next step says that none applies (FR-014).
+// No message carries a status code or the server's wording (FR-013).
+
+/** A failure told in the user's terms: what failed, and what to do next. */
+export interface FailureMessage {
+  readonly what: string;
+  readonly next: string;
+}
+
+const noStep = 'Nothing you can do in the app will fix this.';
+
+/** The time of day the user may try again, in the phone's locale. */
+export const timeOfDay = (at: DateTime.Utc) =>
+  new Date(DateTime.toEpochMillis(at)).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+/** One message per failure kind of FR-012, with its next step of FR-056. */
+export const failureMessage = (failure: Failure): FailureMessage => {
+  switch (failure.kind) {
+    case 'unreachable':
+      return {
+        what: 'The server cannot be reached.',
+        next: 'Check your connection, then try again.',
+      };
+    case 'took-too-long':
+      return { what: 'The server took too long to answer.', next: 'Try again.' };
+    case 'signed-out':
+      return { what: 'You are signed out.', next: 'Sign in again to continue.' };
+    case 'not-allowed':
+      switch (failure.reason) {
+        case 'account-deleted':
+          return { what: 'Your account has been deleted.', next: noStep };
+        case 'not-allowed-on-server':
+          return { what: 'Your account is not allowed on this server.', next: noStep };
+        case 'role':
+          return { what: 'You are not allowed to do this.', next: noStep };
+      }
+      break;
+    case 'feature-turned-off':
+      return { what: 'This feature is turned off on this server.', next: noStep };
+    case 'not-found':
+      return { what: 'This was not found, or is not available to you.', next: noStep };
+    case 'not-accepted':
+      return {
+        what: 'The request was not accepted.',
+        next: failure.nextStep === 'try-again' ? 'Change it, then try again.' : noStep,
+      };
+    case 'server-problem':
+      return { what: 'The server had a problem.', next: 'Try again.' };
+    case 'unreadable':
+      return { what: "The server's reply could not be read.", next: 'Try again.' };
+    case 'too-many-requests':
+      return {
+        what: 'The server refused: too many requests.',
+        next: Option.match(failure.retryAt, {
+          onNone: () => 'Wait a moment, then try again.',
+          onSome: (at) => `Wait. You can try again at ${timeOfDay(at)}.`,
+        }),
+      };
+  }
+};
+
+/** Shown again when a refresh or try again is asked for before a stated wait has passed (FR-083). */
+export const notSentYet = (at: DateTime.Utc) => `Not sent. You can try again at ${timeOfDay(at)}.`;
+
+export const loadingText = 'Loading…';
+export const refreshingText = 'Refreshing…';
+export const emptyText = 'There is nothing here.';
+export const tryAgainLabel = 'Try again';
+export const signInAgainLabel = 'Sign in again';
+
+/** What each capability of `GET /api/config` lets the user do, as the "too old" refusal names it (FR-028). */
+export const capabilityLabels: { readonly [C in Capability]: string } = {
+  local_worktree_supported: 'Local worktrees',
+  agent_conversation_starters_supported: 'Agent conversation starters',
+  webhook_payload_conditions_supported: 'Webhook payload conditions',
+  issue_create_properties_supported: 'Issue properties on create',
+  issue_blockers_supported: 'Issue blockers',
+  comment_delete_keep_replies_supported: 'Deleting a comment but keeping its replies',
+  issue_batch_ops_supported: 'Changing several issues at once',
+};
+
+export const supportedText = 'Available';
+export const tooOldText = 'This server is too old for this feature.';

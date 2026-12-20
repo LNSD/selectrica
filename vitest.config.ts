@@ -23,6 +23,9 @@ export default defineConfig({
           name: 'mobile',
           include: ['test/mobile/**/*.test.tsx'],
           environment: 'node',
+          // Effect's scheduler yields through queueMicrotask. Faked, as expo-router's jest.useFakeTimers() fakes it,
+          // the scheduler and the fake clock feed each other and the run exhausts its memory.
+          fakeTimers: { toNotFake: ['queueMicrotask'] },
           setupFiles: [jestCompatSetup, fakerSetup],
         },
       },

@@ -18,3 +18,7 @@ Run them through the `/code-test` skill: `just test-mobile`, or `just test-mobil
 
 - [Home](home.test.tsx): the root route shows the `selectrica` title.
 - [Inbox fixture](inbox.test.tsx): a test-only route showing a stub service, a press and a `vi.mock`.
+- [Server check](server-check.test.tsx): the development proof screen over a stub transport: loading, content,
+  each failure kind in place of loading, failure beside content, refreshing, the stated wait of a 429, leaving
+  while the read runs, and a missing declaration.
+- [Request states](request-states.test.tsx): the shared states given a result directly, for the empty state.
