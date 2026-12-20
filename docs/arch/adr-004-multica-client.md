@@ -1,6 +1,6 @@
 ---
 name: "adr-004-multica-client"
-description: "How selectrica's client for the Multica server is built: one Effect HttpClient with hand-written calls and schemas, one shared mapping from replies to the failure kinds of prd-003, a request budget with repeats limited to repeat-safe requests, capabilities read from the server's declarations, one paging interface, a supervised live connection, and @effect/atom-react as the way screens reach it. Load when writing or reviewing code that talks to the Multica server, maps its failures, pages its lists, holds the live connection, or runs a client call from a screen."
+description: "How selectrica's client for the Multica server is built: one Effect HttpClient with hand-written calls and schemas, one shared mapping from replies to the failure kinds of prd-003, a request budget with repeats limited to repeat-safe requests, capabilities read from the server's declarations, one paging interface, a supervised live connection, @effect/atom-react as the way screens reach it, and a record of the Multica release that introduced, deprecated or removed each part of the server's contract the client relies on. Load when writing or reviewing code that talks to the Multica server, maps its failures, pages its lists, holds the live connection, runs a client call from a screen, or records the Multica release of a part of the server's contract."
 type: "adr"
 status: "proposed"
 ---
@@ -44,7 +44,20 @@ Every fact this record rests on carries one of the grades below:
   **Reported, on one reading, not checked**. A fact marked **Reported, upstream `9a9818f`** was read in the same
   source at the later version `multica-ai/multica@9a9818f` and written down in the project's evidence record, "How
   the Multica API works", section "403 replies: what the body says", revision 2. It rests on that one reading:
-  it is not checked against a second reading, and not observed against a running server.
+  it is not checked against a second reading, and not observed against a running server. A fact marked
+  **Reported, upstream `9a71bcf`** was read in the git history of the server's `server/` directory at
+  `multica-ai/multica@9a71bcf` and written down in the same evidence record, section "Which release introduced a
+  thing", revision 5, on the same terms. The same grade covers facts read in the server's source at each release
+  tag up to `9a71bcf` and written down in sections "Releases of the parts ADR-004 relies on" and "Parts other
+  ADR-004 decisions name", revision 9. The rows the first section marks as spot-checked, and every release in the
+  second except the points it marks as not checked or as "by", were read a second time at the tags on either side of their
+  release, so they rest on two readings; this record marks the points not checked as unverified. Three
+  live-connection end frames, `access_not_allowed`, `account_deleted` and `membership lookup failed`, are
+  confirmed by the server's source alone; the conditions that make a server send them, an access allow list, a
+  deleted account and a failed membership lookup, are not observed. The public release notes, which list commit
+  titles, are silent on `X-Client-Capabilities` and on the deprecation of the `api` autopilot trigger kind, and
+  consistent with the other releases this record cites without naming their strings; so each release rests on
+  the reading of the source, not on a published statement.
 - **Reported from published metadata**: read in a package's published manifest or code on npm, not run.
 - **Hypothesis**: an inference not yet checked. Each design point that rests on one is marked **HYP-nnn** and
   listed under [Hypotheses to Confirm](#hypotheses-to-confirm).
@@ -63,6 +76,8 @@ The CLI's behaviour is evidence of one client's practice, never a requirement.
 | React Native, `AppState` reference | Foreground and background changes | 0.88, <https://reactnative.dev/docs/appstate> |
 | Multica server source | Failure bodies, capabilities, live connection, allowed headers | `multica-ai/multica@be5fae2` (Reported) |
 | Multica server source | The `code` of each 403, and which routes of this record can send one | `multica-ai/multica@9a9818f` (Reported, upstream `9a9818f`), as recorded in "How the Multica API works", section "403 replies: what the body says", revision 2 |
+| Multica server history | How the release that introduced a part of the contract is recovered, the limits of that method, the first release of each `GET /api/config` field the client reads, where the server marks a deprecation, and the first release holding each mark | `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", section "Which release introduced a thing", revision 5 |
+| Multica server source at each release tag | The method that confirms a first release and recovers a removal release, the first release of each part this record relies on, what an older server does instead, and the parts removed; the releases of the parts other decisions name, and whether the client relies on them | `v0.1.8` to `v0.17.0`, up to `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", sections "Releases of the parts ADR-004 relies on" and "Parts other ADR-004 decisions name", revision 9 |
 
 ### Corrections to the contract as first summarised
 
@@ -74,7 +89,8 @@ summary differ from the evidence, and this record follows the evidence:
    "Authentication and tokens"; Reported, agreeing).
 2. **Health check.** The summary named `GET /healthz`. The public self-host documentation names `GET /readyz`,
    answering `{"status":"ok","checks":{…}}` (Contract). Multica Cloud answers `/healthz` with the same body
-   (Observed), and the two paths are one handler (Reported, on one reading, not checked).
+   (Observed), and the two paths are one handler, both from Multica v0.2.16 (Reported, upstream `9a71bcf`, read at
+   v0.2.15 and v0.2.16).
 3. **Paging styles.** The summary named two styles, `limit` and `offset`, and a cursor with `next_cursor` and
    `has_more`. The server pages lists in five body-based styles (Reported), and the agent-tasks list returns its
    next cursor in the `X-Agent-Tasks-Next-Cursor` response header, capped at 200 (Contract, "Using the CLI").
@@ -170,6 +186,41 @@ Each alternative is described as the user would meet it, where the user would me
 - **A refused credential left to the next request while the live connection's error frame may be lost.** A user
   idle on one screen would see the app reconnect with a dead credential every 30 s without end, against FR-050
   and SC-009. Rejected for a classifying request after repeated failed connects (decision 20).
+- **No record of the Multica release behind a part of the contract.** A field missing from a reply, or a route
+  that answers 404, reads the same whether the server is too old or the client is wrong, and nobody can tell when
+  a fallback kept for older servers may go. The user meets the result as a bug that takes longer to tell apart
+  from an old server. Rejected, by the owner's decision, for a recorded release (decision 29).
+- **A release on every field.** Every property of every reply would need its own read of the server's history,
+  most of them giving the release of the shape they belong to. Rejected, as a proposal, for a release on each
+  part the client relies on, and on a field only when it arrived later than its shape (decision 29).
+- **The release of a removed part left out, or kept in a separate list of removed parts.** Left out, a part
+  missing from a newer server is as hard to read as one missing from an older server. A separate list splits one
+  part's history across two places. The server also blurs deprecation and removal: the `api` autopilot trigger
+  kind was marked deprecated and refused in the same release, Multica v0.3.2, with 400 and the body
+  `{"error":"kind must be schedule or webhook"}`, and is still named in the source (Reported, upstream
+  `9a71bcf`), so an entry that could only say "deprecated" would misdescribe it.
+  Rejected, as a proposal pending the owner's explicit approval, for a removal
+  release in the same entry (decision 29).
+- **A first release that cannot be established recorded as "unknown", as "not earlier than" a release, or held
+  until it is confirmed.** A search of one server file's history finds the first release in which a name appears
+  there; a rename, or a move from another file, makes the true first release earlier, never later (Reported,
+  upstream `9a71bcf`). Until the stronger method of decision 29 confirms it, that is all an entry holds.
+  "Unknown" discards the bound the evidence holds; "not earlier than" states the bound the wrong way round; holding
+  the record would make each feature wait on a read of the server's history for a record that decides nothing.
+  Rejected, as a proposal, for "present by" the earliest verified release, marked unconfirmed (decision 29).
+- **A deprecation whose mark names no release recorded as "release unknown", or left out until its release is
+  confirmed.** "Release unknown" discards the bound the server's history holds, as it would for an introduction;
+  leaving it out hides a deprecation the server states. Rejected, as a proposal, for "deprecated by" the first
+  release that holds the mark, marked unconfirmed (decision 29).
+- **The record kept in one registry, or in the evidence record only.** A registry is a second place to keep in
+  step with the code, and a reader looks each part up by name instead of reading the release where the part is.
+  The evidence record is kept outside the repository, so a check in the build cannot depend on it. Rejected, as
+  a proposal, for a record beside each part (decision 29).
+- **Showing the recorded release to the user**, as in "needs Multica v0.13.0 or later" where the app says a server
+  is too old. Multica Cloud reports no version to compare it with (Observed), support is decided from the
+  server's declarations (FR-031, decision 15), and a release the user reads would need more certainty than an
+  unconfirmed entry gives. It would need a requirement of its own in prd-003. Deferred, as a proposal, with "not
+  shown" as the default (DEF-007).
 
 ## Decision
 
@@ -682,6 +733,124 @@ Each names the prd-003 requirements it answers.
     resource arrive with the feature that first needs them, in the same shape: a call per decision 7, a hand-written
     schema per decision 16, and a paging adapter per decision 17 where the list pages.
 
+### Recorded server releases
+
+29. **The client documents the Multica release in which each functionality, field or other part of the server's
+    contract was introduced, and the release since which it is deprecated.** The owner has decided this much.
+    Limiting it to the parts the client relies on, and to the deprecations the server marks, is proposed, as is
+    everything else in this decision; removal releases need the owner's explicit approval. **This decision answers no prd-003 requirement.** Its basis is the reader's view: someone
+    reading a call, a schema or a fallback can tell, where the record allows it, whether something absent is an
+    old server or a defect, and when a fallback for older servers may be removed.
+    - **What carries a release.** Each part of the contract the client relies on: a route, a request shape, a
+      reply shape, a capability flag, a header, a failure code, a live-connection message. A field inside a shape
+      carries a release of its own only when it arrived in a later release than the shape; otherwise the shape's
+      release covers it. An enum value follows the same rule within the value set it belongs to, and a query or
+      path parameter within the route it belongs to.
+    - **What the release means.** The first tagged Multica release, `vX.Y.Z`, in which the server behaves as
+      the client relies on it: it serves, sends or reads the part with the effect the client depends on. A literal
+      that appears earlier, read only for another kind of caller or with no effect on the client's requests, does
+      not set the release. Tags of the desktop app, `desktop-v*`, are not releases of the server (Reported, upstream `9a71bcf`). The
+      release is always written with the product name, "Multica v0.13.0", so that it cannot be read as a release
+      of selectrica.
+    - **Confirmed and unconfirmed entries.** Upstream publishes no API changelog and marks no release in the
+      server's source, so the release is recovered from the server's history (Reported, upstream `9a71bcf`). A
+      first release is confirmed by the method the evidence record describes: the part's exact wire literal is
+      searched for across the whole server tree of every release, the first hit is read to see that it is the
+      wire use the client relies on, and the release before is read to see what an older server does instead (Reported, upstream
+      `9a71bcf`). A confirmed entry reads "since Multica vX.Y.Z", with no mark. Where the method has not been
+      applied, or cannot be, as for a literal built at run time, the entry records the earliest release in which
+      the part is verified, as "present by Multica vX.Y.Z", marked unconfirmed, with the evidence it rests on.
+      Each part of this record the evidence record lists is confirmed, the `GET /api/config` fields the client
+      reads included: `issue_blockers_supported` reads "since Multica v0.13.0", the app's `ping` answered by
+      `pong` "since Multica v0.2.16", and the `membership lookup failed` frame "since Multica v0.6.3".
+      `X-Client-Capabilities` reads "since Multica v0.4.2", the first release that honours a token for app
+      clients, the chat draft restore; the server reads the header from Multica v0.3.28, but there only for a
+      daemon's token, with no effect on an app's request, so v0.3.28 does not set its release. Each token carries
+      its own release when the client adds it: `stable_attachment_urls`, the second token, reads "since Multica
+      v0.4.15" (Reported, upstream `9a71bcf`).
+    - **Parts named in other decisions.** Each is marked by whether the client relies on it (Reported, upstream
+      `9a71bcf`):
+      - *Relied on:* `Retry-After` on a 429 (decision 12) reads "since Multica v0.17.0", for the general API
+        limit, which applies to every route and carries `Retry-After` in whole seconds with the `X-RateLimit-*`
+        headers when an operator sets a limit. Every such limit is off by default, and an unset limit sends no
+        429. Before Multica v0.17.0 no limit applies to every route, and the signed-in routes that already
+        refused with 429 are none the client calls. What Multica Cloud sends stays DEF-002.
+      - *Context, not affecting any route the client calls:* the sign-in limits carry no entry, since the client
+        calls no sign-in route. The per-address limit on sending a code, verifying a code and Google sign-in
+        sends `Retry-After` from Multica v0.3.2; it needs Redis, so a self-hosted server without Redis never
+        sends that 429, and its `Retry-After` is the length of the limit's window, not the time left in it. The
+        refusal for too many failed code checks, from Multica v0.14.0, sends the time left; the refusal for
+        asking for another code too soon sends none. If the client ever calls a sign-in route, a `Retry-After`
+        that gives the window's length would make decision 12 hold the user back longer than the server
+        requires (FR-083), and that conflict must be recorded then.
+      - *Not relied on:* the health check paths `/healthz` and `/readyz` (decision 15) both first appear in
+        Multica v0.2.16, one handler answering both, read at v0.2.15 and v0.2.16; older servers serve `/health` only.
+        Noted here as the documented check; no entry in the client, since the client does not call them.
+      - *Not relied on yet:* paging (decision 17) has no single server release, since each list route adopted its
+        style on its own. The figures below are context, not entries: each route gets its own entry, under the rule
+        for confirmed and unconfirmed entries, when a feature first calls it. The earliest found anywhere in the
+        server: `limit` and `offset` in Multica
+        v0.1.8; `next_cursor` in Multica v0.2.26, paired there with `has_more_before` and `has_more_after`;
+        `has_more` in a reply in Multica v0.3.15. Unverified: that the CLI read `has_more` before any server
+        reply carried it.
+      - *Not matched:* the 403 `token scope does not allow REST API access`, with no `code`, sent from Multica
+        v0.15.0 to a personal access token whose scopes do not cover REST use. The client matches nothing
+        specific to it: it is told as "not allowed" under HYP-001 until DEF-002, and no row is added. Unverified:
+        that a token with no scopes, every token made before Multica v0.15.0, is unaffected, and that a scoped
+        token ends the live connection with the frame `invalid token`.
+      - `X-Workspace-Slug` needs no entry: decision 5 already states that the client never sends it.
+    - **Deprecation.** Recorded only when the server marks the part deprecated, where a mark is a deprecation
+      note in the server's source, since the server publishes no other (Reported, upstream `9a71bcf`). The entry
+      gives the release since which the part is deprecated and what replaces it, or "no replacement" when the
+      evidence names none. The client keeps accepting a deprecated form the server sends for as long as it
+      supports servers that send it. Recording a deprecation does not by itself change what the client sends: a
+      deprecated form the client sends stays in use until the work that moves the client off it lands. The
+      server's mark names no release (Reported, upstream `9a71bcf`), so the release is recovered from the server's
+      history as for an introduction: the first release whose server holds the mark. A reworded or moved mark
+      makes the true release earlier, never later, so until an earlier form is ruled out the entry reads
+      "deprecated by Multica vX.Y.Z", marked unconfirmed, with its evidence, and once it is ruled out, "deprecated
+      since Multica vX.Y.Z": the same rule and the same wording as an introduction. As worked examples, from the
+      two marks found in the server's handlers: the `api` autopilot trigger kind, if the client relies on it,
+      would read "deprecated since Multica v0.3.2", confirmed because the deprecation arrives with the
+      refusal and Multica v0.3.1 still accepts the kind, replaced by `schedule` or `webhook`, and the `agents_archived` key of the runtime removal reply, if the client relies on
+      it, "deprecated by Multica v0.4.17, unconfirmed", replaced by `agents_unbound`
+      (Reported, upstream `9a71bcf`).
+    - **Removal, pending the owner's explicit approval.** A part is removed when the server no longer serves or
+      accepts it, whether or not its name is still in the server's source. A removal is recorded only while the
+      client still carries the part for older servers, as a removal release in the same entry as its introduction
+      and deprecation. When the client drops the part, the entry goes with it. The removal release is recovered
+      as the evidence record describes: the release after the last one that holds the part's wire literal, when
+      every later release lacks it; for a part still named in the source but refused, the literal scanned is the
+      one that accepts it (Reported, upstream `9a71bcf`). The scan alone can miss a literal built at run time, so
+      a removal found only by the scan reads "removed in Multica vX.Y.Z", marked unconfirmed, with its evidence.
+      It is confirmed once the removing release is read to see the part refused or absent there, and the release
+      before is read to see it still served or accepted; it then reads "removed in Multica vX.Y.Z", with no mark.
+      As a worked example, if the owner approves removal releases, the `api` autopilot trigger kind, if the
+      client relies on it, would also read "removed in Multica v0.3.2": Multica v0.3.1 accepts the kind and
+      v0.3.2 refuses it with 400 (Reported, upstream `9a71bcf`). The client carries none of the removed parts
+      found so far, so no removal entry is written today. If the
+      owner declines, removal is deferred with "not recorded" as its default, and nothing else in this decision
+      changes.
+    - **Documentation only.** A recorded release never decides support, never gates a request, and is never
+      compared with `server_version` by the client at run time. Decision 15 and FR-031 stand: support is decided
+      from the server's declarations, and Multica Cloud reports no version (Observed). Until DEF-007 is decided,
+      no screen, diagnostics included, shows a recorded release.
+    - **Where the releases come from.** The project's evidence record, "How the Multica API works", filled from
+      the server's history ahead of each feature. The document or the work that adds a part of the contract to
+      the client carries its releases; a builder does not look them up. The research for each part finds its
+      first release, and also searches the whole server tree for a deprecation note on it and, if the owner
+      approves removal releases, for its removal. The evidence record stays the source, and the code holds the
+      copy.
+    - **Where the record sits.** Beside the call, schema or flag it describes, where someone reading that part
+      reads it, and written so that the check below can read it without running the client. The notation is not
+      settled by this record.
+    - **Kept true.** An automated check enumerates each call, request or reply schema, capability flag, header,
+      failure code and live-connection message the client defines, and fails when one has no recorded release. It
+      passes an unconfirmed entry. It does not check that an entry names its evidence. A field, an enum value or a
+      parameter that carries its own release, and the evidence an unconfirmed entry names, are checked in review,
+      not by the check. The parts the client already relies on are researched and recorded before the check is
+      turned on, so it never fails on a part that landed before this decision.
+
 ### Parameters
 
 Every number of this design is a named parameter, set in one place. None has a source beyond its rationale; each
@@ -764,6 +933,30 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   records any it finds, and any feature-off reply on another status, and raises it with the owner.
 - **The X-Client-Capabilities list grows with the features.** A feature that relies on a newer reply form must add
   its token, or the server keeps sending the older form.
+- **Each part of the contract costs a read of the server's history before it lands.** The evidence record carries
+  the release; the work that adds the part waits for it, but not for its confirmation, since an unconfirmed entry
+  passes the check.
+- **An absent part becomes readable, within limits.** On a server at or past the recorded release, an absent part
+  is a defect, or, if the owner approves removal releases, a removal at or past its removal release. Below a
+  confirmed release it is an old server. Below an unconfirmed release it is undetermined, since the true first
+  release may be earlier. On Multica Cloud, which reports no version, or on a self-hosted server older than Multica v0.4.2, which
+  reports none either (Reported, upstream `9a71bcf`), the record cannot place an absence.
+- **Known limit: the live connection on an older self-hosted server.** Each live-connection part carries its
+  release under decision 29, and the rules of decisions 20 to 23 are unchanged for a server older than it. What
+  the user gets there, read from those rules and from what an older server does (Reported, upstream `9a71bcf`),
+  not observed:
+
+  | Server | What the user gets |
+  |---|---|
+  | Older than Multica v0.1.28 | The dial is refused before the connection opens, with no frame: paused, reconnecting without end. Ordinary requests work |
+  | Older than Multica v0.2.16 | The connection authenticates, but no `pong` ever arrives, so the app's own ping declares it dead and redials, again and again. The server's protocol-level control pings, since Multica v0.1.35, are not the app's `ping`: the connection stays alive at protocol level, but the app's own ping still gets no `pong` |
+  | Older than Multica v0.6.3 | A passing failure of the server's membership lookup arrives as `not a member of this workspace` and stops live updates until the app starts or the workspace is chosen again (FR-066) |
+
+  No minimum server version is set: the client cannot tell these servers apart without deciding support from the
+  version, against FR-031 and the alternative rejected above. Whether prd-003 names an oldest release is open
+  (DEF-008).
+- **A recorded release can be wrong without changing what the user sees.** It decides nothing, so an error in it
+  misleads a reader, not a screen, and the unconfirmed entries say where it may be wrong.
 
 ## Deferred
 
@@ -779,6 +972,8 @@ decision, and is open.
 | DEF-004 | The frame for a malformed workspace identifier after a valid token | The recorded-reply check of the build (DEF-002) dials once with a malformed identifier and records the frame. Until then it is an accepted assumption: the app dials only with an identifier from the workspace list, so the case should not arise | FR-077 | An unrecognised reason pauses and reconnects |
 | DEF-005 | The comment lookup by key, `GET /api/issues/{id}/comments/idempotent`: whether it exists, its replies, and whether it applies the same issue, parent and type fingerprint as the key check | A read of the server's contract by the Researcher, before the feature for comments is built | FR-057, FR-058 | Comment creation counts as offering no lookup; an edit after an unknown outcome gets the check-first warning (FR-058) |
 | DEF-006 | The live buffer high-water mark (PAR-011) | The first build's device run, which records the size of the frames it receives and sets the value from them | FR-045 | With no value, the socket buffers without limit on a runtime that cannot pause it; the build must not ship with no value |
+| DEF-007 | Whether a recorded release (decision 29) is shown to the user, as in "needs Multica v0.13.0 or later" where the app says a server is too old | The owner's decision; showing it needs a requirement of its own in prd-003 | None; FR-031 stands | No screen shows a recorded release |
+| DEF-008 | The oldest self-hosted release NFR-006 holds against. NFR-006 names none. On a server older than Multica v0.2.16, FR-045 and SC-005 cannot be met; on a server older than Multica v0.6.3, a passing membership failure stops live updates where FR-065 asks for paused with reconnecting (Consequences, the live connection on an older self-hosted server). Combined with DEF-007's default and no minimum server version, a user on a server older than Multica v0.2.16 sees "Paused, no reason" with no way out, and no screen tells them that upgrading the server would fix it; on Multica v0.2.16 to v0.6.2, a passing membership failure shows "live updates are not available to you in this workspace", and recovery needs an app restart or a new workspace choice, which nothing points them to | The owner's decision; naming one needs a change to prd-003 | NFR-006, FR-045, FR-065, SC-005 | No oldest release; the older servers are a known limit, and no minimum server version is set |
 
 ## Hypotheses to Confirm
 
@@ -826,7 +1021,7 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 | FR-054 | 14 | | |
 | FR-072 | 14 | NFR-002, NFR-004, NFR-005 | 26 |
 | FR-055 | 26 | NFR-003 | 26, PAR-009 |
-| FR-015 to FR-018, FR-021, FR-022, FR-026, FR-027 | 11 | NFR-006 | 1, 2, DEF-003 |
+| FR-015 to FR-018, FR-021, FR-022, FR-026, FR-027 | 11 | NFR-006 | 1, 2, DEF-003, DEF-008 |
 | FR-019 | 11 (HYP-001, DEF-002) | SC-001, SC-003, SC-006, SC-012 | 27 |
 | FR-020 | 11 (feature-off list; its empty start is the owner's pending choice) | | |
 | FR-016, FR-073, FR-074 | 13 | SC-002 | 4, 27, 28, DEF-003 |
@@ -839,6 +1034,9 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 | | | SC-010 | 20, 23, 27 |
 | | | SC-011 | 24, 27 |
 | | | SC-013 | 12, 15, 17, 23, 27 |
+
+Decision 29 answers no requirement of prd-003; its basis is the reader's view. It cites FR-031 only to keep it
+from deciding support, and FR-083 only as a conflict to record if the client ever calls a sign-in route.
 
 ## Checklist
 
@@ -869,6 +1067,20 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
   not reset the back-off
 - [ ] An action atom is keyed by its action and target
 - [ ] Every number of the design is read from the parameters set in one place
+- [ ] Each part of the server's contract the client relies on carries a recorded Multica release, written with
+  the product name; a field, an enum value or a parameter carries its own only when it arrived later than the
+  shape, value set or route it belongs to; an entry reads "since" a confirmed release, or "present by" the
+  earliest verified release, marked unconfirmed
+- [ ] A deprecation is recorded only where the server's source carries a deprecation note, with what replaces it
+  or "no replacement", and reads "deprecated by" the first release holding the note, marked unconfirmed, until
+  an earlier form is ruled out, and "deprecated since" that release once it is; the client still accepts a deprecated form the server sends from servers it
+  supports
+- [ ] Each recorded release sits beside the call, schema or flag it describes, and the check reads it without
+  running the client
+- [ ] No recorded release decides support or gates a request, and until DEF-007 is decided none reaches a screen
+- [ ] An automated check fails for a call, schema, capability flag, header, failure code or live-connection
+  message with no recorded release, and passes an unconfirmed one; it is turned on only once the parts the client
+  already relies on are recorded
 
 ## References
 
