@@ -42,7 +42,10 @@ export const isRefreshing = (result: AsyncResult.AsyncResult<unknown, ClientFail
   result.waiting && Option.isSome(AsyncResult.value(result));
 
 /** Announces a message to the screen reader once it has stayed for `delay` (NFR-003). */
-const useAnnounce = (message: string | undefined, delay: Duration.Duration = Duration.zero) => {
+export const useAnnounce = (
+  message: string | undefined,
+  delay: Duration.Duration = Duration.zero,
+) => {
   useEffect(() => {
     if (message === undefined) return;
     const timer = setTimeout(
@@ -88,7 +91,13 @@ export const useRefreshGate = (
   };
 };
 
-const Action = ({ label, onPress }: { readonly label: string; readonly onPress: () => void }) => (
+export const Action = ({
+  label,
+  onPress,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+}) => (
   <Pressable role="button" accessibilityLabel={label} onPress={onPress} style={styles.action}>
     <Text>{label}</Text>
   </Pressable>

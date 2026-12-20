@@ -1,6 +1,7 @@
 import { DateTime, Option } from 'effect';
 import type { Capability } from '../client/capabilities';
 import type { Failure } from '../client/failure';
+import type { StopReason } from '../client/live';
 
 // Every text the request states show, in one place so a later change can revise the wording at once (NFR-002).
 // Each failure message says what failed and the next step; one with no next step says that none applies (FR-014).
@@ -93,3 +94,29 @@ export const tooOldText = 'This server is too old for this feature.';
 
 /** A list item the app could not read, in its place in the list (FR-035). */
 export const unreadableItemText = 'This item could not be shown.';
+
+/** The live-connection indication of adr-004 decision 26: each state in text, and a stop with its reason. */
+export const liveStateText = {
+  connecting: 'Live updates: connecting…',
+  running: 'Live updates: on',
+  paused: 'Live updates: paused. Reconnecting…',
+} as const;
+
+export const liveStopText: { readonly [R in StopReason]: FailureMessage } = {
+  'signed-out': {
+    what: 'Live updates stopped: you are signed out.',
+    next: 'Sign in again to continue.',
+  },
+  'not-available-in-workspace': {
+    what: 'Live updates are not available to you in this workspace.',
+    next: noStep,
+  },
+  'account-disabled': { what: 'Live updates stopped: your account is disabled.', next: noStep },
+  'account-deleted': { what: 'Live updates stopped: your account has been deleted.', next: noStep },
+  'not-allowed-on-server': {
+    what: 'Live updates stopped: your account is not allowed on this server.',
+    next: noStep,
+  },
+};
+
+export const reconnectNowLabel = 'Reconnect now';

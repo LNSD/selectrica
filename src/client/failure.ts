@@ -51,9 +51,9 @@ export const FeatureOffCodes = Context.Reference<ReadonlySet<string>>(
 );
 
 /** @server since Multica v0.14.1 */
-const accountDeletedCode = 'account_deleted';
+export const accountDeletedCode = 'account_deleted';
 /** @server since Multica v0.14.0 */
-const accessNotAllowedCode = 'access_not_allowed';
+export const accessNotAllowedCode = 'access_not_allowed';
 
 /**
  * Read only on a 429; response header keys are lower case.

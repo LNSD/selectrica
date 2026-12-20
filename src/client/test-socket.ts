@@ -1,0 +1,87 @@
+import { Layer } from 'effect';
+import { Socket } from 'effect/socket';
+
+type Listener = (event: Socket.WebSocketEvent) => void;
+type EventType = 'open' | 'message' | 'error' | 'close';
+
+/**
+ * One socket the client dialled, driven by the test (adr-004 decision 27): the test opens it, writes server frames
+ * into it and drops it, and reads what the client sent.
+ */
+export class FakeSocket implements Socket.WebSocketLike {
+  readyState = 0;
+  readonly sent: Array<string> = [];
+  private readonly listeners = new Map<EventType, Set<Listener>>();
+
+  constructor(readonly url: string) {}
+
+  addEventListener(type: EventType, listener: Listener, options?: { readonly once?: boolean }) {
+    const wrapped: Listener = options?.once
+      ? (event) => {
+          this.removeEventListener(type, wrapped);
+          listener(event);
+        }
+      : listener;
+    const set = this.listeners.get(type) ?? new Set();
+    set.add(wrapped);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: EventType, listener: Listener) {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  send(data: string | Uint8Array<ArrayBuffer>) {
+    this.sent.push(typeof data === 'string' ? data : new TextDecoder().decode(data));
+  }
+
+  close(code = 1000) {
+    if (this.readyState >= 2) return;
+    this.readyState = 3;
+    this.emit('close', { code });
+  }
+
+  /** The server accepts the WebSocket upgrade. */
+  open() {
+    this.readyState = 1;
+    this.emit('open', {});
+  }
+
+  /** The server sends a text frame. */
+  receive(frame: unknown) {
+    this.emit('message', { data: JSON.stringify(frame) });
+  }
+
+  /** The connection ends, abruptly by default. */
+  drop(code = 1006) {
+    this.close(code);
+  }
+
+  get isOpen() {
+    return this.readyState === 1;
+  }
+
+  private emit(type: EventType, event: Socket.WebSocketEvent) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
+  }
+}
+
+/** A `WebSocketConstructor` that records every socket the client dials, in order. */
+export const fakeSockets = () => {
+  const all: Array<FakeSocket> = [];
+  const layer = Layer.succeed(Socket.WebSocketConstructor, (url: string) => {
+    const socket = new FakeSocket(url);
+    all.push(socket);
+    return socket;
+  });
+  return {
+    layer,
+    all,
+    /** The socket dialled last; throws when none was dialled. */
+    last: () => {
+      const socket = all.at(-1);
+      if (socket === undefined) throw new Error('no socket was dialled');
+      return socket;
+    },
+  };
+};
