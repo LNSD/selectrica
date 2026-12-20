@@ -1,0 +1,239 @@
+// Records the exchanges of adr-004 decision 30 at both bounds and stores them as fixtures. It needs a container
+// runtime and is started by hand: `just record-exchanges`. Each request is built by the app's own client code;
+// setting up the test account is a use of the sign-in routes, not a claim on them (adr-006 decision 23).
+import { randomBytes } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { Effect, Exit, Layer, Option, Redacted } from 'effect';
+import { FetchHttpClient } from 'effect/http';
+import { describe, it } from 'vitest';
+import releases from '../../multica-releases.json' with { type: 'json' };
+import { Credential } from '../../src/client/credential';
+import { clientServices } from '../../src/client/test-transport';
+import { calls } from '../exchanges/calls';
+import type { CredentialKind, Exchange } from '../exchanges/exchange';
+import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
+import { type BoundServer, startServer } from './server';
+
+const os = 'android';
+const settings =
+  'adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset';
+const timeout = 600_000;
+
+type Wire = { request: Request; response: Response; body: string };
+type Captured = Wire & { decoded: boolean };
+type Credentials = typeof CredentialKind.Type;
+
+/** Sends the client's own call for a route with the given credential, and captures the last exchange on the wire. */
+const send = async (url: string, route: RouteId, token: string | undefined): Promise<Captured> => {
+  let last: Wire | undefined;
+  const capturing: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const response = await fetch(request.clone());
+    last = { request, response, body: await response.clone().text() };
+    return response;
+  };
+  const http = FetchHttpClient.layer.pipe(
+    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, capturing)),
+  );
+  const credential = Layer.succeed(Credential, {
+    current: Effect.succeed(
+      token === undefined ? Option.none() : Option.some(Redacted.make(token)),
+    ),
+  });
+  const exit = await Effect.runPromiseExit(
+    Effect.provide(calls[route], clientServices(http, { url, credential, os })),
+  );
+  if (last === undefined) throw new Error(`${route}: the client sent no request`);
+  // Whether the client decoded the reply, for a row whose criterion is that it decodes.
+  return { ...last, decoded: Exit.isSuccess(exit) };
+};
+
+/** A plain setup request: the test account, its workspaces and tokens (adr-006 decision 23). */
+const post = async (url: string, path: string, body: object, token?: string) => {
+  const response = await fetch(`${url}${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const reply = (await response.json()) as Record<string, unknown>;
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
+  return reply;
+};
+
+const fresh = () => randomBytes(4).toString('hex');
+
+/** Steps 1 and 2 of adr-006 decision 23: a fresh test account, returning its sign-in token. */
+const signInAccount = async (server: BoundServer) => {
+  const email = `recorder-${fresh()}@example.test`;
+  await post(server.url, '/auth/send-code', { email });
+  return String((await post(server.url, '/auth/verify-code', { email, code: server.code })).token);
+};
+
+const makeWorkspace = async (url: string, name: string, signIn: string) =>
+  String((await post(url, '/api/workspaces', { name, slug: `rec-${fresh()}` }, signIn)).id);
+
+/** Step 4 of adr-006 decision 23, with any extra fields such as `workspace_id` or `scopes`. */
+const makeToken = async (url: string, body: object, signIn: string) =>
+  String((await post(url, '/api/tokens', { name: 'recording', ...body }, signIn)).token);
+
+const ids = (captured: Captured) =>
+  captured.response.status === 200
+    ? (JSON.parse(captured.body) as Array<{ id: string }>).map(({ id }) => id)
+    : [];
+
+const toExchange = (
+  outcome: string,
+  release: Exchange['release'],
+  server: BoundServer,
+  captured: Captured,
+  credential: Credentials,
+  action: string | undefined,
+): Exchange => {
+  const url = new URL(captured.request.url);
+  const headers = Object.fromEntries(
+    comparedHeaders.flatMap(({ name }) => {
+      const value = captured.request.headers.get(name);
+      return value === null ? [] : [[name, value]];
+    }),
+  );
+  return {
+    outcome,
+    release,
+    server: { image: server.digest, settings },
+    recordedAt: new Date().toISOString(),
+    inputs: { os, credential, ...(action ? { action } : {}) },
+    request: {
+      method: captured.request.method,
+      path: url.pathname,
+      query: url.search.replace(/^\?/, ''),
+      headers,
+    },
+    response: {
+      status: captured.response.status,
+      contentType: captured.response.headers.get('content-type') ?? '',
+      body: JSON.parse(captured.body),
+    },
+  };
+};
+
+describe.each([releases.lower, releases.upper])('recording at $tag', (release) => {
+  it(
+    'records every outcome it can produce',
+    async () => {
+      const server = await startServer(release);
+      const directory = new URL(`../exchanges/fixtures/${release.tag}/`, import.meta.url);
+      await mkdir(directory, { recursive: true });
+      const held: Array<string> = [];
+      const stored = new Set<string>();
+      const store = async (
+        outcome: string,
+        captured: Captured,
+        credential: Credentials,
+        action?: string,
+      ) => {
+        stored.add(outcome);
+        await writeFile(
+          new URL(`${outcome}.json`, directory),
+          `${JSON.stringify(toExchange(outcome, release, server, captured, credential, action), null, 2)}\n`,
+        );
+      };
+      /** Stores the exchange only when the reply shows the outcome, by the row's criterion. */
+      const record = async (
+        outcome: string,
+        captured: Captured,
+        credential: Credentials,
+        holds: boolean,
+        action?: string,
+      ) => {
+        if (holds) await store(outcome, captured, credential, action);
+        else held.push(`${outcome}: got ${captured.response.status} ${captured.body}`);
+      };
+
+      try {
+        const signIn = await signInAccount(server);
+
+        const config = await send(server.url, 'config', undefined);
+        await record('OUT-001', config, 'none', config.response.status === 200 && config.decoded);
+
+        const empty = await send(server.url, 'workspaces', signIn);
+        await record(
+          'OUT-003',
+          empty,
+          'sign-in token',
+          empty.response.status === 200 && ids(empty).length === 0,
+        );
+
+        const first = await makeWorkspace(server.url, 'Recording workspace', signIn);
+        const token = await makeToken(server.url, {}, signIn);
+        const list = await send(server.url, 'workspaces', token);
+        await record('OUT-002', list, 'mul_ token', ids(list).includes(first));
+
+        await makeWorkspace(server.url, 'Second recording workspace', signIn);
+        const bound = await makeToken(server.url, { workspace_id: first }, signIn);
+        const narrowed = await send(server.url, 'workspaces', bound);
+        await record(
+          'OUT-005',
+          narrowed,
+          'mul_ token',
+          ids(narrowed).length === 1 && ids(narrowed)[0] === first,
+          "a mul_ token made with workspace_id of the first of the account's two workspaces",
+        );
+
+        const refused = await send(
+          server.url,
+          'workspaces',
+          `mul_${randomBytes(20).toString('hex')}`,
+        );
+        await record(
+          'OUT-006',
+          refused,
+          'invalid mul_ token',
+          refused.response.status === 401 && refused.body.includes('invalid token'),
+        );
+
+        const mcp = await makeToken(server.url, { scopes: ['mcp:read'] }, signIn);
+        const scoped = await send(server.url, 'workspaces', mcp);
+        await record(
+          'OUT-007',
+          scoped,
+          'mul_ token',
+          scoped.response.status === 403 &&
+            scoped.body.includes('token scope does not allow REST API access') &&
+            !('code' in JSON.parse(scoped.body)),
+          'a mul_ token made with scopes ["mcp:read"]',
+        );
+
+        await server.stopDatabase();
+        const down = await send(server.url, 'workspaces', token);
+        const action = 'the database container stopped after step 4 of adr-006 decision 23';
+        if (down.response.status === 500) await store('OUT-022', down, 'mul_ token', action);
+        await record(
+          'OUT-008',
+          down,
+          'mul_ token',
+          down.response.status === 503 &&
+            /pat lookup unavailable|failed to verify account access/.test(down.body),
+          action,
+        );
+      } finally {
+        await server.stop();
+      }
+      // Every owed outcome this run did not store, whether it was tried and held or has no method yet.
+      const bound = release === releases.lower ? 'lower' : 'upper';
+      for (const outcome of outcomes)
+        if (
+          outcome[bound].status === 'owed' &&
+          !stored.has(outcome.id) &&
+          !held.some((line) => line.startsWith(outcome.id))
+        )
+          held.push(`${outcome.id}: not attempted, no method in adr-004 decision 30`);
+      console.log(
+        `${release.tag} (${release.sha}) ${server.digest}\nheld:\n  ${held.join('\n  ')}`,
+      );
+    },
+    timeout,
+  );
+});

@@ -3,6 +3,10 @@
 # unit:     the TypeScript and Effect logic (just test).
 # mobile:   the real Expo Router screens render and behave (just test-mobile).
 # bundle:   the app bundles for every platform (just export).
+# claim:    every owed outcome has a recorded exchange at both bounds (just check-claim). Red while one is
+#           missing; not a merge requirement, since an unmet claim blocks a release, not a merge.
+# bounds:   a Multica server at each bound of multica-releases.json starts and is healthy, on Podman
+#           (just test-bounds).
 # mutation: which source mutations no test catches, report-only (just test-mutation).
 #
 # A suite that runs no test fails its job.
@@ -69,6 +73,50 @@ jobs:
 
       - name: Bundle the app for every platform
         run: nix develop -c just export
+
+  # Not a merge requirement (adr-006 decision 13): an unmet claim blocks a release, not a merge. The stored
+  # exchanges' soundness is checked by the unit job, which does gate.
+  claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: Install dependencies
+        run: nix develop -c just install
+
+      - name: Compatibility claim at both bounds
+        run: nix develop -c just check-claim
+
+  # Pinned to ubuntu-24.04, whose image ships Podman; ubuntu-latest is moving to an image not checked for it.
+  bounds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: Start the Podman socket
+        run: |
+          podman --version
+          systemctl --user start podman.socket
+          echo "DOCKER_HOST=unix://${XDG_RUNTIME_DIR}/podman/podman.sock" >> "$GITHUB_ENV"
+          # Testcontainers' reaper needs a privileged container, which rootless Podman does not give;
+          # the runner VM is discarded after the job, and the tests stop their own containers.
+          echo "TESTCONTAINERS_RYUK_DISABLED=true" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: nix develop -c just install
+
+      - name: Servers at both bounds
+        run: nix develop -c just test-bounds
 
   # Report-only: not a required check, and Stryker breaks no build (thresholds.break is null).
   mutation:

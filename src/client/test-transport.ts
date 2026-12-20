@@ -51,31 +51,40 @@ export const testToken = 'mul_test';
 export const fixedCredential = (token: string = testToken) =>
   Layer.succeed(Credential, { current: Effect.succeed(Option.some(Redacted.make(token))) });
 
+export interface ClientLayerOptions {
+  readonly url?: string;
+  readonly credential?: Layer.Layer<Credential>;
+  readonly prompt?: Layer.Layer<SignInPrompt>;
+  readonly os?: 'ios' | 'android';
+}
+
 /**
- * The client's services over the given answer: the real transport, server, last-failure record and refused-credential
- * signal, with a fixed credential and a prompt that closes at once unless the test supplies its own.
+ * The client's services over the given `HttpClient`: the real transport, server, last-failure record and
+ * refused-credential signal, with a fixed credential and a prompt that closes at once unless the caller supplies its
+ * own. Only the `HttpClient` differs between a test and a recording against a real server.
  */
-export const clientLayer = (
-  answer: Answer,
+export const clientServices = (
+  http: Layer.Layer<HttpClient.HttpClient>,
   {
     url = testServerUrl,
     credential = fixedCredential(),
     prompt = noPrompt,
-  }: {
-    readonly url?: string;
-    readonly credential?: Layer.Layer<Credential>;
-    readonly prompt?: Layer.Layer<SignInPrompt>;
-  } = {},
+    os = 'android',
+  }: ClientLayerOptions = {},
 ) =>
   Layer.mergeAll(
     transport.pipe(
-      Layer.provide(answering(answer)),
-      Layer.provide(Layer.succeed(ClientIdentity, { version: '1.2.3', os: 'android' })),
+      Layer.provide(http),
+      Layer.provide(Layer.succeed(ClientIdentity, { version: '1.2.3', os })),
     ),
     Server.layer(url),
     LastFailure.layer,
     refusedCredentialLayer.pipe(Layer.provideMerge(credential), Layer.provide(prompt)),
   );
+
+/** The client's services over the given answer, with no network. */
+export const clientLayer = (answer: Answer, options: ClientLayerOptions = {}) =>
+  clientServices(answering(answer), options);
 
 /** A JSON reply with the given status and headers. */
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>

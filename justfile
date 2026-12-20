@@ -127,6 +127,40 @@ test-mobile *EXTRA_FLAGS:
     # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
     node -e 'const r = require("./.expo/test-mobile-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("test-mobile: no test ran"); process.exit(1); }'
 
+# Start a Multica server at each bound of multica-releases.json and check it is healthy (vitest, bounds project).
+# Needs a container runtime: Docker, or Podman with DOCKER_HOST pointing at its socket.
+[group: 'test']
+[script('bash')]
+[positional-arguments]
+test-bounds *EXTRA_FLAGS:
+    set -euo pipefail
+    mkdir -p .expo
+    pnpm exec vitest run --project bounds --reporter=default --reporter=json \
+      --outputFile.json=.expo/test-bounds-results.json "$@"
+    # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
+    node -e 'const r = require("./.expo/test-bounds-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("test-bounds: no test ran"); process.exit(1); }'
+
+# Check the compatibility claim: every owed outcome of adr-004 decision 30 has an exchange at both bounds (vitest,
+# claim project). It fails while one is missing; that blocks a release, not a merge (adr-006 decision 13).
+[group: 'test']
+[script('bash')]
+[positional-arguments]
+check-claim *EXTRA_FLAGS:
+    set -euo pipefail
+    mkdir -p .expo
+    status=0
+    pnpm exec vitest run --project claim --reporter=default --reporter=json \
+      --outputFile.json=.expo/check-claim-results.json "$@" || status=$?
+    # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
+    node -e 'const r = require("./.expo/check-claim-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("check-claim: no test ran"); process.exit(1); }'
+    exit "$status"
+
+# Record the exchanges of adr-004 decision 30 at both bounds into test/exchanges/fixtures (vitest, record project).
+# Needs a container runtime, as test-bounds does. Review each stored reply against its row before committing it.
+[group: 'test']
+record-exchanges *EXTRA_FLAGS:
+    pnpm exec vitest run --project record {{EXTRA_FLAGS}}
+
 # Report which source mutations no test catches, report-only (stryker run; --force for a full run)
 [group: 'test']
 test-mutation *EXTRA_FLAGS:
