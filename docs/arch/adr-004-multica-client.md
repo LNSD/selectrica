@@ -1,11 +1,20 @@
 ---
 name: "adr-004-multica-client"
-description: "How selectrica's client for the Multica server is built: one Effect HttpClient with hand-written calls and schemas, one shared mapping from replies to the failure kinds of prd-003, a request budget with repeats limited to repeat-safe requests, capabilities read from the server's declarations, one paging interface, a supervised live connection, @effect/atom-react as the way screens reach it, and a record of the Multica release that introduced, deprecated or removed each part of the server's contract the client relies on. Load when writing or reviewing code that talks to the Multica server, maps its failures, pages its lists, holds the live connection, runs a client call from a screen, or records the Multica release of a part of the server's contract."
+description: "How selectrica's client for the Multica server is built: one Effect HttpClient with hand-written calls and schemas, one shared mapping from replies to the failure kinds of prd-003, a request budget with repeats limited to repeat-safe requests, capabilities read from the server's declarations, one paging interface, a supervised live connection, @effect/atom-react as the way screens reach it, a record of the Multica release that introduced, deprecated or removed each part of the server's contract the client relies on, and the list of outcomes and compared request headers the recorded-exchange check reads for the client's routes. Load when writing or reviewing code that talks to the Multica server, maps its failures, pages its lists, holds the live connection, runs a client call from a screen, records the Multica release of a part of the server's contract, or records or checks an exchange for the client's routes or its shared failures."
 type: "adr"
 status: "proposed"
 ---
 
 # The Multica Client
+
+> [!NOTE]
+> Amendment, 2026-12-20, not yet accepted: decision 30 lists, for the two routes the client calls and for the
+> failures of its shared mapping, the outcomes the recorded-exchange check of
+> [adr-006](adr-006-clean-room-compatibility.md) stores and the request headers it compares. Each statement in it
+> carries its own basis; those marked Proposed wait for the owner. Its open points are under Open Points of
+> Decision 30. The rest of this record is unchanged, apart from the entries that point to decision 30: a pointer in
+> decision 5, Consequences, the DEF-002 row of Deferred, the HYP-001 and HYP-011 rows, coverage, Checklist and
+> References.
 
 ## Context
 
@@ -263,6 +272,8 @@ Each names the prd-003 requirements it answers.
    request inside a workspace names it by `X-Workspace-ID`, never by `X-Workspace-Slug`: on HTTP the short name
    wins over the identifier when both are sent (Reported), and the live connection must use the identifier
    (decision 18). Obtaining the credential and choosing the workspace belong to the features that own them.
+   Neither `GET /api/config` nor `GET /api/workspaces` carries `X-Workspace-ID`, even with a workspace chosen
+   (decision 30, Proposed).
 6. **The client's work runs in a scope owned by the current server** (FR-071, FR-082). Requests are made through
    `HttpClient.withScope` on that scope. When the user changes server, the scope closes: pending requests and
    open bodies are aborted, and a request issued after the close is aborted before it starts (Contract). The
@@ -859,6 +870,207 @@ Each names the prd-003 requirements it answers.
       not by the check. The parts the client already relies on are researched and recorded before the check is
       turned on, so it never fails on a part that landed before this decision.
 
+### Outcomes and headers for the recorded-exchange check
+
+30. **The client's two routes have one list of the outcomes they rely on and the request headers that are
+    compared** (REQ-COMPAT-005, REQ-COMPAT-008 of [adr-006](adr-006-clean-room-compatibility.md)). adr-006
+    decision 13 has the feature's document list every outcome the feature relies on, failures included, the
+    headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
+    bound, with a reason. For `GET /api/config` (decision 15) and `GET /api/workspaces` (decision 28), and for the
+    failures of the shared mapping (decision 11), that document is this record, and the list is this decision.
+    Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
+    it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
+    adr-006 itself only proposes, and **Proposed** where this amendment proposes it. Where a fact the list needs is
+    in no source this record uses, the list says **unknown**. The sources it uses are this record, adr-006 at
+    `f12000a9c81484e8fd6c8974cc0451e38fbb30d6`, the range file, and the public sources S1 to S8 below, read at the
+    two bound commits. It read no upstream source code, tests or implementation notes.
+    - **Public sources read for decision 30** (Proposed), each read on 2026-12-20 at both bounds. S1 to S7 are
+      files of `multica-ai/multica@2e230d5e40549caa4ccafa71fb444274dfaccfbd` (v0.15.0) and
+      `multica-ai/multica@1d0a81802feb37dd60091fd7c365a6035c1ed99e` (v0.17.0); S8 is the CLI released at each. A fact taken from S1 to S7, public documentation, is graded Contract, as Evidence and its
+      grades defines it. A fact taken from S8 is graded CLI help text: it says what one client offers, never a
+      requirement, as Evidence and its grades says of the CLI. Each is cited by its ID; the line numbers are given
+      as v0.15.0 / v0.17.0.
+      - S1: `apps/docs/content/docs/delete-account.mdx`, the page on deleting an account.
+      - S2: `apps/docs/content/docs/auth-tokens.mdx`, "Authentication and tokens".
+      - S3: `apps/docs/content/docs/environment-variables.mdx`, "Environment variables".
+      - S4: `apps/docs/content/docs/auth-setup.mdx`, the page on setting up sign-in.
+      - S5: `SELF_HOSTING_ADVANCED.md`.
+      - S6: `apps/docs/content/docs/members-roles.mdx`, the page on members and roles.
+      - S7: `apps/docs/content/docs/multica-mcp.mdx`, the page on Multica MCP.
+      - S8: the `multica` CLI's help text, from the published release archive for Linux at each bound, its checksum
+        matched to the release's checksum list; it reports `0.15.0 (commit: 2e230d5e4)` and `0.17.0 (commit:
+        1d0a81802)`.
+    - **Observed, black-box** (Proposed) marks behaviour seen on 2026-12-20 on a disposable server at each bound, set up as
+      adr-006 decisions 22 and 23 state, by requests sent to it, with no upstream source read. It shows what that
+      server did on that day. It is not contract evidence, and no owed row rests on it alone: adr-006 decision 23
+      forbids a live run as evidence for the claim. Where a row cites it, it shows that a method works, or narrows
+      an unknown.
+    - **What the list is for** (Owner decision, adr-006 decision 13). An exchange is stored only for an outcome
+      listed here, and only the headers listed here are compared. An outcome this list names as absent at the
+      lower bound or not producible at a bound is shown beside the claim wherever the claim is read. The review of
+      this record accepts each reason; difficulty of triggering an outcome is not one.
+    - **Each bound is a release** (Advisor-settled, accepted by the owner, adr-006 decision 13), and the range
+      covers three lines (Owner decision, adr-006 decision 15).
+    - **The bounds are read from the range file** (Proposed, adr-006 decision 16), `multica-releases.json`, and
+      today are Multica v0.15.0 (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and Multica v0.17.0
+      (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`).
+    - **The server at a bound is the disposable server of adr-006 decision 22**, with the settings stated there
+      (Proposed, adr-006 decision 22, an amendment not yet accepted). If adr-006 decisions 22 to 24
+      change, every row or bullet whose reason cites one of them is read again.
+    - **The list is complete for these two routes** (Proposed). An outcome of either route, or of the shared
+      mapping, that this decision does not name is not relied on, and no exchange is stored for it.
+    - **What the reviewer checks before an exchange is stored** (Proposed). Credentials are not compared and
+      several outcomes share one request and one schema, so the check cannot tell them apart. The reviewer of the
+      change that adds a recording confirms that the stored reply shows the outcome its row names, by the
+      criterion in the row's last column, before it is stored under that row.
+
+    **Outcomes specific to each route** (Proposed, each row). Every row is owed at both bounds. A method marked
+    unknown means no source this record uses names the requests; such a row is still owed (see Consequences).
+
+    | ID | Route | Outcome | What the client does with it | How it is produced | Criterion before storing |
+    |---|---|---|---|---|---|
+    | OUT-001 | `GET /api/config` | `200` with the server's declarations: the `*_supported` flags, the `feature_flags` map and, when the server reports one, `server_version` | Exposes the capabilities (decision 15) and shows the reported version in diagnostics (decision 14) | A request with no other state; the route needs no credential (Contract) | A `200` that decodes with the declarations schema |
+    | OUT-002 | `GET /api/workspaces` | `200` with an array of the caller's workspaces, each with the caller's role | The workspace list (decision 28), and the classifying request of decision 20 | After the four steps of adr-006 decision 23, with the sign-in token or the `mul_` token, both observed to work there (Proposed, adr-006 decision 23) | At least one entry, holding the workspace the run made |
+    | OUT-003 | `GET /api/workspaces` | `200` with an empty array | The list's empty state (decision 24, FR-005) | Steps 1 and 2 of adr-006 decision 23 only, then the request with the sign-in token from step 2. The token was observed to work on this route only after a workspace existed; the empty case was not observed | An empty array |
+    | OUT-004 | `GET /api/workspaces` | `200` with a guest's entry among the caller's workspaces: `context` null, `repos` empty, `settings` narrowed | One schema decodes both kinds of entry (decision 4) | **Unknown.** Four requests are needed: making a project, inviting the other account as a guest with that project, accepting the invitation, and listing. Inviting is a role an owner or admin picks, with the projects the guest may see (Contract, S6, lines 50 / 58), and the invitee accepts by signing in with the invited address (S6, line 40); at v0.17.0 the invitation link is only in the email (S6, line 40). Observed, black-box, at both bounds: `POST /api/workspaces/{id}/members` with `{"email","role":"guest"}` answers `400` `{"error":"a guest needs at least one project"}`, and signing in as the invitee does not accept a pending invitation. **The two conflict:** the documented acceptance by signing in (S6, line 40) did not accept on a server under adr-006 decision 22. The likely cause is that acceptance needs the email link, which S6 line 40 describes at v0.17.0; neither source settles it, and this record follows neither. **Missing:** the request that makes a project, the field that names a guest's projects, and the request that accepts an invitation. adr-006 decision 22 configures no email service, so the documented way to accept cannot reach the invitee | The entry for the other account's workspace has `context` null and `repos` empty |
+    | OUT-005 | `GET /api/workspaces` | `200` to a credential bound to one workspace, listing only that workspace | prd-003's Edge Case on a credential limited to one workspace (decision 4) | Two workspaces, then `POST /api/tokens` with `workspace_id` for one of them. adr-006 decision 23 observed that request answering `201`, not that the server enforces the binding | Exactly one entry, the bound workspace, while the account belongs to both |
+
+    - **Neither route has a failure of its own** (Proposed). `GET /api/config` answers only `200`, and
+      `GET /api/workspaces` answers `200`, or `500` when its query fails (Reported, upstream `9a9818f`, decision
+      11). That `500` gets the same kind and next step as every other 5xx, so it is a shared failure under the
+      rule row OUT-022, not a route outcome.
+    - **The guest's entry has no first release in this record** (Proposed). Until one is recorded, OUT-004 is owed
+      at both bounds. If that release is later than the lower bound, the row moves to absent there by a further
+      change to this record.
+    - **A reply variant is not an outcome of its own** (Proposed). Which optional properties a `200` from a bound
+      carries, such as `server_version` or a given `*_supported` flag, is recorded in that bound's exchange. The
+      client also relies on the readings of a property that is absent: an absent flag counts as unsupported, and
+      an absent `server_version` reads as "reports none" (decisions 14 and 15). If neither bound's reply lacks the
+      property, no exchange shows that reading. It is tested with a written reply (decision 27), and named beside
+      the claim as not recorded at either bound.
+    - **`analytics_environment` is not read** (Proposed). The one difference adr-006 decision 24 observed between a
+      test-configured and a production-configured server is that field of `GET /api/config`. The client reads
+      no `analytics_environment` (decision 15), so the difference adds nothing to name beside the claim.
+
+    **Shared failures** (Proposed, each row). Each is recorded once for the client, as adr-006 decision 13 states
+    (Owner decision), and not per route. The exchange for a shared failure is a request to `GET /api/workspaces`,
+    the one route the client calls today that needs a credential, unless the row says otherwise.
+
+    | ID | Reply (decision 11 row) | Kind | At the lower bound, v0.15.0 | At the upper bound, v0.17.0 | How it is produced, or why no exchange is owed |
+    |---|---|---|---|---|---|
+    | OUT-006 | `401` `invalid token` | Signed out | Owed | Owed | **Method, observed, black-box, at both bounds:** a `mul_` token never issued, sent on `GET /api/workspaces`, gets `401` `{"error":"invalid token"}`; a string that is not a token and an altered sign-in token got the same reply. Decision 11's row needs no particular kind of refused token. A deleted token is not the method: revoking a token is documented only as a step in the web app's settings, with no request named (Contract, S2, lines 78 / 107), and no CLI command revokes one (CLI help text, S8), so the revoke request is unknown (Open Points of Decision 30). Criterion: a `401` whose body reads `invalid token` |
+    | OUT-007 | `403` with no `code` that matches no row, told by the fallback row: `token scope does not allow REST API access` | Not allowed | Owed | Owed | A `mul_` token whose scopes do not cover REST use. Decision 29 has the reply from Multica v0.15.0 (Reported, upstream `9a71bcf`). Tokens scoped to `mcp:read`, or to `mcp:read` and `mcp:write` and bound to one workspace, cannot reach REST routes (Contract, S2, line 30 at both bounds; S7, lines 70 / 72); the documentation places their creation in the web app's settings and names no request. **Method, observed, black-box, at both bounds, and not named in the documentation:** `POST /api/tokens` with `{"name","scopes":["mcp:read"]}` answers `201`, and that token on `GET /api/workspaces` gets `403` `{"error":"token scope does not allow REST API access"}` with no `code`. `"scopes": []` is not the method: it was observed to give a token with `"scopes":["full"]`, which gets `200`. Criterion: a `403` with that sentence and no `code` |
+    | OUT-008 | `503` `pat lookup unavailable` or `failed to verify account access` | Server had a problem | Owed | Owed | Stopping the database container after step 4 of adr-006 decision 23; the run owns that container (adr-006 decision 22). Observed, black-box, at both bounds: with the database stopped, the `mul_` token got `503` `{"error":"pat lookup unavailable"}` on every try, and the sign-in token got the `500` of OUT-022. `failed to verify account access` was not produced, and no public source names what triggers it. One sentence is enough for the row; if the run gets both, both are stored. The stored exchange records the action, the database stopped after step 4, and the credential sent, the `mul_` token, the one observed to get the `503` (the sign-in token got OUT-022's `500`), so the exchange can be repeated, as adr-006 decision 13 requires of a triggering action. Criterion: a `503` with one of the two sentences |
+    | OUT-009 | `429`, from the general API limit | Too many requests | Absent | Not producible | Absent at the lower bound: no limit applies to a route the client calls before Multica v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), the first release that has the general limit (decision 29). At v0.15.0 the environment-variables page names no general API limit, only the sign-in and invitation limits (Contract, S3, lines 178–195), which agrees with absent. At the upper bound the limit is off by default and needs an operator setting (decision 29): the `RATE_LIMIT_API_*_PER_HOUR` settings default to `0`, unlimited, and the API limiter needs `REDIS_URL`, without which it is disabled (Contract, S3, lines 194–198 and 206 at v0.17.0). adr-006 decision 22, as proposed, gives the server neither a limit nor Redis, **by choice**, and accepting this row accepts that choice. Adding the limit setting alone would not make the row producible; adr-006 decision 22 would have to add Redis too, and then the row is owed at the upper bound. At v0.17.0 the documented refusal is a `429` with `Retry-After`, the `X-RateLimit-Requests-*` headers and a body such as `{"error": "Rate limit exceeded: ...", "code": "RATELIMITED"}` (Contract, S2, lines 95–98); how decision 11 matches that `code` is an open point (Open Points of Decision 30) |
+    | OUT-010 | `401` with `code` `account_deleted` | Not allowed, account deleted | Not producible | Not producible | It needs a deleted account. Deleting an account is documented at both bounds: the user deletes it from the profile settings of the web or desktop app, confirmed by a six-digit code sent by email (Contract, S1, lines 8 and 30–33). No public source names the request it uses, and the CLI has no command for it (CLI help text, S8). Its confirmation needs an emailed code, and adr-006 decision 22, as proposed, gives the server no email service, **by choice**; accepting this row accepts that choice, and a decision 22 that added a mail service would leave only the unnamed request in the way. Personal access tokens and CLI credentials are deleted with the account (Contract, S1, lines 14–15), which bears on which credential could carry `account_deleted`; this record draws no conclusion from it. Separately, the other way of reaching the state, writing the server's database, needs the server's schema, which a builder may not read (adr-006 decision 3). This reason is provisional until the review accepts it; if a way to delete an account without email is found, the row is owed |
+    | OUT-011 | `403` with `code` `access_not_allowed` | Not allowed on this server | Not producible | Not producible | It needs an access allow list on the server. The setting and its reply are documented at both bounds, v0.15.0 included: with `ACCESS_ALLOWED_EMAILS` set, every authenticated API request from an account not on the list answers `403` with `code` `access_not_allowed` (Contract, S3, lines 132 / 133; S4, lines 186–189 / 188–191; S5, lines 124 / 125). adr-006 decision 22, as proposed, gives the server no such setting, **by choice**, and accepting this row accepts that choice |
+    | OUT-012 | `403` for a disabled account | Not allowed, account disabled | Not recordable | Not recordable | It rests on HYP-001: the row adopts no code and no sentence, so no reply can be stored for it. Until DEF-002 records one, a disabled account's reply is told as not allowed by the fallback row. A disabled account also has the reason of OUT-010 |
+    | OUT-013 | `403` for a credential that does not cover use from the app | Not allowed, credential not covering the app | Not recordable | Not recordable | It rests on HYP-001, as OUT-012 does |
+    | OUT-014 | `408` | Took too long | Not recordable | Not recordable | It rests on HYP-011. A `408` from a proxy is not part of the Multica server's contract, which is all a recorded exchange proves (Proposed, adr-006 decision 8), so no exchange is owed for it, and the tests of decision 27 drive it. Whether the server itself ever answers `408` is not checked |
+
+    - **Owed at both bounds** means an exchange from each bound is stored for the outcome. "Absent" and "not
+      producible" each mean that no exchange is owed there, and the outcome is shown beside the claim with the
+      reason in the row (Owner decision, adr-006 decision 13); adr-006 decision 13 calls such an outcome not
+      proven at that bound. "Not recordable" means the same for a row that rests on a hypothesis not yet settled, or
+      on no server reply at all: as the row stands, no reply can be stored for it. That is a category adr-006
+      decision 13 does not name, and this decision adds it (Proposed).
+    - **The sentences of OUT-006 and OUT-008 at the lower bound** (Proposed). `invalid token` and `pat lookup
+      unavailable` were each seen at v0.15.0 and at v0.17.0 (Observed, black-box; OUT-006 and OUT-008). That
+      narrows the unknown; it is not the basis of either row, which rests on decision 11 and on the exchanges once
+      recorded. `failed to verify account access` was not produced, and its release stays unknown. One sentence is
+      enough for OUT-008. The rule stays: a sentence the recording at a bound does not produce is reported as
+      below, and if it turns out to have arrived after v0.15.0, the row reads absent at the lower bound with its
+      first release, by a further change to this record, and the claim there does not cover that failure.
+    - **The lower bound of OUT-010 and OUT-011** (Proposed). The HTTP reply `403` `access_not_allowed` is
+      documented at v0.15.0 (OUT-011, S3, S4, S5), so OUT-011 reads not producible there. For `account_deleted`
+      this record gives a release only for the live-connection frame, since Multica v0.14.1 (decision 20); S1
+      documents deleting an account but not the reply, so the release of the HTTP reply is **unknown**, and decision
+      29 owes one for each failure code the client relies on. If it arrived after v0.15.0, OUT-010 reads absent at
+      the lower bound, with its first release, rather than not producible. No exchange is owed there in either
+      case, so only the reason shown beside the claim changes.
+    - **OUT-007 is the fallback row, not the HYP-001 row** (Proposed). Decision 29 matches nothing specific to the
+      scope refusal, adds no row for it, and tells it as "not allowed" until DEF-002. What the client relies on
+      today is the fallback row of decision 11, a `403` with no `code` that matches no other row, and this reply is
+      its one known instance on these routes. OUT-013 is the row HYP-001 would give a code or a sentence to. If
+      DEF-002 shows that the scope refusal is the reply OUT-013 names, OUT-013 adopts it by a further change to
+      this record, and OUT-007 then needs another instance or becomes a design rule.
+    - **The hypotheses** (Proposed). The rows that rest on HYP-001 (OUT-012, OUT-013) and on HYP-011 (OUT-014) are
+      listed as not recordable until their hypothesis is settled, never as relied on. The DEF-002 points that bear on
+      this list, other `401` sentences and the headers on a `429`, are covered by OUT-020 and OUT-009. When DEF-002
+      settles one of them, the row changes by a further change to this record, as below. Settling them is outside
+      this decision.
+    - **How the hypotheses can be settled** (Proposed). Whether DEF-002's recorded-reply check is adr-006's
+      recorded-exchange check is not stated in either record. This decision reads them as two things. The
+      recorded-exchange check proves a claim from exchanges at the bounds. DEF-002 is an observation: it records a
+      reply once, from any server that can reach the state, Multica Cloud included, and the recording is a fixture
+      under adr-006 decision 4, which stands for no bound and is no part of the claim. So HYP-001 is settled by
+      DEF-002 recording a disabled account's reply and an app-uncovered credential's reply, and HYP-011 by
+      DEF-002 recording whether the server answers `408`. Neither waits on the rows above being owed. Who supplies
+      the account and the server for DEF-002 stays the owner's open decision (Deferred).
+    - **`missing authorization` is not relied on** (Proposed). Decision 5 sends a credential on every request, so
+      the client never sends `GET /api/workspaces` without one. That sentence gets the same kind and next step as
+      OUT-006, and no exchange is owed for it.
+
+    **Failures that no route the client calls today can return** (Proposed, each row). No exchange is owed for
+    these while the client calls only these two routes. They are rows of the shared mapping, which adr-006 decision
+    13 has recorded once for the client (Owner decision), so this record holds them: when the first route that can
+    return one lands, this record makes that row owed, by a change to decision 30 (Proposed).
+
+    | ID | Reply (decision 11 row) | Why neither route returns it |
+    |---|---|---|
+    | OUT-015 | `404` | Neither route takes an identifier or a workspace. Both routes answered at both bounds: `GET /api/config` in the comparison of adr-006 decision 24, and `GET /api/workspaces` in adr-006 decision 23 (Observed there). That is evidence the routes exist at the bounds, not a compatibility claim, which adr-006 decision 23 forbids a live run to be. The route-arrival entries adr-006 decision 9 asks for are not recorded (Open Points of Decision 30) |
+    | OUT-016 | `400`, `409`, `422` and other 4xx, told as not accepted | Neither route takes a body or a parameter to refuse |
+    | OUT-017 | `409` to a request carrying an `Idempotency-Key` | Neither route is a keyed change |
+    | OUT-018 | `403` with a `code` on the feature-off list | The list starts empty, and neither route can return a feature-off code (Reported, upstream `9a9818f`, decision 11) |
+
+    **Rows with no server reply to store** (Proposed, each row). Each is driven by a test with no network
+    (decision 27), and is named beside the claim as not recordable at either bound. Of these rows only
+    OUT-022 can ever have an exchange stored, as its row says.
+
+    | ID | Reply (decision 11 row) | Why no exchange is owed |
+    |---|---|---|
+    | OUT-019 | No reply, or no reply within a limit | No reply comes back, so there is nothing to store |
+    | OUT-020 | Any other `401`, including one with a body that cannot be read | The case is a proxy's reply, which is not part of the Multica server's contract (Proposed, adr-006 decision 8). Whether the server itself sends other `401` sentences is DEF-002 |
+    | OUT-021 | A proxy's page with a 5xx status | A proxy's reply is not part of the Multica server's contract (Proposed, adr-006 decision 8) |
+    | OUT-022 | Any other 5xx | The one other 5xx known on these routes is the `500` of a failed query on `GET /api/workspaces`. It is never owed: the server sends it only when the query fails after the credential checks have passed, and no setting of adr-006 decision 22 or step of the run separates the two. If OUT-008's run at a bound gets this `500`, it is stored for OUT-022 at that bound only, and shown in the claim as proven there. OUT-008 is still owed at that bound: a bound that gave the `500` and no `503` has not produced OUT-008, which is then reported as below |
+    | OUT-023 | A `2xx` whose body does not decode | A server at a bound sends the reply the client is built to decode. A reply that does not decode is what the check would find, not an outcome to store |
+
+    **Compared request headers** (Proposed, each row). These are the headers the check compares, on both routes.
+    "Absent" means that the check fails when the request the client builds carries the header.
+
+    | ID | Header | Compared | What the check expects | From |
+    |---|---|---|---|---|
+    | HDR-001 | `X-Client-Platform` | Yes | `mobile` | Decision 3 |
+    | HDR-002 | `X-Client-OS` | Yes | The value stored with the exchange, `ios` or `android` | Decision 3 |
+    | HDR-003 | `X-Client-Capabilities` | Yes | Absent while the list is empty, which it is today. Once a feature adds a token, the value the client builds from its list, matched in full | Decision 4 |
+    | HDR-004 | `X-Workspace-ID` | Yes | Absent, with or without a chosen workspace | Decision 5, and the rule below |
+    | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
+    | HDR-006 | `Idempotency-Key` | Yes | Absent: both routes only read | Decisions 8 and 9 |
+    | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
+
+    - **Neither route carries the workspace header** (Proposed). Decision 5 says a request inside a workspace
+      names it by `X-Workspace-ID`; it does not say how the transport decides. This decision adds the rule:
+      neither `GET /api/config` nor `GET /api/workspaces` ever carries `X-Workspace-ID`, even while a workspace is
+      chosen, the classifying request of decision 20 included. A transport that adds the header whenever a workspace
+      is chosen breaks this rule.
+    - **The excluded kinds are not on this list** (Owner decision, adr-006 decision 13). The headers adr-006
+      decision 13 excludes by name are not compared, and this list names none of them.
+    - **A header the list does not name is not compared** (Owner decision, adr-006 decision 13), whatever its
+      value, including one the platform's `fetch` adds by itself.
+    - **Adding a capability token fails the request part on purpose** (Proposed). When HDR-003 changes from absent
+      to a value, every exchange for both routes no longer matches until it is recorded again from a server. That
+      is intended: the token can change the form of the reply.
+    - **Query and body** (Proposed). Neither route takes a query parameter, so the check expects none. Neither
+      route sends a body, so no varying field is named, and the list is complete for the check.
+
+    - **An outcome found not producible while recording** (Proposed). The work that records the exchanges
+      reports it with what was tried. It enters this list only by a further change to this record, reviewed like
+      this one, and never in the change that adds the recordings. Until then the outcome stays owed, and the
+      claim for these routes is not met at that bound.
+    - **When a bound moves** (Proposed). An outcome listed as absent at the lower bound becomes owed there once
+      the lower bound reaches its first release, unless another reason in its row still holds. OUT-009 keeps its
+      operator-setting reason at every bound until adr-006 decision 22 gives the server that setting.
+
 ### Parameters
 
 Every number of this design is a named parameter, set in one place. None has a source beyond its rationale; each
@@ -963,6 +1175,22 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   No minimum server version is set: the client cannot tell these servers apart without deciding support from the
   version, against FR-031 and the alternative rejected above. Whether prd-003 names an oldest release is open
   (DEF-008).
+- **The client's compatibility claim covers fewer failures than its mapping handles** (decision 30, Proposed). At both bounds it
+  covers the two routes' replies and three shared failures: a refused credential, a `403` with no code and a
+  failed lookup. A refusal for too many requests, a deleted account, an account not allowed on the server, the
+  replies that rest on HYP-001 and HYP-011, and the rules over no reply are shown beside the claim as not proven
+  or not recordable.
+  Their behaviour still has its tests with no network (decision 27); what is missing is a reply recorded from a
+  server at a bound.
+- **A method that fails holds the first release behind a change to this record** (decision 30, Proposed). Three
+  of the eight owed outcomes rest on a method nobody has observed: OUT-003 and OUT-005, and OUT-004, whose method
+  is unknown. The methods of OUT-006, OUT-007 and OUT-008 were observed, black-box, at both bounds, which shows only that
+  they worked on that day. Each one that cannot be recorded stays owed until a further reviewed change
+  to this record names it not producible or absent. Until then the claim is not met at that bound, and under
+  adr-006 decision 13 no build on a semver tag that carries the client's routes is published. Accepting decision
+  30 accepts that the first release can wait on such a change and on the owner's review of it.
+- **The list changes only by a change to this record** (decision 30, Proposed). A capability token, a new route or a settled hypothesis
+  changes decision 30 first, and the recordings follow it.
 - **A recorded release can be wrong without changing what the user sees.** It decides nothing, so an error in it
   misleads a reader, not a screen, and the unconfirmed entries say where it may be wrong.
 
@@ -975,7 +1203,7 @@ decision, and is open.
 | ID | What is open | Check | Requirements | Behaviour until the check runs |
 |---|---|---|---|---|
 | DEF-001 | On React Native: `fetch` honouring an abort; the frame-then-drop order on `WebSocket` (HYP-004); its answer to the server's protocol pings (HYP-009); timers in the background (HYP-010); what the app receives on wake; `@effect/atom-react` running | On a device, in the first build: repeat the abort, frame-then-drop and binding experiments; hold a connection idle for more than 60 s and count reconnects; background the app past PAR-012 and watch for the close, which only battery depends on; measure SC-005 after a network switch and a minute in the background | FR-004, FR-006, FR-008, FR-045, FR-048, FR-050, FR-051, FR-059 to FR-062, FR-065, FR-066, FR-076, FR-077, FR-078 to FR-080, SC-005, SC-009, SC-010 | An unaborted reply is discarded. A lost error frame is caught by the classifying request of decision 20, except two, which reconnect at the back-off cap: a lost FR-066 frame, and a lost FR-076 frame until DEF-002 records the disabled-account reply. Unanswered protocol pings show as repeated reconnects. A timer that does not run costs battery only, since the wall clock decides on return. After a wake with the app in the foreground, a dead connection is found by decision 22's ping within PAR-006 plus PAR-007; a wake that returns the app through `AppState` follows decision 23. A failed binding is replaced by hooks over `ManagedRuntime` |
-| DEF-002 | Replies to a signed-in user, the 403 discriminators of HYP-001, other 401 sentences, a 4xx after an applied change (HYP-008), whether the server answers 408 (HYP-011), and Cloud's rate-limit headers, recorded live | The recorded-reply check of the build | FR-010, FR-016 to FR-025, FR-033, FR-034, FR-057, FR-058, FR-076, SC-003, SC-012 | Unknown properties are dropped; a 403 with an unrecognised `code`, or with none, that matches no row is "not allowed"; any other 401 is signed out; any 4xx other than a keyed 409 or a 408 is a known refusal; a 408 on a change is an unknown outcome; a 429 without `Retry-After` gives no time |
+| DEF-002 | Replies to a signed-in user, the 403 discriminators of HYP-001, other 401 sentences, a 4xx after an applied change (HYP-008), whether the server answers 408 (HYP-011), and Cloud's rate-limit headers, recorded live | The recorded-reply check of the build, read as decision 30 proposes (Proposed): a one-off observation from any server that can reach the state, Multica Cloud included, kept as a fixture under adr-006 decision 4; it stands for no bound and is no part of adr-006's recorded-exchange check | FR-010, FR-016 to FR-025, FR-033, FR-034, FR-057, FR-058, FR-076, SC-003, SC-012 | Unknown properties are dropped; a 403 with an unrecognised `code`, or with none, that matches no row is "not allowed"; any other 401 is signed out; any 4xx other than a keyed 409 or a 408 is a known refusal; a 408 on a change is an unknown outcome; a 429 without `Retry-After` gives no time |
 | DEF-003 | `GET /api/config` from a default self-hosted build, live | The same check against a self-hosted server | FR-003, FR-029, NFR-006, SC-002 | Every absent flag is unsupported |
 | DEF-004 | The frame for a malformed workspace identifier after a valid token | The recorded-reply check of the build (DEF-002) dials once with a malformed identifier and records the frame. Until then it is an accepted assumption: the app dials only with an identifier from the workspace list, so the case should not arise | FR-077 | An unrecognised reason pauses and reconnects |
 | DEF-005 | The comment lookup by key, `GET /api/issues/{id}/comments/idempotent`: whether it exists, its replies, and whether it applies the same issue, parent and type fingerprint as the key check | A read of the server's contract by the Researcher, before the feature for comments is built | FR-057, FR-058 | Comment creation counts as offering no lookup; an edit after an unknown outcome gets the check-first warning (FR-058) |
@@ -983,13 +1211,69 @@ decision, and is open.
 | DEF-007 | Whether a recorded release (decision 29) is shown to the user, as in "needs Multica v0.13.0 or later" where the app says a server is too old | The owner's decision; showing it needs a requirement of its own in prd-003 | None; FR-031 stands | No screen shows a recorded release |
 | DEF-008 | The oldest self-hosted release NFR-006 holds against. NFR-006 names none. On a server older than Multica v0.2.16, FR-045 and SC-005 cannot be met; on a server older than Multica v0.6.3, a passing membership failure stops live updates where FR-065 asks for paused with reconnecting (Consequences, the live connection on an older self-hosted server). Combined with DEF-007's default and no minimum server version, a user on a server older than Multica v0.2.16 sees "Paused, no reason" with no way out, and no screen tells them that upgrading the server would fix it; on Multica v0.2.16 to v0.6.2, a passing membership failure shows "live updates are not available to you in this workspace", and recovery needs an app restart or a new workspace choice, which nothing points them to | The owner's decision; naming one needs a change to prd-003 | NFR-006, FR-045, FR-065, SC-005 | No oldest release; the older servers are a known limit, and no minimum server version is set |
 
+## Open Points of Decision 30
+
+Each is open until the owner or the review settles it. Decision 30 does not choose for them.
+
+- **The two-way citation.** The corpus rule for cross-references has a document name what it builds on, and none of
+  those name it back (`docs/__meta__/arch.md`, Cross-References). Decision 30 must name adr-006, since adr-006
+  decision 13 makes this record the document that holds the list. adr-006, at
+  `f12000a9c81484e8fd6c8974cc0451e38fbb30d6`, already names this record in seven places: its Context, twice (the
+  proposed records it must fit); decision 9 ("adr-004 (proposed)", on the failure class of a 404); decision 13 ("the
+  client's one shared mapping (adr-004, proposed)"); Consequences (support decided from declarations, as adr-004
+  proposes); Alternatives Considered (the minimum server version adr-004 rejects); Follow-ups, not decisions of this
+  record (adr-004 decision 16); and References. Two ways out, and the choice is the owner's:
+  - *(a) A recorded exception, in this record's amendment callout.* Nothing outside this record changes, and decision
+    30 can merge as it is. The corpus keeps one pair of records that name each other, against its own rule, and a
+    reviewer of either record has to know the exception is deliberate. A later change to either record that relies
+    on the other's wording has no rule telling which one leads.
+  - *(b) A separate change to adr-006*, which removes every one of those seven names: it drops this record from its
+    References, and rewrites each of the six places in its text in terms of the behaviour it describes, such as "the
+    client's shared mapping" in decisions 9 and 13, with no name of this record. Leaving any one of them keeps the
+    cycle. The direction is restored, with this
+    record building on adr-006. That change edits text in adr-006 decision 13 that is marked Owner decision, so the
+    owner reviews it as its own change. If it is to land first, decision 30 waits for it; if after, the corpus
+    breaks the rule between the two merges.
+- **The route-arrival entries of adr-006 decision 9.** Decision 9 has each feature's document record when each
+  route it uses arrived: "at or before" the lower bound, or its first release, found by searching the route's wire
+  literal in the server tree. This record does not record that for `GET /api/config` or `GET /api/workspaces`.
+  Decision 30 cites only that both routes answered at both bounds (OUT-015). Recording the entries needs the search
+  decision 9 names, which was not run for this amendment. The entries are still owed under decision 9, and this
+  amendment does not record them.
+- **What the public sources leave open.** The documentation and CLI help S1 to S8 were read at both bound commits
+  for decision 30. These remain open, and each needs a public source that names it, or the request recorded while
+  the web app is used as a user in a browser (adr-006 decision 1):
+  - the request that revokes or deletes a token, which a deleted-token method for OUT-006 would need, and the
+    request that deletes an account (OUT-010);
+  - the field that names a guest's projects, the request that makes a project, and the request that accepts an
+    invitation (OUT-004);
+  - what triggers `failed to verify account access` (OUT-008);
+  - the release of the HTTP reply with `code` `account_deleted` (OUT-010), which decision 29 owes;
+  - the release of the sentences `invalid token` (OUT-006) and `pat lookup unavailable` (OUT-008), which decision
+    29 owes. The black-box observation shows only that both exist at v0.15.0; decision 29 recovers a first release
+    by its own method, which has not been applied to them.
+- **How a coded `429` is matched under decision 11, step 2.** At v0.17.0 the general limit's refusal carries `code`
+  `RATELIMITED` (OUT-009, S2). Step 2 lets a `code` decide, matched only against the rows of its own status, and
+  otherwise lets the status decide. No `429` row names a code. This amendment's proposed reading (Proposed), which
+  decision 11's wording does not settle, is that a coded `429` reaches the `429` row: "too many requests", with the
+  wait from `Retry-After` under decision 12. Three reasons:
+  - step 4 covers only a status the table does not name, and the table names `429`;
+  - the `429` row has no code condition, so it is the one row of that status a coded `429` can reach;
+  - the one coded case decision 11 spells out works the same way: an unrecognised code on a `403` goes to "Any
+    other 403", a row of the same status.
+
+  Changing decision 11 is outside this amendment, and the owner may still wish to state the rule there. No exchange
+  is owed for OUT-009, so no row changes today; the rule decides what the client shows once a server has the limit
+  on.
+- **The unknown method.** OUT-004 is owed with no complete method (Consequences).
+
 ## Hypotheses to Confirm
 
 Each is a design point that rests on an inference. A review may challenge any of them; each names what settles it.
 
 | ID | Hypothesis | Rests on | Settled by |
 |---|---|---|---|
-| HYP-001 | The 403s for a disabled account, an app-uncovered credential and a role refusal can be told apart by `code` or sentence | Decision 11, FR-019 | The recorded-reply check (DEF-002) |
+| HYP-001 | The 403s for a disabled account, an app-uncovered credential and a role refusal can be told apart by `code` or sentence | Decision 11, FR-019 | The recorded-reply check (DEF-002), read as decision 30 proposes (Proposed) |
 | HYP-002 | `effect@4.2.1`'s `Schema` has no built-in tolerant array decode, so per-item decoding is the project's | Decision 16 | The builder of the first resource, the workspace list: a read of `Schema`'s declarations or a small probe, before its schema lands |
 | HYP-003 | `Stream.paginate` cannot hold list state across a failed part | Decision 17 | The builder of the first paged list: a probe of a failing page, before its adapter lands |
 | HYP-004 | React Native's `WebSocket` delivers the last frame before reporting an abrupt drop | Decision 20; FR-050, FR-051, FR-065, FR-066, FR-076 | DEF-001 |
@@ -999,7 +1283,7 @@ Each is a design point that rests on an inference. A review may challenge any of
 | HYP-008 | No route answers a 4xx after applying a change, other than a 409 to a keyed request and a 408 | Decision 9, FR-010 | The recorded-reply check (DEF-002) |
 | HYP-009 | React Native's `WebSocket` answers the server's protocol pings by itself | Decision 22, FR-045 | DEF-001 |
 | HYP-010 | Timers run while the app is in the background, so the grace period closes the connection; only battery depends on it | Decision 23 | DEF-001 |
-| HYP-011 | A proxy may answer 408 after passing a request on, so a 408 on a change leaves its outcome unknown; whether the Multica server answers 408 is not checked | Decisions 9 and 11, FR-010 | The recorded-reply check (DEF-002) for the server; for proxies, an accepted assumption with no check |
+| HYP-011 | A proxy may answer 408 after passing a request on, so a 408 on a change leaves its outcome unknown; whether the Multica server answers 408 is not checked | Decisions 9 and 11, FR-010 | The recorded-reply check (DEF-002), read as decision 30 proposes (Proposed), for the server; for proxies, an accepted assumption with no check |
 
 ## Requirement Coverage
 
@@ -1043,6 +1327,9 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 | | | SC-010 | 20, 23, 27 |
 | | | SC-011 | 24, 27 |
 | | | SC-013 | 12, 15, 17, 23, 27 |
+
+Decision 30 answers no requirement of prd-003; it is the list adr-006 decision 13 asks of this record
+(REQ-COMPAT-005, REQ-COMPAT-008).
 
 Decision 29 answers no requirement of prd-003; its basis is the reader's view. It cites FR-031 only to keep it
 from deciding support, and FR-083 only as a conflict to record if the client ever calls a sign-in route.
@@ -1090,11 +1377,18 @@ from deciding support, and FR-083 only as a conflict to record if the client eve
 - [ ] An automated check fails for a call, schema, capability flag, header, failure code or live-connection
   message with no recorded release, and passes an unconfirmed one; it is turned on only once the parts the client
   already relies on are recorded
+- [ ] An exchange for the client's routes or shared failures is stored only for an outcome decision 30 lists as owed
+  at that bound, and the check compares only the headers decision 30 lists, finding each "absent" header absent
+- [ ] An outcome found not producible while recording enters decision 30 by a change to this record, not by the
+  change that adds the recordings
 
 ## References
 
 - [prd-003](prd-003-server-connection.md) - Source: The requirements this design answers
 - [principle-validate-at-edge](../code/principle-validate-at-edge.md) - Related: The rule for decoding every reply
   at the edge
+- [adr-006](adr-006-clean-room-compatibility.md) - Source: The recorded-exchange check, what a feature's
+  document lists for it (decision 13), and the disposable server at each bound (decisions 22 to 25), which
+  decision 30 answers
 - [AGENTS.md](../../AGENTS.md#the-goal-the-experience-on-a-phone) - Source: The goal for the experience on a phone,
   which the alternatives are argued from
