@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 // Fails when a part of the server's contract defined in src/client/ carries no recorded Multica release
-// (adr-004 decision 29). It parses the source and never imports or runs the client. The notation and how each
-// kind of part is found are the code rule docs/code/module-client-server-release.md.
-import { readdirSync, readFileSync } from 'node:fs';
+// (adr-004 decision 29), and when a call's route arrived after the lower bound of multica-releases.json unless a
+// server declaration covers it (adr-006 decisions 9 and 16). It parses the source and never imports or runs the
+// client. The notation and how each kind of part is found are the code rule
+// docs/code/module-client-server-release.md.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { parseRange } from './release-range.ts';
 
 const root = process.argv[2] ?? 'src/client';
+const rangeFile = process.argv[3] ?? 'multica-releases.json';
 
 const version = String.raw`Multica v\d+\.\d+\.\d+`;
 const introduction = new RegExp(
@@ -17,7 +21,29 @@ const deprecation = new RegExp(
   String.raw`^deprecated (since|by) ${version}(, unconfirmed\b.*?)?, (replaced by .+|no replacement)$`,
   's',
 );
+// A call to a route newer than the lower bound names the declaration that covers it and the document in
+// docs/arch/ that maps the declaration to the route. The check requires both; the document's review judges the
+// mapping.
+const cover = /^covered by `[^`]+` in (docs\/arch\/[\w.-]+\.md)$/;
 const requestBuilders = new Set(['get', 'post', 'put', 'patch', 'del', 'head', 'options', 'make']);
+
+// The release an entry or a bound names.
+const releaseOf = (entry: string) => {
+  const match = /v(\d+)\.(\d+)\.(\d+)/.exec(entry);
+  return match === null ? undefined : [Number(match[1]), Number(match[2]), Number(match[3])];
+};
+const isAfter = (a: number[], b: number[]) => {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return false;
+};
+
+const range = parseRange(readFileSync(rangeFile, 'utf8'));
+if ('problems' in range) throw new Error(`${rangeFile} ${range.problems.join('; ')}`);
+const lowerTag = range.bounds.lower.tag;
+// parseRange has matched the tag against TAG.
+const lower = releaseOf(lowerTag) as number[];
 
 const problems: string[] = [];
 let parts = 0;
@@ -28,10 +54,18 @@ const serverTags = (node: ts.Node) =>
     .filter((tag) => tag.tagName.text === 'server')
     .map((tag) => (ts.getTextOfJSDocComment(tag.comment) ?? '').replace(/\s+/g, ' ').trim());
 
+// The entries of one part, split once by kind.
+type Entries = { introductions: string[]; deprecations: string[]; covers: string[] };
+const group = (entries: string[]): Entries => ({
+  deprecations: entries.filter((entry) => entry.startsWith('deprecated ')),
+  covers: entries.filter((entry) => entry.startsWith('covered by ')),
+  introductions: entries.filter(
+    (entry) => !entry.startsWith('deprecated ') && !entry.startsWith('covered by '),
+  ),
+});
+
 // A confirmed entry carries no mark, an unconfirmed one ("present by", "deprecated by") always does.
-const entryProblem = (entries: string[]): string | undefined => {
-  const introductions = entries.filter((entry) => !entry.startsWith('deprecated '));
-  const deprecations = entries.filter((entry) => entry.startsWith('deprecated '));
+const entryProblem = ({ introductions, deprecations }: Entries): string | undefined => {
   if (introductions.length !== 1)
     return 'needs exactly one `@server since|present by Multica vX.Y.Z` entry';
   if (deprecations.length > 1) return 'has more than one deprecation entry';
@@ -52,9 +86,32 @@ const entryProblem = (entries: string[]): string | undefined => {
   return undefined;
 };
 
+// A call's route arrived at or below the lower bound, or a declaration covers it (adr-006 decision 9).
+// entryProblem has already required exactly one introduction.
+const routeProblem = ({ introductions, covers }: Entries): string | undefined => {
+  if (covers.length > 1) return 'has more than one `@server covered by` entry';
+  if (covers.length === 1) {
+    const match = cover.exec(covers[0]);
+    if (match === null)
+      return `has a malformed entry: "${covers[0]}", expected "covered by \`<declaration>\` in docs/arch/<document>.md"`;
+    if (!existsSync(match[1])) return `names ${match[1]}, which does not exist`;
+    return undefined;
+  }
+  const release = releaseOf(introductions[0]);
+  if (release === undefined || !isAfter(release, lower)) return undefined;
+  return `arrived in Multica v${release.join('.')}, after the lower bound ${lowerTag}, and no \`@server covered by\` entry names a declaration that covers it`;
+};
+
 const expect = (file: ts.SourceFile, node: ts.Node, kind: string, name: string) => {
   parts += 1;
-  const problem = entryProblem(serverTags(node));
+  const entries = group(serverTags(node));
+  const problem =
+    entryProblem(entries) ??
+    (kind === 'call'
+      ? routeProblem(entries)
+      : entries.covers.length > 0
+        ? 'has a `@server covered by` entry, which only a call carries'
+        : undefined);
   if (problem === undefined) return;
   const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
   problems.push(`${file.fileName}:${line + 1}: the ${kind} ${name} ${problem}`);
@@ -111,8 +168,10 @@ for (const entry of readdirSync(root, { recursive: true, encoding: 'utf8' }).sor
 if (problems.length > 0) {
   console.error(problems.join('\n'));
   console.error(
-    `server-releases: ${problems.length} of ${parts} parts lack a valid recorded release`,
+    `server-releases: ${problems.length} of ${parts} parts lack a valid recorded release or use a route newer than ${lowerTag}`,
   );
   process.exit(1);
 }
-console.log(`server-releases: all ${parts} parts carry a recorded release`);
+console.log(
+  `server-releases: all ${parts} parts carry a recorded release; every call's route is at or below ${lowerTag} or covered`,
+);
