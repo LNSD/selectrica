@@ -11,8 +11,9 @@ status: "proposed"
 > Proposed. The owner accepted its decisions on 2026-12-20, as merged at `8098b136`, with one exception, below;
 > its status becomes `accepted` when its implementation has landed. Every decision below is marked with the basis
 > it was settled on: **Owner decision** where the owner settled it directly, **Advisor-settled, accepted by the
-> owner** where the project's advisor settled it within the owner's decisions, and **Proposed** where this record
-> proposed it.
+> owner** where the project's advisor settled it within the owner's decisions, **Advisor-settled, within the
+> owner's answers** where the advisor settled it within the owner's answers and the owner has not yet accepted it,
+> and **Proposed** where this record proposed it.
 >
 > Owner exception, 2026-12-20: the README keeps the title Multica Mobile and the Multica logo, as an exception to
 > decisions 5 and 7: only the title and the logo; the README still carries the statement of decisions 6 and 7.
@@ -23,9 +24,9 @@ status: "proposed"
 ## Context
 
 Selectrica is a mobile client for [Multica](https://github.com/multica-ai/multica). It is meant to do what the
-Multica web app does, more simply, against the same server, and it is not meant to look like or be built from
-the web app. Both halves need one written rule before the first feature is specified, or each PRD and ADR will
-answer them its own way.
+Multica web app does, more simply, against the same server, and it is not meant to be built from the web app, nor to
+copy its screens or wording; its colours, typeface and icons may follow Multica's (decision 5). Both halves need one
+written rule before the first feature is specified, or each PRD and ADR will answer them its own way.
 
 **The licence makes the second half concrete.** Read in the upstream `LICENSE` at `multica-ai/multica@be5fae2`:
 
@@ -150,9 +151,18 @@ record that became a gate at runtime would contradict those proposals.
    - **Owner decision:** the server's source under `server/` counts as evidence of the HTTP and WebSocket
      contract (paths, request and reply shapes, status codes, permissions) when each fact is cited with the
      commit it was read at.
-   - **Proposed:** the other allowed sources are the `multica` CLI's behaviour, the upstream public
-     documentation, public release metadata and release notes, the upstream `LICENSE`, and the web app observed
-     as a user in a browser.
+   - **Proposed:** the other allowed sources are the `multica` CLI's behaviour, the upstream public documentation,
+     public release metadata and release notes, the upstream `LICENSE`, and the web app observed as a user in a
+     browser. Observing as a user means what the screen shows, not reading the HTML or CSS the web app delivers.
+   - **Owner decision, 2026-12-20:** the public Multica site, meaning the pages served to a browser that has not
+     signed in, outside the web app, is an allowed source for selectrica's colours, typeface and icons, and for
+     nothing else: not for behaviour, screens or wording. From the HTML and CSS it delivers, a document may take
+     only colour values, a typeface's name and the name of the icon set used. Font files and icon artwork come from
+     their own open-licence source, never from the site, and an icon with no open licence is not taken. A document
+     that takes a value from the site states the URL and the date it was read. Decision 2 is unchanged: this allows
+     what a browser receives from the public site, never the upstream interface code in the repository.
+   - **Advisor-settled, within the owner's 2026-12-20 answers:** the permission covers the public site only; the
+     signed-in web app's delivered HTML and CSS are not an allowed source.
    - Example: "`GET /api/config` omits `server_version` on Cloud, read at `1d0a818` in
      `server/internal/handler/config.go`" is admissible. Counterexample: "the upstream web app shows the inbox
      as a list", read from its source, is not; seen in a browser as a user, it is.
@@ -227,9 +237,10 @@ record that became a gate at runtime would contradict those proposals.
        `secrets: inherit`, even in a repository that defines no secret today; a job that names an `environment`
        holding a stored token.
 
-5. **Selectrica's design is its own** (REQ-CLEANROOM-004). **Proposed.** Its screens, wording, icons and visual
-   language are selectrica's. No upstream logo, screenshot, copy text, translation string or other asset is
-   used.
+5. **Selectrica's screens and wording are its own; its look may follow Multica's** (REQ-CLEANROOM-004).
+   **Proposed:** its screens and wording are selectrica's. **Owner decision, 2026-12-20:** its visual language may
+   resemble Multica's in colours, typeface and open-source icons, with the selectrica red as the accent. No upstream
+   logo, screenshot, copy text, translation string or other asset is used.
 
 6. **The README and the about screen carry an independence statement** (REQ-CLEANROOM-006).
    - **Owner decision:** the statement sits in the README and on the app's about screen, because app users never
@@ -922,6 +933,9 @@ those names appear, is not exposure.
 - [ ] Every command in an evidence record that compares releases limits its printed output to `server/` names
   or counts
 - [ ] Every fact a document takes from `server/` is cited with the commit it was read at
+- [ ] Every value a document takes from the public Multica site is a colour value, a typeface's name or the name of
+  an icon set, stated with the URL and the date read; no font file or icon artwork comes from the site, and no icon
+  without an open licence is used
 - [ ] Code takes contract facts from `docs/arch/` or recorded fixtures, never from upstream source
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
 - [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except the README
