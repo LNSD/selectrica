@@ -90,3 +90,6 @@ export const capabilityLabels: { readonly [C in Capability]: string } = {
 
 export const supportedText = 'Available';
 export const tooOldText = 'This server is too old for this feature.';
+
+/** A list item the app could not read, in its place in the list (FR-035). */
+export const unreadableItemText = 'This item could not be shown.';

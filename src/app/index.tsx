@@ -10,6 +10,11 @@ export default function Home() {
           <Text>Server check (development)</Text>
         </Link>
       ) : null}
+      {__DEV__ ? (
+        <Link href="/dev/workspaces">
+          <Text>Workspaces (development)</Text>
+        </Link>
+      ) : null}
     </View>
   );
 }
