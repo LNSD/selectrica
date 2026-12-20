@@ -8,10 +8,14 @@ status: "proposed"
 # Clean-Room Sources and Compatibility with Multica
 
 > [!NOTE]
-> Proposed. Every decision below is marked with its basis: **Owner decision** where the owner has settled it,
-> **Advisor-settled, awaiting owner acceptance** where the project's advisor settled it within the owner's
-> decisions but the owner has not accepted it,
-> and **Proposed** where it waits for the owner.
+> Proposed. The owner accepted its decisions on 2026-12-20, as merged at `8098b136`, with one exception, below;
+> its status becomes `accepted` when its implementation has landed. Every decision below is marked with the basis
+> it was settled on: **Owner decision** where the owner settled it directly, **Advisor-settled, accepted by the
+> owner** where the project's advisor settled it within the owner's decisions, and **Proposed** where this record
+> proposed it.
+>
+> Owner exception, 2026-12-20: the README keeps the title Multica Mobile and the Multica logo, as an exception to
+> decisions 5 and 7: only the title and the logo; the README still carries the statement of decisions 6 and 7.
 
 ## Context
 
@@ -113,10 +117,10 @@ became a gate at runtime would contradict both proposals.
    - **Proposed:** the list also covers any upstream code that the licence would count as interface code where it
      has been moved, renamed or extracted, since the licence's own list is illustrative. A writer in doubt about a
      path does not open it and asks the owner.
-   - **Advisor-settled, awaiting owner acceptance:** a path on the list is neither opened nor listed. Listing the
+   - **Advisor-settled, accepted by the owner:** a path on the list is neither opened nor listed. Listing the
      names under it counts as reading it, from this record's acceptance onward; the listings made before are
      recorded under Listings and Reads Made Before This Record.
-   - **Advisor-settled, awaiting owner acceptance:** the list is closed to everyone, an analyst who writes
+   - **Advisor-settled, accepted by the owner:** the list is closed to everyone, an analyst who writes
      behavioural reports for others included, because a description of the upstream interface written from its
      code carries what the rule keeps out. Such an analyst may still report on upstream `server/`, each fact cited
      with its commit. The same behaviour is available from the web app observed as a user in a browser.
@@ -149,7 +153,7 @@ became a gate at runtime would contradict both proposals.
 6. **The README and the about screen carry an independence statement** (REQ-CLEANROOM-006).
    - **Owner decision:** the statement sits in the README and on the app's about screen, because app users never
      see the README.
-   - **Advisor-settled, awaiting owner acceptance:** the about screen with the statement is reachable without
+   - **Advisor-settled, accepted by the owner:** the about screen with the statement is reachable without
      signing in, because the statement is about the app and not about an account, and a person who stops at
      choosing a server or cannot connect would otherwise never see it. Where it sits is the 0.0.1 PRD's to state.
 
@@ -163,13 +167,13 @@ became a gate at runtime would contradict both proposals.
 
 8. **Selectrica speaks only the server's contract** (REQ-COMPAT-001). **Proposed.** Every request and every live
    connection message selectrica sends is one the server accepts, and every reply and message it reads is one the
-   server emits, at the two recorded bounds of decision 13. **Advisor-settled, awaiting owner acceptance:** for
+   server emits, at the two recorded bounds of decision 13. **Advisor-settled, accepted by the owner:** for
    the releases between the bounds the claim is inferred, not proven. Counterexample the inference can miss: a
    reply property added in `0.16`, required by the app and dropped in `0.17` decodes at both bounds and fails on
    `v0.16.1`.
 
 9. **A feature uses a route only if it exists at the lower bound, or a server declaration covers it**
-   (REQ-COMPAT-007). **Advisor-settled, awaiting owner acceptance.** A feature that needs a newer route that no
+   (REQ-COMPAT-007). **Advisor-settled, accepted by the owner.** A feature that needs a newer route that no
    declaration covers waits until the lower bound passes the release that added it. Sending the route and
    reading a 404 is not a way to find out: adr-004 (proposed) puts a missing item, a workspace the user is not
    in and an unknown route in one failure class, so the app cannot tell "this server lacks the route" from "this
@@ -177,13 +181,13 @@ became a gate at runtime would contradict both proposals.
    since `v0.15.0`, on the evidence of `server/cmd/server/router.go` alone (Context), so with a lower bound of
    `v0.15.0` a feature does not call it, unless the server declares it.
 
-   - **Advisor-settled, awaiting owner acceptance, what covers a route:** a server declaration covers a route
+   - **Advisor-settled, accepted by the owner, what covers a route:** a server declaration covers a route
      only where a PRD or ADR maps that declaration to the route, citing by commit where the server ties them.
      `GET /api/config` carries `*_supported` fields and a `feature_flags` map filled from the server's flag
      evaluation (`server/internal/handler/config.go`, lines 163 to 165, at `1d0a818`) (Observed). A
      `feature_flags` key is a rollout switch with a name, not a route cover, unless a document maps it. Matching a
      declaration to a route by name is not a method.
-   - **Advisor-settled, awaiting owner acceptance, who establishes the lower bound:** each feature's PRD or ADR
+   - **Advisor-settled, accepted by the owner, who establishes the lower bound:** each feature's PRD or ADR
      records, for each route it uses, when it arrived, with tag and full commit SHA, or the declaration that
      covers it. A route found at the lower bound's release is recorded as "at or before `<lower bound>`", since
      the search does not look further back; a route absent there is recorded with the first release that has
@@ -214,7 +218,7 @@ became a gate at runtime would contradict both proposals.
     may keep out, is named as left out.
 
 13. **Compatibility is proven per route, at the two bounds of the range** (REQ-COMPAT-005).
-    - **Advisor-settled, awaiting owner acceptance:** each bound is a release. The lower bound is the `.0`
+    - **Advisor-settled, accepted by the owner:** each bound is a release. The lower bound is the `.0`
       release of the lowest line in the range, its oldest release. The upper bound is the latest release, and
       moves as decision 18 states. For every route a feature uses, a recorded exchange from a server at each bound
       is checked (below), and the route registrations of `server/cmd/server/router.go` are compared between the
@@ -259,18 +263,18 @@ became a gate at runtime would contradict both proposals.
       personal data in the fixture. Such an exchange has only the decode part of the check; the
       request-match part applies only where the app sent the request. An event the document says must follow and
       that does not arrive yields no exchange.
-    - **Advisor-settled, awaiting owner acceptance: proof is per route at each bound, never per bound.** A route is
+    - **Advisor-settled, accepted by the owner: proof is per route at each bound, never per bound.** A route is
       proven at a bound when its recorded exchanges from that release pass both parts of the check. The proof is
       read from the recordings and is never written by hand; nothing marks a whole bound as proven. Rejected: a mark
       for the whole bound that flips back on every new route, which would make the claim of every other feature
       lapse for a route it does not use.
-    - **Advisor-settled, awaiting owner acceptance: what a claim is** (REQ-COMPAT-008). A feature claims
+    - **Advisor-settled, accepted by the owner: what a claim is** (REQ-COMPAT-008). A feature claims
       compatibility with the range when every recorded exchange for the outcomes its document lists passes the
       check at both bounds, including the client's shared-failure exchanges and events caused by others, in a check
       that runs on the main branch. Each exchange passes both parts of the check, or only the decode part for an
       event caused by another client. The feature's document lists its routes and outcomes; the passing check is the
       claim. A statement in the app or in a document is not a claim by itself.
-    - **The claim does not block a merge** (REQ-COMPAT-008). **Advisor-settled, awaiting owner acceptance.** The
+    - **The claim does not block a merge** (REQ-COMPAT-008). **Advisor-settled, accepted by the owner.** The
       first feature has to merge before the recording setup that checks it can run against merged code.
     - **The claim blocks a release** (REQ-COMPAT-008). **Owner decision.** A feature whose check has not passed at
       both bounds is not released, because a release is where support for the range is offered to people. A release
@@ -297,7 +301,7 @@ became a gate at runtime would contradict both proposals.
       images starts and serves.
     - **Proposed:** the check runs in CI, and the route comparison is repeated each time a bound moves. No run of
       the check requires a server.
-    - **Advisor-settled, awaiting owner acceptance:** exchanges may be recorded by an automated job or by a
+    - **Advisor-settled, accepted by the owner:** exchanges may be recorded by an automated job or by a
       scripted run someone starts; this record requires neither, and the work that builds the recording setup
       chooses.
     - **Limit 1:** the route comparison cannot see a change behind an unchanged route line (a request or reply
@@ -310,7 +314,7 @@ became a gate at runtime would contradict both proposals.
 ### The supported range
 
 14. **A release is a published GitHub release, recorded by tag and commit** (REQ-PIN-001). **Advisor-settled,
-    awaiting owner acceptance.** A release is a GitHub release of `multica-ai/multica` that is neither a draft
+    accepted by the owner.** A release is a GitHub release of `multica-ai/multica` that is neither a draft
     nor a prerelease. A tag without a release, such as `v0.12.2`, is not one. Every release this record or any
     other document names is written with its tag name and its full commit SHA.
 
@@ -324,7 +328,7 @@ became a gate at runtime would contradict both proposals.
       route 0.0.1 will use has been checked.
     - **Owner decision:** the window rolls. It keeps the latest three lines, so the lower bound rises with each new
       line, as decision 17 states.
-    - **Advisor-settled, awaiting owner acceptance:** the upper bound is the latest release, and moves as decision
+    - **Advisor-settled, accepted by the owner:** the upper bound is the latest release, and moves as decision
       18 states; today the latest release is `v0.17.0` (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`) of the line
       `0.17`. Like the lower bound, it proves nothing for a route until that route's recordings pass at it
       (decision 13).
@@ -336,7 +340,7 @@ became a gate at runtime would contradict both proposals.
     `multica-releases.json` at the repository root holds the lower and the upper bound, each as a release tag and
     its full commit SHA. This record states the rules; the file states where the bounds are today, so a bound
     moves without a revision of this record. The name of the file is part of the proposal.
-    - **Advisor-settled, awaiting owner acceptance:** the file holds the bounds the owner set from the start, so a
+    - **Advisor-settled, accepted by the owner:** the file holds the bounds the owner set from the start, so a
       feature PRD can record a route against the lower bound before any recording exists. It holds the two bounds
       and nothing about proof: whether a route is proven at a bound is read from its recordings (decision 13).
 
@@ -350,17 +354,17 @@ became a gate at runtime would contradict both proposals.
       rule. Every raise is a change to the file of decision 16, reviewed like any change, and a raise outside the
       rolling rule names the line dropped and why. Code kept only for releases below the new bound is removed after
       the raise is merged, not before.
-    - **Advisor-settled, awaiting owner acceptance:** a change that raises the lower bound is merged only after
+    - **Advisor-settled, accepted by the owner:** a change that raises the lower bound is merged only after
       the recordings at the new bound pass for every recorded exchange of a feature whose check passes on main,
       including the client's shared-failure exchanges. Proof at the old bound says nothing about the new one; with
       this rule no feature's claim lapses at a raise. A feature with no passing check has no claim, so nothing of it
       lapses at a raise; its check runs against the bounds of the day it exists.
-    - **Advisor-settled, awaiting owner acceptance:** a bound moves in the same change that adds the recorded
+    - **Advisor-settled, accepted by the owner:** a bound moves in the same change that adds the recorded
       exchanges at the new bound, if any, opened by whoever or whatever made the recordings, or by anyone when there
       are none, and reviewed and merged like any other change to the repository. When no feature's check passes on
       main, there are no exchanges to add, and the change edits the range file alone. For the rolling raise,
       automatic means no owner acceptance, not no review.
-    - **Advisor-settled, awaiting owner acceptance:** a rolling raise goes to the line the rolling count gives, in
+    - **Advisor-settled, accepted by the owner:** a rolling raise goes to the line the rolling count gives, in
       one step, with no intermediate stop. Exchanges are recorded at that line's `.0` release only, and the lower
       bound stays at the previous line until the change merges. If a new line opens while the change is pending,
       the target moves to the line the count now gives, and the pending recordings are redone there. While the
@@ -378,12 +382,12 @@ became a gate at runtime would contradict both proposals.
     have not passed, so no feature's claim lapses at the move. A route recorded for a feature whose check does not
     pass does not make the bound proven. While no feature's check passes at it, the upper bound follows the latest
     release: a new release replaces it at once, with no recordings.
-    - **Advisor-settled, awaiting owner acceptance:** a recording that fails at a new upstream release is a defect
+    - **Advisor-settled, accepted by the owner:** a recording that fails at a new upstream release is a defect
       in the app, and the upper bound waits until the fix lands. The failure is the signal worth keeping: Cloud is
       continuously deployed, so its users meet a changed reply shape at about the same time or earlier. The fix
       keeps the lower bound passing too, so one schema accepts both shapes. If no schema can, the way out is a
       revision that raises the lower bound (decision 17), which is the owner's decision.
-    - **Advisor-settled, awaiting owner acceptance:** a bound moves in the same change that adds the recorded
+    - **Advisor-settled, accepted by the owner:** a bound moves in the same change that adds the recorded
       exchanges at the new bound, if any, opened by whoever or whatever made the recordings, or by anyone when there
       are none, and reviewed and merged like any other change to the repository. When no feature's check passes on
       main, there are no exchanges to add, and the change edits the range file alone.
@@ -391,7 +395,7 @@ became a gate at runtime would contradict both proposals.
       release.
 
 19. **Multica Cloud is recorded as "unversioned, continuously deployed"** (REQ-PIN-005). **Advisor-settled,
-    awaiting owner acceptance.** The range does not bound Cloud, and a missing `server_version` does not mean the
+    accepted by the owner.** The range does not bound Cloud, and a missing `server_version` does not mean the
     server is Cloud: an unstamped self-hosted build omits it too.
 
 20. **The range decides what selectrica is built and proven against, never what it refuses at runtime**
@@ -553,7 +557,8 @@ those names appear, is not exposure.
 - [ ] Every fact a document takes from `server/` is cited with the commit it was read at
 - [ ] Code takes contract facts from `docs/arch/` or recorded fixtures, never from upstream source
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
-- [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository
+- [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except the README
+  title and logo under the owner exception
 - [ ] The README and the about screen carry the independence statement with the upstream link
 - [ ] Every release named is a published, non-draft, non-prerelease GitHub release, written with tag and full
   commit SHA
