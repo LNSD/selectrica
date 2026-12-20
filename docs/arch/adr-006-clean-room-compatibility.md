@@ -135,13 +135,11 @@ environment-variables page name the settings, but neither names a route that sen
 either commit (Documented, by their absence from both files). The wider documentation site was not searched for
 them. Everything this record states about those routes was Observed on the servers above.
 
-**The proposed records this one must fit.** Neither is settled: [prd-003](prd-003-server-connection.md) is a
-draft and [adr-004](adr-004-multica-client.md) is proposed. prd-003 proposes that the app decide what a server
-supports from what the server declares, and never from the version it reports (FR-031), that it show the version
-a server reports or that it reports none (FR-003), and that it meet its requirements against Cloud and a
-self-hosted server alike (NFR-006). adr-004 proposes reading support from `GET /api/config` and lists a minimum
-server version among its rejected alternatives, because Cloud reports none. A release range in this record that
-became a gate at runtime would contradict both proposals.
+**The proposed requirements this one must fit.** They are not settled: [prd-003](prd-003-server-connection.md) is
+a draft. prd-003 proposes that the app decide what a server supports from what the server declares, and never from
+the version it reports (FR-031), that it show the version a server reports or that it reports none (FR-003), and
+that it meet its requirements against Cloud and a self-hosted server alike (NFR-006). A release range in this
+record that became a gate at runtime would contradict those proposals.
 
 ## Decision
 
@@ -258,11 +256,11 @@ became a gate at runtime would contradict both proposals.
 9. **A feature uses a route only if it exists at the lower bound, or a server declaration covers it**
    (REQ-COMPAT-007). **Advisor-settled, accepted by the owner.** A feature that needs a newer route that no
    declaration covers waits until the lower bound passes the release that added it. Sending the route and
-   reading a 404 is not a way to find out: adr-004 (proposed) puts a missing item, a workspace the user is not
-   in and an unknown route in one failure class, so the app cannot tell "this server lacks the route" from "this
-   item is gone", and for a write it would find out only after the user acted. Example: inbox `snooze` is new
-   since `v0.15.0`, on the evidence of `server/cmd/server/router.go` alone (Context), so with a lower bound of
-   `v0.15.0` a feature does not call it, unless the server declares it.
+   reading a 404 is not a way to find out: the client's one shared mapping, as the client design proposes, puts a
+   missing item, a workspace the user is not in and an unknown route in one failure class, so the app cannot tell
+   "this server lacks the route" from "this item is gone", and for a write it would find out only after the user
+   acted. Example: inbox `snooze` is new since `v0.15.0`, on the evidence of `server/cmd/server/router.go` alone
+   (Context), so with a lower bound of `v0.15.0` a feature does not call it, unless the server declares it.
 
    - **Advisor-settled, accepted by the owner, what covers a route:** a server declaration covers a route
      only where a PRD or ADR maps that declaration to the route, citing by commit where the server ties them.
@@ -337,8 +335,8 @@ became a gate at runtime would contradict both proposals.
       not producible at a bound carries its reason in the feature's document, and the review of the document
       accepts the reason; difficulty of triggering an outcome is not a reason. The outcomes not proven at a bound
       are shown wherever the feature's claim is read, beside the claim. Failures handled by the client's one shared
-      mapping (adr-004, proposed) are recorded once for the client, not per route; a feature's document adds only
-      the failures specific to its own routes.
+      mapping are recorded once for the client, not per route; a feature's document adds only the failures specific
+      to its own routes.
     - **Owner decision: events caused by others.** A trigger is any
       recorded action at that server. For an event caused by another client, the exchange is the triggering
       action plus the event that follows, and the fixture records the action precisely enough to repeat it: who
@@ -737,7 +735,7 @@ upstream source (decision 3).
   rises with each new line too, once the recordings at the new bound pass.
 - **Cloud is always outside what the range proves.** The recordings show what a released server does; Cloud may
   already do more, or differently, and only the declarations it reports guard against that at runtime.
-- **What stays true:** support at runtime is decided from declarations, as prd-003 and adr-004 propose, and this
+- **What stays true:** support at runtime is decided from declarations, as prd-003 proposes, and this
   record changes nothing the client sends.
 - **A builder can get a test account without reading upstream** (Amendment). Decision 23 carries the requests,
   so the test setup is written from this record, and recording an exchange at a bound needs no person to sign in.
@@ -788,14 +786,16 @@ upstream source (decision 3).
 - **Probing Cloud for its version.** The handler omits `server_version` on Cloud by design, so a probe finds
   nothing. Rejected; no probe was run.
 - **A minimum server version enforced at runtime.** Cloud reports no version, so it would be refused everything
-  or nothing. adr-004 proposes rejecting it for the same reason, and prd-003 FR-031 proposes against it.
+  or nothing. prd-003 FR-031 proposes against it.
 - **Compatibility defined by what the web app can show.** Which web app build, and how a reviewer would see
   that it shows a value badly, has no check a review can run. Rejected for values the server accepts
   (decision 11).
 
 ## Open Questions
 
-These are open from the amendment of 2026-12-20. None is settled, so no decision rests on them.
+The questions below are open. Those from the amendment that added decisions 22 to 25 are unsettled and no decision
+rests on them. The last bullet records a gap in decision 9's reason, which decision 9 does rest on; it has no source
+in this record.
 
 - **Podman and Testcontainers.** Every observed run used Docker. These are not observed:
   - whether the images start under Podman, and under Testcontainers on Podman in CI;
@@ -837,13 +837,16 @@ These are open from the amendment of 2026-12-20. None is settled, so no decision
 - **Credentials and ownership not observed:** the cookie path and its CSRF check; that the creator of a workspace
   becomes its owner; enforcement of a token's workspace binding and of its scopes; and the token route to renew
   the current token.
+- **The source of decision 9's reason.** Decision 9's reason has no source in this record since its citation of
+  the client's design record was removed. A server-contract source, by commit, would settle it, with decision 9's
+  reason restated in terms of the server's contract.
 
 ## Follow-ups, not decisions of this record
 
 - **A route removed, or a value changed in meaning, on a server newer than the upper bound.** Cloud is always
-  such a server. No rule in this record depends on it (decision 20). It belongs to prd-003 FR-033 to FR-035 and
-  adr-004 decision 16, which cover an added property, an unknown value and an unreadable list item but not a
-  route that is gone or a value that now means something else.
+  such a server. No rule in this record depends on it (decision 20). It belongs to prd-003 FR-033 to FR-035, which
+  cover an added property, an unknown value and an unreadable list item but not a route that is gone or a value
+  that now means something else.
 - **Whether a server runs at the lower bound** for decision 13's recordings. **Amendment:** settled for both
   bounds, which started and served on 2026-12-20 (decision 13). What remains for the work that builds the
   recording setup is to run them under Podman and Testcontainers (Open Questions).
@@ -992,6 +995,4 @@ those names appear, is not exposure.
 - [prd-003](prd-003-server-connection.md) - Related: Proposed constraints this record fits: support decided from
   declarations, never from the version a server reports (FR-031), the reported version shown (FR-003), Cloud and
   self-hosted alike (NFR-006), and a newer server's replies (US-5, FR-033 to FR-035)
-- [adr-004](adr-004-multica-client.md) - Related: The proposed client that reads `GET /api/config`, its rejected
-  minimum server version, and its decoding for a newer server (decision 16)
 - [AGENTS.md](../../AGENTS.md) - Leads to: The source rule for builders and reviewers
