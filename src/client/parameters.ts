@@ -15,4 +15,21 @@ export const parameters = {
   jitter: { min: 0.8, max: 1.2 },
   /** PAR-009: how long a loading state or a refresh lasts before the screen reader announces it. */
   announceDelay: Duration.seconds(1),
+  /** PAR-004: the live connection's dial through `auth_ack`; reaching it counts as a drop. */
+  connectLimit: Duration.seconds(8),
+  /** PAR-005: the live back-off, 1 s doubling to a cap of 30 s, with the jitter above, reset by `auth_ack`. */
+  backoff: { first: Duration.seconds(1), factor: 2, cap: Duration.seconds(30) },
+  /** PAR-006: how often the app pings a running live connection. */
+  pingInterval: Duration.seconds(15),
+  /** PAR-007: how long the app waits for a `pong` before it counts the connection as dropped. */
+  pongLimit: Duration.seconds(5),
+  /** PAR-008: how long a drop waits for `auth_ack` before "paused" shows. */
+  pauseDelay: Duration.seconds(2),
+  /**
+   * PAR-011: the live socket's buffer high-water mark, in bytes. **Provisional** (DEF-006): the ADR leaves it
+   * pending until the device run records the frame sizes (SEL-117); this value only bounds the buffer until then.
+   */
+  liveHighWaterMark: 1024 * 1024,
+  /** PAR-013: every this many consecutive ends before `auth_ack`, one classifying request is made. */
+  classifyEvery: 3,
 } as const;

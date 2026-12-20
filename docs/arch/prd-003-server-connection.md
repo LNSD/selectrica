@@ -536,7 +536,8 @@ document.
   *(Basis: product request.)*
 - **FR-049:** THE SYSTEM SHALL NOT show live updates as running before the server has accepted the live
   connection, and SHALL show them as connecting until then (FR-067). *(Basis: proposal.)*
-- **FR-050:** IF the server refuses the user's credential on the live connection, THEN THE SYSTEM SHALL ask the
+- **FR-050:** IF the server refuses the user's credential on the live connection, a credential it can read but
+  that names no user included, THEN THE SYSTEM SHALL ask the
   user to sign in again, show live updates as stopped (FR-067), and stop reconnecting until they have signed in
   again.
   *(Basis: product request; observed fact: such a
@@ -563,7 +564,16 @@ document.
   show live updates as stopped, with the reason FR-019 names, offer no next step, and SHALL NOT reconnect until the
   app next starts, the user signs in again or the user changes server. A switch to another workspace on the same
   server does not end this stop, because the account is disabled on the whole server. *(Basis: reported fact.)*
-- **FR-082:** WHEN the user changes server, THE SYSTEM SHALL end any stop of FR-050, FR-066 or FR-076, and connect
+- **FR-085:** IF the server ends the live connection because the user's account has been deleted, THEN THE SYSTEM
+  SHALL show live updates as stopped, with the reason FR-017 names, offer no next step, and SHALL NOT reconnect
+  until the app next starts, the user signs in again or the user changes server. A switch to another workspace on
+  the same server does not end this stop. *(Basis: reported fact; product decision.)*
+- **FR-086:** IF the server ends the live connection because the user's account is not allowed on that server,
+  THEN THE SYSTEM SHALL show live updates as stopped, with the reason FR-019 names, offer no next step, and SHALL
+  NOT reconnect until the app next starts, the user signs in again or the user changes server. A switch to another
+  workspace on the same server does not end this stop. *(Basis: reported fact; product decision.)*
+- **FR-082:** WHEN the user changes server, THE SYSTEM SHALL end any stop of FR-050, FR-066, FR-076, FR-085 or
+  FR-086, and connect
   for live updates to the new server once a credential for it and a workspace on it are in place (Assumptions;
   FR-042). *(Basis: proposal.)*
 - **FR-077:** IF the server ends the live connection with a reason the app does not recognise, THEN THE SYSTEM
@@ -636,8 +646,8 @@ document.
 - **Next step:** what a failure offers the user: try again, sign in again, or wait; or none, when none of them
   can help. FR-056 gives it for each failure.
 - **Live-connection state:** running, connecting, paused or stopped, as FR-067 defines them. A stopped state ends
-  only on the event its requirement names: signing in again (FR-050, FR-076), choosing a workspace (FR-066), an
-  app start (FR-066, FR-076), or a change of server, which ends every stop (FR-082).
+  only on the event its requirement names: signing in again (FR-050, FR-076, FR-085, FR-086), choosing a workspace
+  (FR-066), an app start (FR-066, FR-076, FR-085, FR-086), or a change of server, which ends every stop (FR-082).
 - **App start:** the app launched after it was fully closed. A return from the background is not a start.
 - **Live connection:** the connection that brings changes from the server as they happen, for one workspace at a
   time.
@@ -671,8 +681,9 @@ document.
   and reconnects by itself.
 - **SC-011:** With live updates stopped, after a change is made on the server to something a loaded screen shows,
   a refresh by hand on that screen shows the change, and the screen's content stays readable while it loads.
-- **SC-012:** In the check against recorded server replies, the live connection ended for a disabled account shows
-  live updates as stopped with no reconnect (FR-076), and the live connection ended because the server could not
+- **SC-012:** In the check against recorded server replies, the live connection ended for a disabled account, a
+  deleted account or an account not allowed on that server shows live updates as stopped with no reconnect (FR-076,
+  FR-085, FR-086), and the live connection ended because the server could not
   check the user's membership or account shows them as paused and reconnects (FR-065).
 - **SC-013:** A failed re-read of what the server supports keeps the features learned earlier while the app runs
   (FR-081); after a server change, live updates connect only once a credential and a workspace for the new server

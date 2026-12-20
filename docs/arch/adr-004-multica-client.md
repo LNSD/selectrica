@@ -591,16 +591,23 @@ Each names the prd-003 requirements it answers.
 
     | Last error frame (Reported) | State | Reconnects | Ends on | Requirement |
     |---|---|---|---|---|
-    | `invalid token` | Stopped: signed out; the sign-in prompt of decision 13 | No | Signing in again, a change of server | FR-050 |
+    | `invalid token`, `invalid claims` | Stopped: signed out; the sign-in prompt of decision 13 | No | Signing in again, a change of server | FR-050 |
     | `not a member of this workspace` | Stopped: "live updates are not available to you in this workspace", in its own wording, no next step | No | App start, choosing a workspace (the same one included), a change of server | FR-066 |
     | `account disabled` | Stopped: the reason of FR-019, no next step | No; a switch of workspace on the same server does not end it | App start, signing in again, a change of server | FR-076 |
+    | `code` `account_deleted` (since Multica v0.14.1) | Stopped: the reason of FR-017, no next step | No; a switch of workspace on the same server does not end it | App start, signing in again, a change of server | FR-085 |
+    | `code` `access_not_allowed` (since Multica v0.14.0) | Stopped: the reason of FR-019, no next step | No; a switch of workspace on the same server does not end it | App start, signing in again, a change of server | FR-086 |
     | `membership lookup failed`, `failed to verify account access`, `auth timeout or read error` | Paused, no reason | Yes | `auth_ack` | FR-065 |
     | Any other frame, or none | Paused, no reason | Yes | `auth_ack` | FR-045, FR-077 |
 
+    - **How a reason is recognised.** An error frame is `{"error": <sentence>}`, and the last two rows carry a
+      `code` beside it (Reported). A frame with a `code` is recognised by its code first, as decision 11 reads a
+      reply; a frame whose code the app does not know is recognised by its sentence, and failing that is an
+      unrecognised reason.
     - **A classifying request catches a lost frame** (FR-050, FR-076, SC-009). After the number of consecutive ends
       before `auth_ack` that PAR-013 sets, and at every such number after that, the client makes one authenticated
-      request, the workspace list, and maps its reply with decision 11. Signed out or account deleted stop live
-      updates with that reason, as the table would. Account disabled does so only once the recorded-reply check
+      request, the workspace list, and maps its reply with decision 11. Signed out, account deleted and not
+      allowed on this server stop live updates with that reason, as the rows for `invalid token`, `account_deleted`
+      and `access_not_allowed` would. Account disabled does so only once the recorded-reply check
       (DEF-002) records the reply that tells it (HYP-001); until then the request finds "not allowed". Any other
       result, success included, leaves them paused and reconnecting. A lost "not available to you in this workspace" frame (FR-066) cannot be found
       this way, because the ordinary requests of a guest succeed; that case keeps reconnecting at the back-off cap
@@ -661,13 +668,14 @@ Each names the prd-003 requirements it answers.
       condition on the time away, and the app does not know that a kept connection is alive until the `pong`. The
       grace period still earns its place: a short trip costs one ping, not a redial, a new handshake and a read of
       `/api/config`.
-    - **A stop outlives the background.** The background close does not end a stop of FR-050, FR-066 or FR-076,
+    - **A stop outlives the background.** The background close does not end a stop of FR-050, FR-066, FR-076,
+      FR-085 or FR-086,
       so a return to the foreground makes no connection attempt while stopped (SC-010).
     - **The design does not depend on the timer firing.** **HYP-010**: timers run while the app is in the
       background; no public documentation says so. Because the wall clock decides on return, a timer that does not
       run affects only battery: the connection stays open longer than PAR-012 while the system lets the app run.
     - A switch of workspace closes the connection and dials for the new identifier; frames from the old connection
-      are dropped (FR-052). It ends a stop of FR-066 and not one of FR-076.
+      are dropped (FR-052). It ends a stop of FR-066 and not one of FR-076, FR-085 or FR-086.
     - A change of server closes it, ends every stop, and dials once a credential and a workspace for the new server
       are in place (FR-082).
 
@@ -1013,6 +1021,7 @@ Every requirement of [prd-003](prd-003-server-connection.md) and the decision th
 | FR-083 | 12 | FR-051 | 20 (HYP-004) |
 | FR-009 | 9, 13, 25 | FR-065, FR-066 | 20 (HYP-004) |
 | FR-010 | 9 (HYP-008, HYP-011) | FR-076 | 20, PAR-013 (HYP-004, HYP-001, DEF-002) |
+| | | FR-085, FR-086 | 20, PAR-013 (HYP-004) |
 | FR-057, FR-058 | 9 (HYP-011), DEF-005 | FR-077 | 20 |
 | FR-011 | 8, PAR-002, PAR-003 | FR-082 | 6, 23 |
 | FR-059 | 10, 25 | FR-052 | 18, 23 |
