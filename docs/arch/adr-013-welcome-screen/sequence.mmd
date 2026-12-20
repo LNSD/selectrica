@@ -1,0 +1,55 @@
+sequenceDiagram
+  actor P as Person
+  participant A as App (welcome / address screen)
+  participant N as Phone (network, Tailscale app)
+  participant S as Server at the address
+  rect rgba(0,0,0,0.04)
+  Note over P,S: First launch (S0)
+  A->>P: L01: plain splash, same colour as the system splash, nothing sent
+  A->>A: no server configured (FR-001), L02–L03: logo to app bar, content fades in
+  A->>P: W01: what the app is, two choices, still nothing sent (FR-003)
+  A->>P: after a server was forgotten: W07 instead (W01 + way to App settings, FR-042, FR-068)
+  end
+  rect rgba(0,0,0,0.04)
+  Note over P,S: Multica Cloud (S1, S2)
+  P->>A: W01: tap Use Multica Cloud
+  A->>A: W02: show steps, Cancel, Check again
+  A->>S: Reach + secure: TLS to Multica Cloud's API (no credential)
+  A->>S: Is Multica: health, configuration, readiness requests
+  alt all pass
+  S-->>A: OK, configuration (version, sign-in methods)
+  A->>A: W03: remember server, first connection counts, wait 600 ms
+  A->>P: S01: sign-in opens (sign-in feature)
+  else no route / timeout 10 s / TLS intercepted / not ready
+  N-->>A: error
+  A->>P: W04 / W05 / W06: failed step, kind, causes, nothing remembered
+  P->>A: fix network, tap Try Multica Cloud again (user retry) → W02
+  end
+  end
+  rect rgba(0,0,0,0.04)
+  Note over P,S: Self-hosted address (S4–S10)
+  P->>A: W01: tap Use a self-hosted server
+  A->>P: A01: field focused, web-address keyboard
+  P->>A: A03/A02: paste or type (each edit clears outcome, disables Continue)
+  A->>A: local rules (FR-016, FR-019, FR-053): refused → A08 / A09 / A21, nothing sent
+  A->>A: 700 ms without an edit → start preview
+  A->>P: A04 (keyboard up) / A05 (keyboard down): Checking… step n of 3, Cancel check, Check again
+  A->>S: Reach + secure: connect, TLS (or plain HTTP to a private address)
+  A->>S: Is Multica: health, configuration, readiness (redirects followed within 10 s)
+  alt pass
+  S-->>A: OK, configuration
+  A->>P: A06 / A07 / A18: Server reached, Continue available, nothing opens
+  P->>A: tap Continue (or Return): no re-check
+  A->>P: S01: sign-in, server remembered. Back → A06
+  else fail
+  N-->>A: no route / bad certificate / not Multica / not ready / timeout
+  A->>P: A10–A17: failed step, kind, causes, address kept
+  P->>N: e.g. open Tailscale and connect (outside the app)
+  P->>A: return: nothing starts (FR-044), edit → 700 ms → A04, or tap Check again (user retry)
+  else cancel / edit / check again during a check
+  P->>A: Cancel check → A19, edit → A02, Check again → new check
+  A->>A: drop the running check, ignore its late reply (FR-063)
+  else system ends the app during the check
+  A->>P: reopen → A20: text restored, no check, one tap checks
+  end
+  end
