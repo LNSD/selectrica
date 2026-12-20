@@ -49,6 +49,41 @@ What this asks of each kind of work:
   loading state, the error text.
 - A review treats a slow screen, lost input or an unhelpful error as a defect, not as taste.
 
+## Clean-Room Sources
+
+Selectrica is a client for Multica, not a copy of its interface. Every document and every line of code here is
+written from a fixed set of sources, and some upstream code is read by nobody. This section states the rule in
+short; [adr-006](docs/arch/adr-006-clean-room-compatibility.md) is the record, and where the two differ the
+record wins. Decision numbers below are the record's.
+
+- **A PRD or ADR is written only from the allowed sources** (decision 1). The server's source under `server/` is
+  evidence of the HTTP and WebSocket contract when each fact is cited with the commit it was read at. The other
+  allowed sources are the `multica` CLI's behaviour, the upstream public documentation, public release metadata
+  and release notes, the upstream `LICENSE`, and the web app observed as a user in a browser.
+- **Nobody opens or lists the upstream interface code** (decision 2). The not-read list is `apps/web/`,
+  `apps/desktop/`, `apps/mobile/`, `packages/views/`, `packages/ui/` and `packages/core/` of
+  `multica-ai/multica`, and any interface code moved, renamed or extracted elsewhere. A path on the list is
+  neither opened nor listed, by anyone, analysts included. Listing means output that shows a file or directory
+  name under a path on the list; a compare or `git log --stat` whose own command limits what is printed, such as
+  `-- server/`, is allowed, with the command in the evidence record. In doubt about a path, do not open it, and
+  ask the owner.
+- **Code is written from `docs/arch/`, the code rules in `docs/code/` and recorded fixtures, never from upstream
+  source, `server/` included** (decision 3). A contract fact the code needs reaches it through a document.
+- **A test fixture is a recorded server reply, live connection message or `multica` CLI output** (decision 4). It
+  names the server it came from: a release with tag and full commit SHA, or Cloud with the date it was recorded.
+  It is kept as recorded, with credentials and personal data replaced, never written by hand from upstream
+  source, and an actor it names is a role or a test account, never a person.
+- **Selectrica's design is its own** (decision 5). Its screens, wording, icons and visual language are
+  selectrica's, and no upstream logo, screenshot, copy text, translation string or other asset is used. The one
+  exception is the owner's: the README keeps the title Multica Mobile and the Multica logo. Nothing else is
+  excepted, and the README still carries the independence statement.
+- **On exposure, stop** (decision 2). A writer who has seen code on the not-read list stops, names the affected
+  scope without quoting it, and hands the work to someone who has not seen it. Nothing read is passed on.
+- **A review treats a change derived from upstream source as a defect** (decision 21), not as a style point.
+
+The record's other decisions, on the independence statement, what compatible with Multica means and the
+supported range of releases, are in [adr-006](docs/arch/adr-006-clean-room-compatibility.md).
+
 ## Quick Start
 
 If you are an AI agent working on this repository, follow these rules first:
