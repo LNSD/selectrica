@@ -22,6 +22,9 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Server check](server-check.test.tsx): the development proof screen over a stub transport: loading, content,
   each failure kind in place of loading, failure beside content, refreshing, the stated wait of a 429, leaving
   while the read runs, and a missing declaration.
+- [Workspaces](workspaces.test.tsx): choosing a workspace over a stub transport: none, one and several, names
+  told apart by slug, the choice kept across a restart and offline, switching from the bar, and a lost workspace
+  named once, with an incomplete or failed list establishing nothing.
 - [Request states](request-states.test.tsx): the shared states given a result directly, for the empty state.
 - [Paged lists](paged-lists.test.tsx): two test-only paging styles scrolled to their ends with one failed part,
   items shifted between parts, and a refresh three parts down.

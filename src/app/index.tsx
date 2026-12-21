@@ -13,9 +13,9 @@ export default function Start() {
   const view = useAtomValue(sessionView);
   if (!AsyncResult.isSuccess(view)) return null;
   const session = view.value;
-  if (session.status === 'signed-in') return <Replace to="Account" />;
+  if (session.status === 'signed-in') return <Replace to="Workspace" />;
   if (session.status === 'signed-out' && Option.isSome(session.account))
-    return <Replace to="Account" />;
+    return <Replace to="Workspace" />;
   if (session.status === 'signed-out' && session.connected) return <Replace to="SignIn" />;
   return <SetupScreen />;
 }

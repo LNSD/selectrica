@@ -20,13 +20,9 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { clientServices } from '../../src/client/test-transport';
-import {
-  emptyText,
-  failureMessage,
-  loadingText,
-  refreshingText,
-} from '../../src/request-state/messages';
-import { notAToken, promptIntro, signOutLabel } from '../../src/sign-in/messages';
+import { failureMessage, refreshingText } from '../../src/request-state/messages';
+import { notAToken, promptIntro } from '../../src/sign-in/messages';
+import { closeLabel, noWorkspace, switchText } from '../../src/workspace/messages';
 import {
   type BoundServer,
   get,
@@ -284,10 +280,10 @@ const step =
     }
   };
 
-/** Cold-launches the app on the workspace list, with TalkBack's log cleared. */
+/** Cold-launches the app where a signed-in start opens, the workspace, with TalkBack's log cleared. */
 const openWorkspaces = () => {
   adb('logcat', '-c');
-  shell(`am start -W -S -a android.intent.action.VIEW -d selectrica://dev/workspaces ${appId}`);
+  launch();
 };
 
 /** The platform's refresh gesture, a pull down from the top of the list. */
@@ -484,7 +480,7 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       await tap('Personal access token');
       await typeText(token);
       await tap('Sign in');
-      await waitForText(signOutLabel);
+      await waitForText(noWorkspace.title);
       keep('signed-in');
     }),
     stepTimeout,
@@ -496,7 +492,7 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       if (!server) throw new Error('no server');
       shell('settings put system font_scale 1.0');
       openWorkspaces();
-      await waitForText(emptyText);
+      await waitForText(noWorkspace.title);
       // The token is withdrawn on the server, as from the web app; the next refresh is refused.
       const tokens = (await get(server.url, '/api/tokens', signIn)) as Array<{ id: string }>;
       for (const { id } of tokens)
@@ -512,7 +508,7 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       await tap('Personal access token');
       await typeText(token);
       await tap('Sign in');
-      await waitForText(emptyText);
+      await waitForText(noWorkspace.title);
       keep('signed-in-again');
     }),
     stepTimeout,
@@ -561,27 +557,26 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
   );
 
   it(
-    'shows loading while the server has not answered (SC-007)',
+    'reopens on the dated list while the server has not answered',
     step(async () => {
       await whilePaused(async () => {
         openWorkspaces();
-        if (spokenChecks) await waitForSpoken(loadingText);
-        else await waitForText(loadingText);
-        keep('loading');
+        await waitForText(noWorkspace.title);
+        keep('reopened-dated');
       });
     }),
     stepTimeout,
   );
 
   it(
-    'shows an empty list for an account with no workspace (SC-002)',
+    'tells an account with no workspace how to get access (SC-002)',
     step(async () => {
       if (spokenChecks) {
         await sleep(talkBackSettle);
         keep('empty');
-        await waitForText(emptyText);
+        await waitForText(noWorkspace.title);
       } else {
-        await waitForText(emptyText);
+        await waitForText(noWorkspace.title);
         keep('empty');
       }
     }),
@@ -609,6 +604,43 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       }
     }),
     stepTimeout,
+  );
+
+  it(
+    'names the workspace with its slug when another shares its name, and switches in one tap, at the largest text size',
+    step(async () => {
+      if (!server) throw new Error('no server');
+      await makeWorkspace(server.url, workspaceName, 'second', signIn);
+      const listed = (await get(server.url, '/api/workspaces', signIn)) as Array<{
+        name: string;
+        slug: string;
+      }>;
+      const second = listed.find(({ slug }) => slug.startsWith('second-'));
+      const first = listed.find((workspace) => workspace !== second);
+      if (!first || !second) throw new Error('two workspaces expected');
+      shell('settings put system font_scale 2.0');
+      // A change of text size restarts TalkBack; the list is pulled once it is back.
+      if (spokenChecks) await sleep(5000 + talkBackSettle);
+      pullToRefresh();
+      await waitForText(first.slug);
+      // The name a screen reader reads for the bar: the workspace, its slug, then what a tap does.
+      const bar = `Workspace: ${workspaceName}, ${first.slug}. Switch workspace`;
+      expect(adb('exec-out', 'uiautomator', 'dump', '/dev/tty')).toContain(
+        `content-desc="${xmlEscape(bar)}"`,
+      );
+      keep('bar-largest');
+      // The taps below are plain touches, made with TalkBack off.
+      if (spokenChecks) stopTalkBack();
+      await tap(switchText);
+      await waitForText(closeLabel);
+      keep('switcher-largest');
+      await tap(`${workspaceName}, ${second.slug}`);
+      await waitForText(second.slug);
+      keep('switched-largest');
+      shell('settings put system font_scale 1.0');
+      if (spokenChecks) await startTalkBack();
+    }),
+    setupTimeout,
   );
 
   it(

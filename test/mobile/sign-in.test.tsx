@@ -75,7 +75,8 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
-  stub.answers = new Map();
+  // A signed-in start loads the workspace list; an account with none unless a test says otherwise.
+  stub.answers = new Map([['GET /api/workspaces', () => json(200, [])]]);
   stub.sent = [];
 });
 
@@ -105,8 +106,8 @@ describe('signing in with an emailed code', () => {
     await type('Code from the email', '123456');
     await press('Sign in');
 
-    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Account');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
     expect(JSON.parse(sentTo('POST', '/auth/send-code')[0]?.body ?? '{}')).toEqual({
       email: testAccount.email,
     });
@@ -223,7 +224,7 @@ describe('signing in with a pasted token', () => {
     await type('Personal access token', '  mul_pasted0123  ');
     await press('Sign in');
 
-    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(sentTo('GET', '/api/me')[0]?.headers.authorization).toBe('Bearer mul_pasted0123');
     expect([...secureStore.values()]).toContain('mul_pasted0123');
   });
@@ -240,8 +241,8 @@ describe('signing in with a pasted token', () => {
     await press('Use a personal access token instead');
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
-    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Account']);
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Workspace']);
 
     await press('Sign out');
     await pause(30_000);
@@ -305,7 +306,7 @@ describe('a refused credential', () => {
       accepted = true;
       return json(200, testAccount);
     });
-    await open('/dev/workspaces');
+    await open('/');
 
     expect(await screen.findByText('Sign in again')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
@@ -314,7 +315,7 @@ describe('a refused credential', () => {
     await press('Sign in');
 
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspaces');
+    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
   });
 });
 
@@ -322,7 +323,7 @@ describe('a dismissed sign-in prompt', () => {
   test('leaves "Sign in again" on the account, which opens the prompt again', async () => {
     await signedIn();
     stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
-    await open('/dev/workspaces');
+    await open('/');
     expect(await screen.findByText('Sign in again')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
 
@@ -341,7 +342,7 @@ describe('signing out', () => {
     vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
       buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
     );
-    await open('/');
+    await open('/account');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
 
     await press('Sign out');
