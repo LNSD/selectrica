@@ -22,7 +22,7 @@ describe('the palette', () => {
     },
   );
 
-  test('reproduces the ratios adr-015 records', () => {
+  test('reproduces the contrast contract', () => {
     expect(contrast('#f43c29', '#ffffff')).toBeCloseTo(3.8, 2);
     expect(contrast('#cb3222', '#eeeef0')).toBeCloseTo(4.51, 2);
     expect(contrast('#fafafa', '#18181b')).toBeCloseTo(16.97, 2);

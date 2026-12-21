@@ -1,6 +1,6 @@
-// The colour of every theme-role member in each mode, as adr-015 decision 1 sets it, with the surfaces each member is
-// drawn on so its contrast can be checked (decision 2). L light, LH light with increased contrast, D dark, DH dark
-// with increased contrast. Values come from adr-015; no screen picks a colour of its own.
+// The colour of every theme-role member in each mode, as adr-016 decision 1 sets it, with the surfaces each member is
+// drawn on so its contrast can be checked (adr-016 decision 1). L light, LH light with increased contrast, D dark, DH dark
+// with increased contrast. No screen picks a colour of its own.
 
 export type Mode = 'L' | 'LH' | 'D' | 'DH';
 
@@ -18,7 +18,7 @@ const surfaces = {
   selected: same('#eeeef0', '#2f2f33'),
 } as const satisfies { readonly [S in Surface]: ByMode };
 
-// Text disabled takes the value of text secondary, so a disabled label stays readable (decision 9).
+// Text disabled takes the value of text secondary, so a disabled label stays readable (adr-016 decision 9).
 const textSecondary: ByMode = { L: '#64636e', LH: '#4f4e57', D: '#9f9fa9', DH: '#bcbcc3' };
 
 const members = {
@@ -32,7 +32,7 @@ const members = {
   primaryFill: same('#18181b', '#e4e4e7'),
   primaryPressed: same('#161618', '#e7e7e9'),
   primaryLabel: same('#fafafa', '#18181b'),
-  // The selectrica red: the brand mark and the selected row's check, nothing else (decision 3).
+  // The selectrica red: the brand mark and the selected row's check, nothing else (adr-016 decision 4).
   accent: { L: '#f43c29', LH: '#cb3222', D: '#f43c29', DH: '#f7695a' },
   focus: { L: '#71717b', LH: '#6b6b75', D: '#9f9fa9', DH: '#9f9fa9' },
   working: { L: '#0074c9', LH: '#006ebf', D: '#0f92f7', DH: '#229bf8' },
@@ -52,15 +52,15 @@ export const colorsOf = (mode: Mode): Colors =>
     Object.entries(members).map(([name, byMode]) => [name, byMode[mode]]),
   ) as Colors;
 
-/** What a member is drawn as, which sets its contrast target (decision 2). */
+/** What a member is drawn as, which sets its contrast target (adr-016 decision 3). */
 export type Use = 'text' | 'large-text' | 'non-text';
 
 const all: ReadonlyArray<Surface> = ['background', 'raised', 'field', 'pressed', 'selected'];
 
 /**
- * Each member drawn over a surface with a contrast target, and the surfaces it can be drawn on: adr-015 decision 1's
- * "shown on" column. The separator is decorative and the surfaces are what others are measured on, so neither has a
- * target. Status colours mark icons and outlines, never text (decision 3), so they are non-text.
+ * Each member drawn over a surface with a contrast target, and the surfaces it can be drawn on: adr-016 decision 1's
+ * set of surfaces it is measured on. The separator is decorative and the surfaces are what others are measured on, so neither has a
+ * target. Status colours mark icons and outlines, never text (adr-016 decision 3), so they are non-text.
  */
 export const shownOn: ReadonlyArray<{
   readonly member: Member;
@@ -83,7 +83,7 @@ export const shownOn: ReadonlyArray<{
   { member: 'offline', use: 'non-text', on: all },
 ];
 
-/** The minimum ratio for a use: WCAG AA by default, and AAA text with non-text raised to 4.5 under HC (decision 2). */
+/** The minimum ratio for a use: WCAG AA by default, and AAA text with non-text raised to 4.5 under HC (adr-016 decision 3). */
 export const target = (use: Use, mode: Mode): number => {
   const high = mode === 'LH' || mode === 'DH';
   switch (use) {

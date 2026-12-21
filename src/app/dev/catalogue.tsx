@@ -13,8 +13,8 @@ import { StatusLabel, Step } from '../../design/status';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 
-// The design system's catalogue (adr-015): every control and display element in its states, in the phone's own
-// appearance, contrast and text size, so the CHK-DS checks run on one screen. Development builds only.
+// The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
+// appearance, contrast and text size, so the design-system checks run on one screen. Development builds only.
 
 const Section = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
   <View style={styles.section}>

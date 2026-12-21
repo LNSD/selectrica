@@ -21,7 +21,7 @@ import { emptyText, listEndText, loadingMoreText, loadingText } from './messages
 import { FailureNotice } from './request-view';
 
 // The end-of-list states of adr-004 decision 26 and the paging behaviour of decision 17, shared by every long
-// list, drawn as adr-015 decision 14's list ends.
+// list, drawn as adr-016 decision 14's list ends.
 
 /** What the end of a list shows: more loading, the failure with its try again, nothing more, or empty. */
 const ListEndView = <Next,>({
@@ -40,7 +40,7 @@ const ListEndView = <Next,>({
   useAnnounce(loading, parameters.announceDelay);
   useAnnounce(complete);
   // A try again at the list end replaces its control with the loading line, so focus moves there, not to the top of
-  // the screen (adr-015 decision 11; SEL-95 L-07).
+  // the screen (adr-016 decision 11).
   const retried = useRef(false);
   const loadingLine = useRef<HostInstance>(null);
   useEffect(() => {
@@ -138,7 +138,7 @@ export const PagedFlatList = <Item, Next>({
         <RefreshControl
           refreshing={isRefreshing(shown)}
           onRefresh={refresh}
-          // The platform's pull indicator is drawn in text secondary (adr-015 decision 8).
+          // The platform's pull indicator is drawn in text secondary (adr-016 decision 6).
           colors={[colors.textSecondary]}
           tintColor={colors.textSecondary}
           progressBackgroundColor={colors.raised}

@@ -21,7 +21,7 @@ import { space } from './space';
 import { Text } from './text';
 
 // Every status, step state and message kind takes a symbol and a word as well as a colour, so none relies on colour
-// alone, and failure always carries the octagon, which the accent never uses (adr-015 decision 3).
+// alone, and failure always carries the octagon, which the accent never uses (adr-016 decision 4).
 
 export type AgentStatus = 'working' | 'idle' | 'failed' | 'offline' | 'blocked' | 'unknown';
 
@@ -67,7 +67,7 @@ export const messageKind: {
   notice: { icon: Info, color: 'textSecondary' },
 };
 
-/** An agent's status: its symbol, then its word, on its own line under the row title (decision 8b). */
+/** An agent's status: its symbol, then its word, on its own line under the row title (adr-016 decision 8b). */
 export const StatusLabel = ({ status }: { readonly status: AgentStatus }) => (
   <View style={styles.status}>
     <Icon icon={agentStatus[status].icon} size={20} color={agentStatus[status].color} />
@@ -77,7 +77,7 @@ export const StatusLabel = ({ status }: { readonly status: AgentStatus }) => (
   </View>
 );
 
-/** One step of a step indicator, read as "Step n of N, name, state" (decision 8b). */
+/** One step of a step indicator, read as "Step n of N, name, state" (adr-016 decision 8b). */
 export const Step = ({
   index,
   count,

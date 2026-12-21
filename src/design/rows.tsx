@@ -7,7 +7,7 @@ import { space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-// The rows of adr-015 decision 8: a Headline title with an optional line below, `space-3` by `space-4` padding, no
+// The rows of adr-016 decision 6: a Headline title with an optional line below, `space-3` by `space-4` padding, no
 // radius. Rows of one list touch.
 
 const RowText = ({ title, below }: { readonly title: string; readonly below?: ReactNode }) => (

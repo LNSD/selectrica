@@ -21,7 +21,7 @@ import OctagonXModule from 'lucide-react-native/icons/octagon-x';
 import RefreshCwModule from 'lucide-react-native/icons/refresh-cw';
 import XModule from 'lucide-react-native/icons/x';
 
-// The Lucide icons the design system draws (adr-015 decision 7), each imported from its own file. The package's
+// The Lucide icons the design system draws (adr-016 decision 5), each imported from its own file. The package's
 // index holds every icon, which the test transform compiles slowly enough to time out on a busy CI runner.
 
 // A CommonJS load of one icon file, as the screen tests make, yields its module rather than its default export.

@@ -17,7 +17,7 @@ import { useTheme } from './theme';
 export type FieldKind = 'text' | 'email' | 'url' | 'code' | 'token';
 
 /**
- * A text field (adr-015 decision 8): the label above, a box with a 1-unit control outline that thickens to 2 while
+ * A text field (adr-016 decision 6): the label above, a box with a 1-unit control outline that thickens to 2 while
  * editing, then the helper, or in error the octagon and the message in its place with a 2-unit failed outline. The
  * error is the caller's: it clears when the person changes the content, never on focus. A disabled field takes a
  * dashed outline. A `code` field is a one-time-code field that accepts a paste or a suggestion whole.

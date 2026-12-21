@@ -2,7 +2,7 @@ import { Text as NativeText, type TextProps, useWindowDimensions } from 'react-n
 import type { Member } from './palette';
 import { useTheme } from './theme';
 
-// Inter in nine named styles (adr-015 decision 5). Every style scales with the phone's text size with no cap. The
+// Inter in nine named styles (adr-016 decision 5). Every style scales with the phone's text size with no cap. The
 // font files are bundled at build time by the expo-font plugin, so no screen is ever drawn in another face first.
 
 const family = {
@@ -27,7 +27,7 @@ export const textStyles = {
 export type TextStyleName = keyof typeof textStyles;
 
 /**
- * Label large never goes below 19 (G-15): at a text size smaller than the default its size is divided by the
+ * Label large never goes below 19: at a text size smaller than the default its size is divided by the
  * phone's scale, so it is drawn at 19, and from the default up it grows with Body.
  */
 export const floored = (style: TextStyleName, fontScale: number) => {

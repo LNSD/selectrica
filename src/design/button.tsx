@@ -8,7 +8,7 @@ import { Text } from './text';
 import { useTheme } from './theme';
 
 /**
- * The primary and secondary buttons of adr-015 decisions 4 and 8. Primary is the neutral primary fill with Label
+ * The primary and secondary buttons of adr-016 decisions 4 and 6. Primary is the neutral primary fill with Label
  * large; secondary is the background with a control outline. Disabled loses its fill for a dashed outline. Busy keeps
  * the fill and the label with an indicator before it, then after the short delay the label and the accessible name
  * become the task text, and one announcement is spoken: the original name, busy, the task text.
@@ -35,7 +35,7 @@ export const Button = ({
   const phase = useBusyPhase(busy);
   const late = phase === 'late' && taskText !== undefined;
   const shown = late ? taskText : label;
-  // Only the control the person used speaks its task text (decision 8).
+  // Only the control the person used speaks its task text (adr-016 decision 7).
   const [used, setUsed] = useState(false);
   useEffect(() => {
     if (!busy) setUsed(false);
@@ -87,7 +87,7 @@ export const Button = ({
 
 const styles = StyleSheet.create({
   box: { paddingVertical: space[3], paddingHorizontal: space[4], alignSelf: 'stretch' },
-  // Indicator and label stay on one line while they fit and stack, centred, once they do not (decision 10).
+  // Indicator and label stay on one line while they fit and stack, centred, once they do not (adr-016 decision 10).
   content: {
     flexDirection: 'row',
     flexWrap: 'wrap',

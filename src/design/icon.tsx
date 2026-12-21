@@ -3,7 +3,7 @@ import { useWindowDimensions, View } from 'react-native';
 import type { Member } from './palette';
 import { useTheme } from './theme';
 
-// Icons from Lucide (ISC, with the MIT notice for its Feather-derived icons; adr-015 decision 7). They scale with the
+// Icons from Lucide (ISC, with the MIT notice for its Feather-derived icons; adr-016 decision 5). They scale with the
 // text beside them, and every stroke stays 2 units at 16, 20 and 24.
 
 export type IconSize = 16 | 20 | 24;

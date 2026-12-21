@@ -6,7 +6,7 @@ import { Icon } from './icon';
 import { ArrowLeft, ChevronLeft, RefreshCw, X } from './icons';
 import { minimumTarget, space } from './space';
 
-/** A control drawn as one 24 icon with `space-3` round it, at least 48 square (adr-015 decisions 7, 8). */
+/** A control drawn as one 24 icon with `space-3` round it, at least 48 square (adr-016 decisions 5, 6). */
 const IconButton = ({
   icon,
   name,
@@ -37,7 +37,7 @@ const IconButton = ({
   </Control>
 );
 
-/** "Dismiss", the trailing `x` of a dismissable message (decision 14). */
+/** "Dismiss", the trailing `x` of a dismissable message (adr-016 decision 14). */
 export const DismissButton = ({ onPress }: { readonly onPress: () => void }) => (
   <IconButton icon={X} name="Dismiss" onPress={onPress} />
 );
@@ -53,7 +53,7 @@ export const BackButton = ({ onPress }: { readonly onPress: () => void }) => (
 
 /**
  * The refresh control, named after what it refreshes. Busy, its indicator replaces the icon; it keeps its name, and
- * its task text is the dated line's (decision 8).
+ * its task text is the dated line's (adr-016 decision 13).
  */
 export const RefreshButton = ({
   name,
