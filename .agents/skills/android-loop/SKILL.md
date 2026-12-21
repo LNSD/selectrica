@@ -18,7 +18,13 @@ nix develop .#android -c just android-loop --once                       # one bo
 nix develop .#android -c just android-loop                              # again on every save; Ctrl-C stops
 nix develop .#android -c just android-loop --once --serial <serial>     # on a physical test device
 nix develop .#android -c just android-loop --once --flow home --profile # also time cold launches
+nix develop .#android -c just android-loop --once --flow catalogue      # the catalogue in four appearances
 ```
+
+The loop's build sets `EXPO_PUBLIC_CATALOGUE=1`, so its release APK opens the design system's catalogue from About; a store build, made without it, has none. `--flow catalogue` runs the journey four times, setting the
+target with `android-appearance` before each pass: light, dark, text scale 2.0 and high contrast text, then the
+defaults again. Each pass leaves its screenshots, named after it, in its own evidence directory, which the summary
+names on that pass's `android-test` step; a failed restore of the defaults is listed under the checks not run.
 
 A pass runs the gates and both test suites (as `mobile-loop` does), then acquires this worktree's target,
 builds the APK or reuses it when its record names this exact source, and runs the journey with

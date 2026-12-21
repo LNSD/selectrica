@@ -5,6 +5,7 @@ import { Link } from '../design/link';
 import { NavigationRow } from '../design/rows';
 import { space } from '../design/space';
 import { Text } from '../design/text';
+import { catalogueIncluded } from './dev/catalogue';
 
 const multicaUrl = 'https://github.com/multica-ai/multica';
 
@@ -33,11 +34,13 @@ export default function About() {
             title="Workspaces (development)"
             onPress={() => navigation.navigate('Workspaces')}
           />
-          <NavigationRow
-            title="Design system catalogue (development)"
-            onPress={() => navigation.navigate('Catalogue')}
-          />
         </>
+      ) : null}
+      {catalogueIncluded() ? (
+        <NavigationRow
+          title="Design system catalogue (test builds)"
+          onPress={() => navigation.navigate('Catalogue')}
+        />
       ) : null}
     </ScrollView>
   );
