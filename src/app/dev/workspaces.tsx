@@ -2,10 +2,11 @@ import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Stack } from 'expo-router';
-import { FlatList, RefreshControl, Text, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
 import { appRuntime } from '../../client/runtime';
 import { isUnreadable, type UnreadableItem } from '../../client/tolerant';
 import { readWorkspaces, type Workspace } from '../../client/workspaces';
+import { Text } from '../../design/text';
 import { unreadableItemText } from '../../request-state/messages';
 import { isRefreshing, RequestView, useRefreshGate } from '../../request-state/request-view';
 

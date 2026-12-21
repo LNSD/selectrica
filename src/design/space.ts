@@ -1,0 +1,17 @@
+// One spacing scale on a 4-point base (adr-015 decision 6). Every padding, gap and margin is one of these steps.
+
+export const space = {
+  1: 4,
+  2: 8,
+  3: 12,
+  4: 16,
+  6: 24,
+  8: 32,
+  12: 48,
+} as const;
+
+/** Corner radii: buttons, fields and messages, then the prompt sheet. Rows have none. */
+export const radius = { control: 12, sheet: 16 } as const;
+
+/** The smallest touch target on both platforms, beyond iOS's 44 and meeting Android's 48 (decision 6). */
+export const minimumTarget = 48;

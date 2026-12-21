@@ -1,0 +1,109 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Control } from './control';
+import { Icon } from './icon';
+import { Check, ChevronRight } from './icons';
+import { space } from './space';
+import { Text } from './text';
+import { useTheme } from './theme';
+
+// The rows of adr-015 decision 8: a Headline title with an optional line below, `space-3` by `space-4` padding, no
+// radius. Rows of one list touch.
+
+const RowText = ({ title, below }: { readonly title: string; readonly below?: ReactNode }) => (
+  <View style={styles.text}>
+    <Text variant="headline">{title}</Text>
+    {typeof below === 'string' ? (
+      <Text variant="subhead" color="textSecondary">
+        {below}
+      </Text>
+    ) : (
+      below
+    )}
+  </View>
+);
+
+/** A row the person picks one of: selected, it takes the selected fill and a trailing `check` in the accent. */
+export const SelectableRow = ({
+  title,
+  subtitle,
+  selected,
+  onPress,
+}: {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly selected: boolean;
+  readonly onPress: () => void;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <Control
+      role="radio"
+      name={subtitle === undefined ? title : `${title}, ${subtitle}`}
+      selected={selected}
+      onPress={onPress}
+      radius={0}
+      ringInset
+      style={[styles.row, selected ? { backgroundColor: colors.selected } : undefined]}
+    >
+      <View style={styles.line}>
+        <RowText title={title} below={subtitle} />
+        {selected ? <Icon icon={Check} size={20} color="accent" /> : null}
+      </View>
+    </Control>
+  );
+};
+
+/** A row that opens another screen, with a trailing `chevron-right`. `below` may be a status label. */
+export const NavigationRow = ({
+  title,
+  below,
+  name,
+  onPress,
+}: {
+  readonly title: string;
+  readonly below?: ReactNode;
+  /** The accessible name, when the row's lines are more than its title and a string. */
+  readonly name?: string;
+  readonly onPress: () => void;
+}) => (
+  <Control
+    role="button"
+    name={name ?? (typeof below === 'string' ? `${title}, ${below}` : title)}
+    onPress={onPress}
+    radius={0}
+    ringInset
+    style={styles.row}
+  >
+    <View style={styles.line}>
+      <RowText title={title} below={below} />
+      <Icon icon={ChevronRight} size={20} color="textSecondary" />
+    </View>
+  </Control>
+);
+
+/** A label above its value, read as one element; a separator follows it. */
+export const DetailRow = ({ label, value }: { readonly label: string; readonly value: string }) => {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${value}`}
+      style={[styles.detail, { borderBottomColor: colors.separator }]}
+    >
+      <Text variant="subhead" color="textSecondary">
+        {label}
+      </Text>
+      <Text variant="body" lineBreakStrategyIOS="standard" textBreakStrategy="simple">
+        {value}
+      </Text>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  row: { paddingVertical: space[3], paddingHorizontal: space[4] },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  text: { flex: 1 },
+  detail: { paddingVertical: space[3], gap: space[1], borderBottomWidth: StyleSheet.hairlineWidth },
+});

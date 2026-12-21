@@ -1,9 +1,15 @@
-import { Cause, DateTime, Duration, Option } from 'effect';
+import { Cause, DateTime, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { type ReactNode, useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { type ClientFailure, type Failure, failureOf } from '../client/failure';
 import { parameters } from '../client/parameters';
+import { useAnnounce } from '../design/announce';
+import { Waiting } from '../design/busy';
+import { Button } from '../design/button';
+import { Message } from '../design/message';
+import { space } from '../design/space';
+import { Text } from '../design/text';
 import {
   emptyText,
   failureMessage,
@@ -15,10 +21,7 @@ import {
 } from './messages';
 
 // The shared request states of adr-004 decision 26: loading, empty, failure with its next step, and refreshing,
-// rendered from the client's values. Plain platform styling; the design system restyles them later.
-
-// The platform's minimum touch target, in density-independent pixels (NFR-005).
-const minimumTarget = Platform.OS === 'ios' ? 44 : 48;
+// rendered from the client's values, drawn with the design system's content states (adr-015 decision 14).
 
 /** The failure a read ended with, unless it is running again or was only interrupted. */
 const shownFailure = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>
@@ -29,21 +32,6 @@ const shownFailure = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =
 /** Whether a refresh runs over content the screen already shows (FR-079). */
 export const isRefreshing = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>
   result.waiting && Option.isSome(AsyncResult.value(result));
-
-/** Announces a message to the screen reader once it has stayed for `delay` (NFR-003). */
-export const useAnnounce = (
-  message: string | undefined,
-  delay: Duration.Duration = Duration.zero,
-) => {
-  useEffect(() => {
-    if (message === undefined) return;
-    const timer = setTimeout(
-      () => AccessibilityInfo.announceForAccessibility(message),
-      Duration.toMillis(delay),
-    );
-    return () => clearTimeout(timer);
-  }, [message, delay]);
-};
 
 /**
  * Whether a stated wait after a refusal for too many requests is still running (FR-083). `retryAt` comes from
@@ -80,17 +68,14 @@ export const useRefreshGate = (
   };
 };
 
+/** A next step's control: a full-width secondary button. */
 export const Action = ({
   label,
   onPress,
 }: {
   readonly label: string;
   readonly onPress: () => void;
-}) => (
-  <Pressable role="button" accessibilityLabel={label} onPress={onPress} style={styles.action}>
-    <Text>{label}</Text>
-  </Pressable>
-);
+}) => <Button kind="secondary" label={label} onPress={onPress} />;
 
 /** A failure, what failed and its next step, with the control for that step where one applies (FR-014). */
 export const FailureNotice = ({
@@ -105,16 +90,18 @@ export const FailureNotice = ({
   const { what, next } = failureMessage(failure);
   useAnnounce(`${what} ${next}`);
   return (
-    <View role="alert" accessibilityLiveRegion="polite" style={styles.block}>
-      <Text>{what}</Text>
-      <Text>{next}</Text>
-      {failure.nextStep === 'try-again' || failure.nextStep === 'wait' ? (
-        <Action label={tryAgainLabel} onPress={onTryAgain} />
-      ) : null}
-      {failure.nextStep === 'sign-in-again' ? (
-        <Action label={signInAgainLabel} onPress={onSignInAgain} />
-      ) : null}
-    </View>
+    <Message
+      kind="error"
+      title={what}
+      body={next}
+      actions={
+        failure.nextStep === 'try-again' || failure.nextStep === 'wait' ? (
+          <Action label={tryAgainLabel} onPress={onTryAgain} />
+        ) : failure.nextStep === 'sign-in-again' ? (
+          <Action label={signInAgainLabel} onPress={onSignInAgain} />
+        ) : undefined
+      }
+    />
   );
 };
 
@@ -154,8 +141,8 @@ export const RequestView = <A,>({
 
   return (
     <View style={styles.states}>
-      {loading ? <Text style={styles.block}>{loadingText}</Text> : null}
-      {refreshing ? <Text style={styles.block}>{refreshingText}</Text> : null}
+      {loading ? <Waiting mode="area" text={loadingText} /> : null}
+      {refreshing ? <Waiting mode="line" text={refreshingText} /> : null}
       {failure === undefined ? null : (
         <FailureNotice
           failure={failure}
@@ -166,22 +153,21 @@ export const RequestView = <A,>({
       {Option.match(gate.heldUntil, {
         onNone: () => null,
         onSome: (at) => (
-          <Text role="alert" style={styles.block}>
-            {notSentYet(at)}
-          </Text>
+          <View role="alert">
+            <Message kind="warning" body={notSentYet(at)} />
+          </View>
         ),
       })}
       {Option.match(content, {
         onNone: () => null,
         onSome: (value) =>
-          isEmpty(value) ? <Text style={styles.block}>{emptyText}</Text> : children(value),
+          isEmpty(value) ? <Text style={styles.away}>{emptyText}</Text> : children(value),
       })}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  states: { gap: 12 },
-  block: { gap: 8 },
-  action: { minHeight: minimumTarget, minWidth: minimumTarget, justifyContent: 'center' },
+  states: { gap: space[3] },
+  away: { marginTop: space[12] },
 });

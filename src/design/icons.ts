@@ -1,0 +1,51 @@
+import type { LucideIcon } from 'lucide-react-native';
+import ActivityModule from 'lucide-react-native/icons/activity';
+import ArrowLeftModule from 'lucide-react-native/icons/arrow-left';
+import CheckModule from 'lucide-react-native/icons/check';
+import ChevronLeftModule from 'lucide-react-native/icons/chevron-left';
+import ChevronRightModule from 'lucide-react-native/icons/chevron-right';
+import CircleModule from 'lucide-react-native/icons/circle';
+import CircleCheckModule from 'lucide-react-native/icons/circle-check';
+import CircleMinusModule from 'lucide-react-native/icons/circle-minus';
+import CirclePauseModule from 'lucide-react-native/icons/circle-pause';
+import CircleQuestionMarkModule from 'lucide-react-native/icons/circle-question-mark';
+import ClockModule from 'lucide-react-native/icons/clock';
+import ClockExclamationPointModule from 'lucide-react-native/icons/clock-exclamation-point';
+import CloudOffModule from 'lucide-react-native/icons/cloud-off';
+import ExternalLinkModule from 'lucide-react-native/icons/external-link';
+import HourglassModule from 'lucide-react-native/icons/hourglass';
+import InfoModule from 'lucide-react-native/icons/info';
+import LoaderCircleModule from 'lucide-react-native/icons/loader-circle';
+import LockOpenModule from 'lucide-react-native/icons/lock-open';
+import OctagonXModule from 'lucide-react-native/icons/octagon-x';
+import RefreshCwModule from 'lucide-react-native/icons/refresh-cw';
+import XModule from 'lucide-react-native/icons/x';
+
+// The Lucide icons the design system draws (adr-015 decision 7), each imported from its own file. The package's
+// index holds every icon, which the test transform compiles slowly enough to time out on a busy CI runner.
+
+// A CommonJS load of one icon file, as the screen tests make, yields its module rather than its default export.
+const icon = (loaded: LucideIcon): LucideIcon =>
+  'default' in loaded ? (loaded as unknown as { readonly default: LucideIcon }).default : loaded;
+
+export const Activity = icon(ActivityModule);
+export const ArrowLeft = icon(ArrowLeftModule);
+export const Check = icon(CheckModule);
+export const ChevronLeft = icon(ChevronLeftModule);
+export const ChevronRight = icon(ChevronRightModule);
+export const Circle = icon(CircleModule);
+export const CircleCheck = icon(CircleCheckModule);
+export const CircleMinus = icon(CircleMinusModule);
+export const CirclePause = icon(CirclePauseModule);
+export const CircleQuestionMark = icon(CircleQuestionMarkModule);
+export const Clock = icon(ClockModule);
+export const ClockExclamationPoint = icon(ClockExclamationPointModule);
+export const CloudOff = icon(CloudOffModule);
+export const ExternalLink = icon(ExternalLinkModule);
+export const Hourglass = icon(HourglassModule);
+export const Info = icon(InfoModule);
+export const LoaderCircle = icon(LoaderCircleModule);
+export const LockOpen = icon(LockOpenModule);
+export const OctagonX = icon(OctagonXModule);
+export const RefreshCw = icon(RefreshCwModule);
+export const X = icon(XModule);

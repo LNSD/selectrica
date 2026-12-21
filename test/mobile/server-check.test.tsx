@@ -263,19 +263,21 @@ describe('a failed read with nothing shown yet', () => {
     );
   });
 
-  test('announces loading only once it has lasted the announce delay', async () => {
+  test('shows and announces loading only once it has lasted the announce delay', async () => {
     //* Given
     const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
     await openServerCheck();
-    await screen.findByText('Loading…');
 
     //* When
     await act(() => vi.advanceTimersByTimeAsync(900));
     const before = announce.mock.calls.length;
+    const shownBefore = screen.queryByText('Loading…');
     await act(() => vi.advanceTimersByTimeAsync(200));
 
     //* Then
     expect(before).toBe(0);
+    expect(shownBefore).toBeNull();
+    expect(screen.getByText('Loading…')).toBeOnTheScreen();
     expect(announce).toHaveBeenCalledWith('Loading…');
   });
 });
