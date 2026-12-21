@@ -29,6 +29,12 @@ and left as it was; an emulator the loop booted is stopped when it exits, unless
 `--serial` that is not attached fails the pass: the native run is never skipped as if it passed.
 `--mode debug` builds the debug APK, which needs Metro (`/android-build`).
 
+## Wait on the command, not on a timer
+
+A `--once` pass usually takes several minutes, and up to the bounds below: 10 minutes per gate (five gates), 5 for the emulator boot (`ANDROID_BOOT_TIMEOUT`), 30 for the build, 10 for the profile, plus the journey. Without `--once` the loop never exits; use it only when a person is watching. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: the pass can fail at any step, and the sleep wastes the rest.
+
+Finish editing, and commit, before a `--once` pass. A pass builds from the tree as it is, and an edit during the pass makes its build stale, so the journey then fails with `stale-build`.
+
 ## Pick the tier
 
 `AGENTS.md` sets the three check tiers. This loop serves tiers 1 and 2:

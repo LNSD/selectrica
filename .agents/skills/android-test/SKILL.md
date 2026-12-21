@@ -24,6 +24,13 @@ journey it installs the build of the current source and reads the APK back from 
 that exact build. `offline` turns off Wi-Fi and mobile data on this worktree's emulator and back on afterwards; it
 refuses a physical device. `ANDROID_TEST_TIMEOUT` (seconds, default 300) bounds the journey.
 
+## Wait on the command, not on a timer
+
+A journey usually takes a minute or two, and at most `ANDROID_TEST_TIMEOUT` plus the install. `android-self-hosted` starts a server and Metro and usually takes several minutes. A journey refuses a stale build with `stale-build` within seconds. `android-self-hosted` checks the build only after the server and Metro are up, and refuses with the `android-install` message `… not from this source; run: just android-build debug` (exit 1). Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
+
+Finish editing, and commit, before `/android-build`: an edit after the build makes every journey run here refuse with
+`stale-build`, and `android-self-hosted` refuse, until you rebuild.
+
 ## Read the outcome
 
 The exit status names what went wrong, so a broken setup never reads as a failing app, nor as a pass. Report the
