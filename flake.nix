@@ -88,6 +88,8 @@
             android.androidsdk
             jdk
             pkgs.maestro
+            # The compiler launcher android-build gives CMake, so native modules reuse objects across worktrees.
+            pkgs.ccache
             # flock and setsid for `just android-start`.
             pkgs.util-linux
           ]

@@ -441,10 +441,10 @@ android-source-fingerprint:
         if [[ -e "$file" ]]; then sha256sum -- "$file"; else echo "deleted $file"; fi
       done | sha256sum | cut -d ' ' -f 1
 
-# Build the app into dist/android/selectrica-MODE.apk with a build record (Android shell)
+# Build the app for one ABI into dist/android/selectrica-MODE.apk with a build record (Android shell)
 [group: 'android']
 [script('bash')]
-android-build MODE="release":
+android-build MODE="release" ABI="x86_64":
     set -euo pipefail
     # release: the JavaScript is bundled in, so the APK cold-launches without Metro.
     # debug: the APK loads its JavaScript from Metro; see README.md.
@@ -453,6 +453,11 @@ android-build MODE="release":
     release) variant=Release ;;
     debug) variant=Debug ;;
     *) echo "android-build: MODE must be release or debug, not '{{MODE}}'" >&2; exit 2 ;;
+    esac
+    # One ABI per build halves the native compile: x86_64 for the emulator, arm64-v8a for a physical device.
+    case "{{ABI}}" in
+    x86_64 | arm64-v8a) ;;
+    *) echo "android-build: ABI must be x86_64 (emulator) or arm64-v8a (device), not '{{ABI}}'" >&2; exit 2 ;;
     esac
     if [[ -z "${ANDROID_HOME:-}" ]]; then
       echo "android-build: not in the Android shell; run: nix develop .#android -c just android-build" >&2
@@ -468,8 +473,20 @@ android-build MODE="release":
 
     # android/ is generated from app.json and the config plugins, and is not in Git.
     CI=1 pnpm exec expo prebuild --platform android --no-install
-    # x86_64 for the emulator, arm64-v8a for physical devices.
-    (cd android && ./gradlew "assemble$variant" -PreactNativeArchitectures=x86_64,arm64-v8a)
+    # Caches shared by every worktree of this user, so a fresh worktree reuses what another one built:
+    # Gradle's build cache for the Java, Kotlin and resource tasks, and ccache for the C++ of every native module.
+    # Set SELECTRICA_BUILD_CACHE to keep them on another disk.
+    cache=${SELECTRICA_BUILD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/selectrica}
+    mkdir -p "$cache/gradle" "$cache/ccache"
+    init="$cache/build-cache.init.gradle"
+    printf 'beforeSettings { it.buildCache.local.directory = new File("%s") }\n' "$cache/gradle" >"$init"
+    # CMake prefixes every compile with ccache; the worktree's path is rewritten to a relative one, so the
+    # same source in another worktree hits. Files compiled with a precompiled header (reanimated, worklets,
+    # expo-modules-core) stay uncacheable: the header embeds the worktree's absolute path.
+    export CCACHE_DIR="$cache/ccache" CCACHE_BASEDIR="$PWD" CCACHE_NOHASHDIR=true
+    export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
+    (cd android && ./gradlew "assemble$variant" -PreactNativeArchitectures={{ABI}} \
+      --build-cache --init-script "$init")
 
     out={{ANDROID_ARTIFACTS}}
     apk="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.apk"
@@ -487,6 +504,7 @@ android-build MODE="release":
       "dirty": $dirty,
       "sourceFingerprint": "$fingerprint",
       "mode": "{{MODE}}",
+      "abi": "{{ABI}}",
       "appId": "$app_id",
       "apk": "$apk",
       "sha256": "$digest"
