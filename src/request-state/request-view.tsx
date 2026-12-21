@@ -21,7 +21,7 @@ import {
 } from './messages';
 
 // The shared request states of adr-004 decision 26: loading, empty, failure with its next step, and refreshing,
-// rendered from the client's values, drawn with the design system's content states (adr-015 decision 14).
+// rendered from the client's values, drawn with the design system's content states (adr-016 decision 14).
 
 /** The failure a read ended with, unless it is running again or was only interrupted. */
 const shownFailure = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>

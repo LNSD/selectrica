@@ -6,7 +6,7 @@ import { Button } from '../../src/design/button';
 import { floored } from '../../src/design/text';
 import { renderApp } from './render-app';
 
-// The busy button of adr-015 decisions 8 and 13, which every action of the journey uses, and Label large's floor.
+// The busy button of adr-016 decisions 6 and 13, which every action of the journey uses, and Label large's floor.
 
 const SendCode = ({ onSend }: { readonly onSend: () => void }) => {
   const [busy, setBusy] = useState(false);
@@ -67,7 +67,7 @@ describe('a busy button', () => {
   });
 });
 
-describe('Label large (TR12-04)', () => {
+describe('Label large', () => {
   test.each([
     [0.85, 19],
     [1, 19],

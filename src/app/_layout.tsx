@@ -4,7 +4,7 @@ import { ClientProvider } from '../client/provider';
 import { Text } from '../design/text';
 import { ThemeProvider, useTheme } from '../design/theme';
 
-/** Every screen on the theme's background, with the app bar in its colours and Inter (adr-015). */
+/** Every screen on the theme's background, with the app bar in its colours and Inter (adr-016). */
 const Screens = () => {
   const { colors, mode, reduceMotion } = useTheme();
   return (
@@ -14,7 +14,7 @@ const Screens = () => {
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.textPrimary,
-          // The title is the design system's Headline, so it grows with the phone's text size (decision 5); the
+          // The title is the design system's Headline, so it grows with the phone's text size (adr-016 decision 5); the
           // native header would draw it at a fixed size.
           headerTitle: ({ children }) => (
             <Text variant="headline" role="heading">
@@ -23,7 +23,7 @@ const Screens = () => {
           ),
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.background },
-          // Under reduced motion, moving between screens is a cross-fade (decision 12).
+          // Under reduced motion, moving between screens is a cross-fade (adr-016 decision 12).
           animation: reduceMotion ? 'fade' : 'default',
         }}
       />

@@ -8,7 +8,7 @@ import { Text } from './text';
 import { useTheme } from './theme';
 
 /**
- * A message (adr-015 decision 14): a raised surface with a 1-unit separator outline and, for an error or a warning, a
+ * A message (adr-016 decision 14): a raised surface with a 1-unit separator outline and, for an error or a warning, a
  * 4-unit leading bar in its status colour. Its icon and its words tell its kind, never colour alone. It stays until
  * dismissed or resolved; only a dismissable one has a "Dismiss" control. With no title and no actions it is the
  * compact result notice.

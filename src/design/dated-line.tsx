@@ -7,7 +7,7 @@ import { Text } from './text';
 
 /**
  * When the shown copy was loaded, and while a refresh runs past the short delay, its task text after it on the same
- * line, wrapping under it only when both do not fit. The load time never moves or hides (adr-015 decision 8b, G-17).
+ * line, wrapping under it only when both do not fit. The load time never moves or hides (adr-016 decision 8b).
  */
 export const DatedLine = ({
   loadTime,
@@ -18,7 +18,7 @@ export const DatedLine = ({
   readonly refreshing?: boolean;
   readonly taskText: string;
 }) => {
-  // The task text and its indicator join the line only from the short delay (G-17).
+  // The task text and its indicator join the line only from the short delay.
   const late = useBusyPhase(refreshing) === 'late';
   return (
     <View style={styles.line}>

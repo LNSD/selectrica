@@ -1,5 +1,5 @@
-// The contrast ratio of WCAG 2.2, over sRGB hex colours. A translucent colour (`#rrggbbaa`) is measured over the
-// surface beneath it, as adr-015 decision 1 measures the scrim and the dark separator.
+// The contrast ratio of WCAG 2.2, over sRGB hex colours. A translucent colour (`#rrggbbaa`) is measured blended over
+// the surface beneath it (adr-016 decision 3).
 
 type Rgb = readonly [number, number, number];
 

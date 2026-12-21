@@ -13,9 +13,9 @@ import type { Member } from './palette';
 import { minimumTarget } from './space';
 import { useTheme } from './theme';
 
-// What every control shares (adr-015 decision 8): a tap that runs when the finger lifts inside the target, a pressed
+// What every control shares (adr-016 decision 6): a tap that runs when the finger lifts inside the target, a pressed
 // fill with a 2-unit inner outline that does not move the content, a focus ring on Android's hardware keyboard
-// (decision 11), and a busy state that ignores every trigger and speaks itself again when activated.
+// (adr-016 decision 11), and a busy state that ignores every trigger and speaks itself again when activated.
 
 export interface ControlProps {
   readonly role: Role;

@@ -11,7 +11,7 @@ import { useTheme } from './theme';
 
 /**
  * Where a busy control or area is in its wait: not busy, busy for under the short delay, or busy past it, when its
- * task text shows and is spoken (adr-015 decision 13, adr-004 PAR-009).
+ * task text shows and is spoken (adr-016 decision 13, adr-004 PAR-009).
  */
 export type BusyPhase = 'idle' | 'early' | 'late';
 
@@ -27,13 +27,13 @@ export const useBusyPhase = (busy: boolean): BusyPhase => {
 };
 
 /**
- * What a busy control speaks: its original name, busy, then its task text once shown (decision 8). One wording for
+ * What a busy control speaks: its original name, busy, then its task text once shown (adr-016 decision 7). One wording for
  * every control, so a change to it is made here.
  */
 export const busyAnnouncement = (name: string, taskText?: string) =>
   taskText === undefined ? `${name}, busy` : `${name}, busy, ${taskText}`;
 
-/** An open ring that turns once a second, and stands still under reduced motion (decision 8b). Hidden itself. */
+/** An open ring that turns once a second, and stands still under reduced motion (adr-016 decision 8). Hidden itself. */
 export const BusyIndicator = ({
   size,
   color,
@@ -88,7 +88,7 @@ export const TaskText = ({
 
 /**
  * A wait with nothing else to show: its busy indicator at once, then its task text from the short delay, which the
- * caller announces (decision 13). An `area` is a loading area, `space-12` from the top; a `line` is a list end or
+ * caller announces (adr-016 decision 13). An `area` is a loading area, `space-12` from the top; a `line` is a list end or
  * a refresh.
  */
 export const Waiting = ({

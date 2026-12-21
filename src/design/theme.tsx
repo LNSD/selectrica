@@ -3,12 +3,12 @@ import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
 import { type Colors, colorsOf, type Mode } from './palette';
 
 // The theme follows the phone: its light or dark appearance, its increased-contrast setting and reduced motion.
-// The app offers no choice of its own (prd-005; adr-015 decision 1).
+// The app offers no choice of its own (adr-016 decision 1).
 
 export interface Theme {
   readonly mode: Mode;
   readonly colors: Colors;
-  /** iOS Reduce Motion, or Android's animations removed: motion becomes instant or a cross-fade (decision 12). */
+  /** iOS Reduce Motion, or Android's animations removed: motion becomes instant or a cross-fade (adr-016 decision 12). */
   readonly reduceMotion: boolean;
 }
 
