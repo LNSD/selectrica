@@ -513,7 +513,7 @@ describe('leaving the screen while its read runs', () => {
 
     //* Then
     expect(stopped).toBe(true);
-    expect(screen.getByText('selectrica')).toBeOnTheScreen();
+    expect(screen.getByText('Connect to Multica')).toBeOnTheScreen();
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(screen.queryByText('This was not found, or is not available to you.')).toBeNull();
   });

@@ -115,6 +115,12 @@ const compareResult = (outcome: Outcome, exit: Exit.Exit<unknown, ClientFailure>
       `the reply does not decode: ${Option.match(failure, { onNone: () => 'defect', onSome: (error) => error.failure.kind })}`,
     ];
   }
+  if ('readiness' in outcome.expected) {
+    const read = Exit.isSuccess(exit) ? exit.value : 'a failure';
+    return read === outcome.expected.readiness
+      ? []
+      : [`the reply is read as ${String(read)}, expected ${outcome.expected.readiness}`];
+  }
   const kind = Exit.isFailure(exit)
     ? Option.getOrUndefined(Exit.findErrorOption(exit))?.failure.kind
     : 'success';
