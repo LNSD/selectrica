@@ -6,6 +6,10 @@ allowed-tools: Bash(nix develop .#android -c just android-loop*)
 
 # Android Loop
 
+Keep the `--once` console log under `.android-target/run/` alongside the loop evidence. If the pass
+exits before producing a journey summary, identify the first failed gate in that pass's log.
+An earlier journey's summary cannot explain a gate failure.
+
 ## Run the loop
 
 The runner is `scripts/android-loop.ts` in the code-test skill, beside `mobile-loop` and the driver both share.
@@ -75,7 +79,7 @@ minutes.
 
 ## Report and replay a result
 
-Builder and Verifier use the same command. Report the summary's `status`, `revision`, `target` and failing
+Builder, Tester and Verifier use the same command. Report the summary's `status`, `revision`, `target` and failing
 step; a pass that failed at `android-target` says nothing about the app. Read the journey's evidence
 directory before quoting it: it stays local.
 

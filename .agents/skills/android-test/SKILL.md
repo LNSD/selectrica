@@ -12,6 +12,11 @@ the design system's catalogue through About and screenshots each section, and ne
 (`/android-loop --flow catalogue` makes one). Journeys are added as screens gain controls. They keep the app's data:
 no step clears it.
 
+Keep the journey command's log under `.android-target/run/`. A stale build can leave only the refusal
+in that log. For a missing UI dump, report `dump not found` and inspect the same run's
+`last-screen.png` and `maestro.log` if present. On the selected target, limit a live logcat snapshot to the last 100
+lines and give both logcat and UI Automator dumps a ten-second timeout.
+
 ## Run a journey
 
 Start a target with `/android-target` and build with `/android-build` first.
