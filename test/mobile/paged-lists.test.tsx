@@ -136,6 +136,63 @@ describe('a long list', () => {
     },
   );
 
+  test('moves focus to the loading line at its end after try again (L-07)', async () => {
+    //* Given
+    let failed = false;
+    stub.answer = (request) => {
+      const index = Number(param(request, 'offset') ?? 0) / 3;
+      if (index === 0) return json(200, { items: items(0, 3) });
+      if (!failed) {
+        failed = true;
+        return tooMany();
+      }
+      return Effect.never;
+    };
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
+    await open('offset');
+    await screen.findByText('Item 0');
+    await scrollToEnd();
+    await screen.findByText('The server refused: too many requests.');
+
+    //* When
+    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+
+    //* Then
+    expect(await screen.findByLabelText('Loading more…')).toBeOnTheScreen();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls[0]?.[0]).toHaveProperty('props.accessibilityLabel', 'Loading more…');
+    expect(focus.mock.calls[0]?.[1]).toBe('focus');
+  });
+
+  test('moves focus once, not again when a later part loads (L-07)', async () => {
+    //* Given
+    let failed = false;
+    stub.answer = (request) => {
+      const index = Number(param(request, 'offset') ?? 0) / 3;
+      if (index === 0) return json(200, { items: items(0, 3) });
+      if (index === 1 && !failed) {
+        failed = true;
+        return tooMany();
+      }
+      if (index === 1) return json(200, { items: items(3, 6) });
+      return Effect.never;
+    };
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
+    await open('offset');
+    await screen.findByText('Item 0');
+    await scrollToEnd();
+    await screen.findByText('The server refused: too many requests.');
+    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Item 5');
+
+    //* When
+    await scrollToEnd();
+
+    //* Then
+    expect(await screen.findByLabelText('Loading more…')).toBeOnTheScreen();
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
   test('paged by offset shows no item twice when the items shift between parts', async () => {
     // An item added at the start shifts the second part by one, so it repeats item 2.
     stub.answer = (request) => {

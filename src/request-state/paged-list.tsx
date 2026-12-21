@@ -1,15 +1,27 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { type ReactElement, useEffect, useRef } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
+import {
+  AccessibilityInfo,
+  FlatList,
+  type HostInstance,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { isRefreshing, type ListEnd, refreshOverItems } from '../client/paging';
 import type { PagedListAtoms } from '../client/paging-atoms';
 import { parameters } from '../client/parameters';
+import { useAnnounce } from '../design/announce';
+import { Waiting } from '../design/busy';
+import { space } from '../design/space';
+import { Text } from '../design/text';
+import { useTheme } from '../design/theme';
 import { emptyText, listEndText, loadingMoreText, loadingText } from './messages';
-import { FailureNotice, useAnnounce } from './request-view';
+import { FailureNotice } from './request-view';
 
 // The end-of-list states of adr-004 decision 26 and the paging behaviour of decision 17, shared by every long
-// list. Plain platform styling; the design system restyles them later.
+// list, drawn as adr-015 decision 14's list ends.
 
 /** What the end of a list shows: more loading, the failure with its try again, nothing more, or empty. */
 const ListEndView = <Next,>({
@@ -27,6 +39,16 @@ const ListEndView = <Next,>({
   const complete = end._tag === 'Complete' ? (empty ? emptyText : listEndText) : undefined;
   useAnnounce(loading, parameters.announceDelay);
   useAnnounce(complete);
+  // A try again at the list end replaces its control with the loading line, so focus moves there, not to the top of
+  // the screen (adr-015 decision 11; SEL-95 L-07).
+  const retried = useRef(false);
+  const loadingLine = useRef<HostInstance>(null);
+  useEffect(() => {
+    if (end._tag !== 'Loading' || !retried.current) return;
+    retried.current = false;
+    if (loadingLine.current !== null)
+      AccessibilityInfo.sendAccessibilityEvent(loadingLine.current, 'focus');
+  }, [end._tag]);
   switch (end._tag) {
     case 'More':
       return null;
@@ -34,14 +56,29 @@ const ListEndView = <Next,>({
       return (
         <FailureNotice
           failure={end.failure}
-          onTryAgain={onTryAgain}
+          onTryAgain={() => {
+            retried.current = true;
+            onTryAgain();
+          }}
           onSignInAgain={onSignInAgain}
         />
       );
     case 'Loading':
-      return <Text style={styles.end}>{loading}</Text>;
+      return (
+        <View ref={loadingLine} accessible accessibilityLabel={loading} style={styles.end}>
+          <Waiting mode={empty ? 'area' : 'line'} text={loading ?? loadingMoreText} />
+        </View>
+      );
     case 'Complete':
-      return <Text style={styles.end}>{complete}</Text>;
+      return (
+        <Text
+          variant={empty ? 'body' : 'footnote'}
+          color={empty ? 'textPrimary' : 'textSecondary'}
+          style={empty ? styles.empty : styles.end}
+        >
+          {complete}
+        </Text>
+      );
   }
 };
 
@@ -74,6 +111,7 @@ export const PagedFlatList = <Item, Next>({
   const tryAgain = () => {
     if (end._tag === 'Failed') load(end.from);
   };
+  const { colors } = useTheme();
   const ref = useRef<FlatList<Item>>(null);
   const refresh = () => {
     ref.current?.scrollToOffset({ offset: 0, animated: false });
@@ -96,7 +134,16 @@ export const PagedFlatList = <Item, Next>({
       onEndReached={() => {
         if (end._tag === 'More') load(Option.some(end.next));
       }}
-      refreshControl={<RefreshControl refreshing={isRefreshing(shown)} onRefresh={refresh} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing(shown)}
+          onRefresh={refresh}
+          // The platform's pull indicator is drawn in text secondary (adr-015 decision 8).
+          colors={[colors.textSecondary]}
+          tintColor={colors.textSecondary}
+          progressBackgroundColor={colors.raised}
+        />
+      }
       ListHeaderComponent={
         <>
           {header}
@@ -124,6 +171,7 @@ export const PagedFlatList = <Item, Next>({
 };
 
 const styles = StyleSheet.create({
-  list: { padding: 16 },
-  end: { paddingVertical: 12 },
+  list: { padding: space[4] },
+  end: { paddingVertical: space[3] },
+  empty: { marginTop: space[12] },
 });

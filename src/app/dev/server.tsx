@@ -1,10 +1,11 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { Effect, Option } from 'effect';
 import { Stack } from 'expo-router';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { type Capabilities, capabilityNames, readCapabilities } from '../../client/capabilities';
 import { appRuntime } from '../../client/runtime';
 import { Server } from '../../client/server';
+import { Text } from '../../design/text';
 import { capabilityLabels, supportedText, tooOldText } from '../../request-state/messages';
 import { isRefreshing, RequestView, useRefreshGate } from '../../request-state/request-view';
 
