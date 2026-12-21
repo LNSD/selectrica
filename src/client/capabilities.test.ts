@@ -103,6 +103,24 @@ describe('the server capabilities', () => {
     }),
   );
 
+  it.effect('read the server once while a successful read stands', () =>
+    Effect.gen(function* () {
+      //* Given
+      const { asked, services } = yield* withConfig(cloudConfig);
+
+      //* When
+      yield* Effect.gen(function* () {
+        const service = yield* ServerCapabilities;
+        yield* service.current;
+        yield* service.current;
+        yield* service.current;
+      }).pipe(Effect.provide(services));
+
+      //* Then
+      expect(yield* Ref.get(asked)).toHaveLength(1);
+    }),
+  );
+
   it.effect('fail with the failure kind, never too old, when the first read fails', () =>
     Effect.gen(function* () {
       //* Given
