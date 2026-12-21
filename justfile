@@ -416,18 +416,30 @@ ANDROID_ARTIFACTS := "dist/android"
 # The APK and its build record share this name, before .apk and .json
 ANDROID_ARTIFACT_STEM := ANDROID_ARTIFACTS + "/selectrica-"
 
-# Print a digest of the source as it is now: the commit, plus any uncommitted change
+# Print a digest of the app source as it is now, uncommitted changes included
 [private]
 [script('bash')]
 android-source-fingerprint:
     set -euo pipefail
-    # Hashes the commit, the diff of tracked files and the content of untracked files Git does
-    # not ignore. Two trees with the same digest build the same app; build output is ignored.
-    {
-      git rev-parse HEAD
-      git diff HEAD --binary
-      git ls-files --others --exclude-standard -z | xargs -0 --no-run-if-empty sha256sum
-    } | sha256sum | cut -d ' ' -f 1
+    # The one rule for which edits make a built APK stale; android-build records this digest and
+    # android-install and android-test compare it. It hashes the path and content of every file,
+    # tracked or untracked and not ignored, except those that cannot reach the APK: documents,
+    # agent skills and settings, CI workflows, tests, Markdown, and lint, test and editor config.
+    # The commit is left out, so committing or a docs-only commit keeps the APK valid.
+    app_source=(
+      .
+      ':(exclude)docs' ':(exclude).agents' ':(exclude).claude' ':(exclude).github' ':(exclude)test'
+      ':(glob,exclude)**/*.md' ':(glob,exclude)**/*.test.ts' ':(glob,exclude)**/*.test.tsx'
+      ':(exclude)LICENSE-*' ':(exclude)biome.json' ':(exclude)stryker.config.mjs'
+      ':(exclude)vitest.config.ts' ':(exclude)vitest.mutation.config.ts'
+      ':(exclude)multica-releases.json' ':(exclude).editorconfig' ':(exclude).envrc'
+    )
+    # sort -zu: a path can be listed more than once, e.g. when it has merge conflicts.
+    # The deleted branch: --cached still lists a tracked file deleted from the worktree.
+    git ls-files -z --cached --others --exclude-standard -- "${app_source[@]}" | sort -zu |
+      while IFS= read -r -d '' file; do
+        if [[ -e "$file" ]]; then sha256sum -- "$file"; else echo "deleted $file"; fi
+      done | sha256sum | cut -d ' ' -f 1
 
 # Build the app into dist/android/selectrica-MODE.apk with a build record (Android shell)
 [group: 'android']

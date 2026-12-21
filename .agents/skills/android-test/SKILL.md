@@ -28,8 +28,8 @@ refuses a physical device. `ANDROID_TEST_TIMEOUT` (seconds, default 300) bounds 
 
 A journey usually takes a minute or two, and at most `ANDROID_TEST_TIMEOUT` plus the install. `android-self-hosted` starts a server and Metro and usually takes several minutes. A journey refuses a stale build with `stale-build` within seconds. `android-self-hosted` checks the build only after the server and Metro are up, and refuses with the `android-install` message `… not from this source; run: just android-build debug` (exit 1). Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
 
-Finish editing, and commit, before `/android-build`: an edit after the build makes every journey run here refuse with
-`stale-build`, and `android-self-hosted` refuse, until you rebuild.
+Finish editing source before `/android-build`: an edit that can change the app after the build (see `/android-build`)
+makes every journey run here refuse with `stale-build`, and `android-self-hosted` refuse, until you rebuild.
 
 ## Read the outcome
 
@@ -42,7 +42,7 @@ outcome by name; only `pass`, `assertion` and `crash` say anything about the app
 | 1 | `assertion` | The app ran, but the screen was not what the journey expects | An app result: read `last-screen.png` and the Maestro log |
 | 2 | `usage` | No such journey, or a bad argument | Fix the command |
 | 3 | `no-target` | No target selected, or it is absent, unauthorized or offline, also when it goes away mid-journey | `/android-target`: status, then start |
-| 4 | `stale-build` | No build, a build of other source, or a different APK on the device | Rebuild with `/android-build` |
+| 4 | `stale-build` | No build, a build before an edit that can change the app (see `/android-build`), or a different APK on the device | Rebuild with `/android-build` |
 | 5 | `crash` | The app crashed or exited during the journey | An app result: read `logcat.txt` |
 | 6 | `timeout` | The journey did not finish in time | Read `last-screen.png`, then report it as unverified |
 | 7 | `missing-tool` | Not in the Android shell, or a tool is missing | Run `android-doctor` (`/android-target`) |
