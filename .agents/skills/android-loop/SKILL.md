@@ -41,7 +41,7 @@ and left as it was; an emulator the loop booted is stopped when it exits, unless
 emulator and `arm64-v8a` for a physical device, and a record of another ABI is rebuilt.
 
 A task that also runs `just android-self-hosted` needs the debug APK: run the loop with `--mode debug --keep-target`, and the
-self-hosted journey reuses that build. The loop's debug journey needs Metro: set `adb reverse tcp:8081 tcp:$RCT_METRO_PORT` and start Metro on `RCT_METRO_PORT` first, as `/android-build` says. Stop that Metro before `just android-self-hosted`, which starts its own on the same port. Skip `--profile` there: a debug APK loads its JavaScript from Metro, so its
+self-hosted journey reuses that build. The loop's debug journey needs Metro: set `adb reverse tcp:8081 tcp:$RCT_METRO_PORT` and start Metro on `RCT_METRO_PORT` first, as `/android-build` says. Stop that Metro before `just android-self-hosted`, which starts its own on the same port. That journey runs with TalkBack off; its spoken checks run only through `just android-self-hosted-spoken`, as `/android-test` says. Skip `--profile` there: a debug APK loads its JavaScript from Metro, so its
 launch times say nothing about the app. Build release only when the task reports launch times or verifies the
 release APK.
 
