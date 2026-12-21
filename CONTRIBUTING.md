@@ -12,8 +12,9 @@ AI coding assistants are tools, and you may use them.
 
 - reviews every line, and can explain why the change is shaped the way it is;
 - makes sure the change can be contributed under this project's licences;
-- signs it off themselves. An AI agent must never add a `Signed-off-by:` trailer: only a person can certify
-  the [Developer Certificate of Origin](https://developercertificate.org/);
+- signs off every commit. The `Signed-off-by:` trailer is that person's certification of the
+  [Developer Certificate of Origin](https://developercertificate.org/); an agent working for them records it
+  with `git commit -s`, never by hand and never for anyone else;
 - answers the review themselves.
 
 **Pull requests opened by autonomous agents are closed without review**, however correct the change. That
