@@ -49,6 +49,22 @@ What this asks of each kind of work:
   loading state, the error text.
 - A review treats a slow screen, lost input or an unhelpful error as a defect, not as taste.
 
+## The Goal: An App Built to Be Observed
+
+**The app is built to be observed. Every behaviour can be exercised by an automated check, every failure leaves
+evidence an agent can read without a human, and speed is measured against a budget, not judged by feel.**
+
+This goal serves [The Goal: The Experience on a Phone](#the-goal-the-experience-on-a-phone) and does not outrank
+it. Agents build and review most of selectrica, so a behaviour no check exercises and a failure that leaves no
+trace are both regressions waiting to ship unseen.
+
+What this asks of a change:
+
+- New behaviour comes with a check that exercises it, through the same path the user or the caller takes.
+- A failure path leaves evidence a later run can read: what failed, where and why, without a human
+  reproducing it.
+- A claim that something is fast or slow rests on a measurement, not on how it felt.
+
 ## Clean-Room Sources
 
 Selectrica is a client for Multica, not a copy of its interface. Every document and every line of code here is
