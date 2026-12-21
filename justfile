@@ -411,6 +411,8 @@ android-doctor:
     fi
     [[ "$toolchain_ok" == 1 ]]
 
+# Build caches shared by every worktree of this user; an empty variable counts as unset, as in bash
+SELECTRICA_CACHE := if env("SELECTRICA_BUILD_CACHE", "") != "" { env("SELECTRICA_BUILD_CACHE") } else if env("XDG_CACHE_HOME", "") != "" { env("XDG_CACHE_HOME") / "selectrica" } else { env("HOME") / ".cache/selectrica" }
 # Where android-build leaves the APK and its build record, per build mode
 ANDROID_ARTIFACTS := "dist/android"
 # The APK and its build record share this name, before .apk and .json
@@ -440,6 +442,35 @@ android-source-fingerprint:
       while IFS= read -r -d '' file; do
         if [[ -e "$file" ]]; then sha256sum -- "$file"; else echo "deleted $file"; fi
       done | sha256sum | cut -d ' ' -f 1
+
+# Print the digest that ties a MODE build for ABI to what it was built from
+[private]
+[script('bash')]
+android-fingerprint MODE ABI:
+    set -euo pipefail
+    # release bundles the JavaScript, so any edit to the app source makes it stale.
+    # debug loads its JavaScript from Metro, so only its native inputs count: @expo/fingerprint's strict hash
+    # of app.json (version included), config plugins, every file of each native dependency and the Expo SDK,
+    # plus the build recipe, the toolchain pin (flake.lock) and the ABI. A change under src/ leaves it as it is.
+    case "{{MODE}}" in
+    release) just android-source-fingerprint ;;
+    debug)
+      {
+        pnpm exec fingerprint fingerprint:generate --preset strict --platform android | node -p 'JSON.parse(require("fs").readFileSync(0)).hash'
+        # @expo/fingerprint hashes only some of the files app.json names (not the monochrome icon), so
+        # every asset counts: prebuild copies them into the native project.
+        # A deleted asset is hashed as deleted, as in android-source-fingerprint, so it misses instead of failing.
+        git ls-files -z --cached --others --exclude-standard -- assets | sort -zu |
+          while IFS= read -r -d '' file; do
+            if [[ -e "$file" ]]; then sha256sum -- "$file"; else echo "deleted $file"; fi
+          done
+        echo "debug {{ABI}}"
+        just --show android-build
+        cat flake.lock
+      } | sha256sum | cut -d ' ' -f 1
+      ;;
+    *) echo "android-fingerprint: MODE must be release or debug, not '{{MODE}}'" >&2; exit 2 ;;
+    esac
 
 # Build the app for one ABI into dist/android/selectrica-MODE.apk with a build record (Android shell)
 [group: 'android']
@@ -471,16 +502,48 @@ android-build MODE="release" ABI="x86_64":
     # Read the source identity before building, so an edit made during the build makes
     # the record stale instead of silently describing a different tree.
     revision=$(git rev-parse HEAD)
-    fingerprint=$(just android-source-fingerprint)
+    source_fingerprint=$(just android-source-fingerprint)
+    fingerprint=$(just android-fingerprint {{MODE}} {{ABI}})
     if [[ -z "$(git status --porcelain)" ]]; then dirty=false; else dirty=true; fi
     app_id=$(node -p "require('./app.json').expo.android.package")
+    out={{ANDROID_ARTIFACTS}}
+    apk="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.apk"
+    record="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.json"
+    mkdir -p "$out"
+    # Caches shared by every worktree of this user, so a fresh worktree reuses what another one built.
+    # Set SELECTRICA_BUILD_CACHE to keep them on another disk.
+    cache="{{SELECTRICA_CACHE}}"
+    write_record() { # ORIGIN BUILT_FROM
+      cat >"$record" <<JSON
+    {
+      "revision": "$revision",
+      "dirty": $dirty,
+      "sourceFingerprint": "$source_fingerprint",
+      "fingerprint": "$fingerprint",
+      "origin": "$1",
+      "builtFrom": "$2",
+      "mode": "{{MODE}}",
+      "abi": "{{ABI}}",
+      "catalogue": $catalogue,
+      "appId": "$app_id",
+      "apk": "$apk",
+      "sha256": "$(sha256sum "$apk" | cut -d ' ' -f 1)"
+    }
+    JSON
+      cat "$record"
+    }
+
+    # A debug APK holds no JavaScript, so one built from the same native inputs is reused without
+    # running prebuild or Gradle. Release builds are never reused.
+    if [[ "{{MODE}}" == debug ]] && built_from=$(just _android-apk-cache-get "$fingerprint" "$apk"); then
+      echo "android-build: reused the debug APK for native fingerprint $fingerprint" >&2
+      write_record reused "$built_from"
+      exit 0
+    fi
 
     # android/ is generated from app.json and the config plugins, and is not in Git.
     CI=1 pnpm exec expo prebuild --platform android --no-install
-    # Caches shared by every worktree of this user, so a fresh worktree reuses what another one built:
     # Gradle's build cache for the Java, Kotlin and resource tasks, and ccache for the C++ of every native module.
-    # Set SELECTRICA_BUILD_CACHE to keep them on another disk.
-    cache=${SELECTRICA_BUILD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/selectrica}
     mkdir -p "$cache/gradle" "$cache/ccache"
     init="$cache/build-cache.init.gradle"
     printf 'beforeSettings { it.buildCache.local.directory = new File("%s") }\n' "$cache/gradle" >"$init"
@@ -492,30 +555,49 @@ android-build MODE="release" ABI="x86_64":
     (cd android && ./gradlew "assemble$variant" -PreactNativeArchitectures={{ABI}} \
       --build-cache --init-script "$init")
 
-    out={{ANDROID_ARTIFACTS}}
-    apk="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.apk"
-    mkdir -p "$out"
     cp "android/app/build/outputs/apk/{{MODE}}/app-{{MODE}}.apk" "$apk"
     built_id=$("$AAPT2" dump packagename "$apk")
     if [[ "$built_id" != "$app_id" ]]; then
       echo "android-build: the APK is $built_id, but app.json asks for $app_id" >&2
       exit 1
     fi
-    digest=$(sha256sum "$apk" | cut -d ' ' -f 1)
-    cat >"{{ANDROID_ARTIFACT_STEM}}{{MODE}}.json" <<JSON
-    {
-      "revision": "$revision",
-      "dirty": $dirty,
-      "sourceFingerprint": "$fingerprint",
-      "mode": "{{MODE}}",
-      "abi": "{{ABI}}",
-      "catalogue": $catalogue,
-      "appId": "$app_id",
-      "apk": "$apk",
-      "sha256": "$digest"
-    }
-    JSON
-    cat "{{ANDROID_ARTIFACT_STEM}}{{MODE}}.json"
+    write_record built "$revision"
+    if [[ "{{MODE}}" == debug ]]; then just _android-apk-cache-put "$fingerprint" "$apk" "$revision"; fi
+
+# Where debug APKs are cached by native fingerprint, shared by every worktree of this user
+ANDROID_APK_CACHE := SELECTRICA_CACHE + "/apk"
+
+# Copy the cached APK for FINGERPRINT to DEST and print the revision that built it; fail on a miss
+[private]
+[script('bash')]
+_android-apk-cache-get FINGERPRINT DEST:
+    set -euo pipefail
+    # An entry is <cache>/<fingerprint>/ holding app.apk, its sha256 and the revision that built it.
+    entry="{{ANDROID_APK_CACHE}}/{{FINGERPRINT}}"
+    [[ -f "$entry/app.apk" && -f "$entry/revision" && -f "$entry/sha256" ]] || exit 1
+    [[ "$(sha256sum "$entry/app.apk" | cut -d ' ' -f 1)" == "$(cat "$entry/sha256")" ]] || exit 1
+    cp "$entry/app.apk" {{quote(DEST)}}
+    # A hit counts as a use for eviction.
+    touch "$entry"
+    cat "$entry/revision"
+
+# Store APK, built from REVISION, as the cached APK for FINGERPRINT, keeping the most recent entries
+[private]
+[script('bash')]
+_android-apk-cache-put FINGERPRINT APK REVISION:
+    set -euo pipefail
+    keep=5
+    cache="{{ANDROID_APK_CACHE}}"
+    entry="$cache/{{FINGERPRINT}}"
+    # Staged under a temporary name and renamed, so a worktree reading the cache never sees half an entry.
+    mkdir -p "$cache"
+    staging=$(mktemp -d "$cache/.staging-XXXX")
+    cp {{quote(APK)}} "$staging/app.apk"
+    sha256sum {{quote(APK)}} | cut -d ' ' -f 1 >"$staging/sha256"
+    echo {{quote(REVISION)}} >"$staging/revision"
+    rm -rf "$entry"
+    mv -T "$staging" "$entry" || rm -rf "$staging"
+    ls -1dt "$cache"/*/ | tail -n +$((keep + 1)) | xargs --no-run-if-empty rm -rf
 
 # Install the APK that android-build made from this source on SERIAL and cold-launch it (Android shell)
 [group: 'android']
@@ -538,7 +620,7 @@ android-install SERIAL MODE="release":
     field() { node -p "require('./$record').$1"; }
     [[ "$(sha256sum "$apk" | cut -d ' ' -f 1)" == "$(field sha256)" ]] ||
       refuse "$apk does not match its build record; run: just android-build {{MODE}}"
-    [[ "$(field sourceFingerprint)" == "$(just android-source-fingerprint)" ]] ||
+    [[ "$(field fingerprint)" == "$(just android-fingerprint {{MODE}} "$(field abi)")" ]] ||
       refuse "$apk was built from $(field revision) (dirty: $(field dirty)), not from this source; run: just android-build {{MODE}}"
     # The digest ties the APK to its record, and android-build checked the record's app ID.
     app_id=$(field appId)
@@ -640,7 +722,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     field() { node -p "require('./$record').$1"; }
     [[ "$(sha256sum "$apk" | cut -d ' ' -f 1)" == "$(field sha256)" ]] ||
       finish stale-build "$apk does not match its build record" "run: just android-build $mode"
-    [[ "$(field sourceFingerprint)" == "$(just android-source-fingerprint)" ]] ||
+    [[ "$(field fingerprint)" == "$(just android-fingerprint "$mode" "$(field abi)")" ]] ||
       finish stale-build "the $mode APK was built from $(field revision) (dirty: $(field dirty)), not from this source" \
         "run: just android-build $mode"
     app_id=$(field appId)
@@ -689,7 +771,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
           target: { serial: env.SERIAL, kind: env.KIND },
           network: env.NETWORK,
           build: { mode: env.MODE, revision: build.revision, dirty: build.dirty,
-            sourceFingerprint: build.sourceFingerprint, appId: build.appId, sha256: build.sha256 },
+            sourceFingerprint: build.sourceFingerprint, fingerprint: build.fingerprint, origin: build.origin, appId: build.appId, sha256: build.sha256 },
           startedAt: env.STARTED_AT,
           elapsedSeconds: Number(env.ELAPSED),
         }, null, 2) + "\n");
@@ -940,7 +1022,7 @@ _android-profile-target MODE CALLER:
     record="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.json"
     [[ -f "$record" ]] || refuse "no {{MODE}} build; run: just android-build {{MODE}}"
     field() { node -p "require('./$record').$1"; }
-    [[ "$(field sourceFingerprint)" == "$(just android-source-fingerprint)" ]] ||
+    [[ "$(field fingerprint)" == "$(just android-fingerprint {{MODE}} "$(field abi)")" ]] ||
       refuse "the {{MODE}} build is not of this source; run: just android-build {{MODE}} and android-install"
     [[ "$(adb get-state 2>/dev/null)" == device ]] || refuse "$ANDROID_SERIAL is not ready; run: just android-status"
     app_id=$(field appId)
