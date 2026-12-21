@@ -7,7 +7,7 @@
       "name": {
         "type": "string",
         "pattern": "^prd-[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*$",
-        "description": "prd-<NNN>-<feature>: the document number docs/__meta__/arch.md allocates, one sequence shared by every document in docs/arch/, then the feature in a few kebab-case words. See docs/__meta__/arch-prd.md#1-naming.",
+        "description": "prd-<NNN>-<release>: the document number docs/__meta__/arch.md allocates, one sequence shared by every document in docs/arch/, then the feature in a few kebab-case words. See docs/__meta__/arch-prd.md#1-naming.",
         "examples": [
           "prd-001-issue-inbox",
           "prd-007-push-notifications"
@@ -23,90 +23,45 @@
           "shipped",
           "dropped"
         ],
-        "description": "approved once no open question is left; frozen once shipped or dropped."
+        "description": "approved after implementation, owner approval and resolution of open questions; frozen once shipped or dropped."
       }
     }
   },
   "outline": [
     {
       "section": "Problem",
-      "description": "Who needs the feature, what they cannot do today, and why it matters now, in one or two paragraphs.",
+      "description": "Who needs this release and why.",
       "examples": [
-        "A member of a Multica workspace learns that an agent needs them only at their desk. Away from it, an issue\nwaits for a reply nobody sees, and the agent working on it stalls."
+        "Members away from their desks miss requests."
       ]
     },
     {
-      "section": "Goals",
-      "description": "The outcomes the feature commits to, as a bulleted list.",
+      "section": "Scope",
+      "description": "The journey and its limits.",
       "examples": [
-        "- A member sees what needs them from their phone, within a second of opening the app.\n- A member who loses the connection still sees what they last loaded."
+        "Read the last list offline. Replies can wait."
       ]
     },
     {
-      "section": "Non-Goals",
-      "description": "What a reader might expect the feature to do and it does not, each with the reason it is out of scope.",
+      "section": "Acceptance",
+      "description": "Observable checks for the release.",
       "examples": [
-        "- Editing an agent's configuration: the web app and the CLI already do it, and a phone is the wrong place for it."
-      ]
-    },
-    {
-      "section": "User Stories",
-      "description": "Prioritised user stories, each under an H3 that gives its identifier, title and priority, each with an independent test and one or more scenarios, each a gherkin block of its own holding one Scenario: and no Feature:.",
-      "examples": [
-        "### US-1: See my inbox on my phone (P1)\n\nAs a member of a Multica workspace, I want my inbox on my phone, so that I can see what needs me when I am away\nfrom my desk.\n\n**Independent test:** Sign in to a workspace with three unread inbox items, and open the app.\n\n```gherkin\nScenario: The inbox has unread items\n  Given a member with three unread inbox items\n  When the member opens the app\n  Then the inbox lists the three items, newest first\n```"
-      ]
-    },
-    {
-      "section": "Requirements",
-      "description": "Numbered FR- and NFR- items, one behaviour each, each in one EARS pattern; an unknown is marked [NEEDS CLARIFICATION: …] inline.",
-      "examples": [
-        "- **FR-001:** THE SYSTEM SHALL list the member's inbox items, newest first.\n- **FR-002:** WHEN an inbox item is read on another device, THE SYSTEM SHALL mark it read on the next refresh.\n- **NFR-001:** THE SYSTEM SHALL show the first screen of a 1,000-item inbox within one second of opening the app."
-      ]
-    },
-    {
-      "section": "Edge Cases",
-      "optional": true,
-      "description": "Boundary conditions and failure paths the user stories do not cover, as questions.",
-      "examples": [
-        "- What happens when the member belongs to two workspaces with unread items in both?"
-      ]
-    },
-    {
-      "section": "Key Entities",
-      "optional": true,
-      "description": "The concepts the requirements name, what each is to the user and how it relates to the others, without its representation.",
-      "examples": [
-        "- **Workspace:** A Multica workspace, with its members, agents and issues.\n- **Inbox item:** A notice to one member that something in a workspace needs them."
-      ]
-    },
-    {
-      "section": "Success Criteria",
-      "description": "Numbered SC- items, each a measurable outcome stated without naming the technology.",
-      "examples": [
-        "- **SC-001:** A member answers an agent's question from their phone without opening a laptop."
-      ]
-    },
-    {
-      "section": "Assumptions",
-      "optional": true,
-      "description": "What the requirements take for granted, as a bulleted list.",
-      "examples": [
-        "- A member signs in with the same account they use in the web app."
+        "Open offline after loading. The same requests and their age are visible."
       ]
     },
     {
       "section": "Open Questions",
-      "optional": true,
-      "description": "Every [NEEDS CLARIFICATION] marker in the document, gathered under the identifier of the requirement that carries it.",
+      "description": "Unresolved delivery choices.",
       "examples": [
-        "- **FR-006:** Mark an item read at once, or only after the member has scrolled through it?"
-      ]
+        "Which accounts receive the release first?"
+      ],
+      "optional": true
     },
     {
       "section": "References",
-      "description": "The design documents and decision records the PRD leads to, as Leads to. Never an issue, and never a feat doc: the feat doc links the PRD instead.",
+      "description": "Sources for the release brief.",
       "examples": [
-        "- [adr-009](adr-009-inbox-sync.md) - Leads to: How the inbox is kept in step with the server"
+        "- [Phone experience](../../AGENTS.md) - Source for offline behaviour"
       ]
     }
   ]

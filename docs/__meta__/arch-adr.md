@@ -12,13 +12,14 @@ such file may exist: every ADR is about one decision, and its name says which. I
 [arch](arch.md) corpus spec, and states only what it adds to it. Its machine-checkable half is
 [arch-adr.spec.json](arch-adr.spec.json), applied on its own beside the corpus file.
 
-An ADR states **how** something is built and **why**: the context that forced a decision, the decision, and what
-follows from it. It answers a PRD's requirements when there is one, and cites them by identifier. It is
-deliberately flexible: a short record of one choice and a full design document are both ADRs, and the sections
-beyond the three below are the writer's.
+Write an ADR when a change moves a trust boundary, changes phone storage or affects compatibility with
+a server, stored data or a published update. Follow [Brief-Led Changes](../../AGENTS.md#brief-led-changes).
+Keep related choices together. Update a proposal in place. Put reversible choices such as layout, copy
+and module structure in the change itself.
 
-The examples in this spec are illustrative: they show the shape of a document in selectrica's subject matter, and
-state no requirement or decision selectrica has made.
+Start with the three sections below and aim for a few paragraphs. Link to the relevant release heading
+when one exists. Keep evidence where a future change depends on it. Skip change diaries, coverage tables
+and separate lists of rejected ideas when the trade-off fits in Consequences.
 
 ## 1. Naming
 
@@ -124,7 +125,7 @@ status: "proposed"
 - [ ] The file is named `adr-<NNN>-<subject>.md`, and `status` is one of the five values
 - [ ] Context, Decision and Consequences appear, in that order
 - [ ] Each decision is stated so that the result can be held to it
-- [ ] A requirement the ADR answers is cited by its identifier
+- [ ] The record explains why the choice matters and links the release brief when applicable
 - [ ] A record is marked `superseded` only in the change that accepts its replacement; until then the proposed
   replacement says it is proposed to supersede it
 - [ ] A `superseded` ADR carries a callout after the title that does not name its replacement, and the replacement

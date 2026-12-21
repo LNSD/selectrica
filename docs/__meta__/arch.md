@@ -31,7 +31,7 @@ A document is named `<kind>-<NNN>-<slug>.md`:
 - **`<kind>`** is the document's kind, in lowercase letters, and selects the namespace spec that
   governs it. A document whose kind no namespace spec names is governed by this spec alone.
 - **`<NNN>`** is a three-digit, zero-padded number from **one sequence shared by every document in the corpus**,
-  whatever its kind. A new document takes one higher than the highest number in `docs/arch/`, so no two documents
+  whatever its kind. A new document takes one higher than the highest number ever used (through 015 as of the first release consolidation), so no two documents
   share a number, even of different kinds, and a directory listing sorted by number is the order they were
   written. A number is never reused, not even a dropped or superseded document's.
 - **`<slug>`** names the subject in a few kebab-case words, for a reader scanning the directory. The kind and the
