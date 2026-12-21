@@ -7,7 +7,8 @@
 #           missing one fails the job, the release gate; elsewhere it is a warning (adr-006 decision 13).
 # bounds:   a Multica server at each bound of multica-releases.json starts and is healthy, on Podman
 #           (just test-bounds).
-# mutation: which source mutations no test catches, report-only (just test-mutation).
+# mutation: which source mutations no test catches, report-only (just test-mutation). Runs on pushes to main
+#           only: it measures the tests' quality and gates no pull request.
 #
 # A suite that runs no test fails its job.
 name: test
@@ -132,7 +133,9 @@ jobs:
         run: nix develop -c just test-bounds
 
   # Report-only: not a required check, and Stryker breaks no build (thresholds.break is null).
+  # A quality indicator of the tests, not a gate, so it runs on main only.
   mutation:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
