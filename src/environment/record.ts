@@ -1,0 +1,73 @@
+import { Data, Effect, Option, Schema } from 'effect';
+import type { KeyValueStore } from 'effect/persistence';
+
+/**
+ * The phone's own name for a server, generated on the phone and never derived from its address (adr-014 decision
+ * 8): two servers at different times on the same address, or two servers whose workspaces share IDs, never share
+ * stored data.
+ */
+export const EnvironmentKey = Schema.String.pipe(Schema.brand('EnvironmentKey'));
+export type EnvironmentKey = typeof EnvironmentKey.Type;
+
+/** A server the app talks to: its key and the address the user named. */
+export const Environment = Schema.Struct({ key: EnvironmentKey, url: Schema.String });
+export type Environment = typeof Environment.Type;
+
+/** Phone storage failed to read or write; the user's data is where it was. */
+export class StorageFailure extends Data.TaggedError('StorageFailure')<{
+  readonly cause: unknown;
+}> {}
+
+const storageFailure = (cause: unknown) => new StorageFailure({ cause });
+
+/** Typed records in one store, each stored with its format version (adr-014 decision 17). */
+export interface Records<A> {
+  /** The record, or none when absent or unreadable. */
+  readonly get: (key: string) => Effect.Effect<Option.Option<A>, StorageFailure>;
+  readonly set: (key: string, value: A) => Effect.Effect<void, StorageFailure>;
+  readonly remove: (key: string) => Effect.Effect<void, StorageFailure>;
+}
+
+/** Where an unreadable record is moved, in the same store, so it is kept for diagnosis and never read again. */
+const unreadable = (key: string) => `unreadable/${key}`;
+
+/**
+ * Records of one schema in `store`. Version 1 is the first stored format, so there is nothing earlier to migrate;
+ * a later format adds its reader here. An unreadable record is set aside on its own and read as absent, so it never
+ * hides the others (decision 17).
+ */
+export const records = <A, I>(
+  store: KeyValueStore.KeyValueStore,
+  schema: Schema.Codec<A, I>,
+): Records<A> => {
+  const format = Schema.fromJsonString(
+    Schema.Struct({ version: Schema.Literal(1), value: schema }),
+  );
+  const decode = Schema.decodeUnknownEffect(format);
+  const encode = Schema.encodeEffect(format);
+  return {
+    get: (key) =>
+      Effect.gen(function* () {
+        const raw = yield* store.get(key);
+        if (raw === undefined) return Option.none();
+        const decoded = yield* Effect.option(decode(raw));
+        if (Option.isNone(decoded)) {
+          yield* store.set(unreadable(key), raw);
+          yield* store.remove(key);
+        }
+        return Option.map(decoded, ({ value }) => value);
+      }).pipe(Effect.mapError(storageFailure)),
+    set: (key, value) =>
+      Effect.flatMap(encode({ version: 1, value }), (raw) => store.set(key, raw)).pipe(
+        Effect.mapError(storageFailure),
+      ),
+    remove: (key) => store.remove(key).pipe(Effect.mapError(storageFailure)),
+  };
+};
+
+/** Every key a server's data is stored under starts with this; removing the prefix removes all of it. */
+export const environmentPrefix = (key: EnvironmentKey) => `environment/${key}/`;
+
+/** Removes everything stored for a server in app storage (adr-014 decision 9). */
+export const clearEnvironment = (store: KeyValueStore.KeyValueStore, key: EnvironmentKey) =>
+  store.clearPrefix(environmentPrefix(key)).pipe(Effect.mapError(storageFailure));
