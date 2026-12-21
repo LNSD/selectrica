@@ -1,6 +1,6 @@
 # Screen integration tests
 
-These tests render the real Expo Router routes from `src/app` through [`render-app.tsx`](render-app.tsx), in the
+These tests render the app's real React Navigation stack from `src/app/navigator.tsx` through [`render-app.tsx`](render-app.tsx), in the
 `mobile` Vitest project with `vitest-native`. How to write one: the
 [tests-screens](../../docs/code/tests-screens.md) code rule; what it cannot prove:
 [tests-organization](../../docs/code/tests-organization.md).
@@ -11,8 +11,9 @@ Run them through the `/code-test` skill: `just test-mobile`, or `just test-mobil
 
 `vitest-native` renders the real `react-native` for Android and replaces reanimated, worklets,
 `react-native-safe-area-context` and `react-native-screens` by default; it prints the list when a run starts.
-`expo-router/testing-library` calls `jest.mock` and `jest.useFakeTimers` itself, through the jest-compat layer in
-`vitest.config.ts`. On the current Expo SDK, `renderApp` returns a promise: await it.
+React Navigation is not replaced: `vitest.config.ts` turns vitest-native's navigation preset off, so a test
+renders the real stack. `renderApp` turns fake timers on; move them with `vi.advanceTimersByTimeAsync`. A test
+goes where no control leads with the `navigation` that `render-app.tsx` exports.
 
 ## Current coverage
 

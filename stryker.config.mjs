@@ -9,8 +9,8 @@ export default {
   mutate: ['src/**/*.{ts,tsx}', '!src/**/*.test.{ts,tsx}'],
   vitest: {
     configFile: 'vitest.mutation.config.ts',
-    // renderRouter loads route files by path, so Vitest cannot relate them to the screen tests and
-    // `vitest related` would run none for mutants in src/app. Remove once routes load through Vite.
+    // Set while expo-router loaded routes by path, which `vitest related` could not follow. Screens now load
+    // through Vite; whether `related` finds the screen tests for mutants in src/app is not checked yet.
     related: false,
   },
   // Copying the .claude/skills symlink into Stryker's sandbox fails with EISDIR. .agents stays: the

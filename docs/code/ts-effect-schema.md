@@ -54,7 +54,7 @@ link that opened the app contained.
 ```ts
 // ❌ Bad — the parameter is typed, so it looked safe. A shared link carried `status=closed`, a
 // value the app never writes, and the filter matched nothing: an empty list with no explanation.
-const { status } = useLocalSearchParams<{ status: IssueStatus }>();
+const { status } = useRoute<RouteProp<{ Issues: { status: IssueStatus } }, 'Issues'>>().params;
 ```
 
 ```ts
@@ -62,8 +62,9 @@ const { status } = useLocalSearchParams<{ status: IssueStatus }>();
 // falls back to the unfiltered list instead of an empty one.
 const IssueStatus = Schema.Literals(['todo', 'in_progress', 'done']);
 
-const params = useLocalSearchParams();
-const status = Schema.decodeUnknownOption(IssueStatus)(params.status);
+const IssueFilter = Schema.Struct({ status: IssueStatus });
+
+const filter = Schema.decodeUnknownOption(IssueFilter)(useRoute().params);
 ```
 
 ## 3. A Value the App Owns Keeps a Plain Predicate

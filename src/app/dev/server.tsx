@@ -1,6 +1,5 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { Effect, Option } from 'effect';
-import { Stack } from 'expo-router';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { type Capabilities, capabilityNames, readCapabilities } from '../../client/capabilities';
 import { appRuntime } from '../../client/runtime';
@@ -50,7 +49,6 @@ const ServerCheck = () => {
         <RefreshControl refreshing={isRefreshing(result)} onRefresh={gate.refreshUnlessWaiting} />
       }
     >
-      <Stack.Screen options={{ title: 'Server check' }} />
       {/* Until the sign-in feature lands, signing in again reads the server again. */}
       <RequestView result={result} gate={gate} onSignInAgain={refresh}>
         {(content) => <Content {...content} />}
@@ -59,7 +57,4 @@ const ServerCheck = () => {
   );
 };
 
-// A release build shows nothing here and sends no request.
-export default function ServerCheckRoute() {
-  return __DEV__ ? <ServerCheck /> : null;
-}
+export default ServerCheck;

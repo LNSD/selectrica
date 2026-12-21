@@ -6,6 +6,7 @@
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "selectrica",
+    "platforms": ["ios", "android"],
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "io.github.lnsd.selectrica.dev",
@@ -17,12 +18,7 @@
       },
       "allowBackup": false
     },
-    "web": {
-      "output": "static",
-      "favicon": "./assets/images/favicon.png"
-    },
     "plugins": [
-      "expo-router",
       [
         "expo-splash-screen",
         {
@@ -50,9 +46,6 @@
           }
         }
       ]
-    ],
-    "experiments": {
-      "typedRoutes": true
-    }
+    ]
   }
 }

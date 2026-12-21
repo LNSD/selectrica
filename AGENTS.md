@@ -1,7 +1,7 @@
 # selectrica - Agent Guide
 
 Selectrica (a codename) is a mobile client for [Multica](https://github.com/multica-ai/multica), the AI agent
-work-management platform. It is an Expo app, written in TypeScript with React Native and expo-router, and it
+work-management platform. It is an Expo app, written in TypeScript with React Native and React Navigation, and it
 talks to a Multica server over the same HTTP API the `multica` CLI uses. The API client, its errors, its
 schemas and the app's services are written with [Effect](https://effect.website): `Schema` for every shape that
 crosses the network, tagged errors for every failure, and services provided by layers.
@@ -111,7 +111,8 @@ Spoken TalkBack or VoiceOver checks, iOS and a physical phone are not part of an
 
 One Expo app at the repository root, managed with pnpm. The Nix flake (`flake.nix`, `flake.lock`) is the only
 source of the toolchain: node, pnpm, just, uv, gitlint and pre-commit, locally and in CI. Run every command
-in its dev shell, as `nix develop -c just <recipe>`, unless your shell already has it loaded through direnv. Routes live in `src/app/` (expo-router); other code lives in modules, each a top-level
+in its dev shell, as `nix develop -c just <recipe>`, unless your shell already has it loaded through direnv. Screens live in `src/app/`, registered in one React Navigation native stack declared in `src/app/navigator.tsx`
+(adr-017); other code lives in modules, each a top-level
 directory under `src/` named after its concern. Tests sit beside the code as `*.test.ts`, or under `test/`.
 Biome formats and lints, `tsc` type-checks, and Vitest runs every test from one `vitest.config.ts`: the `logic`
 project runs the TypeScript tests, and the `mobile` project runs the screen integration tests in `test/mobile/`

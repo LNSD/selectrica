@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { DateTime, Duration, Effect, Layer } from 'effect';
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -9,7 +8,7 @@ import { parameters } from '../../src/client/parameters';
 import { ClientServicesContext } from '../../src/client/provider';
 import { type Answer, clientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { notSentYet, timeOfDay, tooOldText } from '../../src/request-state/messages';
-import { renderApp } from './render-app';
+import { navigation, renderApp } from './render-app';
 
 // The stub transport every request of the app reaches; each test sets its own answer. Only the transport is
 // replaced: the client, its failure mapping and the screen run as they ship (adr-004 decision 27).
@@ -502,11 +501,11 @@ describe('leaving the screen while its read runs', () => {
         });
       });
     await renderApp({ initialUrl: '/', wrapper: withStubClient });
-    await act(() => router.push('/dev/server'));
+    await act(() => navigation.navigate('ServerCheck'));
     await screen.findByText('Loading…');
 
     //* When
-    await act(() => router.back());
+    await act(() => navigation.goBack());
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     await act(async () => finish(json(404, {})));
     await act(() => vi.advanceTimersByTimeAsync(1_000));

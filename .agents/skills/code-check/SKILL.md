@@ -80,9 +80,9 @@ Runs `expo install --check`. Run it when `package.json` or `pnpm-lock.yaml` chan
 ```bash
 just export
 ```
-Runs `expo export --platform all`: Metro bundles the app for every platform. Run it when routes under
-`src/app/`, `app.json`, Babel or Metro configuration, or a native dependency changed. It writes `dist/`, which is
-ignored.
+Runs `expo export --platform all`: Metro bundles the app for every platform `app.json` lists, Android and iOS.
+Run it when screens under `src/app/`, `app.json`, Babel or Metro configuration, or a native dependency changed. It
+writes `dist/`, which is ignored.
 
 ## Notes
 
