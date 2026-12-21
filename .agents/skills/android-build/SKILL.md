@@ -33,13 +33,19 @@ android-install: dist/android/selectrica-release.apk was built from <revision> (
 ## Build and install
 
 ```bash
-nix develop .#android -c just android-build                 # release mode
+nix develop .#android -c just android-build                 # release mode, x86_64 for the emulator
+nix develop .#android -c just android-build release arm64-v8a  # for a physical device
 nix develop .#android -c just android-install <serial>      # ANDROID_SERIAL in .android-target/target.env
 ```
 
+Each build compiles one ABI: `x86_64` for the emulator, the default, or `arm64-v8a` for a physical device. The
+build reuses what any worktree of this user built before, through two caches under
+`${XDG_CACHE_HOME:-~/.cache}/selectrica`, or `$SELECTRICA_BUILD_CACHE` when set: Gradle's build cache and ccache for
+the C++ of every native module.
+
 `android-build` leaves `dist/android/selectrica-release.apk`, which carries its JavaScript and cold-launches without
 Metro, and `dist/android/selectrica-release.json`, its build record: the source revision, whether the tree was
-dirty, a fingerprint of the source including uncommitted changes, the build mode, the app ID and the APK's SHA-256
+dirty, a fingerprint of the source including uncommitted changes, the build mode, the ABI, the app ID and the APK's SHA-256
 digest. Use release mode for anything you report as verified.
 
 `android-install` takes the target's serial and has no default. It installs over the existing app, keeping its
@@ -54,7 +60,8 @@ It leaves the device as it was and refuses when:
   before an edit is never installed as if it held it. Rebuild, then install again.
 
 It never uninstalls or clears data, so an app signed with another key is refused by the device: report it and ask
-before removing that app by hand.
+before removing that app by hand. A device that cannot run the APK's ABI refuses it too: build `arm64-v8a` for a
+physical device.
 
 ## Edit with Metro
 

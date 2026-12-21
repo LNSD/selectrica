@@ -234,13 +234,19 @@ async function pass(): Promise<number> {
   }
 
   const recordPath = `dist/android/selectrica-${options.mode}.json`;
+  // The emulator runs x86_64; a physical device gets arm64-v8a. One ABI halves the native compile.
+  const abi = summary.target?.kind === 'device' ? 'arm64-v8a' : 'x86_64';
   await step('android-build', async () => {
-    // Reuse the APK only when its record names this exact source; android-test re-checks its digest.
+    // Reuse the APK only when its record names this exact source and ABI; android-test re-checks its digest.
     const record = readRecord(recordPath);
-    if (record?.sourceFingerprint === summary.sourceFingerprint && existsSync(String(record.apk))) {
+    if (
+      record?.sourceFingerprint === summary.sourceFingerprint &&
+      record.abi === abi &&
+      existsSync(String(record.apk))
+    ) {
       return { exitCode: 0, outcome: 'reused', detail: `built from ${record.revision}` };
     }
-    return timed(await just(['android-build', options.mode], TIMEOUT_MS['android-build']));
+    return timed(await just(['android-build', options.mode, abi], TIMEOUT_MS['android-build']));
   });
   // Only a build this pass made or checked: a skipped build step names no artifact.
   const built = summary.steps.some((s) => s.step === 'android-build' && s.exitCode === 0);

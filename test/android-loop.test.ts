@@ -18,18 +18,18 @@ const LOOP = resolve('.agents/skills/code-test/scripts/android-loop.ts');
 // STUB_FAIL names a recipe that exits 1, STUB_FINGERPRINT the source fingerprint,
 // STUB_SLEEP how long android-test takes.
 const STUB = `#!/usr/bin/env bash
-echo "$1" >>"$STUB_LOG"
+echo "$*" >>"$STUB_LOG"
 case "$1" in
 android-source-fingerprint) echo "\${STUB_FINGERPRINT:-fp1}" ;;
 android-status) exit 1 ;;
 android-start)
   mkdir -p .android-target
-  printf 'export ANDROID_SERIAL=emulator-5554\\nexport ANDROID_TARGET_KIND=emulator\\nexport ANDROID_RUN_DIR=%s\\n' "$PWD/.android-target/run" >.android-target/target.env
+  printf 'export ANDROID_SERIAL=emulator-5554\\nexport ANDROID_TARGET_KIND=%s\\nexport ANDROID_RUN_DIR=%s\\n' "\${STUB_KIND:-emulator}" "$PWD/.android-target/run" >.android-target/target.env
   ;;
 android-build)
   mkdir -p dist/android
   touch dist/android/selectrica-release.apk
-  printf '{"sourceFingerprint":"%s","apk":"dist/android/selectrica-release.apk","revision":"stub"}' "\${STUB_FINGERPRINT:-fp1}" >dist/android/selectrica-release.json
+  printf '{"sourceFingerprint":"%s","abi":"x86_64","apk":"dist/android/selectrica-release.apk","revision":"stub"}' "\${STUB_FINGERPRINT:-fp1}" >dist/android/selectrica-release.json
   ;;
 android-test)
   [[ -n "\${STUB_SLEEP:-}" ]] && sleep "$STUB_SLEEP"
@@ -49,7 +49,9 @@ esac
 
 interface Run {
   exitCode: number | null;
+  /** The recipe of each call; `commands` has each with its arguments. */
   calls: string[];
+  commands: string[];
   summary: {
     status: string;
     firstFailure?: { step: string };
@@ -71,12 +73,16 @@ function repository(): string {
   return dir;
 }
 
-function writeRecord(dir: string, fingerprint: string): void {
+function writeRecord(dir: string, fingerprint: string, abi: string | null = 'x86_64'): void {
   mkdirSync(join(dir, 'dist', 'android'), { recursive: true });
   writeFileSync(join(dir, 'dist', 'android', 'selectrica-release.apk'), '');
   writeFileSync(
     join(dir, 'dist', 'android', 'selectrica-release.json'),
-    JSON.stringify({ sourceFingerprint: fingerprint, apk: 'dist/android/selectrica-release.apk' }),
+    JSON.stringify({
+      sourceFingerprint: fingerprint,
+      abi,
+      apk: 'dist/android/selectrica-release.apk',
+    }),
   );
 }
 
@@ -87,7 +93,8 @@ function runLoop(
 ): Promise<Run> {
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
-  const calls = () => readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  const commands = () => readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  const calls = () => commands().map((command) => command.split(' ')[0]);
   return new Promise((done, fail) => {
     const child = spawn('node', [LOOP, '--once'], {
       cwd: dir,
@@ -112,7 +119,12 @@ function runLoop(
         fail(new Error(`android-loop exited ${exitCode} without a summary; is ${LOOP} there?`));
         return;
       }
-      done({ exitCode, calls: calls(), summary: JSON.parse(readFileSync(summary, 'utf8')) });
+      done({
+        exitCode,
+        calls: calls(),
+        commands: commands(),
+        summary: JSON.parse(readFileSync(summary, 'utf8')),
+      });
     });
   });
 }
@@ -156,6 +168,20 @@ describe('android-loop', { timeout: 30_000 }, () => {
     expect(run.summary.steps).toContainEqual(
       expect.objectContaining({ step: 'android-build', outcome: 'reused' }),
     );
+  });
+
+  test('an emulator gets an x86_64 build and a physical device an arm64-v8a one', async () => {
+    expect((await runLoop(repository())).commands).toContain('android-build release x86_64');
+    const device = await runLoop(repository(), { STUB_KIND: 'device' });
+    expect(device.commands).toContain('android-build release arm64-v8a');
+  });
+
+  test('a record of this source for another ABI, or none, is rebuilt', async () => {
+    for (const abi of ['arm64-v8a', null]) {
+      const dir = repository();
+      writeRecord(dir, 'fp1', abi);
+      expect((await runLoop(dir)).commands).toContain('android-build release x86_64');
+    }
   });
 
   test('a skipped build names no APK, even one of this source', async () => {
