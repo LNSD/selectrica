@@ -206,9 +206,10 @@ const Catalogue = () => {
   );
 };
 
-// A release build shows nothing here.
+// A release build shows nothing here unless made with EXPO_PUBLIC_SHOW_DEV_ROUTES=1 (just android-dev-routes).
+// The gate is written out, not imported, so the bundler drops this screen from a release build without the flag.
 export default function CatalogueRoute() {
-  return __DEV__ ? <Catalogue /> : null;
+  return __DEV__ || process.env.EXPO_PUBLIC_SHOW_DEV_ROUTES === '1' ? <Catalogue /> : null;
 }
 
 const styles = StyleSheet.create({

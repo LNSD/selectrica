@@ -58,7 +58,8 @@ const Workspaces = () => {
   );
 };
 
-// A release build shows nothing here and sends no request.
+// A release build without EXPO_PUBLIC_SHOW_DEV_ROUTES=1 shows nothing here and sends no request.
+// The gate is written out, not imported, so the bundler drops this screen from a release build without the flag.
 export default function WorkspacesRoute() {
-  return __DEV__ ? <Workspaces /> : null;
+  return __DEV__ || process.env.EXPO_PUBLIC_SHOW_DEV_ROUTES === '1' ? <Workspaces /> : null;
 }

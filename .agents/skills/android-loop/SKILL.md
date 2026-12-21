@@ -39,6 +39,11 @@ and left as it was; an emulator the loop booted is stopped when it exits, unless
   then the full acceptance pass on the same build: each theme, contrast mode and text size, landscape, and the
   cold launch the profile timed.
 
+For the design-system catalogue (`/dev/catalogue`), use the dev-routes build: `nix develop .#android -c just
+android-dev-routes <serial>` builds a release APK that shows the `/dev` routes and installs it, so the catalogue
+and the cold-launch profile run on one installed app without Metro. Open it with
+`adb -s <serial> shell am start -a android.intent.action.VIEW -d selectrica:///dev/catalogue`.
+
 Evidence from an earlier pass stands for the files the diff leaves alone. Cite it with the head it was taken at
 and the files unchanged since, as listed by `git diff --name-only <that head> HEAD`.
 

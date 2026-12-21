@@ -436,11 +436,15 @@ android-build MODE="release":
     set -euo pipefail
     # release: the JavaScript is bundled in, so the APK cold-launches without Metro.
     # debug: the APK loads its JavaScript from Metro; see README.md.
-    # Both are signed with the debug key that prebuild generates; no signing material is in Git.
+    # dev-routes: a release build that also shows the /dev routes, such as the catalogue; never published.
+    # All are signed with the debug key that prebuild generates; no signing material is in Git.
+    # A flag exported in the caller's shell must not leak into a release build.
+    unset EXPO_PUBLIC_SHOW_DEV_ROUTES
     case "{{MODE}}" in
-    release) variant=Release ;;
-    debug) variant=Debug ;;
-    *) echo "android-build: MODE must be release or debug, not '{{MODE}}'" >&2; exit 2 ;;
+    release) variant=Release gradle_out=release ;;
+    debug) variant=Debug gradle_out=debug ;;
+    dev-routes) variant=Release gradle_out=release; export EXPO_PUBLIC_SHOW_DEV_ROUTES=1 ;;
+    *) echo "android-build: MODE must be release, debug or dev-routes, not '{{MODE}}'" >&2; exit 2 ;;
     esac
     if [[ -z "${ANDROID_HOME:-}" ]]; then
       echo "android-build: not in the Android shell; run: nix develop .#android -c just android-build" >&2
@@ -456,13 +460,16 @@ android-build MODE="release":
 
     # android/ is generated from app.json and the config plugins, and is not in Git.
     CI=1 pnpm exec expo prebuild --platform android --no-install
+    # The flag is not an input of the bundle task, so the bundle is always remade: a release build must never
+    # reuse a dev-routes bundle, nor the other way round.
+    rm -rf android/app/build/generated/assets android/app/build/intermediates/assets
     # x86_64 for the emulator, arm64-v8a for physical devices.
     (cd android && ./gradlew "assemble$variant" -PreactNativeArchitectures=x86_64,arm64-v8a)
 
     out={{ANDROID_ARTIFACTS}}
     apk="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.apk"
     mkdir -p "$out"
-    cp "android/app/build/outputs/apk/{{MODE}}/app-{{MODE}}.apk" "$apk"
+    cp "android/app/build/outputs/apk/$gradle_out/app-$gradle_out.apk" "$apk"
     built_id=$("$AAPT2" dump packagename "$apk")
     if [[ "$built_id" != "$app_id" ]]; then
       echo "android-build: the APK is $built_id, but app.json asks for $app_id" >&2
@@ -530,6 +537,12 @@ android-install SERIAL MODE="release":
     pid=$(adb -s "$serial" shell pidof "$app_id" || true)
     [[ -n "$pid" ]] || refuse "$app_id exited within 3 s of launch on $serial; see: adb -s $serial logcat -d"
     echo "installed $apk ($(field revision), dirty: $(field dirty)) as $app_id on $serial, running as pid $pid"
+
+# Build the release APK that shows the /dev routes and install it on SERIAL, for catalogue checks (Android shell)
+[group: 'android']
+android-dev-routes SERIAL:
+    just android-build dev-routes
+    just android-install {{SERIAL}} dev-routes
 
 # Run the Maestro journey test/android/FLOW.yaml on this worktree's target, with evidence (Android shell)
 [group: 'android']

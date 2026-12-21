@@ -23,7 +23,8 @@ export default function About() {
         by Index Labs.
       </Text>
       <Link label="Multica on GitHub" onPress={() => void Linking.openURL(multicaUrl)} />
-      {__DEV__ ? (
+      {/* Written out, not imported, so the bundler drops these links from a release build without the flag. */}
+      {__DEV__ || process.env.EXPO_PUBLIC_SHOW_DEV_ROUTES === '1' ? (
         <>
           <NavigationRow
             title="Server check (development)"
