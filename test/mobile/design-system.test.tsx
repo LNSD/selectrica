@@ -1,9 +1,10 @@
 import { act, screen, userEvent } from '@testing-library/react-native';
 import { useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, DeviceEventEmitter } from 'react-native';
 import { describe, expect, test, vi } from 'vitest';
 import { Button } from '../../src/design/button';
-import { floored } from '../../src/design/text';
+import { floored, Text } from '../../src/design/text';
+import { useTheme } from '../../src/design/theme';
 import { renderApp } from './render-app';
 
 // The busy button of adr-016 decisions 6 and 13, which every action of the journey uses, and Label large's floor.
@@ -77,5 +78,41 @@ describe('Label large', () => {
 
   test('grows with the text size above the default', () => {
     expect(floored('labelLarge', 2).fontSize * 2).toBe(38);
+  });
+});
+
+const ShownMode = () => {
+  const { mode, colors } = useTheme();
+  return <Text>{`Mode ${mode} ${colors.textSecondary}`}</Text>;
+};
+
+describe('the theme', () => {
+  test("follows the phone's contrast setting without a restart", async () => {
+    //* Given
+    await renderApp({ initialUrl: '/fixtures/mode', routes: { 'fixtures/mode': ShownMode } });
+    const before = screen.getByText(/^Mode /).props.children;
+
+    //* When
+    await act(async () => {
+      DeviceEventEmitter.emit('highTextContrastDidChange', true);
+    });
+    const raised = screen.getByText(/^Mode /).props.children;
+    await act(async () => {
+      DeviceEventEmitter.emit('highTextContrastDidChange', false);
+    });
+
+    //* Then
+    expect([before, raised, screen.getByText(/^Mode /).props.children]).toEqual([
+      'Mode L #64636e',
+      'Mode LH #4f4e57',
+      'Mode L #64636e',
+    ]);
+  });
+});
+
+describe('Text', () => {
+  test('draws only in a colour held to a text target', () => {
+    // @ts-expect-error A status colour is held only to the non-text target, so it is never text (adr-016 decision 3).
+    expect(<Text color="failed">Failed</Text>).toBeDefined();
   });
 });

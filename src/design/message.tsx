@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { useAnnounce } from './announce';
 import { Icon } from './icon';
 import { DismissButton } from './icon-button';
 import { radius, space } from './space';
@@ -11,7 +12,7 @@ import { useTheme } from './theme';
  * A message (adr-016 decision 14): a raised surface with a 1-unit separator outline and, for an error or a warning, a
  * 4-unit leading bar in its status colour. Its icon and its words tell its kind, never colour alone. It stays until
  * dismissed or resolved; only a dismissable one has a "Dismiss" control. With no title and no actions it is the
- * compact result notice.
+ * compact result notice. Android speaks it through its live region; iOS has none, so there it is announced once.
  */
 export const Message = ({
   kind,
@@ -28,6 +29,9 @@ export const Message = ({
   readonly onDismiss?: () => void;
 }) => {
   const { colors } = useTheme();
+  useAnnounce(
+    Platform.OS === 'ios' ? (title === undefined ? body : `${title} ${body}`) : undefined,
+  );
   const compact = title === undefined && actions === undefined;
   const bar = kind !== 'notice';
   return (

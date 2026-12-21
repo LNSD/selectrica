@@ -4,7 +4,10 @@
 
 export type Mode = 'L' | 'LH' | 'D' | 'DH';
 
-export type Surface = 'background' | 'raised' | 'field' | 'pressed' | 'selected';
+/** The surfaces every other member is measured on, so none has a target of its own (adr-016 decision 3). */
+export const surfaceNames = ['background', 'raised', 'field', 'pressed', 'selected'] as const;
+
+export type Surface = (typeof surfaceNames)[number];
 
 type ByMode = { readonly [M in Mode]: string };
 
@@ -55,33 +58,43 @@ export const colorsOf = (mode: Mode): Colors =>
 /** What a member is drawn as, which sets its contrast target (adr-016 decision 3). */
 export type Use = 'text' | 'large-text' | 'non-text';
 
-const all: ReadonlyArray<Surface> = ['background', 'raised', 'field', 'pressed', 'selected'];
-
 /**
  * Each member drawn over a surface with a contrast target, and the surfaces it can be drawn on: adr-016 decision 1's
- * set of surfaces it is measured on. The separator is decorative and the surfaces are what others are measured on, so neither has a
- * target. Status colours mark icons and outlines, never text (adr-016 decision 3), so they are non-text.
+ * set of surfaces it is measured on. Status colours mark icons and outlines, never text (adr-016 decision 3), so they are
+ * non-text. A member that is neither a surface, nor here, nor in `exempt` fails the palette test.
  */
-export const shownOn: ReadonlyArray<{
-  readonly member: Member;
-  readonly use: Use;
-  readonly on: ReadonlyArray<Surface | Member>;
-}> = [
-  { member: 'textPrimary', use: 'text', on: all },
-  { member: 'textSecondary', use: 'text', on: all },
-  { member: 'textDisabled', use: 'text', on: all },
-  { member: 'controlOutline', use: 'non-text', on: all },
+export const shownOn = [
+  { member: 'textPrimary', use: 'text', on: surfaceNames },
+  { member: 'textSecondary', use: 'text', on: surfaceNames },
+  { member: 'textDisabled', use: 'text', on: surfaceNames },
+  { member: 'controlOutline', use: 'non-text', on: surfaceNames },
   { member: 'primaryFill', use: 'non-text', on: ['background', 'raised'] },
   { member: 'primaryPressed', use: 'non-text', on: ['background', 'raised'] },
   { member: 'primaryLabel', use: 'large-text', on: ['primaryFill', 'primaryPressed'] },
   { member: 'accent', use: 'non-text', on: ['selected', 'pressed'] },
-  { member: 'focus', use: 'non-text', on: all },
-  { member: 'working', use: 'non-text', on: all },
-  { member: 'idle', use: 'non-text', on: all },
-  { member: 'failed', use: 'non-text', on: all },
-  { member: 'warning', use: 'non-text', on: all },
-  { member: 'offline', use: 'non-text', on: all },
-];
+  { member: 'focus', use: 'non-text', on: surfaceNames },
+  { member: 'working', use: 'non-text', on: surfaceNames },
+  { member: 'idle', use: 'non-text', on: surfaceNames },
+  { member: 'failed', use: 'non-text', on: surfaceNames },
+  { member: 'warning', use: 'non-text', on: surfaceNames },
+  { member: 'offline', use: 'non-text', on: surfaceNames },
+] as const satisfies ReadonlyArray<{
+  readonly member: Member;
+  readonly use: Use;
+  readonly on: ReadonlyArray<Surface | Member>;
+}>;
+
+/** The members with no contrast target, each with its reason (adr-016 decision 3). */
+export const exempt: { readonly [M in Member]?: string } = {
+  separator: 'Decorative: it marks a boundary, not a state, and carries no meaning',
+  scrim: 'Dims the content beneath it and marks nothing',
+};
+
+/** The members held to a text target, the only ones `Text` draws in (adr-016 decision 3). */
+export type TextColor = Extract<
+  (typeof shownOn)[number],
+  { readonly use: 'text' | 'large-text' }
+>['member'];
 
 /** The minimum ratio for a use: WCAG AA by default, and AAA text with non-text raised to 4.5 under HC (adr-016 decision 3). */
 export const target = (use: Use, mode: Mode): number => {

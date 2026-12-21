@@ -1,4 +1,4 @@
-import { Cause, DateTime, Option } from 'effect';
+import { Cause, DateTime, Duration, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -88,7 +88,6 @@ export const FailureNotice = ({
   readonly onSignInAgain: () => void;
 }) => {
   const { what, next } = failureMessage(failure);
-  useAnnounce(`${what} ${next}`);
   return (
     <Message
       kind="error"
@@ -135,9 +134,8 @@ export const RequestView = <A,>({
 
   useAnnounce(
     loading ? loadingText : refreshing ? refreshingText : undefined,
-    parameters.announceDelay,
+    Duration.toMillis(parameters.announceDelay),
   );
-  useAnnounce(Option.match(gate.heldUntil, { onNone: () => undefined, onSome: notSentYet }));
 
   return (
     <View style={styles.states}>

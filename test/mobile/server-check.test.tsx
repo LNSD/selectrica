@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/rea
 import { DateTime, Duration, Effect, Layer } from 'effect';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FeatureOffCodes } from '../../src/client/failure';
 import { parameters } from '../../src/client/parameters';
@@ -247,20 +247,21 @@ describe('a failed read with nothing shown yet', () => {
     });
   });
 
-  test('announces the failure to the screen reader', async () => {
+  test('speaks the failure once, through its live region', async () => {
     //* Given
     const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
     stub.answer = () => json(404, {});
 
     //* When
     await openServerCheck();
-    await screen.findByText('This was not found, or is not available to you.');
+    let region = await screen.findByText('This was not found, or is not available to you.');
     await act(() => vi.advanceTimersByTimeAsync(0));
+    while (region.props.accessibilityLiveRegion === undefined && region.parent)
+      region = region.parent;
 
     //* Then
-    expect(announce).toHaveBeenCalledWith(
-      'This was not found, or is not available to you. Nothing you can do in the app will fix this.',
-    );
+    expect(region).toHaveProp('accessibilityLiveRegion', 'assertive');
+    expect(announce).not.toHaveBeenCalled();
   });
 
   test('shows and announces loading only once it has lasted the announce delay', async () => {
@@ -391,7 +392,7 @@ describe('a refusal for too many requests with a stated wait', () => {
     expect(stub.asked).toEqual([configUrl]);
   });
 
-  test('announces the time again when a press is held back', async () => {
+  test('speaks a held-back press once, through its live region', async () => {
     //* Given
     const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
     stub.answer = refusedFor60s;
@@ -402,9 +403,37 @@ describe('a refusal for too many requests with a stated wait', () => {
     //* When
     await userEvent.press(tryAgain);
     await act(() => vi.advanceTimersByTimeAsync(0));
+    let region = screen.getByText(notSentYet(at));
+    while (region.props.accessibilityLiveRegion === undefined && region.parent)
+      region = region.parent;
 
     //* Then
-    expect(announce).toHaveBeenCalledWith(notSentYet(at));
+    expect(region).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  test('on iOS, which has no live region, announces the failure and the held-back press once each', async () => {
+    //* Given
+    const ios = vi.spyOn(Platform, 'OS', 'get').mockReturnValue('ios');
+    try {
+      const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
+      stub.answer = refusedFor60s;
+      await openServerCheck();
+      const at = retryAt();
+      const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+
+      //* When
+      await userEvent.press(tryAgain);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      //* Then
+      expect(announce.mock.calls).toEqual([
+        [expect.stringMatching(/^The server refused: too many requests\. /)],
+        [notSentYet(at)],
+      ]);
+    } finally {
+      ios.mockRestore();
+    }
   });
 
   test('clears the held-back notice once a later try again is sent', async () => {

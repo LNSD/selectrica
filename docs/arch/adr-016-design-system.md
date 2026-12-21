@@ -107,8 +107,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 14. **Content areas, lists, messages and prompts.** Each state of a screen has its own form: loading with
     nothing to show, refreshing with content, failed with and without content, empty, and dated. A message
     stays until it is dismissed or resolved, and is announced once when it appears. Android announces it
-    through its live region. The live region is Android-only, so iOS needs an announcement call; `message.tsx`
-    does not yet make that call, and the rule holds until it does. Only a message that the
+    through its live region. The live region is Android-only, so on iOS `message.tsx` announces it, and no
+    screen announces text that a message shows. Only a message that the
     feature marks as dismissable has a dismiss control. A list's end has its own states for loading more,
     failure and reaching the end. A confirmation prompt is dismissed by Cancel, by the back gesture or button,
     by escape, and by a tap on its scrim, because cancelling changes nothing. The sign-in prompt is never a
