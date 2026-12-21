@@ -1,18 +1,26 @@
-// The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces` and the
+// The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz` and the
 // shared failure mapping. This file restates that list for the check; the record is the source, and a change here
 // follows a change there.
 import type { Failure } from '../../src/client/failure';
+import type { Readiness } from '../../src/setup/check';
 
-export type RouteId = 'config' | 'workspaces';
+export type RouteId = 'config' | 'workspaces' | 'readiness';
 
 export const routes: Readonly<Record<RouteId, { readonly method: string; readonly path: string }>> =
   {
     config: { method: 'GET', path: '/api/config' },
     workspaces: { method: 'GET', path: '/api/workspaces' },
+    readiness: { method: 'GET', path: '/readyz' },
   };
 
-/** What the client must make of the stored reply: the decoded value, or the failure kind of decision 11. */
-export type Expected = { readonly decodes: true } | { readonly kind: Failure['kind'] };
+/**
+ * What the client must make of the stored reply: the decoded value, the failure kind of decision 11, or for
+ * `GET /readyz` the readiness the setup check reads (decision 1).
+ */
+export type Expected =
+  | { readonly decodes: true }
+  | { readonly kind: Failure['kind'] }
+  | { readonly readiness: Readiness };
 
 /** At one bound: owed means an exchange from that bound must be stored; any other status names why none is. */
 export type AtBound =
@@ -33,13 +41,27 @@ const at = (status: Exclude<AtBound['status'], 'owed'>, reason: string): AtBound
   reason,
 });
 
-/** Every row of decision 30 that names a reply from these two routes. Rows OUT-015 to OUT-021 and OUT-023 have none. */
+/** Every row of decision 30 that names a reply from these routes. Rows OUT-015 to OUT-021 and OUT-023 have none. */
 export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-001', route: 'config', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-002', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-003', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-004', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-005', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-024',
+    route: 'readiness',
+    expected: { readiness: 'ready' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-025',
+    route: 'readiness',
+    expected: { readiness: 'not-ready' },
+    lower: owed,
+    upper: owed,
+  },
   {
     id: 'OUT-006',
     route: 'workspaces',

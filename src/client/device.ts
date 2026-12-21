@@ -1,7 +1,9 @@
 import { Effect, Layer, Queue, Stream } from 'effect';
+import { fetch as expoFetch } from 'expo/fetch';
 import Constants from 'expo-constants';
 import { addNetworkStateListener } from 'expo-network';
 import { AppState, Platform } from 'react-native';
+import { overFetch } from './no-redirect';
 import { type AppPhase, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
 
@@ -38,3 +40,8 @@ export const signalsLayer = Layer.succeed(DeviceSignals, {
     );
   }),
 });
+
+/** The device's no-redirect client, over Expo's `fetch`. */
+export const noRedirectLayer = overFetch(expoFetch as unknown as typeof fetch).pipe(
+  Layer.provide(identityLayer),
+);

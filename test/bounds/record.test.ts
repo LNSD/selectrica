@@ -194,6 +194,14 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
         const config = await send(server.url, 'config', undefined);
         await record('OUT-001', config, 'none', config.response.status === 200 && config.decoded);
 
+        const ready = await send(server.url, 'readiness', undefined);
+        await record(
+          'OUT-024',
+          ready,
+          'none',
+          ready.response.status === 200 && JSON.parse(ready.body).status === 'ok',
+        );
+
         const empty = await send(server.url, 'workspaces', signIn);
         await record(
           'OUT-003',
@@ -267,6 +275,21 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           'mul_ token',
           down.response.status === 503 &&
             /pat lookup unavailable|failed to verify account access/.test(down.body),
+          action,
+        );
+
+        // Readiness may answer from its last check for a while after the database stops: ask again, a second
+        // apart, for up to 60 seconds.
+        let unready = await send(server.url, 'readiness', undefined);
+        for (let tries = 0; tries < 60 && unready.response.status !== 503; tries += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          unready = await send(server.url, 'readiness', undefined);
+        }
+        await record(
+          'OUT-025',
+          unready,
+          'none',
+          unready.response.status === 503 && JSON.parse(unready.body).status !== 'ok',
           action,
         );
       } finally {

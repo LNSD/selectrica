@@ -7,6 +7,7 @@ import {
 } from 'effect/http';
 import { Credential, noPrompt, refusedCredentialLayer, type SignInPrompt } from './credential';
 import * as LastFailure from './last-failure';
+import * as NoRedirect from './no-redirect';
 import * as Server from './server';
 import { ClientIdentity, transport } from './transport';
 
@@ -71,16 +72,20 @@ export const clientServices = (
     prompt = noPrompt,
     os = 'android',
   }: ClientLayerOptions = {},
-) =>
-  Layer.mergeAll(
-    transport.pipe(
-      Layer.provide(http),
-      Layer.provide(Layer.succeed(ClientIdentity, { version: '1.2.3', os })),
-    ),
+) => {
+  const wired = transport.pipe(
+    Layer.provide(http),
+    Layer.provide(Layer.succeed(ClientIdentity, { version: '1.2.3', os })),
+  );
+  return Layer.mergeAll(
+    wired,
+    // The no-redirect client runs over the same answers; a test answer follows no redirect by itself.
+    NoRedirect.over(wired),
     Server.layer(url),
     LastFailure.layer,
     refusedCredentialLayer.pipe(Layer.provideMerge(credential), Layer.provide(prompt)),
   );
+};
 
 /** The client's services over the given answer, with no network. */
 export const clientLayer = (answer: Answer, options: ClientLayerOptions = {}) =>

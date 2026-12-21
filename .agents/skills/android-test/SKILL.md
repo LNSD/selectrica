@@ -7,7 +7,7 @@ allowed-tools: Bash(nix develop .#android -c just android-test*) Bash(nix develo
 # Android Test
 
 A journey is a [Maestro](https://maestro.dev) flow in `test/android/`. It drives the installed app as a user would
-and asserts what is on the screen. `home` cold-launches the app and checks that the `selectrica` title is visible;
+and asserts what is on the screen. `home` cold-launches the app and checks that it opens on setup;
 journeys are added as screens gain controls. They keep the app's data: no step clears it.
 
 ## Run a journey

@@ -34,7 +34,7 @@ const flag = Schema.optionalKey(Schema.Boolean);
  *
  * @server since Multica v0.2.0
  */
-const ServerConfig = Schema.Struct({
+export const ServerConfig = Schema.Struct({
   /** @server since Multica v0.4.2 */
   server_version: Schema.optionalKey(Schema.String),
   /** @server since Multica v0.4.30 */
