@@ -48,13 +48,23 @@ const send = async (url: string, route: RouteId, token: string | undefined): Pro
   return { ...last, decoded: Exit.isSuccess(exit) };
 };
 
-/** A plain setup request: the test account, its workspaces and tokens (adr-006 decision 23). */
-const post = async (url: string, path: string, body: object, token?: string) => {
+/**
+ * A plain setup request: the test account, its workspaces and tokens (adr-006 decision 23), and the guest of
+ * OUT-004. `headers` carries extra headers, such as the `X-Workspace-ID` a project is made in.
+ */
+const post = async (
+  url: string,
+  path: string,
+  body: object,
+  token?: string,
+  headers: Record<string, string> = {},
+) => {
   const response = await fetch(`${url}${path}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     body: JSON.stringify(body),
   });
@@ -63,13 +73,80 @@ const post = async (url: string, path: string, body: object, token?: string) => 
   return reply;
 };
 
+/** A plain setup read, such as the guest's pending invitations. */
+const get = async (url: string, path: string, token: string) => {
+  const response = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+  const reply: unknown = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
+  return reply;
+};
+
 const fresh = () => randomBytes(4).toString('hex');
 
-/** Steps 1 and 2 of adr-006 decision 23: a fresh test account, returning its sign-in token. */
-const signInAccount = async (server: BoundServer) => {
-  const email = `recorder-${fresh()}@example.test`;
+/** Steps 1 and 2 of adr-006 decision 23 at the given address, returning its sign-in token. */
+const signInAs = async (server: BoundServer, email: string) => {
   await post(server.url, '/auth/send-code', { email });
   return String((await post(server.url, '/auth/verify-code', { email, code: server.code })).token);
+};
+
+/** Steps 1 and 2 of adr-006 decision 23: a fresh test account, returning its sign-in token. */
+const signInAccount = (server: BoundServer) => signInAs(server, `recorder-${fresh()}@example.test`);
+
+/**
+ * Steps 5 to 8 of OUT-004's method in adr-004 decision 30: the owner makes a project in its workspace and invites a
+ * fresh address as a guest of it; a second account signs in at that address and accepts. Returns the guest's
+ * sign-in token.
+ */
+const makeGuest = async (server: BoundServer, workspace: string, ownerToken: string) => {
+  const project = await post(
+    server.url,
+    '/api/projects',
+    { title: 'Recording project' },
+    ownerToken,
+    { 'x-workspace-id': workspace },
+  );
+  const email = `guest-${fresh()}@example.test`;
+  await post(
+    server.url,
+    `/api/workspaces/${workspace}/members`,
+    { email, role: 'guest', project_ids: [String(project.id)] },
+    ownerToken,
+  );
+  const guest = await signInAs(server, email);
+  const pending = (await get(server.url, '/api/invitations', guest)) as Array<{
+    id: string;
+    workspace_id: string;
+  }>;
+  const invitation = pending.find(({ workspace_id }) => workspace_id === workspace);
+  if (invitation === undefined)
+    throw new Error('the guest has no pending invitation to the workspace');
+  await post(server.url, `/api/invitations/${invitation.id}/accept`, {}, guest);
+  return guest;
+};
+
+/**
+ * The criterion of OUT-004: the owner's workspace is listed with `context` null, `repos` empty and `settings` empty.
+ * An owner's fresh workspace also has `context` null and `repos` empty; only the narrowed `settings` tells a guest's
+ * entry apart.
+ */
+const isGuestEntry = (captured: Captured, workspace: string) => {
+  if (captured.response.status !== 200) return false;
+  const entries = JSON.parse(captured.body) as Array<{
+    id: string;
+    context: unknown;
+    repos: unknown;
+    settings: unknown;
+  }>;
+  const entry = entries.find(({ id }) => id === workspace);
+  return (
+    entry !== undefined &&
+    entry.context === null &&
+    Array.isArray(entry.repos) &&
+    entry.repos.length === 0 &&
+    typeof entry.settings === 'object' &&
+    entry.settings !== null &&
+    Object.keys(entry.settings).length === 0
+  );
 };
 
 const makeWorkspace = async (url: string, name: string, signIn: string) =>
@@ -181,6 +258,21 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           ids(narrowed).length === 1 && ids(narrowed)[0] === first,
           "a mul_ token made with workspace_id of the first of the account's two workspaces",
         );
+
+        // A failed guest setup is held, not thrown, so the outcomes after it are still recorded.
+        try {
+          const guest = await makeGuest(server, first, signIn);
+          const guestList = await send(server.url, 'workspaces', guest);
+          await record(
+            'OUT-004',
+            guestList,
+            'sign-in token',
+            isGuestEntry(guestList, first),
+            'a second account, invited as a guest of the first workspace with one of its projects, that accepted',
+          );
+        } catch (error) {
+          held.push(`OUT-004: the guest setup failed: ${String(error)}`);
+        }
 
         const refused = await send(
           server.url,

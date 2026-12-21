@@ -1,0 +1,45 @@
+{
+  "outcome": "OUT-004",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-21T08:45:35.256Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "a second account, invited as a guest of the first workspace with one of its projects, that accepted"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/workspaces",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "4cad8e87-a7db-45c8-aa37-f6272f731815",
+        "name": "Recording workspace",
+        "slug": "rec-d6f4e377",
+        "description": null,
+        "context": null,
+        "settings": {},
+        "repos": [],
+        "issue_prefix": "RECD",
+        "avatar_url": null,
+        "created_at": "2026-12-21T08:45:35Z",
+        "updated_at": "2026-12-21T08:45:35Z"
+      }
+    ]
+  }
+}
