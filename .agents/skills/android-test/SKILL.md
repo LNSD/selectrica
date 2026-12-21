@@ -101,3 +101,18 @@ rerun the full pass: report it with a link to the issue that tracks it.
 
 Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot for each
 step, the server's config reply, and in a spoken run the utterances TalkBack spoke for each step. Neither holds the token.
+
+A failed step ends the run fast. The steps after it depend on its screen, so they are reported as skipped and not run
+to their own timeouts. Cleanup still runs. The failure message ends with its kind and the evidence directory:
+
+- `device failure`: UIAutomator could not read the screen, for example `ERROR: could not get idle state.` or no tree
+  returned. A failed dump is retried 3 times, a second apart, and the message gives UIAutomator's own error, the
+  attempts and the time they took. The cause is the device or a screen
+  that never settles, such as a busy ring that keeps turning: read `failure-screen.png` before calling it either.
+- `app failure`: the tree was read but the text never appeared, or an assertion failed. This is an app result, as
+  before: a text gets its full wait, and retrying a dump never shortens it.
+
+The first failed step also leaves `failure.json` (the step, the kind, the message and the timing of each step and
+wait so far), `failure-dump.xml` (the last accessibility dump, or the dump command's error output),
+`failure-screen.png` and `failure-logcat.txt` (the app's log, or the last 1000 device log lines if the app is not
+running). The log is not masked: read it before attaching any of it.

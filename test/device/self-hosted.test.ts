@@ -6,13 +6,15 @@
 // SELECTRICA_SPOKEN=1, which `just android-self-hosted-spoken` sets, it also turns TalkBack on after sign-in and checks
 // what it speaks for the request states (SC-007, NFR-003). Each check leaves its evidence in a new directory under
 // .android-target/run/self-hosted/: the screen, the server's config reply, and in a spoken run what TalkBack spoke.
+// The first step that fails also leaves failure-* files there, the steps after it are skipped, and a screen
+// UIAutomator cannot read is reported as a device failure, never as text that did not appear.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Effect, Layer, Option, type Redacted } from 'effect';
 import { FetchHttpClient } from 'effect/http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import app from '../../app.json' with { type: 'json' };
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readCapabilities } from '../../src/client/capabilities';
@@ -47,8 +49,8 @@ const metroPort = target.RCT_METRO_PORT;
 /** Whether this run turns TalkBack on and checks what it speaks; off unless asked for. */
 const spokenChecks = target.SELECTRICA_SPOKEN === '1';
 
-const run = (command: string, args: ReadonlyArray<string>) =>
-  execFileSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const run = (command: string, args: ReadonlyArray<string>, timeout?: number) =>
+  execFileSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout });
 const adb = (...args: ReadonlyArray<string>) => run('adb', ['-s', serial, ...args]);
 const shell = (command: string) => adb('shell', command);
 
@@ -68,15 +70,73 @@ const spoken = () =>
       return match ? [match[1]] : [];
     });
 
-/** Waits until TalkBack has spoken `text`. */
-const waitForSpoken = async (text: string, timeoutMs = 60_000) => {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    if (spoken().includes(text)) return;
-    await sleep(500);
+/** What each step and each wait took so far, kept with a failed step's evidence. */
+const timings: Array<{ step: string; wait?: string; seconds: number; outcome: string }> = [];
+let currentStep = 'setup';
+const timed = async <A>(wait: string, body: () => Promise<A>) => {
+  const started = Date.now();
+  const entry = (outcome: string) =>
+    timings.push({ step: currentStep, wait, seconds: (Date.now() - started) / 1000, outcome });
+  try {
+    const result = await body();
+    entry('done');
+    return result;
+  } catch (error) {
+    entry('failed');
+    throw error;
   }
-  throw new Error(`TalkBack did not speak "${text}" within ${timeoutMs / 1000}s`);
 };
+
+/** UIAutomator could not read the screen: a device or tooling failure, which says nothing about the app. */
+class DeviceFailure extends Error {}
+
+/** How many times in a row a dump may fail before the step fails, and the pause between attempts. */
+const dumpAttempts = 3;
+const dumpPause = 1000;
+/** The last accessibility dump, or the dump command's error output; kept with a failed step's evidence. */
+let lastDump = '';
+
+/**
+ * Reads the accessibility tree. A dump that returns no tree, such as "ERROR: could not get idle state.", is retried
+ * `dumpAttempts` times, then fails the step as a device failure that names UIAutomator's own message. A tree that was
+ * read is returned whatever it holds, so a missing text stays the caller's, and the app's, result.
+ */
+const readTree = async () => {
+  const started = Date.now();
+  let error = '';
+  for (let attempt = 1; ; attempt++) {
+    let output: string;
+    try {
+      output = run('adb', ['-s', serial, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000);
+    } catch (failure) {
+      const { stdout, stderr, message } = failure as {
+        stdout?: string;
+        stderr?: string;
+        message: string;
+      };
+      output = `${stdout ?? ''}${stderr ?? ''}` || message;
+    }
+    lastDump = output;
+    if (output.includes('<hierarchy')) return output;
+    error = output.trim() || 'no tree returned';
+    if (attempt >= dumpAttempts)
+      throw new DeviceFailure(
+        `device failure: UIAutomator could not read the screen, ${attempt} attempts in ${((Date.now() - started) / 1000).toFixed(1)}s: ${error}`,
+      );
+    await sleep(dumpPause);
+  }
+};
+
+/** Waits until TalkBack has spoken `text`. */
+const waitForSpoken = (text: string, timeoutMs = 60_000) =>
+  timed(`spoken "${text}"`, async () => {
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      if (spoken().includes(text)) return;
+      await sleep(500);
+    }
+    throw new Error(`TalkBack did not speak "${text}" within ${timeoutMs / 1000}s`);
+  });
 
 /** How long TalkBack takes to speak what a step changed, and to come back after the tree is read; none without it. */
 const talkBackSettle = spokenChecks ? 3000 : 0;
@@ -86,19 +146,20 @@ const talkBackSettle = spokenChecks ? 3000 : 0;
  * so a step keeps its utterances before reading it, and TalkBack is given time to come back. A run without TalkBack
  * reads the tree first and keeps the screen once the state is on it.
  */
-const waitForText = async (text: string, timeoutMs = 60_000) => {
-  const until = Date.now() + timeoutMs;
-  const escaped = xmlEscape(text);
-  try {
-    while (Date.now() < until) {
-      if (adb('exec-out', 'uiautomator', 'dump', '/dev/tty').includes(`text="${escaped}"`)) return;
-      await sleep(500);
+const waitForText = (text: string, timeoutMs = 60_000) =>
+  timed(`text "${text}"`, async () => {
+    const until = Date.now() + timeoutMs;
+    const escaped = xmlEscape(text);
+    try {
+      while (Date.now() < until) {
+        if ((await readTree()).includes(`text="${escaped}"`)) return;
+        await sleep(500);
+      }
+      throw new Error(`"${text}" did not appear within ${timeoutMs / 1000}s`);
+    } finally {
+      await sleep(talkBackSettle);
     }
-    throw new Error(`"${text}" did not appear within ${timeoutMs / 1000}s`);
-  } finally {
-    await sleep(talkBackSettle);
-  }
-};
+  });
 
 const xmlEscape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -114,7 +175,9 @@ const hideKeyboard = async () => {
 };
 
 /** Taps the first element whose text or accessible name is `text`, scrolling until it is on the screen. */
-const tap = async (text: string, timeoutMs = 60_000) => {
+const tap = (text: string, timeoutMs = 60_000) =>
+  timed(`tap "${text}"`, () => tapNow(text, timeoutMs));
+const tapNow = async (text: string, timeoutMs: number) => {
   const until = Date.now() + timeoutMs;
   await hideKeyboard();
   const quoted = xmlEscape(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -126,7 +189,7 @@ const tap = async (text: string, timeoutMs = 60_000) => {
       ),
   );
   while (Date.now() < until) {
-    const tree = adb('exec-out', 'uiautomator', 'dump', '/dev/tty');
+    const tree = await readTree();
     const match = patterns.map((pattern) => pattern.exec(tree)).find((found) => found !== null);
     if (match) {
       const [x1, y1, x2, y2] = match.slice(1).map(Number);
@@ -138,14 +201,6 @@ const tap = async (text: string, timeoutMs = 60_000) => {
     shell('input swipe 540 1600 540 900 300');
     await sleep(500);
   }
-  writeFileSync(
-    join(evidence, 'untappable.xml'),
-    adb('exec-out', 'uiautomator', 'dump', '/dev/tty'),
-  );
-  writeFileSync(
-    join(evidence, 'untappable.png'),
-    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p']),
-  );
   throw new Error(`"${text}" could not be tapped within ${timeoutMs / 1000}s`);
 };
 
@@ -172,6 +227,62 @@ const keep = (step: string) => {
   writeFileSync(join(evidence, `${step}-spoken.txt`), `${utterances.join('\n')}\n`);
   return utterances;
 };
+
+/** Whatever of the device's state can still be read; a failure here must not hide the step's own failure. */
+const attempt = (read: () => string | Buffer) => {
+  try {
+    return read();
+  } catch (error) {
+    return `could not be read: ${(error as Error).message}\n`;
+  }
+};
+
+/**
+ * Keeps the first failed step's evidence: the last accessibility dump or the dump's error output, the screen, the
+ * app's log and the timings so far, and returns the failure's message naming where they are.
+ */
+const keepFailure = (step: string, error: unknown) => {
+  const kind = error instanceof DeviceFailure ? 'device' : 'app';
+  writeFileSync(join(evidence, 'failure-dump.xml'), lastDump);
+  writeFileSync(
+    join(evidence, 'failure-screen.png'),
+    attempt(() => execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'])),
+  );
+  writeFileSync(
+    join(evidence, 'failure-logcat.txt'),
+    attempt(() => {
+      const pid = shell(`pidof ${appId} || true`).trim();
+      return pid
+        ? adb('logcat', '-d', `--pid=${pid}`)
+        : `no ${appId} process; the last lines of the log:\n${adb('logcat', '-d', '-t', '1000')}`;
+    }),
+  );
+  writeFileSync(
+    join(evidence, 'failure.json'),
+    `${JSON.stringify({ step, kind, message: (error as Error).message, timings }, null, 2)}\n`,
+  );
+  return `${(error as Error).message}\n[${kind} failure; evidence: ${evidence}]`;
+};
+
+/** The step that failed first; every step after it depends on its screen, so it is skipped. */
+let failedStep: string | undefined;
+
+/** Runs a step of the journey, unless an earlier one failed, keeping its timing and, if it fails, its evidence. */
+const step =
+  (body: () => Promise<void>) =>
+  async ({ task, skip }: TestContext) => {
+    if (failedStep) skip(`depends on "${failedStep}", which failed`);
+    currentStep = task.name;
+    lastDump = 'no dump in this step\n';
+    try {
+      await timed('step', body);
+    } catch (error) {
+      failedStep = task.name;
+      const failure = new Error(keepFailure(task.name, error));
+      failure.stack = (error as Error).stack;
+      throw failure;
+    }
+  };
 
 /** Cold-launches the app on the workspace list, with TalkBack's log cleared. */
 const openWorkspaces = () => {
@@ -348,7 +459,7 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
 
   it(
     'connects in setup and refuses a token without its prefix, at the largest text size',
-    async () => {
+    step(async () => {
       // The largest text size Android's settings offer.
       shell('settings put system font_scale 2.0');
       launch();
@@ -363,25 +474,25 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       await tap('Sign in');
       await waitForText(notAToken.what);
       keep('token-refused-locally');
-    },
+    }),
     stepTimeout,
   );
 
   it(
     'signs in with a pasted token, at the largest text size',
-    async () => {
+    step(async () => {
       await tap('Personal access token');
       await typeText(token);
       await tap('Sign in');
       await waitForText(signOutLabel);
       keep('signed-in');
-    },
+    }),
     stepTimeout,
   );
 
   it(
     'offers sign-in when the server refuses the credential, and returns to the screen',
-    async () => {
+    step(async () => {
       if (!server) throw new Error('no server');
       shell('settings put system font_scale 1.0');
       openWorkspaces();
@@ -403,58 +514,68 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       await tap('Sign in');
       await waitForText(emptyText);
       keep('signed-in-again');
-    },
+    }),
     stepTimeout,
   );
 
   it.runIf(spokenChecks)(
     'turns TalkBack on',
-    async () => {
+    step(async () => {
       await startTalkBack();
-    },
+    }),
     setupTimeout,
   );
 
-  it('reads GET /api/config from the default build (DEF-003)', async () => {
-    if (!server) throw new Error('no server');
-    const reply = await fetch(`${server.url}/api/config`);
-    const body = await reply.text();
-    writeFileSync(join(evidence, 'config.json'), `${JSON.stringify(JSON.parse(body), null, 2)}\n`);
-    expect(reply.status).toBe(200);
-    const none = Layer.succeed(Credential, {
-      current: Effect.succeed(Option.none<Redacted.Redacted>()),
-    });
-    const capabilities = await Effect.runPromise(
-      Effect.provide(
-        readCapabilities,
-        clientServices(FetchHttpClient.layer, { url: server.url, credential: none, os: 'android' }),
-      ),
-    );
-    writeFileSync(
-      join(evidence, 'capabilities.json'),
-      `${JSON.stringify({ serverVersion: Option.getOrNull(capabilities.serverVersion), supports: capabilities.supports }, null, 2)}\n`,
-    );
-    expect(Option.getOrNull(capabilities.serverVersion)).toBe(release.tag);
-    // A default build declares every capability the app reads (DEF-003).
-    expect(Object.values(capabilities.supports).every(Boolean)).toBe(true);
-  });
+  it(
+    'reads GET /api/config from the default build (DEF-003)',
+    step(async () => {
+      if (!server) throw new Error('no server');
+      const reply = await fetch(`${server.url}/api/config`);
+      const body = await reply.text();
+      writeFileSync(
+        join(evidence, 'config.json'),
+        `${JSON.stringify(JSON.parse(body), null, 2)}\n`,
+      );
+      expect(reply.status).toBe(200);
+      const none = Layer.succeed(Credential, {
+        current: Effect.succeed(Option.none<Redacted.Redacted>()),
+      });
+      const capabilities = await Effect.runPromise(
+        Effect.provide(
+          readCapabilities,
+          clientServices(FetchHttpClient.layer, {
+            url: server.url,
+            credential: none,
+            os: 'android',
+          }),
+        ),
+      );
+      writeFileSync(
+        join(evidence, 'capabilities.json'),
+        `${JSON.stringify({ serverVersion: Option.getOrNull(capabilities.serverVersion), supports: capabilities.supports }, null, 2)}\n`,
+      );
+      expect(Option.getOrNull(capabilities.serverVersion)).toBe(release.tag);
+      // A default build declares every capability the app reads (DEF-003).
+      expect(Object.values(capabilities.supports).every(Boolean)).toBe(true);
+    }),
+  );
 
   it(
     'shows loading while the server has not answered (SC-007)',
-    async () => {
+    step(async () => {
       await whilePaused(async () => {
         openWorkspaces();
         if (spokenChecks) await waitForSpoken(loadingText);
         else await waitForText(loadingText);
         keep('loading');
       });
-    },
+    }),
     stepTimeout,
   );
 
   it(
     'shows an empty list for an account with no workspace (SC-002)',
-    async () => {
+    step(async () => {
       if (spokenChecks) {
         await sleep(talkBackSettle);
         keep('empty');
@@ -463,13 +584,13 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
         await waitForText(emptyText);
         keep('empty');
       }
-    },
+    }),
     stepTimeout,
   );
 
   it(
     'shows the workspace list end to end, with its refresh (SC-002, SC-007)',
-    async () => {
+    step(async () => {
       if (!server) throw new Error('no server');
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
       await whilePaused(async () => {
@@ -486,13 +607,13 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
         await waitForText(workspaceName);
         keep('list');
       }
-    },
+    }),
     stepTimeout,
   );
 
   it(
     'reports a failed refresh with its next step, keeping the list (SC-007)',
-    async () => {
+    step(async () => {
       await server?.stopDatabase();
       pullToRefresh();
       if (spokenChecks) {
@@ -505,7 +626,7 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       await waitForText(serverProblem.what);
       await waitForText(workspaceName);
       if (!spokenChecks) keep('failure');
-    },
+    }),
     stepTimeout,
   );
 });
