@@ -3,8 +3,8 @@
 # unit:     the TypeScript and Effect logic (just test).
 # mobile:   the real Expo Router screens render and behave (just test-mobile).
 # bundle:   the app bundles for every platform (just export).
-# claim:    every owed outcome has a recorded exchange at both bounds (just check-claim). Red while one is
-#           missing; not a merge requirement, since an unmet claim blocks a release, not a merge.
+# claim:    every owed outcome has a recorded exchange at both bounds (just check-claim). On a semver tag a
+#           missing one fails the job, the release gate; elsewhere it is a warning (adr-006 decision 13).
 # bounds:   a Multica server at each bound of multica-releases.json starts and is healthy, on Podman
 #           (just test-bounds).
 # mutation: which source mutations no test catches, report-only (just test-mutation).
@@ -16,6 +16,10 @@ on:
     branches: [main]
   push:
     branches: [main]
+    # A semver tag is a release, where an unmet compatibility claim fails the claim job (adr-006 decision 13).
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+*'
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
 
 permissions:
   contents: read
@@ -74,8 +78,9 @@ jobs:
       - name: Bundle the app for every platform
         run: nix develop -c just export
 
-  # Not a merge requirement (adr-006 decision 13): an unmet claim blocks a release, not a merge. The stored
-  # exchanges' soundness is checked by the unit job, which does gate.
+  # Not a merge requirement (adr-006 decision 13): an unmet claim blocks a release, not a merge. So the job fails
+  # only on a semver tag; anywhere else an unmet claim is a warning, and the check step's own outcome still shows
+  # it. The stored exchanges' soundness is checked by the unit job, which does gate.
   claim:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -90,7 +95,15 @@ jobs:
         run: nix develop -c just install
 
       - name: Compatibility claim at both bounds
+        id: claim
+        continue-on-error: ${{ github.ref_type != 'tag' }}
         run: nix develop -c just check-claim
+
+      - name: Warn that the claim is not met
+        if: steps.claim.outcome == 'failure'
+        run: >-
+          echo "::warning title=Compatibility claim not met::An owed outcome has no recorded exchange at a bound.
+          The step 'Compatibility claim at both bounds' lists each one. A semver tag fails on this."
 
   # Pinned to ubuntu-24.04, whose image ships Podman; ubuntu-latest is moving to an image not checked for it.
   bounds:

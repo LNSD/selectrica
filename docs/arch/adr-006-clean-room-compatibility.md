@@ -379,6 +379,13 @@ record that became a gate at runtime would contradict those proposals.
       feature on a device, is outside the gate. This puts the recording setup on the path to the first release. If a
       server at the lower bound cannot be run, the way out is a revision that raises the lower bound (decision 17),
       which remains the owner's decision.
+    - **Amendment, 2026-12-21, Proposed: where an unmet claim turns CI red.** The check runs on every pull request,
+      every push to the main branch and every semver tag. On a semver tag an unmet claim fails the job: that is the
+      release gate above. Anywhere else the job passes and a warning names the run whose log lists each missing
+      exchange. An owed outcome with no exchange yet is work in progress, not a regression, and a job that stays red
+      for it on every push teaches readers to ignore red. Whether the claim is met is read from the check's own
+      step, not from the job's colour, so what a claim is does not change. Rejected: running the check only on a
+      semver tag, since a claim is a check that runs on the main branch.
     - **What a build carries** (REQ-COMPAT-008). **Owner decision.** A build on a semver tag carries a feature when
       a user of that build can reach it. A feature merged but unreachable in the build is not carried, and the gate
       does not apply to it. The on or off state is fixed in the build and changes only through another build on a
