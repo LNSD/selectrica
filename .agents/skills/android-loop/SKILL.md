@@ -29,6 +29,19 @@ and left as it was; an emulator the loop booted is stopped when it exits, unless
 `--serial` that is not attached fails the pass: the native run is never skipped as if it passed.
 `--mode debug` builds the debug APK, which needs Metro (`/android-build`).
 
+## Pick the tier
+
+`AGENTS.md` sets the three check tiers. This loop serves tiers 1 and 2:
+
+- Tier 1, every return after the first device pass: one `--once` pass with `--flow` set to the journey that
+  covers the diff, on one build. Check by hand on that build only the screens the diff touches.
+- Tier 2, once per pull request and again only when shared code changed widely: one `--once --profile` pass,
+  then the full acceptance pass on the same build: each theme, contrast mode and text size, landscape, and the
+  cold launch the profile timed.
+
+Evidence from an earlier pass stands for the files the diff leaves alone. Cite it with the head it was taken at
+and the files unchanged since, as listed by `git diff --name-only <that head> HEAD`.
+
 ## Read the summary
 
 Each pass writes a summary to `.android-target/loop/` as `<time>-<revision>.json`, and copies it to
