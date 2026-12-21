@@ -1,6 +1,6 @@
 import { type Effect, Option } from 'effect';
 import type { ClientFailure, Failure } from './failure';
-import type { ClientServices } from './runtime';
+import type { ClientServices } from './services';
 
 // Decision 17: every long list pages through one interface, with one adapter per server paging style. The list
 // state lives outside any stream. HYP-003 held: `Stream.paginate` ends at its first failed part, and running it

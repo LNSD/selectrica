@@ -10,6 +10,8 @@ import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './se
 const serverA = 'https://a.example.test';
 const serverB = 'https://b.example.test';
 const sharedWorkspace = 'workspace-1';
+/** How each test sign-in was made: a pasted token for one account. */
+const details = { kind: 'token', account: 'account-a' } as const;
 
 /**
  * Starts the app against the phone's store: a second call on the same store is a restart. Returns the
@@ -246,7 +248,7 @@ describe('the sign-in on a server', () => {
         const { environments, a } = yield* withA;
         const secrets = yield* SecretStore;
         const signIn = Option.getOrThrow(
-          yield* environments.signIn(a.key, Redacted.make('mul_current')),
+          yield* environments.signIn(a.key, Redacted.make('mul_current'), details),
         );
         // A secret written before its reference was committed, then the app ended.
         yield* secrets.set(`${a.key}/interrupted`, Redacted.make('mul_orphan'));
@@ -270,7 +272,7 @@ describe('the sign-in on a server', () => {
         //* Given
         const { environments, a } = yield* withA;
         const secrets = yield* SecretStore;
-        yield* environments.signIn(a.key, Redacted.make('mul_current'));
+        yield* environments.signIn(a.key, Redacted.make('mul_current'), details);
         const failing = SecretStore.of({
           ...secrets,
           get: () => Effect.fail(new SecretFailure({ cause: 'locked' })),
@@ -298,7 +300,7 @@ describe('the sign-in on a server', () => {
         const { environments, a } = yield* withA;
         const secrets = yield* SecretStore;
         const signIn = Option.getOrThrow(
-          yield* environments.signIn(a.key, Redacted.make('mul_current')),
+          yield* environments.signIn(a.key, Redacted.make('mul_current'), details),
         );
         yield* secrets.remove(`${a.key}/${signIn}`);
 
@@ -322,7 +324,7 @@ describe('the sign-in on a server', () => {
           yield* environments.commit;
 
           //* When
-          const lateSignIn = yield* environments.signIn(a.key, Redacted.make('mul_late'));
+          const lateSignIn = yield* environments.signIn(a.key, Redacted.make('mul_late'), details);
           yield* saveCopy(environments, stampA, 'late agents of A');
 
           //* Then
@@ -343,7 +345,7 @@ describe('the sign-in on a server', () => {
         //* Given
         const { environments } = yield* withA;
         const b = yield* environments.stage(serverB);
-        const signIn = yield* environments.signIn(b.key, Redacted.make('mul_b'));
+        const signIn = yield* environments.signIn(b.key, Redacted.make('mul_b'), details);
 
         //* When
         const restarted = yield* start;
@@ -366,11 +368,11 @@ describe('the sign-in on a server', () => {
       Effect.gen(function* () {
         //* Given
         const { environments, a } = yield* withA;
-        yield* environments.signIn(a.key, Redacted.make('mul_first'));
+        yield* environments.signIn(a.key, Redacted.make('mul_first'), details);
 
         //* When
         const second = Option.getOrThrow(
-          yield* environments.signIn(a.key, Redacted.make('mul_second')),
+          yield* environments.signIn(a.key, Redacted.make('mul_second'), details),
         );
 
         //* Then

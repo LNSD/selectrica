@@ -1,13 +1,14 @@
-import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
+import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { FlatList, RefreshControl, View } from 'react-native';
-import { appRuntime } from '../../client/runtime';
 import { isUnreadable, type UnreadableItem } from '../../client/tolerant';
 import { readWorkspaces, type Workspace } from '../../client/workspaces';
 import { Text } from '../../design/text';
 import { unreadableItemText } from '../../request-state/messages';
 import { isRefreshing, RequestView, useRefreshGate } from '../../request-state/request-view';
+import { appRuntime } from '../../runtime/runtime';
+import { openPrompt } from '../../sign-in/view';
 
 // Development-only proof of the workspace list through the client (adr-004 decision 28), in plain styling. The
 // workspace selection feature's screen replaces it.
@@ -28,6 +29,7 @@ const Workspaces = () => {
   const result = useAtomValue(workspaces);
   const refresh = useAtomRefresh(workspaces);
   const gate = useRefreshGate(result, refresh);
+  const prompt = useAtomSet(openPrompt);
   // The rows of the last success, kept beside a failed refresh (FR-062).
   const rows = Option.getOrElse(AsyncResult.value(result), () => []);
   return (
@@ -41,11 +43,10 @@ const Workspaces = () => {
       }
       ListHeaderComponent={
         <>
-          {/* Until the sign-in feature lands, signing in again reads the list again. */}
           <RequestView
             result={result}
             gate={gate}
-            onSignInAgain={refresh}
+            onSignInAgain={() => prompt()}
             isEmpty={(list) => list.length === 0}
           >
             {() => null}

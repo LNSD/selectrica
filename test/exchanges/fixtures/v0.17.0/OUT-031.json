@@ -1,0 +1,33 @@
+{
+  "outcome": "OUT-031",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-21T16:00:51.212Z",
+  "inputs": {
+    "os": "android",
+    "credential": "none",
+    "action": "a code that is not the one the server generated"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/auth/verify-code",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 400,
+    "contentType": "application/json",
+    "body": {
+      "error": "invalid or expired code"
+    }
+  }
+}

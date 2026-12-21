@@ -1,14 +1,16 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cleanup, screen } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, test } from 'vitest';
-import { ClientServicesContext } from '../../src/client/provider';
-import { type Answer, clientLayer, json } from '../../src/client/test-transport';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
+import { ClientServicesContext } from '../../src/runtime/provider';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { renderApp } from './render-app';
+import { signedIn } from './signed-in';
 
 const stub = { answer: (() => Effect.never) as Answer };
-const stubClient = clientLayer((request) => stub.answer(request));
+const stubClient = appClientLayer((request) => stub.answer(request));
 const withStubClient = ({ children }: { readonly children: ReactNode }) => (
   <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
 );
@@ -29,7 +31,13 @@ const entry = (id: string, name: string) => ({
 
 const openWorkspaces = () => renderApp({ initialUrl: '/dev/workspaces', wrapper: withStubClient });
 
-afterEach(() => cleanup());
+afterEach(async () => {
+  cleanup();
+  await AsyncStorage.clear();
+});
+
+// The lists need a signed-in account; signing in is tested on its own.
+beforeEach(() => signedIn());
 
 describe('the workspace list screen', () => {
   test('shows each workspace', async () => {

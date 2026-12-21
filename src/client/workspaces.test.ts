@@ -3,9 +3,9 @@ import { Effect, Fiber, Layer, Option, Redacted, Ref, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { readCapabilities } from './capabilities';
-import { Credential, SignInPrompt } from './credential';
+import { Credential } from './credential';
 import { parameters } from './parameters';
-import { type Answer, clientLayer, json, testToken } from './test-transport';
+import { type Answer, clientLayer, json, recordedRefusals, testToken } from './test-transport';
 import { isUnreadable, openLiterals, tolerantArray } from './tolerant';
 import { inWorkspace } from './workspace';
 import { readWorkspaces } from './workspaces';
@@ -91,76 +91,55 @@ describe('the workspace list', () => {
   );
 });
 
-// A prompt that stays open and counts how often it was opened.
-const countingPrompt = (opened: Ref.Ref<number>) =>
-  Layer.succeed(SignInPrompt, {
-    open: Effect.andThen(
-      Ref.update(opened, (n) => n + 1),
-      Effect.never,
-    ),
-  });
-
-describe('a refused credential (FR-074)', () => {
-  it.effect('raises one prompt for several simultaneous refusals', () =>
+describe('a refused credential (adr-004 decision 13)', () => {
+  const run = (answer: Answer, credential?: Layer.Layer<Credential>) =>
     Effect.gen(function* () {
-      const opened = yield* Ref.make(0);
-      const refuse: Answer = () => json(401, { error: 'invalid token' });
-      yield* Effect.gen(function* () {
-        const failures = yield* Effect.all(
-          [readWorkspaces, readWorkspaces, readWorkspaces].map(Effect.flip),
-          { concurrency: 'unbounded' },
-        );
-        expect(failures.map((error) => error.failure.kind)).toEqual([
-          'signed-out',
-          'signed-out',
-          'signed-out',
-        ]);
-        // The prompt runs in the client's scope; let it start before looking.
-        yield* Effect.yieldNow;
-        expect(yield* Ref.get(opened)).toBe(1);
-      }).pipe(Effect.provide(clientLayer(refuse, { prompt: countingPrompt(opened) })));
-    }),
-  );
+      const stamps = yield* Ref.make<ReadonlyArray<Option.Option<string>>>([]);
+      const fiber = yield* Effect.forkChild(
+        Effect.flip(
+          Effect.provide(
+            readWorkspaces,
+            clientLayer(answer, { refused: recordedRefusals(stamps), credential }),
+          ),
+        ),
+      );
+      yield* TestClock.adjust(parameters.waitLimit);
+      const error = yield* Fiber.join(fiber);
+      return { kind: error.failure.kind, stamps: yield* Ref.get(stamps) };
+    });
 
-  it.effect('raises none for a late refusal stamped with an old credential', () =>
+  it.effect('signals the refusal stamped with the credential the request was sent under', () =>
     Effect.gen(function* () {
-      const opened = yield* Ref.make(0);
+      //* Given
       const token = yield* Ref.make('mul_old');
       const credential = Layer.succeed(Credential, {
         current: Effect.map(Ref.get(token), (value) => Option.some(Redacted.make(value))),
       });
-      // The user signs in again while the request is in flight; its 401 arrives after.
+      // The credential changes while the request is in flight; its 401 arrives after.
       const answer: Answer = () =>
         Effect.as(Ref.set(token, 'mul_new'), json(401, { error: 'invalid token' }));
-      yield* Effect.gen(function* () {
-        const error = yield* Effect.flip(readWorkspaces);
-        expect(error.failure.kind).toBe('signed-out');
-        yield* Effect.yieldNow;
-        expect(yield* Ref.get(opened)).toBe(0);
-      }).pipe(Effect.provide(clientLayer(answer, { credential, prompt: countingPrompt(opened) })));
+
+      //* When
+      const result = yield* run(answer, credential);
+
+      //* Then
+      expect(result).toEqual({ kind: 'signed-out', stamps: [Option.some('mul_old')] });
     }),
   );
 
-  it.effect(
-    'tells a 503 from the credential check as a server problem and raises none (FR-018)',
-    () =>
-      Effect.gen(function* () {
-        const opened = yield* Ref.make(0);
-        const unavailable: Answer = () => json(503, { error: 'pat lookup unavailable' });
-        yield* Effect.gen(function* () {
-          const fiber = yield* Effect.forkChild(Effect.flip(readWorkspaces));
-          yield* TestClock.adjust(parameters.waitLimit);
-          const error = yield* Fiber.join(fiber);
-          expect(error.failure.kind).toBe('server-problem');
-          yield* Effect.yieldNow;
-          expect(yield* Ref.get(opened)).toBe(0);
-        }).pipe(Effect.provide(clientLayer(unavailable, { prompt: countingPrompt(opened) })));
-      }),
+  it.effect('signals nothing for a 503 from the credential check (FR-018)', () =>
+    Effect.gen(function* () {
+      //* When
+      const result = yield* run(() => json(503, { error: 'pat lookup unavailable' }));
+
+      //* Then
+      expect(result).toEqual({ kind: 'server-problem', stamps: [] });
+    }),
   );
 
-  it.effect('raises one prompt and sends nothing when there is no credential', () =>
+  it.effect('signals and sends nothing when there is no credential', () =>
     Effect.gen(function* () {
-      const opened = yield* Ref.make(0);
+      //* Given
       const sent = yield* Ref.make(0);
       const none = Layer.succeed(Credential, { current: Effect.succeedNone });
       const answer: Answer = () =>
@@ -168,31 +147,13 @@ describe('a refused credential (FR-074)', () => {
           Ref.update(sent, (n) => n + 1),
           json(200, []),
         );
-      yield* Effect.gen(function* () {
-        const error = yield* Effect.flip(readWorkspaces);
-        expect(error.failure).toEqual({ kind: 'signed-out', nextStep: 'sign-in-again' });
-        yield* Effect.yieldNow;
-        expect(yield* Ref.get(opened)).toBe(1);
-        expect(yield* Ref.get(sent)).toBe(0);
-      }).pipe(
-        Effect.provide(clientLayer(answer, { credential: none, prompt: countingPrompt(opened) })),
-      );
-    }),
-  );
 
-  it.effect('opens the prompt again for a refusal after it closed', () =>
-    Effect.gen(function* () {
-      const opened = yield* Ref.make(0);
-      // A prompt the user closes at once.
-      const closing = Layer.succeed(SignInPrompt, { open: Ref.update(opened, (n) => n + 1) });
-      const refuse: Answer = () => json(401, { error: 'invalid token' });
-      yield* Effect.gen(function* () {
-        yield* Effect.flip(readWorkspaces);
-        yield* Effect.yieldNow;
-        yield* Effect.flip(readWorkspaces);
-        yield* Effect.yieldNow;
-        expect(yield* Ref.get(opened)).toBe(2);
-      }).pipe(Effect.provide(clientLayer(refuse, { prompt: closing })));
+      //* When
+      const result = yield* run(answer, none);
+
+      //* Then
+      expect(result).toEqual({ kind: 'signed-out', stamps: [Option.none()] });
+      expect(yield* Ref.get(sent)).toBe(0);
     }),
   );
 });

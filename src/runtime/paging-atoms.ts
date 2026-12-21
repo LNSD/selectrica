@@ -1,7 +1,7 @@
 import { Cause, Effect, Option } from 'effect';
 import { Atom } from 'effect/reactivity';
-import { type ClientFailure, failureOf } from './failure';
-import { appendPart, type PagedList, type Pager } from './paging';
+import { type ClientFailure, failureOf } from '../client/failure';
+import { appendPart, type PagedList, type Pager } from '../client/paging';
 import { appRuntime } from './runtime';
 
 // The binding of decision 17's list state to the app's runtime, apart from the pure paging logic so that logic is

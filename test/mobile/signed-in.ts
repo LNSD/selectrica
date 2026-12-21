@@ -1,0 +1,37 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { testServerUrl } from '../../src/client/test-transport';
+import { secureStore } from './secure-store.setup';
+
+/** A stored record, in the format the app writes (adr-014 decision 17). */
+const record = (value: unknown) => JSON.stringify({ version: 1, value });
+
+export const testAccount = { id: 'account-1', name: 'Test Person', email: 'person@example.test' };
+
+/**
+ * A phone already signed in to `url` as `testAccount`, as a previous run of the app left it: the server, the
+ * sign-in's reference, its account and its secret in the protected store.
+ */
+export const signedIn = async ({
+  url = testServerUrl,
+  kind = 'token' as 'session' | 'token',
+  secret = 'mul_test',
+}: {
+  url?: string;
+  kind?: 'session' | 'token';
+  secret?: string;
+} = {}) => {
+  const environment = 'e0';
+  const signIn = 's0';
+  await AsyncStorage.setItem(
+    'environments',
+    record({ active: { key: environment, url }, pending: null, retiring: [] }),
+  );
+  await AsyncStorage.setItem(
+    `environment/${environment}/sign-in`,
+    record({ id: signIn, kind, account: testAccount.id }),
+  );
+  await AsyncStorage.setItem(`environment/${environment}/account`, record(testAccount));
+  await AsyncStorage.setItem('first-connection', record(true));
+  secureStore.set('secret-ids', JSON.stringify([`${environment}/${signIn}`]));
+  secureStore.set(`secret.${environment}.${signIn}`, secret);
+};

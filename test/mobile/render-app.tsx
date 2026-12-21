@@ -1,9 +1,4 @@
-import {
-  createNavigationContainerRef,
-  createStaticNavigation,
-  type NavigationContainerRefWithCurrent,
-  type ParamListBase,
-} from '@react-navigation/native';
+import { createNavigationContainerRef, createStaticNavigation } from '@react-navigation/native';
 import { render } from '@testing-library/react-native';
 import type { ComponentType, ReactNode } from 'react';
 import { vi } from 'vitest';
@@ -43,7 +38,7 @@ export const renderApp = ({ initialUrl = '/', routes = {}, wrapper }: RenderAppO
   return render(
     <NavigationRoot
       Navigation={Navigation}
-      navigationRef={navigation as NavigationContainerRefWithCurrent<ParamListBase>}
+      navigationRef={navigation}
       linking={{
         ...linking,
         getInitialURL: () => `selectrica://${initialUrl.replace(/^\//, '')}`,

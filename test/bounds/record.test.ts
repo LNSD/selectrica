@@ -8,8 +8,11 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { Credential } from '../../src/client/credential';
+import type { ClientServices } from '../../src/client/services';
+import { verifyCode } from '../../src/client/sign-in';
 import { clientServices } from '../../src/client/test-transport';
-import { calls } from '../exchanges/calls';
+import { deleteToken } from '../../src/client/tokens';
+import { calls, recordedCode, recordedEmail } from '../exchanges/calls';
 import type { CredentialKind, Exchange } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
 import {
@@ -34,7 +37,15 @@ type Captured = Wire & { decoded: boolean };
 type Credentials = typeof CredentialKind.Type;
 
 /** Sends the client's own call for a route with the given credential, and captures the last exchange on the wire. */
-const send = async (url: string, route: RouteId, token: string | undefined): Promise<Captured> => {
+const send = (url: string, route: RouteId, token: string | undefined) =>
+  sendCall(url, calls[route], token);
+
+/** Sends one of the client's calls with the given credential, and captures the last exchange on the wire. */
+const sendCall = async (
+  url: string,
+  call: Effect.Effect<unknown, unknown, ClientServices>,
+  token: string | undefined,
+): Promise<Captured> => {
   let last: Wire | undefined;
   const capturing: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -51,9 +62,9 @@ const send = async (url: string, route: RouteId, token: string | undefined): Pro
     ),
   });
   const exit = await Effect.runPromiseExit(
-    Effect.provide(calls[route], clientServices(http, { url, credential, os })),
+    Effect.provide(call, clientServices(http, { url, credential, os })),
   );
-  if (last === undefined) throw new Error(`${route}: the client sent no request`);
+  if (last === undefined) throw new Error('the client sent no request');
   // Whether the client decoded the reply, for a row whose criterion is that it decodes.
   return { ...last, decoded: Exit.isSuccess(exit) };
 };
@@ -150,9 +161,26 @@ const toExchange = (
     response: {
       status: captured.response.status,
       contentType: captured.response.headers.get('content-type') ?? '',
-      body: JSON.parse(captured.body),
+      // A reply with no body, such as a 204, is stored as null.
+      body: redact(captured.body === '' ? null : JSON.parse(captured.body)),
     },
   };
+};
+
+/**
+ * The reply as recorded, with credentials and personal data replaced (adr-006 decision 4): a session, a token or its
+ * prefix, and an email address. Everything else is kept as the server sent it.
+ */
+const redact = (value: unknown): unknown => {
+  if (typeof value === 'string')
+    return value
+      .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, 'recorded-session')
+      .replace(/mul_[A-Za-z0-9]+/g, 'mul_')
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'account at the test server');
+  if (Array.isArray(value)) return value.map(redact);
+  if (typeof value === 'object' && value !== null)
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, redact(inner)]));
+  return value;
 };
 
 describe.each([releases.lower, releases.upper])('recording at $tag', (release) => {
@@ -264,6 +292,78 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             !('code' in JSON.parse(scoped.body)),
           'a mul_ token made with scopes ["mcp:read"]',
         );
+
+        // The sign-in routes (adr-014, "Server evidence"), each through the client's own call.
+        const sent = await send(server.url, 'send-code', undefined);
+        await record('OUT-028', sent, 'none', sent.response.status === 200 && sent.decoded);
+        const again = await send(server.url, 'send-code', undefined);
+        await record(
+          'OUT-029',
+          again,
+          'none',
+          again.response.status === 429,
+          'a second code asked for the same email at once',
+        );
+        const wrong = await send(server.url, 'verify-code', undefined);
+        await record(
+          'OUT-031',
+          wrong,
+          'none',
+          server.code !== recordedCode && wrong.response.status === 400,
+          'a code that is not the one the server generated',
+        );
+        const verified = await sendCall(
+          server.url,
+          verifyCode(recordedEmail, server.code),
+          undefined,
+        );
+        await record(
+          'OUT-030',
+          verified,
+          'none',
+          verified.response.status === 200 && verified.decoded,
+          'the code the server generated for the run',
+        );
+        const account = await send(server.url, 'account', signIn);
+        await record(
+          'OUT-026',
+          account,
+          'sign-in token',
+          account.response.status === 200 && account.decoded,
+        );
+        const unknown = await send(server.url, 'account', `mul_${randomBytes(20).toString('hex')}`);
+        await record(
+          'OUT-027',
+          unknown,
+          'invalid mul_ token',
+          unknown.response.status === 401 && unknown.body.includes('invalid token'),
+        );
+        const pasted = await makeToken(server.url, 'withdrawal', {}, signIn);
+        const tokens = await send(server.url, 'tokens', pasted);
+        await record(
+          'OUT-032',
+          tokens,
+          'mul_ token',
+          tokens.response.status === 200 && tokens.decoded,
+        );
+        const own = (JSON.parse(tokens.body) as Array<{ id: string; token_prefix: string }>).filter(
+          ({ token_prefix }) => pasted.startsWith(token_prefix),
+        );
+        const [only] = own;
+        if (own.length === 1 && only !== undefined) {
+          const withdrawn = await sendCall(
+            server.url,
+            deleteToken(Redacted.make(pasted), only.id),
+            pasted,
+          );
+          await record(
+            'OUT-033',
+            withdrawn,
+            'mul_ token',
+            withdrawn.response.status === 204 && withdrawn.decoded,
+            'the one token of the list whose prefix the pasted token starts with',
+          );
+        } else held.push(`OUT-033: ${own.length} tokens match the prefix`);
 
         await server.stopDatabase();
         const down = await send(server.url, 'workspaces', token);

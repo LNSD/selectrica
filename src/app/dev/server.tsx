@@ -2,11 +2,11 @@ import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { Effect, Option } from 'effect';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { type Capabilities, capabilityNames, readCapabilities } from '../../client/capabilities';
-import { appRuntime } from '../../client/runtime';
 import { Server } from '../../client/server';
 import { Text } from '../../design/text';
 import { capabilityLabels, supportedText, tooOldText } from '../../request-state/messages';
 import { isRefreshing, RequestView, useRefreshGate } from '../../request-state/request-view';
+import { appRuntime } from '../../runtime/runtime';
 
 // Development-only proof that a screen runs a client call and shows its states (adr-004 decisions 24 and 26).
 // Remove it when the first feature screen replaces it.

@@ -1,5 +1,7 @@
+import { useAtomValue } from '@effect/atom-react';
 import {
   CommonActions,
+  createNavigationContainerRef,
   createStaticNavigation,
   DarkTheme,
   DefaultTheme,
@@ -15,17 +17,23 @@ import {
   createNativeStackNavigator,
   type NativeStackNavigationOptions,
 } from '@react-navigation/native-stack';
+import { AsyncResult } from 'effect/reactivity';
 import { StatusBar } from 'expo-status-bar';
-import type { ComponentProps, ComponentType } from 'react';
-import { ClientProvider } from '../client/provider';
+import { type ComponentProps, type ComponentType, useEffect, useState } from 'react';
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
+import { ClientProvider } from '../runtime/provider';
+import { promptTitle } from '../sign-in/messages';
+import { promptOpen } from '../sign-in/view';
 import About from './about';
+import Account from './account';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Workspaces from './dev/workspaces';
-import Home from './index';
+import Start from './index';
+import Setup from './setup';
 import SignIn from './sign-in';
+import SignInAgain from './sign-in-again';
 
 // The app's one navigator: a flat native stack, declared here with every screen, its title and its link path
 // (adr-017 decisions 1 and 3). File names under src/app carry no routing meaning.
@@ -65,12 +73,20 @@ const screenOptions = ({
 const inDevelopment = () => __DEV__;
 
 /**
- * Every screen. Until the first sign-in, which a later build adds, home is setup (prd-007). A release build registers
- * no development screen, so a link to one opens home (adr-017 decision 6); the device-test build keeps the catalogue.
+ * Every screen. Home is where a start opens, which hands over at once to setup, sign-in or the account (prd-007,
+ * "Connect and sign in"). A release build registers no development screen, so a link to one opens home (adr-017
+ * decision 6); the device-test build keeps the catalogue.
  */
 const screens = {
-  Home: { screen: Home, options: { title: 'Selectrica' }, linking: '' },
+  Home: { screen: Start, options: { title: 'Selectrica' }, linking: '' },
+  Setup: { screen: Setup, options: { title: 'Selectrica' }, linking: 'setup' },
   SignIn: { screen: SignIn, options: { title: 'Sign in' }, linking: 'sign-in' },
+  SignInAgain: {
+    screen: SignInAgain,
+    options: { title: promptTitle, presentation: 'modal' as const },
+    linking: 'sign-in-again',
+  },
+  Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
   About: { screen: About, options: { title: 'About' }, linking: 'about' },
   ServerCheck: {
     screen: ServerCheck,
@@ -147,7 +163,7 @@ export const NavigationRoot = ({
 }: {
   readonly Navigation: ReturnType<typeof createStaticNavigation>;
   readonly linking: StaticLinking;
-  readonly navigationRef?: NavigationContainerRefWithCurrent<ParamListBase>;
+  readonly navigationRef?: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
 }) => (
   <ThemeProvider>
     <ClientProvider>
@@ -163,15 +179,42 @@ const Themed = ({
 }: {
   readonly Navigation: ReturnType<typeof createStaticNavigation>;
   readonly linking: StaticLinking;
-  readonly navigationRef?: NavigationContainerRefWithCurrent<ParamListBase>;
+  readonly navigationRef?: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
 }) => {
   const theme = navigationTheme(useTheme());
+  // The prompt opens from outside any screen, so the stack is reached through a ref of its own when none is given.
+  const [ownRef] = useState(() => createNavigationContainerRef<ReactNavigation.RootParamList>());
+  const ref = navigationRef ?? ownRef;
   return (
     <>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
-      <Navigation theme={theme} linking={links} ref={navigationRef} />
+      {/* The static navigation's ref is untyped; the ref this app holds is typed by its routes (adr-017 decision 2). */}
+      <Navigation
+        theme={theme}
+        linking={links}
+        ref={ref as unknown as NavigationContainerRefWithCurrent<ParamListBase>}
+      />
+      <PromptHost navigation={ref} />
     </>
   );
+};
+
+/**
+ * Shows the sign-in prompt when the session asks for it: once per refused sign-in, or on "Sign in again"
+ * (adr-004 decision 13). It opens over the current screen, which stays in place beneath it.
+ */
+const PromptHost = ({
+  navigation,
+}: {
+  readonly navigation: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
+}) => {
+  const open = useAtomValue(promptOpen);
+  const asked = AsyncResult.isSuccess(open) && open.value;
+  // Opened once each time the session asks; closing it, by signing in or by Back, ends that ask.
+  useEffect(() => {
+    if (asked && navigation.isReady()) navigation.navigate('SignInAgain');
+  }, [asked, navigation]);
+  return null;
 };
 
 const Navigation = createStaticNavigation(RootStack);

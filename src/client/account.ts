@@ -1,0 +1,83 @@
+import { Effect, Option, Redacted, Schema } from 'effect';
+import { HttpClient, HttpClientRequest } from 'effect/http';
+import { authorizationHeader, read } from './call';
+import { parameters } from './parameters';
+import { Server } from './server';
+
+/**
+ * The signed-in account, as `GET /api/me` and the reply to a code check carry it: only what the app reads. Its `id`
+ * is the server-issued identity data is kept under (adr-014 decision 13).
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const Account = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+});
+export type Account = typeof Account.Type;
+
+/** @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence") */
+const accountPath = '/api/me';
+
+/**
+ * The account a credential belongs to, sent under that credential and not the current one: the check of a pasted
+ * token before it is saved (adr-014 decision 4) and of a withdrawn one. It signals nothing, so a refusal raises no
+ * sign-in prompt.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const readAccountWith = (credential: Redacted.Redacted<string>) =>
+  read(authorizationHeader(HttpClientRequest.get(accountPath), credential), Account);
+
+/**
+ * The session cookie renewal reads and sends (adr-014 decision 3).
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+const sessionCookie = 'multica_auth';
+
+const renewedFrom = (setCookie: string | undefined) =>
+  Option.fromUndefinedOr(
+    setCookie
+      // Folded Set-Cookie headers are joined by commas; split only at a comma that starts the next `name=`, not
+      // at one inside an Expires date.
+      ?.split(/,(?=\s*[^;,=\s]+=)/)
+      .map((cookie) => cookie.trim())
+      .find((cookie) => cookie.startsWith(`${sessionCookie}=`))
+      ?.slice(sessionCookie.length + 1)
+      .split(';')[0]
+      ?.trim(),
+  ).pipe(Option.filter((value) => value !== ''));
+
+/**
+ * Asks the server to renew a session (adr-014 decision 3, adr-004 decision 5): the session goes as the
+ * `multica_auth` cookie on `GET /api/me` only, to the server that issued it, which `issuer` names. A renewed session
+ * comes back as a `Set-Cookie`. Every failure, a refusal included, is none: renewal never ends a session, and the next
+ * ordinary request checks it. It is one attempt within the wait limit, never repeated, and records no failure.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const renewSession = (issuer: string, session: Redacted.Redacted<string>) =>
+  Effect.gen(function* () {
+    const server = yield* (yield* Server).current;
+    if (server.url !== issuer) return Option.none<Redacted.Redacted<string>>();
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.filterStatusOk,
+      HttpClient.withScope,
+    );
+    const request = HttpClientRequest.get(`${issuer}${accountPath}`).pipe(
+      HttpClientRequest.setHeader('Cookie', `${sessionCookie}=${Redacted.value(session)}`),
+    );
+    const response = yield* client.execute(request).pipe(Effect.scoped);
+    return Option.map(
+      Option.filter(
+        renewedFrom(response.headers['set-cookie']),
+        (renewed) => renewed !== Redacted.value(session),
+      ),
+      Redacted.make,
+    );
+  }).pipe(
+    Effect.timeout(parameters.waitLimit),
+    Effect.orElseSucceed(() => Option.none<Redacted.Redacted<string>>()),
+  );

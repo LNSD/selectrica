@@ -12,7 +12,7 @@ import {
   Stream,
 } from 'effect';
 import { TestClock } from 'effect/testing';
-import { Credential, SignInPrompt } from './credential';
+import { Credential } from './credential';
 import {
   backoffDelay,
   LiveConnection,
@@ -29,6 +29,7 @@ import {
   type Answer,
   clientLayer,
   json,
+  recordedRefusals,
   testServerUrl,
   testToken,
   transportFailure,
@@ -61,8 +62,7 @@ const setup = (
     const sockets = fakeSockets();
     const signals = yield* fakeSignals;
     const received: Array<unknown> = [];
-    const prompts = yield* Ref.make(0);
-    const prompt = Layer.succeed(SignInPrompt, { open: Ref.update(prompts, (n) => n + 1) });
+    const refusals = yield* Ref.make<ReadonlyArray<Option.Option<string>>>([]);
     const requests = yield* Ref.make(0);
     const client = clientLayer(
       (request) => {
@@ -71,7 +71,7 @@ const setup = (
       },
       {
         url,
-        prompt,
+        refused: recordedRefusals(refusals),
         credential: Layer.succeed(Credential, { current: Ref.get(token) }),
       },
     );
@@ -141,7 +141,7 @@ const setup = (
       dial,
       accept,
       endWith,
-      prompts: Ref.get(prompts),
+      refusals: Effect.map(Ref.get(refusals), (all) => all.length),
       signOut: Ref.set(token, Option.none()),
       /** Lets wall-clock time pass with no timer firing. */
       suspend: (duration: Duration.Input) =>
@@ -249,7 +249,7 @@ describe('the live connection', () => {
           expect(t.sockets.all.length).toBe(1);
           expect(yield* t.state).toEqual(stopped(reason));
           // Only a refused credential asks the user to sign in again.
-          expect(yield* t.prompts).toBe(reason === 'signed-out' ? 1 : 0);
+          expect(yield* t.refusals).toBe(reason === 'signed-out' ? 1 : 0);
         }).pipe(Effect.scoped),
       );
     }
@@ -343,12 +343,12 @@ describe('the live connection', () => {
         yield* t.dial();
         yield* t.endWith({ error: 'invalid token' });
         expect(yield* t.state).toEqual(stopped('signed-out'));
-        expect(yield* t.prompts).toBe(1);
+        expect(yield* t.refusals).toBe(1);
         yield* t.live.reconnectNow;
         yield* t.live.open('ws-2');
         yield* advance(Duration.minutes(5));
         expect(t.sockets.all.length).toBe(1);
-        expect(yield* t.prompts).toBe(1);
+        expect(yield* t.refusals).toBe(1);
         yield* t.live.signedIn;
         yield* settle;
         expect(t.sockets.all.length).toBe(2);
@@ -465,7 +465,7 @@ describe('the live connection', () => {
             expect(t.sockets.all.length).toBe(4);
           }
           if (expected.state === 'stopped' && expected.reason === 'signed-out')
-            expect(yield* t.prompts).toBe(1);
+            expect(yield* t.refusals).toBe(1);
         }).pipe(jitterAt('high'), Effect.scoped),
       );
     }
@@ -656,7 +656,7 @@ describe('the live connection', () => {
       yield* t.endWith();
       yield* advance(Duration.seconds(1.2));
       expect(yield* t.state).toEqual(stopped('signed-out'));
-      expect(yield* t.prompts).toBe(1);
+      expect(yield* t.refusals).toBe(1);
       yield* advance(Duration.minutes(2));
       expect(t.sockets.all.length).toBe(1);
     }).pipe(jitterAt('high'), Effect.scoped),

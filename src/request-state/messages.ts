@@ -58,6 +58,11 @@ export const failureMessage = (failure: Failure): FailureMessage => {
       return { what: 'The server had a problem.', next: 'Try again.' };
     case 'unreadable':
       return { what: "The server's reply could not be read.", next: 'Try again.' };
+    case 'sign-in-unreadable':
+      return {
+        what: 'Your sign-in could not be read on this phone. Nothing was sent.',
+        next: 'You are still signed in. Try again.',
+      };
     case 'too-many-requests':
       return {
         what: 'The server refused: too many requests.',

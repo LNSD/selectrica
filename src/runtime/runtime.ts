@@ -1,0 +1,56 @@
+import { Layer } from 'effect';
+import type { KeyValueStore } from 'effect/persistence';
+import { Atom } from 'effect/reactivity';
+import { devServerUrl } from '../client/dev-server';
+import { identityLayer, noRedirectLayer, signalsLayer } from '../client/device';
+import * as LastFailure from '../client/last-failure';
+import * as Server from '../client/server';
+import type { AppClient, ClientServices } from '../client/services';
+import * as Transport from '../client/transport';
+import * as DeviceSecrets from '../environment/device-secrets';
+import * as DeviceStore from '../environment/device-store';
+import * as Environments from '../environment/environments';
+import type { SecretStore } from '../environment/secrets';
+import * as Session from '../sign-in/session';
+
+/** Everything a screen reaches: the client's services, app storage, the servers kept in it and the session. */
+export type AppServices =
+  | AppClient
+  | ClientServices
+  | KeyValueStore.KeyValueStore
+  | Environments.Environments
+  | Session.Session;
+
+/** The client's services over `fetch`, as the app runs them. */
+export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
+  Transport.layer.pipe(Layer.provide(identityLayer)),
+  // Multica Cloud in a release build, until a stored server is read; see devServerUrl.
+  Server.layer(devServerUrl),
+  LastFailure.layer,
+  noRedirectLayer,
+  signalsLayer,
+);
+
+/**
+ * The app's services from the client's, app storage and the protected store: the servers kept on the phone, and the
+ * session on the active one, which supplies the credential (adr-014 decision 1).
+ */
+export const appServices = (
+  client: Layer.Layer<AppClient>,
+  store: Layer.Layer<KeyValueStore.KeyValueStore>,
+  secrets: Layer.Layer<SecretStore>,
+): Layer.Layer<AppServices> =>
+  Session.layer.pipe(
+    Layer.provideMerge(Environments.layer),
+    Layer.provideMerge(Layer.mergeAll(client, store, secrets)),
+    Layer.orDie,
+  );
+
+/**
+ * The one runtime every screen's client call runs on, built once per atom registry (adr-004 decision 24). It is
+ * kept alive: the client's state, such as the current server, outlives every screen, and only the screen's own
+ * reads stop when it leaves.
+ */
+export const appRuntime = Atom.runtime(
+  appServices(liveClient, DeviceStore.layer, DeviceSecrets.layer),
+).pipe(Atom.keepAlive);

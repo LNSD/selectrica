@@ -1,21 +1,23 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Text } from 'react-native';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Pager } from '../../src/client/paging';
-import { pagedList } from '../../src/client/paging-atoms';
 import { parameters } from '../../src/client/parameters';
-import { ClientServicesContext } from '../../src/client/provider';
-import { type Answer, clientLayer, json } from '../../src/client/test-transport';
+import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
 import { PagedFlatList } from '../../src/request-state/paged-list';
+import { pagedList } from '../../src/runtime/paging-atoms';
+import { ClientServicesContext } from '../../src/runtime/provider';
 import { cursorPager, type Item, offsetPager } from './fixtures/paging-styles';
 import { renderApp } from './render-app';
+import { signedIn } from './signed-in';
 
 // SC-008, FR-039, FR-041 and FR-084 over the two test-only adapters of SEL-114.
 
 const stub = { answer: (() => Effect.never) as Answer, requests: 0 };
-const stubClient = clientLayer((request) => {
+const stubClient = appClientLayer((request) => {
   stub.requests += 1;
   return stub.answer(request);
 });
@@ -73,11 +75,15 @@ const refreshing = () => screen.getByTestId('list').parent?.props.refreshing;
 const param = (request: Parameters<Answer>[0], name: string) =>
   request.urlParams.params.find(([key]) => key === name)?.[1];
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
   stub.requests = 0;
+  await AsyncStorage.clear();
 });
+
+// The lists need a signed-in account; signing in is tested on its own.
+beforeEach(() => signedIn());
 
 describe('a long list', () => {
   test.each(['offset', 'cursor'] as const)(

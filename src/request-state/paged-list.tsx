@@ -10,13 +10,13 @@ import {
   View,
 } from 'react-native';
 import { isRefreshing, type ListEnd, refreshOverItems } from '../client/paging';
-import type { PagedListAtoms } from '../client/paging-atoms';
 import { parameters } from '../client/parameters';
 import { useAnnounce } from '../design/announce';
 import { Waiting } from '../design/busy';
 import { space } from '../design/space';
 import { Text } from '../design/text';
 import { useTheme } from '../design/theme';
+import type { PagedListAtoms } from '../runtime/paging-atoms';
 import { emptyText, listEndText, loadingMoreText, loadingText } from './messages';
 import { FailureNotice } from './request-view';
 

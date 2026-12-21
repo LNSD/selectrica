@@ -1,0 +1,39 @@
+import { Schema } from 'effect';
+import { HttpClientRequest } from 'effect/http';
+import { Account } from './account';
+import { send } from './call';
+
+/**
+ * Asks the server to email a sign-in code (adr-014 decision 2). It is sent once: a second request within the server's
+ * wait is refused as too many requests.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const sendCode = (email: string) =>
+  send(
+    HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/send-code'), { email }),
+    'none',
+    {
+      userEntered: true,
+    },
+  );
+
+/**
+ * The reply to a code check: the session as `token`, and the account it signs in.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+const SignedIn = Schema.Struct({ token: Schema.String, user: Account });
+
+/**
+ * Checks an emailed code and returns the session it opens and its account (adr-014 decision 2). A wrong or expired
+ * code is refused as not accepted, with change it and try again as its next step.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const verifyCode = (email: string, code: string) =>
+  send(
+    HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/verify-code'), { email, code }),
+    SignedIn,
+    { userEntered: true },
+  );

@@ -19,7 +19,7 @@ import {
   environmentPrefix,
   type Records,
   records,
-  type StorageFailure,
+  StorageFailure,
 } from './record';
 import { type SecretFailure, SecretStore } from './secrets';
 
@@ -32,8 +32,21 @@ export interface Stamp {
   readonly account?: { readonly id: string; readonly workspace?: string };
 }
 
+/**
+ * How a sign-in was made: a session returned for an emailed code, which is renewed, or a pasted personal access token,
+ * which is not and is withdrawn at sign-out (adr-014 decisions 2 to 5 and 11).
+ */
+export const SignInKind = Schema.Literals(['session', 'token']);
+export type SignInKind = typeof SignInKind.Type;
+
+/** What is known of a sign-in besides its secret: how it was made and the server-issued account it signs in. */
+export interface SignInDetails {
+  readonly kind: SignInKind;
+  readonly account: string;
+}
+
 /** A sign-in on a server and its credential, read from the protected store. */
-export interface SignIn {
+export interface SignIn extends SignInDetails {
   readonly id: string;
   readonly secret: Redacted.Redacted<string>;
 }
@@ -67,7 +80,30 @@ export class Environments extends Context.Service<
     readonly signIn: (
       environment: EnvironmentKey,
       secret: Redacted.Redacted<string>,
+      details: SignInDetails,
     ) => Effect.Effect<Option.Option<string>, StorageFailure | SecretFailure>;
+    /**
+     * Replaces the secret of a renewed session, only while `signIn` is still the server's sign-in; the sign-in keeps
+     * its ID (adr-014 decisions 3 and 14). Returns whether it was saved.
+     */
+    readonly renew: (
+      environment: EnvironmentKey,
+      signIn: string,
+      secret: Redacted.Redacted<string>,
+    ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
+    /**
+     * Ends `signIn`, if it is still the server's sign-in: its reference first, so it is never read again, then its
+     * secret (adr-014 decisions 11 and 12). Data stored under its account stays. Returns whether it was ended.
+     */
+    readonly endSignIn: (
+      environment: EnvironmentKey,
+      signIn: string,
+    ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
+    /** Removes everything stored for an account on a server (adr-014 decisions 11 and 13). */
+    readonly clearAccount: (
+      environment: EnvironmentKey,
+      account: string,
+    ) => Effect.Effect<void, StorageFailure>;
     /**
      * The server's sign-in: none when signed out or when its secret is missing, which opens signed-out recovery. A
      * failed read of the protected store fails and leaves the sign-in saved; the caller shows dated data, withholds
@@ -103,7 +139,13 @@ type Index = typeof Index.Type;
 const emptyIndex: Index = { active: Option.none(), pending: Option.none(), retiring: [] };
 const indexKey = 'environments';
 
-const SignInReference = Schema.Struct({ id: Schema.String });
+// `kind` and `account` arrived after the first format, which only setup could write and never did; a reference
+// without them is read as a sign-in that cannot be used, so it opens signed-out recovery.
+const SignInReference = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.optionalKey(SignInKind),
+  account: Schema.optionalKey(Schema.String),
+});
 const signInKey = (environment: EnvironmentKey) => `${environmentPrefix(environment)}sign-in`;
 /** Binds a secret to its server and sign-in (decision 1). */
 const secretId = (environment: EnvironmentKey, signIn: string) => `${environment}/${signIn}`;
@@ -118,6 +160,8 @@ const stampPrefix = ({ environment, account }: Stamp) =>
   environmentPrefix(environment) +
   (account === undefined ? '' : `account/${account.id}/`) +
   (account?.workspace === undefined ? '' : `workspace/${account.workspace}/`);
+
+const storageFailure = (cause: unknown) => new StorageFailure({ cause });
 
 const retiringWith = (current: Index, environment: Option.Option<Environment>) =>
   Option.match(environment, {
@@ -241,24 +285,49 @@ export const layer = Layer.effect(
           yield* cleanUp;
         }),
       ),
-      signIn: (environment, secret) =>
+      signIn: (environment, secret, details) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
             if (!isActiveOrStaged(environment, yield* Ref.get(index))) return Option.none();
             const id = yield* randomName;
             yield* secrets.set(secretId(environment, id), secret);
-            yield* signIns.set(signInKey(environment), { id });
+            yield* signIns.set(signInKey(environment), { id, ...details });
             yield* discardOrphans;
             return Option.some(id);
           }),
         ),
+      renew: (environment, signIn, secret) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            if (!isActiveOrStaged(environment, yield* Ref.get(index))) return false;
+            const reference = yield* signIns.get(signInKey(environment));
+            if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
+            yield* secrets.set(secretId(environment, signIn), secret);
+            return true;
+          }),
+        ),
+      endSignIn: (environment, signIn) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const reference = yield* signIns.get(signInKey(environment));
+            if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
+            yield* signIns.remove(signInKey(environment));
+            yield* secrets.remove(secretId(environment, signIn));
+            return true;
+          }),
+        ),
+      clearAccount: (environment, account) =>
+        store
+          .clearPrefix(stampPrefix({ environment, account: { id: account } }))
+          .pipe(Effect.mapError(storageFailure)),
       signedIn: (environment) =>
         Effect.gen(function* () {
           const reference = yield* signIns.get(signInKey(environment));
           if (Option.isNone(reference)) return Option.none();
-          const { id } = reference.value;
+          const { id, kind, account } = reference.value;
+          if (kind === undefined || account === undefined) return Option.none();
           const secret = yield* secrets.get(secretId(environment, id));
-          return Option.map(secret, (value): SignIn => ({ id, secret: value }));
+          return Option.map(secret, (value): SignIn => ({ id, kind, account, secret: value }));
         }),
       records: (stamp, schema) => {
         const filed = records(KeyValueStore.prefix(store, stampPrefix(stamp)), schema);

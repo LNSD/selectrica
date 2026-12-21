@@ -161,7 +161,7 @@ check-claim *EXTRA_FLAGS:
 record-exchanges *EXTRA_FLAGS:
     pnpm exec vitest run --project record {{EXTRA_FLAGS}}
 
-# Check the workspace list, GET /api/config and the screen-reader pass against a disposable self-hosted server on this
+# Check setup, sign-in, the workspace list, GET /api/config and the screen-reader pass against a disposable self-hosted server on this
 # worktree's emulator, with TalkBack on (vitest, device project). Needs the Android shell, `just android-start` and
 # `just android-build debug`. Started by hand, never in CI; the evidence is under .android-target/run/self-hosted/.
 # Uses DOCKER_HOST when set; otherwise it serves the dev shell's Podman on a socket of its own for the run.

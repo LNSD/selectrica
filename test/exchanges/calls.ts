@@ -1,9 +1,28 @@
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
+import { readAccountWith } from '../../src/client/account';
 import { readCapabilities } from '../../src/client/capabilities';
+import { Credential } from '../../src/client/credential';
 import { Server } from '../../src/client/server';
+import { sendCode, verifyCode } from '../../src/client/sign-in';
+import { deleteToken, listTokens } from '../../src/client/tokens';
 import { readWorkspaces } from '../../src/client/workspaces';
 import { readReadiness } from '../../src/setup/check';
 import type { RouteCalls } from './check';
+
+/** The email and code the sign-in calls are built with; the stored exchange keeps neither. */
+export const recordedEmail = 'account@example.test';
+export const recordedCode = '000000';
+/** The token ID the withdrawal call names; the stored exchange keeps the server's. */
+export const recordedTokenId = 'recorded-token';
+
+/** Runs a call that is sent under an explicit credential, with the credential the exchange names. */
+const underCredential = <A, E, R>(
+  call: (credential: Parameters<typeof readAccountWith>[0]) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const credential = yield* (yield* Credential).current.pipe(Effect.orDie);
+    return yield* call(Option.getOrThrow(credential));
+  });
 
 /** The client's own call for each route, as the app makes it. */
 export const calls: RouteCalls = {
@@ -13,4 +32,9 @@ export const calls: RouteCalls = {
   readiness: Effect.gen(function* () {
     return yield* readReadiness((yield* (yield* Server).current).url);
   }),
+  account: underCredential(readAccountWith),
+  'send-code': sendCode(recordedEmail),
+  'verify-code': verifyCode(recordedEmail, recordedCode),
+  tokens: underCredential(listTokens),
+  'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
 };
