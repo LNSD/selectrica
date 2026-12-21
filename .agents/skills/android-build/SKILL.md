@@ -14,9 +14,10 @@ APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
 
 ## Finish editing first
 
-Finish editing, and commit, before `android-build`. The build record holds a fingerprint of the commit, the diff
-and every untracked file Git does not ignore, so any edit after the build, including one made while it runs, makes
-the APK stale. `android-install`, `android-test` and `android-self-hosted` then refuse it with a message like:
+Finish editing source before `android-build`: an edit that can change the app after the build, including one made
+while it runs, makes the APK stale. Every edit counts except one to documents, skills, CI workflows, tests, Markdown,
+or lint, test and editor config; committing does not count either. The exact list is `android-source-fingerprint`
+in the `justfile`. `android-install`, `android-test` and `android-self-hosted` refuse a stale APK with a message like:
 
 ```text
 android-install: dist/android/selectrica-release.apk was built from <revision> (dirty: true), not from this source; run: just android-build release
