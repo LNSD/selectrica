@@ -1,4 +1,5 @@
-// The app against a disposable self-hosted Multica server, on this worktree's Android emulator with TalkBack on: the
+// The app against a disposable self-hosted Multica server, on this worktree's Android emulator: setup and sign-in with
+// a pasted token at the largest text size, the sign-in prompt after a refused credential, then with TalkBack on the
 // workspace list end to end (prd-003 SC-002, the self-hosted half), `GET /api/config` from a default build
 // (adr-004 DEF-003) and the screen-reader pass for the request states (SC-007, NFR-003). Started by hand with
 // `just android-self-hosted`; it needs the Android shell, a booted emulator (`just android-start`), a debug build of
@@ -22,8 +23,10 @@ import {
   loadingText,
   refreshingText,
 } from '../../src/request-state/messages';
+import { notAToken, promptIntro, signOutLabel } from '../../src/sign-in/messages';
 import {
   type BoundServer,
+  get,
   makeToken,
   makeWorkspace,
   signInAccount,
@@ -81,7 +84,7 @@ const talkBackSettle = 3000;
  */
 const waitForText = async (text: string, timeoutMs = 60_000) => {
   const until = Date.now() + timeoutMs;
-  const escaped = text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  const escaped = xmlEscape(text);
   try {
     while (Date.now() < until) {
       if (adb('exec-out', 'uiautomator', 'dump', '/dev/tty').includes(`text="${escaped}"`)) return;
@@ -92,6 +95,67 @@ const waitForText = async (text: string, timeoutMs = 60_000) => {
     await sleep(talkBackSettle);
   }
 };
+
+const xmlEscape = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+/**
+ * Closes the on-screen keyboard when it is open, so a tap reaches the screen beneath it rather than a key. Back only
+ * closes the keyboard then; with no keyboard it would leave the screen, so it is sent only while one is shown.
+ */
+const hideKeyboard = async () => {
+  if (!shell('dumpsys input_method').includes('mInputShown=true')) return;
+  shell('input keyevent KEYCODE_BACK');
+  await sleep(500);
+};
+
+/** Taps the first element whose text or accessible name is `text`, scrolling until it is on the screen. */
+const tap = async (text: string, timeoutMs = 60_000) => {
+  const until = Date.now() + timeoutMs;
+  await hideKeyboard();
+  const quoted = xmlEscape(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // The accessible name first: a field's visible label is a separate element above the box that takes input.
+  const patterns = ['content-desc', 'text'].map(
+    (attribute) =>
+      new RegExp(
+        `<node\\b[^>]*?${attribute}="${quoted}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+      ),
+  );
+  while (Date.now() < until) {
+    const tree = adb('exec-out', 'uiautomator', 'dump', '/dev/tty');
+    const match = patterns.map((pattern) => pattern.exec(tree)).find((found) => found !== null);
+    if (match) {
+      const [x1, y1, x2, y2] = match.slice(1).map(Number);
+      shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`);
+      await sleep(500);
+      return;
+    }
+    // At the largest text size a control can sit below the fold: scroll the screen up a little and look again.
+    shell('input swipe 540 1600 540 900 300');
+    await sleep(500);
+  }
+  writeFileSync(
+    join(evidence, 'untappable.xml'),
+    adb('exec-out', 'uiautomator', 'dump', '/dev/tty'),
+  );
+  writeFileSync(
+    join(evidence, 'untappable.png'),
+    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p']),
+  );
+  throw new Error(`"${text}" could not be tapped within ${timeoutMs / 1000}s`);
+};
+
+/** Types into the focused field, after emptying it. */
+const typeText = async (text: string) => {
+  shell('input keycombination 113 29');
+  shell('input keyevent 67');
+  shell(`input text '${text}'`);
+  await sleep(500);
+};
+
+/** Cold-launches the app where a start opens. */
+const launch = () =>
+  shell(`am start -W -S -a android.intent.action.VIEW -d selectrica:// ${appId}`);
 
 /** Keeps the step's screen and what TalkBack spoke during it, and returns the utterances. */
 const keep = (step: string) => {
@@ -179,6 +243,7 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
   let server: BoundServer | undefined;
   let signIn: string;
   let token: string;
+  let serverAddress: string;
 
   /** Runs `step` with the backend frozen, so the app's request waits unanswered, and thaws it after. */
   const whilePaused = async <A>(step: () => Promise<A>) => {
@@ -210,16 +275,12 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
     adb('reverse', `tcp:${serverPort}`, `tcp:${serverPort}`);
     adb('reverse', 'tcp:8081', `tcp:${metroPort}`);
 
-    // The app reaches the server and signs its requests through the development variables, bundled by Metro.
+    serverAddress = `http://localhost:${serverPort}`;
+    // The app is bundled by Metro; the person names the server in setup and signs in with the token.
     metro = spawn('pnpm', ['exec', 'expo', 'start', '--port', metroPort, '--clear'], {
       detached: true,
       stdio: 'ignore',
-      env: {
-        ...process.env,
-        CI: '1',
-        EXPO_PUBLIC_MULTICA_DEV_SERVER_URL: `http://localhost:${serverPort}`,
-        EXPO_PUBLIC_MULTICA_DEV_TOKEN: token,
-      },
+      env: { ...process.env, CI: '1' },
     });
     for (let tries = 0; ; tries++) {
       const status = await fetch(`http://localhost:${metroPort}/status`).then(
@@ -240,14 +301,16 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
       `pm clear-permission-flags ${appId} android.permission.ACCESS_LOCAL_NETWORK user-set user-fixed`,
     );
     shell(`pm grant ${appId} android.permission.ACCESS_LOCAL_NETWORK`);
+    // A fresh install's state: no server and no sign-in from an earlier run.
+    shell(`pm clear ${appId}`);
+    shell(`pm grant ${appId} android.permission.ACCESS_LOCAL_NETWORK`);
     writeAppPreferences('    <string name="debug_http_host">localhost:8081</string>\n');
-
-    await startTalkBack();
   }, setupTimeout);
 
   afterAll(async () => {
     if (serial) {
       try {
+        shell('settings put system font_scale 1.0');
         stopTalkBack();
         adb('reverse', '--remove-all');
       } catch {}
@@ -256,6 +319,75 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
     await server?.stop();
     console.log(`evidence: ${evidence}`);
   }, setupTimeout);
+
+  it(
+    'connects in setup and refuses a token without its prefix, at the largest text size',
+    async () => {
+      // The largest text size Android's settings offer.
+      shell('settings put system font_scale 2.0');
+      launch();
+      await tap('Server address');
+      await typeText(serverAddress);
+      await tap('Continue');
+      await waitForText(`Sign in to ${serverAddress}`);
+      keep('sign-in');
+      await tap('Use a personal access token instead');
+      await tap('Personal access token');
+      await typeText('not-a-token');
+      await tap('Sign in');
+      await waitForText(notAToken.what);
+      keep('token-refused-locally');
+    },
+    stepTimeout,
+  );
+
+  it(
+    'signs in with a pasted token, at the largest text size',
+    async () => {
+      await tap('Personal access token');
+      await typeText(token);
+      await tap('Sign in');
+      await waitForText(signOutLabel);
+      keep('signed-in');
+    },
+    stepTimeout,
+  );
+
+  it(
+    'offers sign-in when the server refuses the credential, and returns to the screen',
+    async () => {
+      if (!server) throw new Error('no server');
+      shell('settings put system font_scale 1.0');
+      openWorkspaces();
+      await waitForText(emptyText);
+      // The token is withdrawn on the server, as from the web app; the next refresh is refused.
+      const tokens = (await get(server.url, '/api/tokens', signIn)) as Array<{ id: string }>;
+      for (const { id } of tokens)
+        await fetch(`${server.url}/api/tokens/${id}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${signIn}` },
+        });
+      pullToRefresh();
+      await waitForText(promptIntro);
+      keep('prompt');
+      token = await makeToken(server.url, 'device check again', {}, signIn);
+      await tap('Use a personal access token instead');
+      await tap('Personal access token');
+      await typeText(token);
+      await tap('Sign in');
+      await waitForText(emptyText);
+      keep('signed-in-again');
+    },
+    stepTimeout,
+  );
+
+  it(
+    'turns TalkBack on',
+    async () => {
+      await startTalkBack();
+    },
+    setupTimeout,
+  );
 
   it('reads GET /api/config from the default build (DEF-003)', async () => {
     if (!server) throw new Error('no server');

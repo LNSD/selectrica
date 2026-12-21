@@ -20,8 +20,8 @@ import { Socket } from 'effect/socket';
 import { Credential, RefusedCredential } from './credential';
 import { accessNotAllowedCode, accountDeletedCode, type Failure } from './failure';
 import { parameters } from './parameters';
-import type { ClientServices } from './runtime';
 import { Server } from './server';
+import type { ClientServices } from './services';
 import { appMoves, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
 import { readWorkspaces } from './workspaces';
@@ -398,7 +398,13 @@ export const layer = Layer.effect(
         let attempt = 0;
         let endsBeforeAck = 0;
         while (true) {
-          const sentUnder = yield* credential.current;
+          const read = yield* Effect.option(credential.current);
+          // A credential the phone cannot read is kept; the connection waits and reads it again (adr-014 decision 1).
+          if (Option.isNone(read)) {
+            yield* Effect.sleep(parameters.backoff.first);
+            continue;
+          }
+          const sentUnder = read.value;
           if (Option.isNone(sentUnder)) {
             // Signalled before the stop, so an interruption after the stop cannot lose the prompt.
             yield* refused.signal(sentUnder);

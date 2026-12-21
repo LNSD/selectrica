@@ -77,8 +77,9 @@ command. Compare the `build` and `outcome` in the two `summary.json` files.
 ## Check against a self-hosted server
 
 `android-self-hosted` runs the app on this worktree's emulator against a disposable Multica server on the same
-machine, with TalkBack on. It checks `GET /api/config` from the server's default build, the workspace list end to
-end, and that TalkBack speaks the loading, refreshing and failure states.
+machine, with TalkBack on. It checks setup and sign-in with a pasted token, the sign-in prompt after a refused
+credential, `GET /api/config` from the server's default build, the workspace list end to end, and that TalkBack
+speaks the loading, refreshing and failure states.
 
 ```bash
 nix develop .#android -c just android-start
@@ -86,10 +87,10 @@ nix develop .#android -c just android-build debug
 nix develop .#android -c just android-self-hosted
 ```
 
-It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro
-with that server and the account's token in the development variables `EXPO_PUBLIC_MULTICA_DEV_SERVER_URL` and
-`EXPO_PUBLIC_MULTICA_DEV_TOKEN`. It needs the emulator, not a physical device: it turns on the emulator's root shell
-to read what TalkBack speaks. It stops the server, Metro and TalkBack when it ends. It never runs in CI.
+It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro.
+The journey names that server in setup and signs in by pasting the account's token, at the largest text size, then
+withdraws the token on the server to check the sign-in prompt. It needs the emulator, not a physical device: it
+turns on the emulator's root shell to read what TalkBack speaks. It stops the server, Metro and TalkBack when it ends. It never runs in CI.
 
 Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot and the
 utterances TalkBack spoke for each step, and the server's config reply. Neither holds the token.

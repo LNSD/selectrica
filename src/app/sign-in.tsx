@@ -1,37 +1,52 @@
 import { useAtomValue } from '@effect/atom-react';
-import { Effect } from 'effect';
+import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { AsyncResult } from 'effect/reactivity';
 import { ScrollView, StyleSheet } from 'react-native';
-import { appRuntime } from '../client/runtime';
-import { Server } from '../client/server';
 import { Message } from '../design/message';
+import { NavigationRow } from '../design/rows';
 import { space } from '../design/space';
 import { Text } from '../design/text';
 import { notEncryptedText } from '../setup/messages';
-
-const current = appRuntime.atom(
-  Effect.gen(function* () {
-    return (yield* (yield* Server).current).url;
-  }),
-);
+import { SignInForm } from '../sign-in/form';
+import { otherServerLabel, signedOutDone, signInTo, tokenMayWork } from '../sign-in/messages';
+import type { Withdrawal } from '../sign-in/session';
+import { sessionView } from '../sign-in/view';
 
 /**
- * Where setup hands over: the server the client is now on. Signing in arrives in a later build; Back returns to
- * setup with the choice as it was.
+ * Signing in to the server setup remembered, or the one kept after signing out. Back returns to setup with the
+ * choice as it was; after signing out, "Choose another server" opens setup. `withdrawal` is set by signing out:
+ * whether a pasted token's withdrawal was confirmed (adr-014 decision 11).
  */
-export default function SignIn() {
-  const url = useAtomValue(current);
+export default function SignIn({
+  route,
+}: StaticScreenProps<{ readonly withdrawal?: Withdrawal } | undefined>) {
+  const navigation = useNavigation();
+  const view = useAtomValue(sessionView);
+  const withdrawal = route.params?.withdrawal;
+  const url =
+    AsyncResult.isSuccess(view) && view.value.status !== 'none' ? view.value.url : undefined;
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      {AsyncResult.isSuccess(url) ? (
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {url === undefined ? null : (
         <>
-          <Text variant="heading">{`Sign in to ${url.value}`}</Text>
-          {url.value.startsWith('http:') ? (
+          {withdrawal === 'unconfirmed' ? (
+            <Message kind="warning" title={tokenMayWork.what} body={tokenMayWork.next} />
+          ) : withdrawal === undefined ? null : (
+            <Message kind="notice" body={signedOutDone} />
+          )}
+          <Text variant="heading">{signInTo(url)}</Text>
+          {url.startsWith('http:') ? (
             <Message kind="warning" title={notEncryptedText.title} body={notEncryptedText.body} />
           ) : null}
-          <Text>Signing in comes in the next build. Go back to choose another server.</Text>
+          <SignInForm
+            // Signed in, nothing before it applies: Back from the account never returns to setup or a blank start.
+            onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Account' }] })}
+          />
+          {navigation.canGoBack() ? null : (
+            <NavigationRow title={otherServerLabel} onPress={() => navigation.navigate('Setup')} />
+          )}
         </>
-      ) : null}
+      )}
     </ScrollView>
   );
 }

@@ -10,6 +10,7 @@ import { Button } from '../design/button';
 import { Message } from '../design/message';
 import { space } from '../design/space';
 import { Text } from '../design/text';
+import { useRetryOnSignIn } from '../sign-in/view';
 import {
   emptyText,
   failureMessage,
@@ -131,6 +132,7 @@ export const RequestView = <A,>({
   const failure = shownFailure(result);
   const loading = Option.isNone(content) && failure === undefined;
   const refreshing = isRefreshing(result);
+  useRetryOnSignIn(failure?.kind === 'signed-out', gate.refreshUnlessWaiting);
 
   useAnnounce(
     loading ? loadingText : refreshing ? refreshingText : undefined,

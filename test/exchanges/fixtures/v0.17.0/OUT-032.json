@@ -1,0 +1,73 @@
+{
+  "outcome": "OUT-032",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-21T16:00:51.231Z",
+  "inputs": {
+    "os": "android",
+    "credential": "mul_ token"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/tokens",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "37611c98-be44-4a26-be0d-cf59b301c1b0",
+        "name": "withdrawal",
+        "token_prefix": "mul_",
+        "scopes": ["full"],
+        "workspace_id": null,
+        "expires_at": null,
+        "last_used_at": null,
+        "created_at": "2026-12-21T16:00:51Z"
+      },
+      {
+        "id": "980d86fb-352d-4c3e-aa9d-69a25d838321",
+        "name": "recording",
+        "token_prefix": "mul_",
+        "scopes": ["mcp:read"],
+        "workspace_id": null,
+        "expires_at": null,
+        "last_used_at": "2026-12-21T16:00:51Z",
+        "created_at": "2026-12-21T16:00:51Z"
+      },
+      {
+        "id": "ca8f87eb-f679-4646-ade6-66893809c3c9",
+        "name": "recording",
+        "token_prefix": "mul_",
+        "scopes": ["full"],
+        "workspace_id": "c9ec7857-5588-4cc1-9245-a3a0125866f4",
+        "workspace_slug": "rec-21f39e45",
+        "workspace_name": "Recording workspace",
+        "expires_at": null,
+        "last_used_at": "2026-12-21T16:00:51Z",
+        "created_at": "2026-12-21T16:00:51Z"
+      },
+      {
+        "id": "9664f9cf-b55f-4727-92ad-25025cdb1a52",
+        "name": "recording",
+        "token_prefix": "mul_",
+        "scopes": ["full"],
+        "workspace_id": null,
+        "expires_at": null,
+        "last_used_at": "2026-12-21T16:00:51Z",
+        "created_at": "2026-12-21T16:00:51Z"
+      }
+    ]
+  }
+}

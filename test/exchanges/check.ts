@@ -6,7 +6,7 @@ import { TestClock } from 'effect/testing';
 import { Credential } from '../../src/client/credential';
 import type { ClientFailure } from '../../src/client/failure';
 import { parameters } from '../../src/client/parameters';
-import type { ClientServices } from '../../src/client/runtime';
+import type { ClientServices } from '../../src/client/services';
 import { clientLayer, fixedCredential } from '../../src/client/test-transport';
 import { isUnreadable } from '../../src/client/tolerant';
 import type { Exchange } from './exchange';
@@ -14,6 +14,7 @@ import {
   type ComparedHeader,
   comparedHeaders,
   type Outcome,
+  onRoute,
   type RouteId,
   routes,
 } from './outcomes';
@@ -46,7 +47,10 @@ const replay = (exchange: Exchange, call: Effect.Effect<unknown, ClientFailure, 
     const layer = clientLayer(
       (request) => {
         sent = request;
-        return new Response(JSON.stringify(exchange.response.body), {
+        // A reply stored with no body, such as a 204, is replayed with none.
+        const body =
+          exchange.response.body === null ? null : JSON.stringify(exchange.response.body);
+        return new Response(body, {
           status: exchange.response.status,
           headers: { 'content-type': exchange.response.contentType },
         });
@@ -80,6 +84,7 @@ const expectedHeader = (exchange: Exchange, header: ComparedHeader) => {
 
 const compareRequest = (
   exchange: Exchange,
+  template: string,
   request: HttpClientRequest.HttpClientRequest | undefined,
 ) => {
   if (request === undefined) return ['the client sent no request'];
@@ -88,8 +93,11 @@ const compareRequest = (
   const query = UrlParams.toString(request.urlParams);
   if (request.method !== exchange.request.method)
     problems.push(`method ${request.method}, recorded ${exchange.request.method}`);
-  if (url.pathname !== exchange.request.path)
-    problems.push(`path ${url.pathname}, recorded ${exchange.request.path}`);
+  // A path with an identifier carries the one the client was given, not the recorded one: both must be the route's.
+  const samePath = template.includes('{id}')
+    ? onRoute(url.pathname, template)
+    : url.pathname === exchange.request.path;
+  if (!samePath) problems.push(`path ${url.pathname}, recorded ${exchange.request.path}`);
   if (query !== exchange.request.query)
     problems.push(`query "${query}", recorded "${exchange.request.query}"`);
   for (const header of comparedHeaders) {
@@ -167,7 +175,7 @@ export const check = (
             `${where}: names ${exchange.release.tag} ${exchange.release.sha}, not ${release.tag} ${release.sha}`,
           );
         const route = routes[outcome.route];
-        if (exchange.request.method !== route.method || exchange.request.path !== route.path)
+        if (exchange.request.method !== route.method || !onRoute(exchange.request.path, route.path))
           problems.push(
             `${where}: recorded for ${exchange.request.method} ${exchange.request.path}, not ${route.method} ${route.path}`,
           );
@@ -176,7 +184,7 @@ export const check = (
           if (pattern.test(text)) problems.push(`${where}: holds ${what}`);
         const { request, exit } = yield* replay(exchange, calls[outcome.route]);
         for (const problem of [
-          ...compareRequest(exchange, request),
+          ...compareRequest(exchange, route.path, request),
           ...compareResult(outcome, exit),
         ])
           problems.push(`${where}: ${problem}`);

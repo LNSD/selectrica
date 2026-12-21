@@ -77,6 +77,11 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
    (decision 18). Obtaining the credential and choosing the workspace belong to the features that own them.
    Neither `GET /api/config` nor `GET /api/workspaces` carries `X-Workspace-ID`, even with a workspace chosen
    (decision 30, Proposed).
+   Two kinds of request carry another credential (adr-014 decisions 3, 4 and 11). Renewal sends a code session
+   as the `multica_auth` cookie on `GET /api/me` only, to the server that issued it, with no `Authorization`. The
+   check of a pasted token before it is saved, and its withdrawal at sign-out, send that token as the bearer
+   credential instead of the current one, and signal nothing to the sign-in service. The transport sends no
+   cookie from the platform's store and keeps none it is sent, so no session lives outside the protected store.
 6. **The client's work runs in a scope owned by the current server**. Requests are made through
    `HttpClient.withScope` on that scope. When the user changes server, the scope closes: pending requests and
    open bodies are aborted, and a request issued after the close is aborted before it starts (Contract). The
@@ -278,6 +283,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       sign-in service, stamped with the credential they were sent under. A signal stamped with a credential that is
       no longer current, such as a late 401 to a request sent before the user signed in again, is ignored. Signals
       for the current credential that arrive while a prompt is pending join it, so the user is asked once.
+    - **A refusal of the current credential ends its sign-in** (adr-014 decision 12). The credential is removed,
+      the account's copy stays readable, and the prompt is offered once for that sign-in. A request sent after
+      that carries no credential, shows the signed-out failure and raises no prompt by itself. Renewal keeps the
+      sign-in's ID and replaces its secret (adr-014 decision 14), so a late refusal of the secret it replaced is
+      not of the current credential and changes nothing; the next ordinary request checks the renewed one. A
+      network failure, a failed renewal or the phone's clock never ends a sign-in.
     - **What the user entered is kept in a store**, keyed by screen and
       action, not in the state of a mounted component, so it survives the screen being unmounted. Keeping it across
       the app being ended by the system while the user signs in elsewhere belongs to the feature for the data kept
@@ -665,7 +676,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
     bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28) and `GET /readyz` (decision 1),
-    and for the failures of the shared mapping (decision 11), that document is this record, and the list is this decision.
+    for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
+    (decision 11), that document is this record, and the list is this decision.
     Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
     it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
     adr-006 itself only proposes, and **Proposed** where this amendment proposes it. Where a fact the list needs is
@@ -743,6 +755,22 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - **`analytics_environment` is not read** (Proposed). The one difference adr-006 decision 24 observed between a
       test-configured and a production-configured server is that field of `GET /api/config`. The client reads
       no `analytics_environment` (decision 15), so the difference adds nothing to name beside the claim.
+
+    **Outcomes of the sign-in routes** (Proposed, each row). These are the routes of adr-014's server evidence,
+    added with sign-in. Each owed row was recorded at both bounds on 2026-12-21 through the client's own call, on
+    the server of adr-006 decision 22, with the session, tokens and email address in the stored reply replaced.
+
+    | ID | Route | Outcome | What the client does with it | How it is produced | Criterion before storing |
+    |---|---|---|---|---|---|
+    | OUT-026 | `GET /api/me` | `200` with the account: `id`, `name`, `email` | The check of a pasted token and the identity data is kept under (adr-014 decisions 4 and 13) | The sign-in token of adr-006 decision 23 step 2 | A `200` that decodes with the account schema |
+    | OUT-027 | `GET /api/me` | `401` `invalid token` | A refused pasted token, and the confirmation of a withdrawal (adr-014 decisions 4 and 11) | A `mul_` token never issued | A `401` whose body holds `invalid token` |
+    | OUT-028 | `POST /auth/send-code` | `200` | The code step of email sign-in (adr-014 decision 2) | A request for a fresh address | A `200` |
+    | OUT-029 | `POST /auth/send-code` | `429` with no `Retry-After` | "A code was sent moments ago", with the wait the app keeps itself | A second request for the same address at once | A `429` |
+    | OUT-030 | `POST /auth/verify-code` | `200` with the session as `token` and the account as `user` | The session saved for an emailed code (adr-014 decision 2) | The code the run set as `MULTICA_DEV_VERIFICATION_CODE` | A `200` that decodes with the session schema |
+    | OUT-031 | `POST /auth/verify-code` | `400` `invalid or expired code` | "This code is wrong or has expired" | A code other than the run's | A `400` |
+    | OUT-032 | `GET /api/tokens` | `200` with each token's `id` and 12-character `token_prefix`, never the token | Finds the one token to withdraw (adr-014 decision 11) | A `mul_` token of adr-006 decision 23 step 4 | A `200` that decodes with the token list schema; at both bounds exactly one entry's prefix began the token sent |
+    | OUT-033 | `DELETE /api/tokens/{id}` | `204` with no body | Withdraws a pasted token at sign-out (adr-014 decision 11) | The ID of OUT-032's one match, under that token | A `204` |
+    | OUT-034 | `GET /api/me` | `200` with a renewed session as a `multica_auth` `Set-Cookie` | Renewal (adr-014 decision 3) | Not producible at either bound: a session is renewed only past half its lifetime, which needs `AUTH_TOKEN_TTL`, a setting the server of adr-006 decision 22 lacks by choice. adr-014's evidence observed it at the lower bound with that setting | Not stored |
 
     **Shared failures** (Proposed, each row). Each is recorded once for the client, as adr-006 decision 13 states
     (Owner decision), and not per route. The exchange for a shared failure is a request to `GET /api/workspaces`,

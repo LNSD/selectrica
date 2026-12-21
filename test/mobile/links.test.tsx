@@ -1,12 +1,12 @@
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { ClientServicesContext } from '../../src/client/provider';
-import { clientLayer, transportFailure } from '../../src/client/test-transport';
+import { appClientLayer, transportFailure } from '../../src/client/test-transport';
+import { ClientServicesContext } from '../../src/runtime/provider';
 import { navigation, openUrl, renderApp } from './render-app';
 
 // Every request fails, so a screen shows its own state and nothing leaves the test.
-const offline = clientLayer(transportFailure);
+const offline = appClientLayer(transportFailure);
 const withOffline = ({ children }: { readonly children: ReactNode }) => (
   <ClientServicesContext.Provider value={offline}>{children}</ClientServicesContext.Provider>
 );

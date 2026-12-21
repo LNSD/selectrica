@@ -1,17 +1,39 @@
-// The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz` and the
-// shared failure mapping. This file restates that list for the check; the record is the source, and a change here
+// The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz`,
+// the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
 // follows a change there.
 import type { Failure } from '../../src/client/failure';
 import type { Readiness } from '../../src/setup/check';
 
-export type RouteId = 'config' | 'workspaces' | 'readiness';
+export type RouteId =
+  | 'config'
+  | 'workspaces'
+  | 'readiness'
+  | 'account'
+  | 'send-code'
+  | 'verify-code'
+  | 'tokens'
+  | 'delete-token';
 
+/** Each route's method and path; `{id}` stands for one path segment the request fills in. */
 export const routes: Readonly<Record<RouteId, { readonly method: string; readonly path: string }>> =
   {
     config: { method: 'GET', path: '/api/config' },
     workspaces: { method: 'GET', path: '/api/workspaces' },
     readiness: { method: 'GET', path: '/readyz' },
+    account: { method: 'GET', path: '/api/me' },
+    'send-code': { method: 'POST', path: '/auth/send-code' },
+    'verify-code': { method: 'POST', path: '/auth/verify-code' },
+    tokens: { method: 'GET', path: '/api/tokens' },
+    'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
   };
+
+/** Whether a request path is the route's path, `{id}` matching any one segment. */
+export const onRoute = (path: string, template: string) => {
+  const [before, after] = template.split('{id}');
+  if (after === undefined) return path === template;
+  const id = path.slice(before?.length ?? 0, path.length - after.length);
+  return path.startsWith(before ?? '') && path.endsWith(after) && id !== '' && !id.includes('/');
+};
 
 /**
  * What the client must make of the stored reply: the decoded value, the failure kind of decision 11, or for
@@ -134,6 +156,40 @@ export const outcomes: ReadonlyArray<Outcome> = [
     expected: { kind: 'took-too-long' },
     lower: at('not recordable', 'rests on HYP-011'),
     upper: at('not recordable', 'rests on HYP-011'),
+  },
+  // The sign-in routes (adr-014, "Server evidence").
+  { id: 'OUT-026', route: 'account', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-027', route: 'account', expected: { kind: 'signed-out' }, lower: owed, upper: owed },
+  { id: 'OUT-028', route: 'send-code', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-029',
+    route: 'send-code',
+    expected: { kind: 'too-many-requests' },
+    lower: owed,
+    upper: owed,
+  },
+  { id: 'OUT-030', route: 'verify-code', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-031',
+    route: 'verify-code',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
+  { id: 'OUT-032', route: 'tokens', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-033', route: 'delete-token', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-034',
+    route: 'account',
+    expected: { decodes: true },
+    lower: at(
+      'not producible',
+      'a renewed session comes only past half its lifetime, which needs AUTH_TOKEN_TTL, a setting the test server lacks by choice',
+    ),
+    upper: at(
+      'not producible',
+      'a renewed session comes only past half its lifetime, which needs AUTH_TOKEN_TTL, a setting the test server lacks by choice',
+    ),
   },
   {
     // Never owed; stored at a bound only if OUT-008's run there gets this 500 instead.

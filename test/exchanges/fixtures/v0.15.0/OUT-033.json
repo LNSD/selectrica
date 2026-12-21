@@ -1,0 +1,31 @@
+{
+  "outcome": "OUT-033",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-21T16:00:42.079Z",
+  "inputs": {
+    "os": "android",
+    "credential": "mul_ token",
+    "action": "the one token of the list whose prefix the pasted token starts with"
+  },
+  "request": {
+    "method": "DELETE",
+    "path": "/api/tokens/497d9a48-8d5b-4b2a-a1b6-2024d0812936",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 204,
+    "contentType": "",
+    "body": null
+  }
+}

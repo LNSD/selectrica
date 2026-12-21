@@ -45,5 +45,13 @@ export const transport = Layer.effect(
   }),
 );
 
-/** The one transport of the app, over `fetch` (adr-004 decision 1). */
-export const layer = transport.pipe(Layer.provide(FetchHttpClient.layer));
+/**
+ * The one transport of the app, over `fetch` (adr-004 decision 1). It sends no cookie from the platform's store and
+ * keeps none it is sent: the only cookie the app sends is the session it renews, set by the call itself, so no
+ * session is kept outside the phone's protected store or sent with a request that should carry none (adr-004
+ * decision 5, adr-014 decisions 1 and 7).
+ */
+export const layer = transport.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: 'omit' })),
+);

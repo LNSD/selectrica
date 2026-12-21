@@ -3,8 +3,13 @@ import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ClientServicesContext } from '../../src/client/provider';
-import { type Answer, clientLayer, json, transportFailure } from '../../src/client/test-transport';
+import {
+  type Answer,
+  appClientLayer,
+  json,
+  transportFailure,
+} from '../../src/client/test-transport';
+import { ClientServicesContext } from '../../src/runtime/provider';
 import { setupLimit } from '../../src/setup/check';
 import { typingPause } from '../../src/setup/screen';
 import { navigation, renderApp } from './render-app';
@@ -16,7 +21,7 @@ const stub = {
   asked: [] as Array<string>,
 };
 
-const services = clientLayer((request) => {
+const services = appClientLayer((request) => {
   stub.asked.push(request.url);
   const answer = stub.answers.get(request.url);
   return answer === undefined ? transportFailure(request) : answer(request);

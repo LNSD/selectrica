@@ -5,9 +5,14 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FeatureOffCodes } from '../../src/client/failure';
 import { parameters } from '../../src/client/parameters';
-import { ClientServicesContext } from '../../src/client/provider';
-import { type Answer, clientLayer, json, transportFailure } from '../../src/client/test-transport';
+import {
+  type Answer,
+  appClientLayer,
+  json,
+  transportFailure,
+} from '../../src/client/test-transport';
 import { notSentYet, timeOfDay, tooOldText } from '../../src/request-state/messages';
+import { ClientServicesContext } from '../../src/runtime/provider';
 import { navigation, renderApp } from './render-app';
 
 // The stub transport every request of the app reaches; each test sets its own answer. Only the transport is
@@ -15,7 +20,7 @@ import { navigation, renderApp } from './render-app';
 const stub = { answer: (() => Effect.never) as Answer, asked: [] as Array<string> };
 
 const stubClient = Layer.merge(
-  clientLayer((request) => {
+  appClientLayer((request) => {
     stub.asked.push(request.url);
     return stub.answer(request);
   }),

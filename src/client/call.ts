@@ -17,6 +17,7 @@ import {
   type Failure,
   type RequestContext,
   signedOut,
+  signInUnreadable,
   tookTooLong,
 } from './failure';
 import { LastFailure } from './last-failure';
@@ -42,30 +43,45 @@ const repeatSchedule = Schedule.exponential(
   ),
 );
 
+/** How a call runs: whether a failed attempt may be repeated, and whether the user entered what it sends. */
+interface CallOptions {
+  readonly repeat: boolean;
+  readonly userEntered: boolean;
+}
+
 /**
- * Runs a request that only reads data and decodes its reply (adr-004 decisions 6 to 8 and 11).
+ * Runs a request and decodes its reply (adr-004 decisions 6 to 8 and 11). `none` as the schema reads no body, for
+ * a reply that has none.
  *
- * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt is repeated as
- * PAR-003 sets. Every failure leaves as a `ClientFailure` and is kept as the last failure. The call runs in the
- * current server's scope: when the server changes, it is interrupted and yields no result. Interrupting the caller
- * interrupts the call.
+ * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt of a repeat-safe
+ * request is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure` and is kept as the last failure.
+ * The call runs in the current server's scope: when the server changes, it is interrupted and yields no result.
+ * Interrupting the caller interrupts the call.
  */
-export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
+const run = <A>(
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A> | 'none',
+  options: CallOptions,
+) =>
   Effect.gen(function* () {
     const session = yield* (yield* Server).current;
     const lastFailure = yield* LastFailure;
-    const client = (yield* HttpClient.HttpClient).pipe(
+    const base = (yield* HttpClient.HttpClient).pipe(
       HttpClient.filterStatusOk,
       HttpClient.timeout(parameters.attemptLimit),
-      HttpClient.retry({
-        schedule: repeatSchedule,
-        times: parameters.repeats.times,
-        while: isRepeatable,
-      }),
-      HttpClient.withScope,
     );
-    const decode = Schema.decodeUnknownEffect(schema, { errors: 'all' });
-    const context: RequestContext = { userEntered: false };
+    const client = (
+      options.repeat
+        ? base.pipe(
+            HttpClient.retry({
+              schedule: repeatSchedule,
+              times: parameters.repeats.times,
+              while: isRepeatable,
+            }),
+          )
+        : base
+    ).pipe(HttpClient.withScope);
+    const context: RequestContext = { userEntered: options.userEntered };
 
     const fail = (failure: Failure, status: Option.Option<number>) =>
       Effect.gen(function* () {
@@ -76,8 +92,9 @@ export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Sc
 
     const call = Effect.gen(function* () {
       const response = yield* client.execute(HttpClientRequest.prependUrl(request, session.url));
+      if (schema === 'none') return undefined as A;
       const body = yield* response.json;
-      return yield* decode(body);
+      return yield* Schema.decodeUnknownEffect(schema, { errors: 'all' })(body);
     }).pipe(
       Effect.catch((error) =>
         Effect.flatMap(classify(error, context), ({ failure, status }) => fail(failure, status)),
@@ -96,12 +113,26 @@ export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Sc
     return yield* Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
   });
 
+/** Runs a request that only reads data, repeating a failed attempt (decision 8). */
+export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
+  run(request, schema, { repeat: true, userEntered: false });
+
+/**
+ * Sends a request that is not repeat-safe, once, within the same wait limit. `userEntered` says whether the user
+ * typed what it sends, so a refusal offers to change it and try again (decision 11).
+ */
+export const send = <A>(
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A> | 'none',
+  { userEntered }: { readonly userEntered: boolean },
+) => run(request, schema, { repeat: false, userEntered });
+
 /**
  * Sends the credential as `Authorization: Bearer`, kept redacted.
  *
  * @server since Multica v0.1.8
  */
-const authorizationHeader = (
+export const authorizationHeader = (
   request: HttpClientRequest.HttpClientRequest,
   token: Redacted.Redacted<string>,
 ) => HttpClientRequest.bearerToken(request, token);
@@ -109,14 +140,19 @@ const authorizationHeader = (
 /**
  * `read` with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
  * stamped with the credential the request was sent under (adr-004 decision 13). A 503 from the credential check is
- * a server problem and signals nothing (FR-018).
+ * a server problem and signals nothing (FR-018). A credential the phone cannot read sends nothing and signals
+ * nothing: the sign-in is kept (adr-014 decision 1).
  */
 export const readSignedIn = <A>(
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
 ) =>
   Effect.gen(function* () {
-    const sentUnder = yield* (yield* Credential).current;
+    const sentUnder = yield* (yield* Credential).current.pipe(
+      Effect.catchTag('CredentialUnavailable', () =>
+        Effect.fail(new ClientFailure({ failure: signInUnreadable })),
+      ),
+    );
     const refused = yield* RefusedCredential;
     if (Option.isNone(sentUnder)) {
       yield* refused.signal(sentUnder);

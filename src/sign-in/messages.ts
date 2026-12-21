@@ -1,0 +1,142 @@
+import { DateTime } from 'effect';
+import { type Failure, signInUnreadable } from '../client/failure';
+import { type FailureMessage, failureMessage, timeOfDay } from '../request-state/messages';
+
+// Every text of sign-in and sign-out, in one place. No text carries a status code, the server's wording or a secret
+// (prd-007, "Refresh and recover").
+
+export const emailLabel = 'Email';
+export const codeLabel = 'Code from the email';
+export const tokenLabel = 'Personal access token';
+export const sendCodeLabel = 'Email me a code';
+export const haveCodeLabel = 'I already have a code';
+export const signInLabel = 'Sign in';
+export const resendLabel = 'Send a new code';
+export const changeEmailLabel = 'Change the email';
+export const useTokenLabel = 'Use a personal access token instead';
+export const useEmailLabel = 'Use an emailed code instead';
+export const otherServerLabel = 'Choose another server';
+export const signOutLabel = 'Sign out';
+export const sendingText = 'Sending the code…';
+export const checkingCodeText = 'Checking the code…';
+export const checkingTokenText = 'Checking the token…';
+export const signingOutText = 'Signing out…';
+
+export const emailIntro = 'We will email you a code to sign in with.';
+export const tokenIntro =
+  'Paste a personal access token from your Multica account settings. It starts with mul_. The app never creates one.';
+
+export const codeSentTo = (email: string) => `Enter the code we sent to ${email}.`;
+
+/** When a new code may be asked for, at a time the phone's clock reads. */
+export const resendAt = (at: number) =>
+  `You can ask for a new code at ${timeOfDay(DateTime.makeUnsafe(at))}.`;
+
+export const enterEmail: FailureMessage = {
+  what: 'Enter your email.',
+  next: 'Type the email of your Multica account.',
+};
+export const enterCode: FailureMessage = {
+  what: 'Enter the code.',
+  next: 'Paste or type the code from the email.',
+};
+export const enterToken: FailureMessage = {
+  what: 'Paste a token.',
+  next: 'Copy a personal access token from your Multica account settings.',
+};
+export const notAToken: FailureMessage = {
+  what: 'This is not a personal access token.',
+  next: 'A personal access token starts with mul_. Check what you pasted.',
+};
+
+/** A failure of asking for a code, in sign-in's terms. */
+export const sendFailure = (failure: Failure, waitUntil: number | undefined): FailureMessage => {
+  switch (failure.kind) {
+    case 'too-many-requests':
+      return {
+        what: 'A code was sent moments ago.',
+        next:
+          waitUntil === undefined
+            ? 'Enter that code, or wait a minute and ask for a new one.'
+            : `Enter that code. ${resendAt(waitUntil)}`,
+      };
+    case 'not-accepted':
+      return {
+        what: 'The code could not be sent to this email.',
+        next: 'Check the email, then try again.',
+      };
+    case 'server-problem':
+    case 'unreadable':
+      return {
+        what: 'The code could not be sent. The server had a problem delivering it.',
+        next: 'Try again in a moment.',
+      };
+    default:
+      return failureMessage(failure);
+  }
+};
+
+/** A failure of checking a code, in sign-in's terms. */
+export const verifyFailure = (failure: Failure): FailureMessage =>
+  failure.kind === 'not-accepted'
+    ? {
+        what: 'This code is wrong or has expired.',
+        next: 'Check the code in the email, or ask for a new one.',
+      }
+    : signInFailure(failure);
+
+/** A failure of checking a pasted token, in sign-in's terms (adr-014 decision 4). */
+export const tokenFailure = (failure: Failure): FailureMessage => {
+  switch (failure.kind) {
+    case 'signed-out':
+      return {
+        what: 'The server refused this token.',
+        next: 'It may be mistyped, expired or withdrawn. Paste another token.',
+      };
+    case 'not-allowed':
+      return failure.reason === 'role'
+        ? {
+            what: 'This token does not allow use from the app.',
+            next: 'Paste a token with full access to your account.',
+          }
+        : signInFailure(failure);
+    default:
+      return signInFailure(failure);
+  }
+};
+
+/** Failures sign-in shares: a deleted or disabled account is told directly, with no prompt (adr-014 decision 12). */
+const signInFailure = (failure: Failure): FailureMessage => {
+  if (failure.kind === 'not-allowed' && failure.reason === 'account-deleted')
+    return { what: 'This account has been deleted.', next: 'Sign in with another account.' };
+  return failureMessage(failure);
+};
+
+export const signedOutNotice: FailureMessage = {
+  what: 'You are signed out.',
+  next: 'What was loaded stays readable here. Sign in again to refresh it.',
+};
+
+export const promptTitle = 'Sign in again';
+export const promptIntro =
+  'Your sign-in has ended. What you were looking at is kept, and you return to it after signing in.';
+
+export const confirmSignOutTitle = 'Sign out?';
+export const confirmSignOutBody =
+  'This removes your account and its data from this phone. The server stays remembered.';
+export const cancelLabel = 'Cancel';
+
+export const signedOutDone = 'You are signed out.';
+export const tokenMayWork: FailureMessage = {
+  what: 'Signed out on this phone, but the token may still work.',
+  next: 'The server could not confirm it was withdrawn. Withdraw it in your Multica account settings, under personal access tokens.',
+};
+
+export const signedInAs = (name: string, email: string) => `Signed in as ${name} (${email})`;
+export const accountOnServer = (url: string) => `On ${url}`;
+
+/** The heading of the sign-in screen. */
+export const signInTo = (url: string) => `Sign in to ${url}`;
+
+/** The protected store could not be read: the sign-in is kept and authenticated requests wait. */
+export const unreadableNotice: FailureMessage = failureMessage(signInUnreadable);

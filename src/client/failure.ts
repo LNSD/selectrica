@@ -10,7 +10,12 @@ export type NotAllowedReason = 'account-deleted' | 'not-allowed-on-server' | 'ro
  */
 export type Failure =
   | {
-      readonly kind: 'unreachable' | 'took-too-long' | 'server-problem' | 'unreadable';
+      readonly kind:
+        | 'unreachable'
+        | 'took-too-long'
+        | 'server-problem'
+        | 'unreadable'
+        | 'sign-in-unreadable';
       readonly nextStep: 'try-again';
     }
   | { readonly kind: 'signed-out'; readonly nextStep: 'sign-in-again' }
@@ -32,6 +37,8 @@ const unreachable: Failure = { kind: 'unreachable', nextStep: 'try-again' };
 export const tookTooLong: Failure = { kind: 'took-too-long', nextStep: 'try-again' };
 export const signedOut: Failure = { kind: 'signed-out', nextStep: 'sign-in-again' };
 export const unreadable: Failure = { kind: 'unreadable', nextStep: 'try-again' };
+/** The sign-in on the phone could not be read; nothing was sent (adr-014 decision 1). */
+export const signInUnreadable: Failure = { kind: 'sign-in-unreadable', nextStep: 'try-again' };
 
 /** What the request was: whether the user entered something they can change and send again. */
 export interface RequestContext {
