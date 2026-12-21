@@ -21,7 +21,7 @@ import { ClientProvider } from '../client/provider';
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
 import About from './about';
-import Catalogue from './dev/catalogue';
+import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Workspaces from './dev/workspaces';
 import Home from './index';
@@ -66,7 +66,7 @@ const inDevelopment = () => __DEV__;
 
 /**
  * Every screen. Until the first sign-in, which a later build adds, home is setup (prd-007). A release build registers
- * no development screen, so a link to one opens home (adr-017 decision 6).
+ * no development screen, so a link to one opens home (adr-017 decision 6); the device-test build keeps the catalogue.
  */
 const screens = {
   Home: { screen: Home, options: { title: 'Selectrica' }, linking: '' },
@@ -88,7 +88,7 @@ const screens = {
     screen: Catalogue,
     options: { title: 'Catalogue' },
     linking: 'dev/catalogue',
-    if: inDevelopment,
+    if: catalogueIncluded,
   },
 };
 

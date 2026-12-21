@@ -15,6 +15,8 @@ interface Step {
   exitCode: number;
   durationMs: number;
   detail?: string;
+  /** The journey's evidence directory, on an android-test step. */
+  evidence?: string;
 }
 
 // The contract of the summary file; the android-loop skill documents it.
@@ -58,6 +60,10 @@ const TIMEOUT_MS: Record<string, number> = {
   'android-build': 30 * 60_000,
   'android-profile': 10 * 60_000,
 };
+// The appearances the catalogue journey is recorded in, in order (android-appearance).
+const CATALOGUE_PASSES = ['light', 'dark', 'text-scale-2', 'high-contrast'];
+// A pass scrolls every section, at text scale 2 well past android-test's default 300 s on a busy host.
+const CATALOGUE_TIMEOUT_S = '900';
 // CI runs these; the loop leaves them out to keep a pass short.
 const NOT_RUN = ['check-deps (CI only)', 'check-docs (CI only)', 'export (CI only)'];
 
@@ -73,9 +79,12 @@ interface Run {
   timedOut: boolean;
 }
 
-function just(args: string[], timeoutMs?: number): Promise<Run> {
+function just(args: string[], timeoutMs?: number, env?: Record<string, string>): Promise<Run> {
   return new Promise((resolve) => {
-    const child = spawn('just', args, { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn('just', args, {
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, ...env },
+    });
     let stdout = '';
     let timedOut = false;
     child.stdout.on('data', (chunk: Buffer) => {
@@ -129,7 +138,7 @@ function readRecord(path: string): Record<string, unknown> | undefined {
   }
 }
 
-type StepResult = { exitCode: number; outcome?: Outcome; detail?: string };
+type StepResult = { exitCode: number; outcome?: Outcome; detail?: string; evidence?: string };
 
 // Reuses this worktree's ready target, refuses one other than --serial, and otherwise starts
 // one, which the loop then owns and stops when it exits.
@@ -206,6 +215,7 @@ async function pass(): Promise<number> {
       durationMs: Date.now() - before,
     };
     if (result.detail) entry.detail = result.detail;
+    if (result.evidence) entry.evidence = result.evidence;
     summary.steps.push(entry);
     if (result.exitCode !== 0) summary.firstFailure = entry;
     write();
@@ -237,16 +247,23 @@ async function pass(): Promise<number> {
   // The emulator runs x86_64; a physical device gets arm64-v8a. One ABI halves the native compile.
   const abi = summary.target?.kind === 'device' ? 'arm64-v8a' : 'x86_64';
   await step('android-build', async () => {
-    // Reuse the APK only when its record names this exact source and ABI; android-test re-checks its digest.
+    // Reuse the APK only when its record names this exact source and ABI and holds the catalogue; android-test
+    // re-checks its digest. The loop's build opens the design system's catalogue, so the catalogue journey needs no
+    // hand edit.
     const record = readRecord(recordPath);
     if (
       record?.sourceFingerprint === summary.sourceFingerprint &&
       record.abi === abi &&
+      record.catalogue === true &&
       existsSync(String(record.apk))
     ) {
       return { exitCode: 0, outcome: 'reused', detail: `built from ${record.revision}` };
     }
-    return timed(await just(['android-build', options.mode, abi], TIMEOUT_MS['android-build']));
+    return timed(
+      await just(['android-build', options.mode, abi], TIMEOUT_MS['android-build'], {
+        EXPO_PUBLIC_CATALOGUE: '1',
+      }),
+    );
   });
   // Only a build this pass made or checked: a skipped build step names no artifact.
   const built = summary.steps.some((s) => s.step === 'android-build' && s.exitCode === 0);
@@ -256,8 +273,8 @@ async function pass(): Promise<number> {
     summary.artifacts.buildRecord = recordPath;
   }
 
-  await step(`android-test ${options.flow}`, async () => {
-    const test = await just(['android-test', options.flow, options.mode]);
+  const journey = async (env?: Record<string, string>): Promise<StepResult> => {
+    const test = await just(['android-test', options.flow, options.mode], undefined, env);
     const evidence = /^evidence: (.+)$/m.exec(test.stdout)?.[1];
     if (evidence) summary.artifacts.evidence = evidence;
     const outcome = evidence ? readRecord(`${evidence}/summary.json`)?.outcome : undefined;
@@ -265,8 +282,32 @@ async function pass(): Promise<number> {
       exitCode: test.exitCode,
       outcome: outcome === 'timeout' ? 'timeout' : undefined,
       detail: typeof outcome === 'string' ? outcome : undefined,
+      evidence,
     };
-  });
+  };
+  if (options.flow === 'catalogue') {
+    // One pass per appearance, each set on the target before it runs; the phone's defaults come back after.
+    for (const appearance of CATALOGUE_PASSES) {
+      await step(`android-appearance ${appearance}`, async () =>
+        timed(await just(['android-appearance', appearance])),
+      );
+      await step(`android-test catalogue ${appearance}`, () =>
+        journey({ ANDROID_TEST_PASS: appearance, ANDROID_TEST_TIMEOUT: CATALOGUE_TIMEOUT_S }),
+      );
+    }
+    // Outside step(), so it runs after a failed pass too; a target left in another appearance is reported.
+    if (summary.steps.some((s) => s.step.startsWith('android-appearance'))) {
+      const restored = await just(['android-appearance', 'default']);
+      if (restored.exitCode !== 0) {
+        summary.skipped.push(
+          'android-appearance default (failed: the target keeps its last appearance)',
+        );
+        console.error('android-loop: could not restore the default appearance on the target');
+      }
+    }
+  } else {
+    await step(`android-test ${options.flow}`, () => journey());
+  }
 
   if (options.profile) {
     await step('android-profile', async () => {

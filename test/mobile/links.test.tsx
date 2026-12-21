@@ -1,4 +1,4 @@
-import { act, cleanup, screen } from '@testing-library/react-native';
+import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ClientServicesContext } from '../../src/client/provider';
@@ -16,6 +16,7 @@ const openAt = (initialUrl: string) => renderApp({ initialUrl, wrapper: withOffl
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
@@ -96,5 +97,41 @@ describe('a link to a development screen in a release build', () => {
     await act(async () => navigation.navigate('SignIn'));
     await act(async () => openUrl(path));
     expect(routes()).toEqual(['Home', 'SignIn']);
+  });
+
+  test('About offers no catalogue', async () => {
+    vi.stubGlobal('__DEV__', false);
+    await openAt('/about');
+    await screen.findByRole('heading', { name: 'About' });
+    expect(screen.queryByRole('button', { name: /Design system catalogue/ })).toBeNull();
+  });
+});
+
+// The release build android-loop makes with EXPO_PUBLIC_CATALOGUE=1 opens the catalogue, and only that value does.
+describe('the device-test build', () => {
+  const release = (flag: string) => {
+    vi.stubGlobal('__DEV__', false);
+    vi.stubEnv('EXPO_PUBLIC_CATALOGUE', flag);
+  };
+
+  test('opens the catalogue by its link', async () => {
+    release('1');
+    await openAt('/dev/catalogue');
+    expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('Catalogue');
+  });
+
+  test("opens the catalogue from About's row", async () => {
+    release('1');
+    await openAt('/about');
+    await userEvent.press(await screen.findByRole('button', { name: /Design system catalogue/ }));
+    expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
+  });
+
+  test('with any other value opens home', async () => {
+    release('false');
+    await openAt('/dev/catalogue');
+    await screen.findByRole('heading', { name: 'Selectrica' });
+    expect(routes()).toEqual(['Home']);
   });
 });

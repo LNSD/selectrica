@@ -1,0 +1,49 @@
+# Opens the design system's catalogue from setup, through About, and screenshots each section in turn. It needs the build
+# android-loop makes with EXPO_PUBLIC_CATALOGUE=1; android-loop --flow catalogue runs it once per appearance (light,
+# dark, text-scale-2, high-contrast) and passes that name as PASS. Foundations is long, more so at text scale 2,
+# so each scroll may take up to two minutes. The last
+# section ends the page, so it is scrolled to without centring. It keeps the app's data.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- scrollUntilVisible:
+    element: "About selectrica"
+- tapOn: "About selectrica"
+- tapOn: "Design system catalogue.*"
+- assertVisible: "Design system"
+- takeScreenshot: ${PASS}-1-foundations
+- scrollUntilVisible:
+    element: "Buttons"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-2-buttons
+- scrollUntilVisible:
+    element: "Text fields"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-3-text-fields
+- scrollUntilVisible:
+    element: "Rows"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-4-rows
+- scrollUntilVisible:
+    element: "Statuses"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-5-statuses
+- scrollUntilVisible:
+    element: "Steps"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-6-steps
+- scrollUntilVisible:
+    element: "Messages"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-7-messages
+- scrollUntilVisible:
+    element: "Waiting and dates"
+    timeout: 120000
+- takeScreenshot: ${PASS}-8-waiting-and-dates

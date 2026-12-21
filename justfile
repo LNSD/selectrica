@@ -449,6 +449,10 @@ android-build MODE="release" ABI="x86_64":
     # release: the JavaScript is bundled in, so the APK cold-launches without Metro.
     # debug: the APK loads its JavaScript from Metro; see README.md.
     # Both are signed with the debug key that prebuild generates; no signing material is in Git.
+    # EXPO_PUBLIC_CATALOGUE=1, which android-loop sets, bundles the design system's catalogue in a release
+    # build for the catalogue journey; the record says whether it is in. A store build never sets it.
+    catalogue=false
+    [[ "${EXPO_PUBLIC_CATALOGUE:-}" == 1 ]] && catalogue=true
     case "{{MODE}}" in
     release) variant=Release ;;
     debug) variant=Debug ;;
@@ -505,6 +509,7 @@ android-build MODE="release" ABI="x86_64":
       "sourceFingerprint": "$fingerprint",
       "mode": "{{MODE}}",
       "abi": "{{ABI}}",
+      "catalogue": $catalogue,
       "appId": "$app_id",
       "apk": "$apk",
       "sha256": "$digest"
@@ -570,7 +575,8 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     # selected, runs one journey, and leaves its evidence in a new directory under
     # .android-target/run/tests/: summary.json, the Maestro report and output, the last
     # screen and the app's own logcat lines. NETWORK=offline runs it with Wi-Fi and mobile
-    # data off, on an emulator only, and turns them back on afterwards.
+    # data off, on an emulator only, and turns them back on afterwards. ANDROID_TEST_PASS, which
+    # android-loop sets per catalogue pass, is the journey's PASS and names its screenshots.
     #
     # The exit status names what failed, so a broken setup never reads as a failing app:
     #   0 pass, 1 assertion (the app ran but the screen was wrong), 2 usage, 3 no-target,
@@ -719,7 +725,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
 
     # Retried once, and only when Maestro could not reach the device: an assertion is never retried.
     for attempt in 1 2; do
-      timeout "$flow_timeout" maestro --device "$serial" test "$flow" -e APP_ID="$app_id" \
+      timeout "$flow_timeout" maestro --device "$serial" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
         --format junit --output "$run_dir/report.xml" --test-output-dir "$run_dir/maestro" \
         >"$run_dir/maestro.log" 2>&1
       maestro_status=$?
@@ -761,6 +767,30 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     fi
     finish pass
 
+
+# Set this worktree's target to one appearance the catalogue journey records: light, dark, text-scale-2,
+# high-contrast, or default to undo them all (Android shell)
+[group: 'android']
+[script('bash')]
+android-appearance PASS:
+    set -euo pipefail
+    # Each pass starts from the phone's defaults and changes one setting, read on API 37: the night mode
+    # (Settings > Display > Dark theme), the font scale (Font size) and Android's high contrast text, the
+    # setting that selects increased contrast (adr-016). The app follows each without a restart.
+    [[ -f .android-target/target.env ]] || { echo "android-appearance: no target; run: just android-start" >&2; exit 3; }
+    # shellcheck disable=SC1091
+    source .android-target/target.env
+    on() { adb -s "$ANDROID_SERIAL" shell "$@"; }
+    on cmd uimode night no >/dev/null
+    on settings put system font_scale 1.0
+    on settings put secure high_text_contrast_enabled 0
+    case {{quote(PASS)}} in
+    light | default) ;;
+    dark) on cmd uimode night yes >/dev/null ;;
+    text-scale-2) on settings put system font_scale 2.0 ;;
+    high-contrast) on settings put secure high_text_contrast_enabled 1 ;;
+    *) echo "android-appearance: PASS must be light, dark, text-scale-2, high-contrast or default" >&2; exit 2 ;;
+    esac
 
 # Print the first failure in a JUnit report: its message attribute or, as Maestro 2 writes it, its text
 [private]

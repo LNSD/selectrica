@@ -29,7 +29,10 @@ android-start)
 android-build)
   mkdir -p dist/android
   touch dist/android/selectrica-release.apk
-  printf '{"sourceFingerprint":"%s","abi":"x86_64","apk":"dist/android/selectrica-release.apk","revision":"stub"}' "\${STUB_FINGERPRINT:-fp1}" >dist/android/selectrica-release.json
+  # Records the catalogue only when the build was asked for it, as android-build does.
+  catalogue=false
+  [[ "\${EXPO_PUBLIC_CATALOGUE:-}" == 1 ]] && catalogue=true
+  printf '{"sourceFingerprint":"%s","abi":"x86_64","catalogue":%s,"apk":"dist/android/selectrica-release.apk","revision":"stub"}' "\${STUB_FINGERPRINT:-fp1}" "$catalogue" >dist/android/selectrica-release.json
   ;;
 android-test)
   [[ -n "\${STUB_SLEEP:-}" ]] && sleep "$STUB_SLEEP"
@@ -57,7 +60,7 @@ interface Run {
     firstFailure?: { step: string };
     skipped: string[];
     target?: { ownedByLoop: boolean };
-    steps: { step: string; outcome: string }[];
+    steps: { step: string; outcome: string; evidence?: string }[];
     artifacts: { apk?: string; evidence?: string };
   };
 }
@@ -73,7 +76,12 @@ function repository(): string {
   return dir;
 }
 
-function writeRecord(dir: string, fingerprint: string, abi: string | null = 'x86_64'): void {
+function writeRecord(
+  dir: string,
+  fingerprint: string,
+  abi: string | null = 'x86_64',
+  catalogue = true,
+): void {
   mkdirSync(join(dir, 'dist', 'android'), { recursive: true });
   writeFileSync(join(dir, 'dist', 'android', 'selectrica-release.apk'), '');
   writeFileSync(
@@ -81,6 +89,7 @@ function writeRecord(dir: string, fingerprint: string, abi: string | null = 'x86
     JSON.stringify({
       sourceFingerprint: fingerprint,
       abi,
+      catalogue,
       apk: 'dist/android/selectrica-release.apk',
     }),
   );
@@ -90,13 +99,14 @@ function runLoop(
   dir: string,
   env: Record<string, string> = {},
   interruptAt?: string,
+  flags: string[] = [],
 ): Promise<Run> {
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
   const commands = () => readFileSync(log, 'utf8').split('\n').filter(Boolean);
   const calls = () => commands().map((command) => command.split(' ')[0]);
   return new Promise((done, fail) => {
-    const child = spawn('node', [LOOP, '--once'], {
+    const child = spawn('node', [LOOP, '--once', ...flags], {
       cwd: dir,
       // A stub still running after the loop exits must not hold the test open.
       stdio: 'ignore',
@@ -161,6 +171,11 @@ describe('android-loop', { timeout: 30_000 }, () => {
     writeRecord(stale, 'fp0');
     expect((await runLoop(stale)).calls).toContain('android-build');
 
+    // A build of this source without the catalogue cannot run the catalogue journey.
+    const plain = repository();
+    writeRecord(plain, 'fp1', 'x86_64', false);
+    expect((await runLoop(plain)).calls).toContain('android-build');
+
     const current = repository();
     writeRecord(current, 'fp1');
     const run = await runLoop(current);
@@ -182,6 +197,47 @@ describe('android-loop', { timeout: 30_000 }, () => {
       writeRecord(dir, 'fp1', abi);
       expect((await runLoop(dir)).commands).toContain('android-build release x86_64');
     }
+  });
+
+  test('the catalogue journey runs once per appearance, set before it, then restores the defaults', async () => {
+    const run = await runLoop(repository(), {}, undefined, ['--flow', 'catalogue']);
+    expect(run.summary.status).toBe('passed');
+    expect(
+      run.summary.steps
+        .map((s) => s.step)
+        .filter((s) => s.includes('catalogue') || s.includes('appearance')),
+    ).toEqual(
+      ['light', 'dark', 'text-scale-2', 'high-contrast'].flatMap((pass) => [
+        `android-appearance ${pass}`,
+        `android-test catalogue ${pass}`,
+      ]),
+    );
+    // Each pass names its own evidence directory.
+    const tests = run.summary.steps.filter((s) => s.step.startsWith('android-test catalogue'));
+    expect(tests.every((s) => s.evidence !== undefined)).toBe(true);
+    // Four passes, then the defaults.
+    expect(run.calls.filter((call) => call === 'android-appearance')).toHaveLength(5);
+  });
+
+  test('the catalogue journey runs on a build that holds the catalogue', async () => {
+    const dir = repository();
+    await runLoop(dir, {}, undefined, ['--flow', 'catalogue']);
+    const record = JSON.parse(
+      readFileSync(join(dir, 'dist', 'android', 'selectrica-release.json'), 'utf8'),
+    );
+    expect(record.catalogue).toBe(true);
+  });
+
+  test('a failed catalogue pass still restores the defaults', async () => {
+    const run = await runLoop(repository(), { STUB_FAIL: 'android-test' }, undefined, [
+      '--flow',
+      'catalogue',
+    ]);
+    expect(run.summary.status).not.toBe('passed');
+    expect(run.commands.filter((command) => command.startsWith('android-appearance'))).toEqual([
+      'android-appearance light',
+      'android-appearance default',
+    ]);
   });
 
   test('a skipped build names no APK, even one of this source', async () => {
