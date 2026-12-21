@@ -161,6 +161,28 @@ check-claim *EXTRA_FLAGS:
 record-exchanges *EXTRA_FLAGS:
     pnpm exec vitest run --project record {{EXTRA_FLAGS}}
 
+# Check the workspace list, GET /api/config and the screen-reader pass against a disposable self-hosted server on this
+# worktree's emulator, with TalkBack on (vitest, device project). Needs the Android shell, `just android-start` and
+# `just android-build debug`. Started by hand, never in CI; the evidence is under .android-target/run/self-hosted/.
+# Uses DOCKER_HOST when set; otherwise it serves the dev shell's Podman on a socket of its own for the run.
+[group: 'android']
+[script('bash')]
+[positional-arguments]
+android-self-hosted *EXTRA_FLAGS:
+    set -euo pipefail
+    [[ -f .android-target/target.env ]] || { echo "android-self-hosted: no target; run: just android-start" >&2; exit 1; }
+    # shellcheck disable=SC1091
+    source .android-target/target.env
+    if [[ -z "${DOCKER_HOST:-}" ]]; then
+      dir=$(mktemp -d)
+      podman system service --time=0 "unix://$dir/podman.sock" &
+      # Rootless Podman serves from a child in a session of its own, so it is stopped by its socket path.
+      trap 'pkill -KILL -f "unix://$dir/podman.sock" || true; rm -rf "$dir"' EXIT
+      for _ in $(seq 100); do [[ -S "$dir/podman.sock" ]] && break; sleep 0.1; done
+      export DOCKER_HOST="unix://$dir/podman.sock"
+    fi
+    pnpm exec vitest run --project device "$@"
+
 # Report which source mutations no test catches, report-only (stryker run; --force for a full run)
 [group: 'test']
 test-mutation *EXTRA_FLAGS:

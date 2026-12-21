@@ -24,6 +24,15 @@
         pkgs.pre-commit
       ];
 
+      # Podman, for the disposable Multica servers that test-bounds, record-exchanges and android-self-hosted start
+      # through Testcontainers (adr-006 decision 22). Rootless, so the host supplies newuidmap and an /etc/subuid
+      # entry. Podman finds no image policy on a host without /etc/containers, so the shell names one: it accepts
+      # any image, as Podman's own default does, and the servers pull only the images test/bounds/server.ts names.
+      containerPackages = pkgs: [ pkgs.podman ];
+      containerEnv = pkgs: {
+        CONTAINERS_POLICY_JSON = "${pkgs.skopeo}/etc/containers/default-policy.json";
+      };
+
       # The opt-in Android shell, Linux x86_64 only. The Android SDK is unfree and
       # comes under the Android Software Development Kit License Agreement: entering
       # this shell accepts it, as README.md states. The default shell never
@@ -72,14 +81,17 @@
           sdk = "${android.androidsdk}/libexec/android-sdk";
           jdk = pkgs.jdk17;
         in
-        pkgs.mkShell {
+        pkgs.mkShell (
+          containerEnv pkgs
+          // {
           packages = basePackages pkgs ++ [
             android.androidsdk
             jdk
             pkgs.maestro
             # flock and setsid for `just android-start`.
             pkgs.util-linux
-          ];
+          ]
+          ++ containerPackages pkgs;
 
           # The SDK sits read-only in the Nix store. Gradle, the emulator and ADB keep
           # their writable state in the user's own directories (~/.gradle, ~/.android).
@@ -91,13 +103,16 @@
           # does not run on NixOS; use the SDK's own.
           AAPT2 = "${sdk}/build-tools/${buildToolsVersion}/aapt2";
           GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${buildToolsVersion}/aapt2";
-        };
+        }
+        );
     in
     {
       devShells = forAllSystems (
         pkgs:
         {
           default = pkgs.mkShell { packages = basePackages pkgs; };
+          # The servers without the Android tools, on every system; the default shell never fetches Podman.
+          servers = pkgs.mkShell ({ packages = basePackages pkgs ++ containerPackages pkgs; } // containerEnv pkgs);
         }
         // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
           android = androidShell pkgs.stdenv.hostPlatform.system;

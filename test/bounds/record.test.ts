@@ -12,7 +12,17 @@ import { clientServices } from '../../src/client/test-transport';
 import { calls } from '../exchanges/calls';
 import type { CredentialKind, Exchange } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
-import { type BoundServer, startServer } from './server';
+import {
+  type BoundServer,
+  fresh,
+  get,
+  makeToken,
+  makeWorkspace,
+  post,
+  signInAccount,
+  signInAs,
+  startServer,
+} from './server';
 
 const os = 'android';
 const settings =
@@ -47,50 +57,6 @@ const send = async (url: string, route: RouteId, token: string | undefined): Pro
   // Whether the client decoded the reply, for a row whose criterion is that it decodes.
   return { ...last, decoded: Exit.isSuccess(exit) };
 };
-
-/**
- * A plain setup request: the test account, its workspaces and tokens (adr-006 decision 23), and the guest of
- * OUT-004. `headers` carries extra headers, such as the `X-Workspace-ID` a project is made in.
- */
-const post = async (
-  url: string,
-  path: string,
-  body: object,
-  token?: string,
-  headers: Record<string, string> = {},
-) => {
-  const response = await fetch(`${url}${path}`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-    body: JSON.stringify(body),
-  });
-  const reply = (await response.json()) as Record<string, unknown>;
-  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
-  return reply;
-};
-
-/** A plain setup read, such as the guest's pending invitations. */
-const get = async (url: string, path: string, token: string) => {
-  const response = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  const reply: unknown = await response.json();
-  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
-  return reply;
-};
-
-const fresh = () => randomBytes(4).toString('hex');
-
-/** Steps 1 and 2 of adr-006 decision 23 at the given address, returning its sign-in token. */
-const signInAs = async (server: BoundServer, email: string) => {
-  await post(server.url, '/auth/send-code', { email });
-  return String((await post(server.url, '/auth/verify-code', { email, code: server.code })).token);
-};
-
-/** Steps 1 and 2 of adr-006 decision 23: a fresh test account, returning its sign-in token. */
-const signInAccount = (server: BoundServer) => signInAs(server, `recorder-${fresh()}@example.test`);
 
 /**
  * Steps 5 to 8 of OUT-004's method in adr-004 decision 30: the owner makes a project in its workspace and invites a
@@ -148,13 +114,6 @@ const isGuestEntry = (captured: Captured, workspace: string) => {
     Object.keys(entry.settings).length === 0
   );
 };
-
-const makeWorkspace = async (url: string, name: string, signIn: string) =>
-  String((await post(url, '/api/workspaces', { name, slug: `rec-${fresh()}` }, signIn)).id);
-
-/** Step 4 of adr-006 decision 23, with any extra fields such as `workspace_id` or `scopes`. */
-const makeToken = async (url: string, body: object, signIn: string) =>
-  String((await post(url, '/api/tokens', { name: 'recording', ...body }, signIn)).token);
 
 const ids = (captured: Captured) =>
   captured.response.status === 200
@@ -230,7 +189,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
       };
 
       try {
-        const signIn = await signInAccount(server);
+        const signIn = await signInAccount(server, 'recorder');
 
         const config = await send(server.url, 'config', undefined);
         await record('OUT-001', config, 'none', config.response.status === 200 && config.decoded);
@@ -243,13 +202,13 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           empty.response.status === 200 && ids(empty).length === 0,
         );
 
-        const first = await makeWorkspace(server.url, 'Recording workspace', signIn);
-        const token = await makeToken(server.url, {}, signIn);
+        const first = await makeWorkspace(server.url, 'Recording workspace', 'rec', signIn);
+        const token = await makeToken(server.url, 'recording', {}, signIn);
         const list = await send(server.url, 'workspaces', token);
         await record('OUT-002', list, 'mul_ token', ids(list).includes(first));
 
-        await makeWorkspace(server.url, 'Second recording workspace', signIn);
-        const bound = await makeToken(server.url, { workspace_id: first }, signIn);
+        await makeWorkspace(server.url, 'Second recording workspace', 'rec', signIn);
+        const bound = await makeToken(server.url, 'recording', { workspace_id: first }, signIn);
         const narrowed = await send(server.url, 'workspaces', bound);
         await record(
           'OUT-005',
@@ -286,7 +245,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           refused.response.status === 401 && refused.body.includes('invalid token'),
         );
 
-        const mcp = await makeToken(server.url, { scopes: ['mcp:read'] }, signIn);
+        const mcp = await makeToken(server.url, 'recording', { scopes: ['mcp:read'] }, signIn);
         const scoped = await send(server.url, 'workspaces', mcp);
         await record(
           'OUT-007',

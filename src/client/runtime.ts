@@ -3,6 +3,7 @@ import type { HttpClient } from 'effect/http';
 import { Atom } from 'effect/reactivity';
 import * as Credential from './credential';
 import { devCredentialLayer } from './dev-credential';
+import { devServerUrl } from './dev-server';
 import { identityLayer } from './device';
 import * as LastFailure from './last-failure';
 import * as Server from './server';
@@ -22,7 +23,8 @@ export type ClientServices =
 /** The client's services over `fetch`, as the app runs them. */
 export const liveClient: Layer.Layer<ClientServices> = Layer.mergeAll(
   Transport.layer.pipe(Layer.provide(identityLayer)),
-  Server.layer(),
+  // Multica Cloud in a release build; see devServerUrl.
+  Server.layer(devServerUrl),
   LastFailure.layer,
   Credential.refusedCredentialLayer.pipe(
     Layer.provideMerge(devCredentialLayer),

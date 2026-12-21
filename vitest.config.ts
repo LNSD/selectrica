@@ -11,7 +11,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
     test: {
       name: 'logic',
       include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-      exclude: ['test/bounds/**', 'test/exchanges/claim.test.ts'],
+      exclude: ['test/bounds/**', 'test/device/**', 'test/exchanges/claim.test.ts'],
       setupFiles: [fakerSetup],
     },
   },
@@ -52,6 +52,13 @@ const otherProjects: Array<TestProjectConfiguration> = [
     test: {
       name: 'record',
       include: ['test/bounds/record.test.ts'],
+    },
+  },
+  {
+    // The app against a self-hosted server on this worktree's emulator, with TalkBack on; started by hand.
+    test: {
+      name: 'device',
+      include: ['test/device/**/*.test.ts'],
     },
   },
 ];

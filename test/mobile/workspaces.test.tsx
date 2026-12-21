@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ClientServicesContext } from '../../src/client/provider';
 import { type Answer, clientLayer, json } from '../../src/client/test-transport';
+import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { renderApp } from './render-app';
 
 const stub = { answer: (() => Effect.never) as Answer };
@@ -51,6 +52,15 @@ describe('the workspace list screen', () => {
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
     expect(screen.getByText('Gamma')).toBeOnTheScreen();
     expect(screen.getByText('This item could not be shown.')).toBeOnTheScreen();
+  });
+
+  test('shows a recorded reply with one added property and no failure (SC-003)', async () => {
+    const [workspace] = recorded.response.body;
+    stub.answer = () => json(200, [{ ...workspace, added_later: { kind: 'new' } }]);
+    await openWorkspaces();
+    expect(await screen.findByText(workspace.name)).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+    expect(screen.queryByText('This item could not be shown.')).not.toBeOnTheScreen();
   });
 
   test('tells a reply whose envelope does not decode as a reply that could not be read', async () => {

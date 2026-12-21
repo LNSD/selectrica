@@ -1,6 +1,6 @@
 // Starts a disposable Multica server at one bound of the supported range, as adr-006 decision 22 sets it out:
 // the bound's published backend image on an empty pgvector database, with only the settings that decision lists.
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   GenericContainer,
   getContainerRuntimeClient,
@@ -40,6 +40,9 @@ export interface BoundServer {
   readonly code: string;
   /** Stops the database, for an outcome that needs the server unable to reach it. */
   readonly stopDatabase: () => Promise<void>;
+  /** Freezes the backend, so a request waits unanswered until `resume`; for a device's loading state. */
+  readonly pause: () => Promise<void>;
+  readonly resume: () => Promise<void>;
   readonly stop: () => Promise<void>;
 }
 
@@ -109,9 +112,76 @@ export const startServer = async ({
     const image = await client.image.inspect(ImageName.fromString(backendImage(tag)));
     const digest = image.RepoDigests?.[0] ?? image.Id;
 
-    return { url, digest, hostIps, code, stopDatabase, stop: stopAll };
+    const container = client.container.getById(backend.getId());
+    const pause = async () => {
+      await container.pause();
+    };
+    const resume = async () => {
+      await container.unpause();
+    };
+
+    return { url, digest, hostIps, code, stopDatabase, pause, resume, stop: stopAll };
   } catch (error) {
     await stopAll();
     throw error;
   }
 };
+
+/**
+ * A plain setup request: the test account, its workspaces and tokens (adr-006 decision 23), and the guest of
+ * OUT-004. `headers` carries extra headers, such as the `X-Workspace-ID` a project is made in.
+ */
+export const post = async (
+  url: string,
+  path: string,
+  body: object,
+  token?: string,
+  headers: Record<string, string> = {},
+) => {
+  const response = await fetch(`${url}${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+  const reply = (await response.json()) as Record<string, unknown>;
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
+  return reply;
+};
+
+/** A plain setup read, such as the guest's pending invitations. */
+export const get = async (url: string, path: string, token: string) => {
+  const response = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+  const reply: unknown = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
+  return reply;
+};
+
+export const fresh = () => randomBytes(4).toString('hex');
+
+/** Steps 1 and 2 of adr-006 decision 23 at the given address, returning its sign-in token. */
+export const signInAs = async (server: BoundServer, email: string) => {
+  await post(server.url, '/auth/send-code', { email });
+  return String((await post(server.url, '/auth/verify-code', { email, code: server.code })).token);
+};
+
+/** Steps 1 and 2 of adr-006 decision 23: a fresh test account, named by its role, returning its sign-in token. */
+export const signInAccount = (server: BoundServer, role: string) =>
+  signInAs(server, `${role}-${fresh()}@example.test`);
+
+export const makeWorkspace = async (
+  url: string,
+  name: string,
+  slugPrefix: string,
+  signIn: string,
+) =>
+  String(
+    (await post(url, '/api/workspaces', { name, slug: `${slugPrefix}-${fresh()}` }, signIn)).id,
+  );
+
+/** Step 4 of adr-006 decision 23, with any extra fields such as `workspace_id` or `scopes`. */
+export const makeToken = async (url: string, name: string, body: object, signIn: string) =>
+  String((await post(url, '/api/tokens', { name, ...body }, signIn)).token);

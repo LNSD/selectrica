@@ -1,7 +1,7 @@
 ---
 name: android-test
 description: Run a Maestro journey on this worktree's Android target, read its evidence, and tell an app failure from a broken setup by its exit outcome (assertion, crash, timeout, stale build, missing target or tool). Use to verify device behavior, when code-test or mobile-loop leaves device behavior unverified, when android-test fails, or to repeat a run as a reviewer. Needs the Android shell, a target and a build (android-target, android-build)
-allowed-tools: Bash(nix develop .#android -c just android-test*) Bash(rm -rf .android-target/run/tests)
+allowed-tools: Bash(nix develop .#android -c just android-test*) Bash(nix develop .#android -c just android-self-hosted*) Bash(rm -rf .android-target/run/tests)
 ---
 
 # Android Test
@@ -59,3 +59,23 @@ file before attaching it to an issue or pull request, and attach only what is sa
 
 Check out the same revision in a separate worktree, start a target and build there, then run the same `android-test`
 command. Compare the `build` and `outcome` in the two `summary.json` files.
+
+## Check against a self-hosted server
+
+`android-self-hosted` runs the app on this worktree's emulator against a disposable Multica server on the same
+machine, with TalkBack on. It checks `GET /api/config` from the server's default build, the workspace list end to
+end, and that TalkBack speaks the loading, refreshing and failure states.
+
+```bash
+nix develop .#android -c just android-start
+nix develop .#android -c just android-build debug
+nix develop .#android -c just android-self-hosted
+```
+
+It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro
+with that server and the account's token in the development variables `EXPO_PUBLIC_MULTICA_DEV_SERVER_URL` and
+`EXPO_PUBLIC_MULTICA_DEV_TOKEN`. It needs the emulator, not a physical device: it turns on the emulator's root shell
+to read what TalkBack speaks. It stops the server, Metro and TalkBack when it ends. It never runs in CI.
+
+Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot and the
+utterances TalkBack spoke for each step, and the server's config reply. Neither holds the token.
