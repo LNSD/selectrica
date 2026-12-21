@@ -16,8 +16,8 @@ APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
 
 Finish editing source before `android-build`: an edit that can change the app after the build, including one made
 while it runs, makes the APK stale. Every edit counts except one to documents, skills, CI workflows, tests, Markdown,
-or lint, test and editor config; committing does not count either. The exact list is `android-source-fingerprint`
-in the `justfile`. `android-install`, `android-test` and `android-self-hosted` refuse a stale APK with a message like:
+or lint, test and editor config; committing does not count either. For release the exact list is `android-source-fingerprint`
+in the `justfile`; for debug see [Reused debug APKs](#reused-debug-apks). `android-install`, `android-test` and `android-self-hosted` refuse a stale APK with a message like:
 
 ```text
 android-install: dist/android/selectrica-release.apk was built from <revision> (dirty: true), not from this source; run: just android-build release
@@ -62,6 +62,17 @@ It leaves the device as it was and refuses when:
 It never uninstalls or clears data, so an app signed with another key is refused by the device: report it and ask
 before removing that app by hand. A device that cannot run the APK's ABI refuses it too: build `arm64-v8a` for a
 physical device.
+
+## Reused debug APKs
+
+A debug APK holds no JavaScript, so `android-build debug` first computes the native fingerprint
+(`android-fingerprint` in the `justfile`: `@expo/fingerprint --preset strict` for Android, every file under `assets/`, the build recipe,
+`flake.lock` and the ABI). When `$cache/apk/<fingerprint>/` holds an APK, it copies it and runs neither prebuild
+nor Gradle; otherwise it builds and stores the result there. The 5 most recently built or reused entries are kept.
+The build record says `"origin": "built"` or `"reused"`, `builtFrom` (the revision that built it) and
+`fingerprint`. A debug APK is stale only when its native inputs change, so an edit under `src/` keeps it valid;
+a change to `app.json`, a config plugin, a native dependency, the Expo SDK, the recipe or the toolchain rebuilds.
+Release builds are never reused.
 
 ## Edit with Metro
 

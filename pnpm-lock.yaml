@@ -252,6 +252,9 @@ importers:
       '@effect/vitest':
         specifier: ^4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1)))
+      '@expo/fingerprint':
+        specifier: 0.22.0
+        version: 0.22.0(supports-color@8.1.1)
       '@faker-js/faker':
         specifier: ^10.6.0
         version: 10.6.0
