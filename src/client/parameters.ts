@@ -1,4 +1,5 @@
 import { Duration } from 'effect';
+import { shortDelay } from '../design/delay';
 
 /**
  * Every number of the Multica client, set in one place and read by the code and its tests alike
@@ -14,7 +15,7 @@ export const parameters = {
   /** Jitter of PAR-003: each delay is its base value times a factor drawn uniformly in this range. */
   jitter: { min: 0.8, max: 1.2 },
   /** PAR-009: how long a loading state or a refresh lasts before the screen reader announces it. */
-  announceDelay: Duration.seconds(1),
+  announceDelay: Duration.millis(shortDelay),
   /** PAR-004: the live connection's dial through `auth_ack`; reaching it counts as a drop. */
   connectLimit: Duration.seconds(8),
   /** PAR-005: the live back-off, 1 s doubling to a cap of 30 s, with the jitter above, reset by `auth_ack`. */

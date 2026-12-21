@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { contrast } from './contrast';
-import { colorsOf, type Mode, shownOn, target } from './palette';
+import { colorsOf, exempt, type Mode, shownOn, surfaceNames, target } from './palette';
 
 const modes: ReadonlyArray<Mode> = ['L', 'LH', 'D', 'DH'];
 
@@ -21,6 +21,17 @@ describe('the palette', () => {
       expect(below).toEqual([]);
     },
   );
+
+  test('measures every member, or names why it is exempt', () => {
+    const measured = new Set<string>([...surfaceNames, ...shownOn.map(({ member }) => member)]);
+    const unmeasured = Object.keys(colorsOf('L')).filter(
+      (member) => !measured.has(member) && !(member in exempt),
+    );
+    const both = Object.keys(exempt).filter((member) => measured.has(member));
+    const unreasoned = Object.entries(exempt).filter(([, reason]) => !reason?.trim());
+
+    expect({ unmeasured, both, unreasoned }).toEqual({ unmeasured: [], both: [], unreasoned: [] });
+  });
 
   test('reproduces the contrast contract', () => {
     expect(contrast('#f43c29', '#ffffff')).toBeCloseTo(3.8, 2);

@@ -28,6 +28,28 @@
       "preset": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["src/design/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["effect", "effect/**", "@effect/**", "../**", "@/**"],
+                    "message": "src/design/ imports nothing from another module of src/ and nothing from Effect (adr-016 decision 17)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "single"

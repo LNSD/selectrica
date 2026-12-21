@@ -1,5 +1,5 @@
 import { Text as NativeText, type TextProps, useWindowDimensions } from 'react-native';
-import type { Member } from './palette';
+import type { TextColor } from './palette';
 import { useTheme } from './theme';
 
 // Inter in nine named styles (adr-016 decision 5). Every style scales with the phone's text size with no cap. The
@@ -41,7 +41,7 @@ export const Text = ({
   color = 'textPrimary',
   style,
   ...props
-}: TextProps & { readonly variant?: TextStyleName; readonly color?: Member }) => {
+}: TextProps & { readonly variant?: TextStyleName; readonly color?: TextColor }) => {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   return (

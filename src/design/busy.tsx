@@ -1,7 +1,6 @@
-import { Duration } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { parameters } from '../client/parameters';
+import { shortDelay } from './delay';
 import { Icon, type IconSize } from './icon';
 import { LoaderCircle } from './icons';
 import type { Member } from './palette';
@@ -20,7 +19,7 @@ export const useBusyPhase = (busy: boolean): BusyPhase => {
   useEffect(() => {
     setLate(false);
     if (!busy) return;
-    const timer = setTimeout(() => setLate(true), Duration.toMillis(parameters.announceDelay));
+    const timer = setTimeout(() => setLate(true), shortDelay);
     return () => clearTimeout(timer);
   }, [busy]);
   return busy ? (late ? 'late' : 'early') : 'idle';

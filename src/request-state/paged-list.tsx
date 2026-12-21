@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
-import { Option } from 'effect';
+import { Duration, Option } from 'effect';
 import { type ReactElement, useEffect, useRef } from 'react';
 import {
   AccessibilityInfo,
@@ -37,7 +37,7 @@ const ListEndView = <Next,>({
 }) => {
   const loading = end._tag === 'Loading' ? (empty ? loadingText : loadingMoreText) : undefined;
   const complete = end._tag === 'Complete' ? (empty ? emptyText : listEndText) : undefined;
-  useAnnounce(loading, parameters.announceDelay);
+  useAnnounce(loading, Duration.toMillis(parameters.announceDelay));
   useAnnounce(complete);
   // A try again at the list end replaces its control with the loading line, so focus moves there, not to the top of
   // the screen (adr-016 decision 11).
