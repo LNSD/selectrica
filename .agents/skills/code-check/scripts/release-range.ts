@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Fails when multica-releases.json, the supported range of Multica releases (adr-006 decision 16), is wrong: its
 // shape, each bound against GitHub's release list (decision 14), the lower bound's `.0` release (decision 15),
-// and a bound's tag or SHA written in code that runs in the app (decision 20). The GitHub lookup is passed in,
-// so the tests run every rule without the network.
+// and a bound's tag or SHA written in code that runs in the app (decision 20).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
