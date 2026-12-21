@@ -16,6 +16,15 @@ status: "proposed"
 > decision 5, Consequences, the DEF-002 row of Deferred, the HYP-001 and HYP-011 rows, coverage, Checklist and
 > References.
 
+> [!NOTE]
+> Amendment, 2026-12-21, not yet accepted: decision 30's OUT-004 row, a guest's entry in the workspace list, stays
+> owed at both bounds with its method unknown, and now says which steps can be produced, which requests are
+> missing, which account of accepting an invitation it follows, and what a method would need. Each new statement
+> carries its basis, and those marked Proposed wait for the owner. It changes the OUT-004 row and what depends on
+> it: the sources and observations of decision 30, one entry of Consequences and two of Open Points of Decision 30.
+> One of those, the parent clause of "What the public sources leave open", states the same reading of adr-006
+> decision 1 for the OUT-006 and OUT-010 items as for OUT-004.
+
 ## Context
 
 [prd-003](prd-003-server-connection.md) states what every screen shows while it waits on the Multica server, when
@@ -883,8 +892,10 @@ Each names the prd-003 requirements it answers.
     adr-006 itself only proposes, and **Proposed** where this amendment proposes it. Where a fact the list needs is
     in no source this record uses, the list says **unknown**. The sources it uses are this record, adr-006 at
     `f12000a9c81484e8fd6c8974cc0451e38fbb30d6`, the range file, and the public sources S1 to S8 below, read at the
-    two bound commits. It read no upstream source code, tests or implementation notes.
-    - **Public sources read for decision 30** (Proposed), each read on 2026-12-20 at both bounds. S1 to S7 are
+    two bound commits. For the OUT-004 row and the reading of decision 1 in Open Points it also reads adr-006 decision 1 on `main` at
+    `9fa4302b700647730a3fb80a3dbb707aa8c0b5e9`. It read no upstream source code, tests or implementation notes.
+    - **Public sources read for decision 30** (Proposed), each read on 2026-12-20 at both bounds, and read again on
+      2026-12-21 for the OUT-004 row. S1 to S7 are
       files of `multica-ai/multica@2e230d5e40549caa4ccafa71fb444274dfaccfbd` (v0.15.0) and
       `multica-ai/multica@1d0a81802feb37dd60091fd7c365a6035c1ed99e` (v0.17.0); S8 is the CLI released at each. A fact taken from S1 to S7, public documentation, is graded Contract, as Evidence and its
       grades defines it. A fact taken from S8 is graded CLI help text: it says what one client offers, never a
@@ -900,7 +911,7 @@ Each names the prd-003 requirements it answers.
       - S8: the `multica` CLI's help text, from the published release archive for Linux at each bound, its checksum
         matched to the release's checksum list; it reports `0.15.0 (commit: 2e230d5e4)` and `0.17.0 (commit:
         1d0a81802)`.
-    - **Observed, black-box** (Proposed) marks behaviour seen on 2026-12-20 on a disposable server at each bound, set up as
+    - **Observed, black-box** (Proposed) marks behaviour seen on 2026-12-20, or on 2026-12-21 where a row says so, on a disposable server at each bound, set up as
       adr-006 decisions 22 and 23 state, by requests sent to it, with no upstream source read. It shows what that
       server did on that day. It is not contract evidence, and no owed row rests on it alone: adr-006 decision 23
       forbids a live run as evidence for the claim. Where a row cites it, it shows that a method works, or narrows
@@ -932,7 +943,7 @@ Each names the prd-003 requirements it answers.
     | OUT-001 | `GET /api/config` | `200` with the server's declarations: the `*_supported` flags, the `feature_flags` map and, when the server reports one, `server_version` | Exposes the capabilities (decision 15) and shows the reported version in diagnostics (decision 14) | A request with no other state; the route needs no credential (Contract) | A `200` that decodes with the declarations schema |
     | OUT-002 | `GET /api/workspaces` | `200` with an array of the caller's workspaces, each with the caller's role | The workspace list (decision 28), and the classifying request of decision 20 | After the four steps of adr-006 decision 23, with the sign-in token or the `mul_` token, both observed to work there (Proposed, adr-006 decision 23) | At least one entry, holding the workspace the run made |
     | OUT-003 | `GET /api/workspaces` | `200` with an empty array | The list's empty state (decision 24, FR-005) | Steps 1 and 2 of adr-006 decision 23 only, then the request with the sign-in token from step 2. The token was observed to work on this route only after a workspace existed; the empty case was not observed | An empty array |
-    | OUT-004 | `GET /api/workspaces` | `200` with a guest's entry among the caller's workspaces: `context` null, `repos` empty, `settings` narrowed | One schema decodes both kinds of entry (decision 4) | **Unknown.** Four requests are needed: making a project, inviting the other account as a guest with that project, accepting the invitation, and listing. Inviting is a role an owner or admin picks, with the projects the guest may see (Contract, S6, lines 50 / 58), and the invitee accepts by signing in with the invited address (S6, line 40); at v0.17.0 the invitation link is only in the email (S6, line 40). Observed, black-box, at both bounds: `POST /api/workspaces/{id}/members` with `{"email","role":"guest"}` answers `400` `{"error":"a guest needs at least one project"}`, and signing in as the invitee does not accept a pending invitation. **The two conflict:** the documented acceptance by signing in (S6, line 40) did not accept on a server under adr-006 decision 22. The likely cause is that acceptance needs the email link, which S6 line 40 describes at v0.17.0; neither source settles it, and this record follows neither. **Missing:** the request that makes a project, the field that names a guest's projects, and the request that accepts an invitation. adr-006 decision 22 configures no email service, so the documented way to accept cannot reach the invitee | The entry for the other account's workspace has `context` null and `repos` empty |
+    | OUT-004 | `GET /api/workspaces` | `200` with a guest's entry among the caller's workspaces: `context` null, `repos` empty, `settings` narrowed | One schema decodes both kinds of entry (decision 4) | **Unknown** (Proposed). Read at both bounds, v0.15.0 (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). Four requests are needed: making a project, inviting the other account as a guest with that project, accepting the invitation, and listing. Making a project is offered by the CLI's `project create` at both bounds (CLI help text, S8) and is expected to be producible on a server under adr-006 decision 22 (Proposed); it has not been run, so its request is not observed. Inviting a guest is a role an owner or admin picks, with the projects the guest may see, documented only as a step in the web app (Contract, S6, lines 36 and 50 / 36 and 58). An invitation must be accepted to join the workspace (Contract, S4, line 169 / 171). S6 says the invitee accepts by signing in with the invited address (Contract, S6, line 40 / 40), and that the invitation link is only in the email, with no place in the product to view or copy it (Contract, S6, line 42 / 42). Observed, black-box, at both bounds, on 2026-12-20: `POST /api/workspaces/{id}/members` with `{"email","role":"guest"}` answers `400` `{"error":"a guest needs at least one project"}`, and signing in as the invitee does not accept a pending invitation. The CLI help says an invitation stays pending until the invitee accepts it (CLI help text, S8), and on 2026-12-21 a member invitation sent by the CLI answered `201` with `status` `pending` (Observed, black-box, at both bounds); neither shows whether signing in accepts. **S6 line 40 and the observation conflict:** S6 line 40 says signing in accepts, and a server under adr-006 decision 22 did not accept that way. This record follows the observation (Proposed); that choice stores no exchange and decides no method. The CLI invites only as `member` or `admin`, has no option that names a guest's projects, and has no command that accepts, lists or declines an invitation (CLI help text, S8); on 2026-12-21, `multica workspace member invite <address> --role guest` exited with an error before any request reached the server (Observed, black-box, at both bounds). With no email service the backend log carries the invitation link (Contract, S4, line 74 / 76; S3, line 24 / 24). On 2026-12-21, with `FRONTEND_ORIGIN` unset, that link started with `https://multica.ai` (Observed, black-box, at both bounds), although S3 documents the setting's default as empty (Contract, S3, line 73 / 74). The link carries only the invitation's `id`, which the invite reply already holds (Observed, black-box, at both bounds, on 2026-12-21). So the link names no missing request (Proposed). **Missing:** the field that names a guest's projects in an invitation, the request that accepts an invitation, and whether a guest's entry has the same shape at both bounds. For this row, a source this record may use means the sources decision 30 lists, S1 to S8, and none of them names the two requests. Upstream `server/`, which adr-006 decision 1 admits as evidence of paths and request shapes, is not read for this amendment. No change to adr-006 is known to give a method on its own (Proposed). A method through the web app would need each of these, none of them checked: a change to adr-006 decision 22 that runs the web app at each bound with `FRONTEND_ORIGIN` set; a permission under adr-006 decision 1 to record the web app's requests, where decision 1 as written is read as not granting it (Proposed, adr-006 decision 1), or a change to adr-006 decision 23 that lets test setup use the screens; and a web image published at both bounds | The entry for the other account's workspace has `context` null and `repos` empty |
     | OUT-005 | `GET /api/workspaces` | `200` to a credential bound to one workspace, listing only that workspace | prd-003's Edge Case on a credential limited to one workspace (decision 4) | Two workspaces, then `POST /api/tokens` with `workspace_id` for one of them. adr-006 decision 23 observed that request answering `201`, not that the server enforces the binding | Exactly one entry, the bound workspace, while the account belongs to both |
 
     - **Neither route has a failure of its own** (Proposed). `GET /api/config` answers only `200`, and
@@ -1188,7 +1199,10 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   they worked on that day. Each one that cannot be recorded stays owed until a further reviewed change
   to this record names it not producible or absent. Until then the claim is not met at that bound, and under
   adr-006 decision 13 no build on a semver tag that carries the client's routes is published. Accepting decision
-  30 accepts that the first release can wait on such a change and on the owner's review of it.
+  30 accepts that the first release can wait on such a change and on the owner's review of it. OUT-004 holds
+  the first release until, at each bound, either its exchange is recorded, or LNSD has merged a change to this
+  record that reads it absent or not producible there with a reason. Accepting a method alone does not end the
+  hold. The counts in this entry, three of eight, hold on that same condition.
 - **The list changes only by a change to this record** (decision 30, Proposed). A capability token, a new route or a settled hypothesis
   changes decision 30 first, and the recordings follow it.
 - **A recorded release can be wrong without changing what the user sees.** It decides nothing, so an error in it
@@ -1242,11 +1256,16 @@ Each is open until the owner or the review settles it. Decision 30 does not choo
   amendment does not record them.
 - **What the public sources leave open.** The documentation and CLI help S1 to S8 were read at both bound commits
   for decision 30. These remain open, and each needs a public source that names it, or the request recorded while
-  the web app is used as a user in a browser (adr-006 decision 1):
+  the web app is used as a user in a browser, or upstream `server/` (adr-006 decision 1), not read for this
+  record. Whether adr-006 decision 1 grants a request recorded in a browser is open: this record
+  reads decision 1 as written, which defines observing the web app as a user as what the screen shows, as not
+  granting it (Proposed, adr-006 decision 1); adr-006 itself only proposes the definition this reading rests on.
+  The same reading holds for the OUT-006 and OUT-010 items:
   - the request that revokes or deletes a token, which a deleted-token method for OUT-006 would need, and the
     request that deletes an account (OUT-010);
-  - the field that names a guest's projects, the request that makes a project, and the request that accepts an
-    invitation (OUT-004);
+  - the field that names a guest's projects and the request that accepts an invitation (OUT-004). The request that
+    makes a project is not unknown in the same way: `project create` offers the step at both bounds (S8), and its
+    request can be observed by running it (Proposed), which has not been done;
   - what triggers `failed to verify account access` (OUT-008);
   - the release of the HTTP reply with `code` `account_deleted` (OUT-010), which decision 29 owes;
   - the release of the sentences `invalid token` (OUT-006) and `pat lookup unavailable` (OUT-008), which decision
@@ -1265,7 +1284,11 @@ Each is open until the owner or the review settles it. Decision 30 does not choo
   Changing decision 11 is outside this amendment, and the owner may still wish to state the rule there. No exchange
   is owed for OUT-009, so no row changes today; the rule decides what the client shows once a server has the limit
   on.
-- **The unknown method.** OUT-004 is owed with no complete method (Consequences).
+- **The unknown method.** OUT-004 is owed with no complete method (Consequences). Its row names what is missing:
+  the field that names a guest's projects, the request that accepts an invitation, and whether the entry has the
+  same shape at both bounds. Decision 30 reads only S1 to S8; upstream `server/`, which adr-006 decision 1 admits
+  as evidence of paths and request shapes, is not read for this amendment. No change to adr-006 is known to give a
+  method on its own (Proposed).
 
 ## Hypotheses to Confirm
 
