@@ -1,10 +1,11 @@
 // The app against a disposable self-hosted Multica server, on this worktree's Android emulator: setup and sign-in with
-// a pasted token at the largest text size, the sign-in prompt after a refused credential, then with TalkBack on the
-// workspace list end to end (prd-003 SC-002, the self-hosted half), `GET /api/config` from a default build
-// (adr-004 DEF-003) and the screen-reader pass for the request states (SC-007, NFR-003). Started by hand with
-// `just android-self-hosted`; it needs the Android shell, a booted emulator (`just android-start`), a debug build of
-// this source (`just android-build debug`) and Podman. Each check leaves its evidence in a new directory under
-// .android-target/run/self-hosted/: what TalkBack spoke, the screen, and the server's config reply.
+// a pasted token at the largest text size, the sign-in prompt after a refused credential, the workspace list end to
+// end (prd-003 SC-002, the self-hosted half), `GET /api/config` from a default build (adr-004 DEF-003) and the request
+// states, each read from the screen. Started by hand with `just android-self-hosted`; it needs the Android shell, a
+// booted emulator (`just android-start`), a debug build of this source (`just android-build debug`) and Podman. With
+// SELECTRICA_SPOKEN=1, which `just android-self-hosted-spoken` sets, it also turns TalkBack on after sign-in and checks
+// what it speaks for the request states (SC-007, NFR-003). Each check leaves its evidence in a new directory under
+// .android-target/run/self-hosted/: the screen, the server's config reply, and in a spoken run what TalkBack spoke.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -43,6 +44,8 @@ const serverProblem = failureMessage({ kind: 'server-problem', nextStep: 'try-ag
 const target = process.env as Record<string, string>;
 const serial = target.ANDROID_SERIAL;
 const metroPort = target.RCT_METRO_PORT;
+/** Whether this run turns TalkBack on and checks what it speaks; off unless asked for. */
+const spokenChecks = target.SELECTRICA_SPOKEN === '1';
 
 const run = (command: string, args: ReadonlyArray<string>) =>
   execFileSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -75,12 +78,13 @@ const waitForSpoken = async (text: string, timeoutMs = 60_000) => {
   throw new Error(`TalkBack did not speak "${text}" within ${timeoutMs / 1000}s`);
 };
 
-/** How long TalkBack takes to speak what a step changed, and to come back after the tree is read. */
-const talkBackSettle = 3000;
+/** How long TalkBack takes to speak what a step changed, and to come back after the tree is read; none without it. */
+const talkBackSettle = spokenChecks ? 3000 : 0;
 
 /**
- * Waits until the accessibility tree holds `text`. Reading the tree suspends TalkBack while it runs, so it is read
- * only after a step's utterances are kept, and TalkBack is given time to come back.
+ * Waits until the accessibility tree holds `text`. In a spoken run, reading the tree suspends TalkBack while it runs,
+ * so a step keeps its utterances before reading it, and TalkBack is given time to come back. A run without TalkBack
+ * reads the tree first and keeps the screen once the state is on it.
  */
 const waitForText = async (text: string, timeoutMs = 60_000) => {
   const until = Date.now() + timeoutMs;
@@ -157,12 +161,13 @@ const typeText = async (text: string) => {
 const launch = () =>
   shell(`am start -W -S -a android.intent.action.VIEW -d selectrica:// ${appId}`);
 
-/** Keeps the step's screen and what TalkBack spoke during it, and returns the utterances. */
+/** Keeps the step's screen and, in a spoken run, what TalkBack spoke during it, and returns the utterances. */
 const keep = (step: string) => {
   writeFileSync(
     join(evidence, `${step}.png`),
     execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p']),
   );
+  if (!spokenChecks) return [];
   const utterances = spoken();
   writeFileSync(join(evidence, `${step}-spoken.txt`), `${utterances.join('\n')}\n`);
   return utterances;
@@ -229,6 +234,20 @@ const startTalkBack = async () => {
   await sleep(5000);
 };
 
+/**
+ * The device's animation scales. The tree cannot be read while the busy ring turns (uiautomator finds no idle state),
+ * so a run without TalkBack, which reads the loading and refreshing states from the tree, sets them to 0 for its
+ * length: the ring then stands still, as under reduced motion.
+ */
+const animationScales = [
+  'window_animation_scale',
+  'transition_animation_scale',
+  'animator_duration_scale',
+];
+const setAnimationScales = (scale: string) => {
+  for (const setting of animationScales) shell(`settings put global ${setting} ${scale}`);
+};
+
 const stopTalkBack = () => {
   shell('settings delete secure enabled_accessibility_services');
   shell('settings put secure accessibility_enabled 0');
@@ -236,7 +255,7 @@ const stopTalkBack = () => {
 
 // The checks are the steps of one journey on one app session, in file order: each starts from the screen the step
 // before it left. Run the file whole; a step run alone with `-t` fails.
-describe('the app against a self-hosted server, with TalkBack on', () => {
+describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack on' : ''}`, () => {
   const release = releases.upper;
   const workspaceName = 'Device check workspace';
   let metro: ChildProcess | undefined;
@@ -257,9 +276,9 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
   };
 
   beforeAll(async () => {
-    if (target.ANDROID_TARGET_KIND !== 'emulator')
+    if (spokenChecks && target.ANDROID_TARGET_KIND !== 'emulator')
       throw new Error(
-        "android-self-hosted needs this worktree's emulator: it turns on a root shell and TalkBack",
+        "android-self-hosted-spoken needs this worktree's emulator: it edits TalkBack's settings from a root shell",
       );
     mkdirSync(evidence, { recursive: true });
 
@@ -268,9 +287,12 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
     signIn = await signInAccount(server, 'device');
     token = await makeToken(server.url, 'device check', {}, signIn);
 
-    // A root shell for TalkBack's log, then the device's localhost to this machine's server and Metro.
-    run('adb', ['-s', serial, 'root']);
-    run('adb', ['-s', serial, 'wait-for-device']);
+    // A spoken run edits TalkBack's device-protected settings, which needs the emulator's root shell.
+    if (spokenChecks) {
+      run('adb', ['-s', serial, 'root']);
+      run('adb', ['-s', serial, 'wait-for-device']);
+    }
+    // The device's localhost to this machine's server and Metro.
     const serverPort = new URL(server.url).port;
     adb('reverse', `tcp:${serverPort}`, `tcp:${serverPort}`);
     adb('reverse', 'tcp:8081', `tcp:${metroPort}`);
@@ -305,6 +327,9 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
     shell(`pm clear ${appId}`);
     shell(`pm grant ${appId} android.permission.ACCESS_LOCAL_NETWORK`);
     writeAppPreferences('    <string name="debug_http_host">localhost:8081</string>\n');
+    // Clears any TalkBack an earlier run left on; only a spoken run turns it on.
+    stopTalkBack();
+    if (!spokenChecks) setAnimationScales('0');
   }, setupTimeout);
 
   afterAll(async () => {
@@ -312,6 +337,7 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
       try {
         shell('settings put system font_scale 1.0');
         stopTalkBack();
+        if (!spokenChecks) setAnimationScales('1');
         adb('reverse', '--remove-all');
       } catch {}
     }
@@ -381,7 +407,7 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
     stepTimeout,
   );
 
-  it(
+  it.runIf(spokenChecks)(
     'turns TalkBack on',
     async () => {
       await startTalkBack();
@@ -414,11 +440,12 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
   });
 
   it(
-    'announces loading while the server has not answered (SC-007)',
+    'shows loading while the server has not answered (SC-007)',
     async () => {
       await whilePaused(async () => {
         openWorkspaces();
-        await waitForSpoken(loadingText);
+        if (spokenChecks) await waitForSpoken(loadingText);
+        else await waitForText(loadingText);
         keep('loading');
       });
     },
@@ -428,42 +455,56 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
   it(
     'shows an empty list for an account with no workspace (SC-002)',
     async () => {
-      await sleep(talkBackSettle);
-      keep('empty');
-      await waitForText(emptyText);
+      if (spokenChecks) {
+        await sleep(talkBackSettle);
+        keep('empty');
+        await waitForText(emptyText);
+      } else {
+        await waitForText(emptyText);
+        keep('empty');
+      }
     },
     stepTimeout,
   );
 
   it(
-    'shows the workspace list end to end, announcing the refresh (SC-002, SC-007)',
+    'shows the workspace list end to end, with its refresh (SC-002, SC-007)',
     async () => {
       if (!server) throw new Error('no server');
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
       await whilePaused(async () => {
         pullToRefresh();
-        await waitForSpoken(refreshingText);
+        if (spokenChecks) await waitForSpoken(refreshingText);
+        else await waitForText(refreshingText);
         keep('refreshing');
       });
-      await sleep(talkBackSettle);
-      keep('list');
-      await waitForText(workspaceName);
+      if (spokenChecks) {
+        await sleep(talkBackSettle);
+        keep('list');
+        await waitForText(workspaceName);
+      } else {
+        await waitForText(workspaceName);
+        keep('list');
+      }
     },
     stepTimeout,
   );
 
   it(
-    'announces a failed refresh with its next step, keeping the list (SC-007)',
+    'reports a failed refresh with its next step, keeping the list (SC-007)',
     async () => {
       await server?.stopDatabase();
       pullToRefresh();
-      const sentence = `${serverProblem.what} ${serverProblem.next}`;
-      await waitForSpoken(sentence);
-      await sleep(talkBackSettle);
-      // Spoken once: a second announcement of the same failure would repeat it to the user.
-      expect(keep('failure').filter((utterance) => utterance === sentence)).toHaveLength(1);
+      if (spokenChecks) {
+        const sentence = `${serverProblem.what} ${serverProblem.next}`;
+        await waitForSpoken(sentence);
+        await sleep(talkBackSettle);
+        // Spoken once: a second announcement of the same failure would repeat it to the user.
+        expect(keep('failure').filter((utterance) => utterance === sentence)).toHaveLength(1);
+      }
       await waitForText(serverProblem.what);
       await waitForText(workspaceName);
+      if (!spokenChecks) keep('failure');
     },
     stepTimeout,
   );

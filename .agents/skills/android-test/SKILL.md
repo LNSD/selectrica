@@ -77,9 +77,9 @@ command. Compare the `build` and `outcome` in the two `summary.json` files.
 ## Check against a self-hosted server
 
 `android-self-hosted` runs the app on this worktree's emulator against a disposable Multica server on the same
-machine, with TalkBack on. It checks setup and sign-in with a pasted token, the sign-in prompt after a refused
-credential, `GET /api/config` from the server's default build, the workspace list end to end, and that TalkBack
-speaks the loading, refreshing and failure states.
+machine, with TalkBack off. It checks setup and sign-in with a pasted token, the sign-in prompt after a refused
+credential, `GET /api/config` from the server's default build, the workspace list end to end, and the loading,
+refreshing and failed-refresh states on screen. It is the functional device check that tiers 1 and 2 use.
 
 ```bash
 nix develop .#android -c just android-start
@@ -89,8 +89,15 @@ nix develop .#android -c just android-self-hosted
 
 It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro.
 The journey names that server in setup and signs in by pasting the account's token, at the largest text size, then
-withdraws the token on the server to check the sign-in prompt. It needs the emulator, not a physical device: it
-turns on the emulator's root shell to read what TalkBack speaks. It stops the server, Metro and TalkBack when it ends. It never runs in CI.
+withdraws the token on the server to check the sign-in prompt. It stills the device's animations for the run, since
+the tree cannot be read while the busy ring turns, and restores them after. It stops the server, Metro and TalkBack
+when it ends. It never runs in CI.
 
-Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot and the
-utterances TalkBack spoke for each step, and the server's config reply. Neither holds the token.
+The spoken checks are opt-in: `nix develop .#android -c just android-self-hosted-spoken` runs the same journey with
+TalkBack on and also checks that it speaks the loading, refreshing and failure states. It needs the emulator, not a
+physical device: it edits TalkBack's settings from the emulator's root shell. Run it for a change to announcements, live regions or accessibility roles, or when the issue asks for
+it. A failure of the spoken checks alone does not block a delivery that did not ask for them and is no reason to
+rerun the full pass: report it with a link to the issue that tracks it.
+
+Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot for each
+step, the server's config reply, and in a spoken run the utterances TalkBack spoke for each step. Neither holds the token.
