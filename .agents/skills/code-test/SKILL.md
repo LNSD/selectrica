@@ -38,6 +38,9 @@ Before writing a test, pick every row whose **what changed** describes part of t
 each kind. Load the rule for that kind through `/code-rules` before writing the test; `tests-organization`
 decides where the test lives and how a dependency is replaced, and `tests-data` how an example test builds its data.
 
+Only production code, the app under `src/`, gets tests. Workflow tooling, such as `justfile` recipes, skill
+scripts in `.agents/skills/` and CI workflows, gets none: it is checked by running it.
+
 | What changed                                                         | Kind of test     | Rule                                   | Run                       |
 |----------------------------------------------------------------------|------------------|----------------------------------------|---------------------------|
 | Effect logic: a service, layer, error or pure function               | Effect test      | `tests-functions`, `tests-assertions`  | `just test <path>`        |

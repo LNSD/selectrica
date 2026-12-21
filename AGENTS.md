@@ -60,7 +60,8 @@ trace are both regressions waiting to ship unseen.
 
 What this asks of a change:
 
-- New behaviour comes with a check that exercises it, through the same path the user or the caller takes.
+- New behaviour of the app comes with a check that exercises it, through the same path the user or the caller
+  takes. Only production code gets tests; workflow tooling (recipes, skill scripts, CI) is checked by running it.
 - A failure path leaves evidence a later run can read: what failed, where and why, without a human
   reproducing it.
 - A claim that something is fast or slow rests on a measurement, not on how it felt.

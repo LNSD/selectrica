@@ -73,9 +73,6 @@ acquired, 130 on Ctrl-C. An `interrupted` pass, or one left `running` by Ctrl-C,
 failed with it was stopped by the signal. The gates, the build and the profile are bounded at 10, 30 and 10
 minutes.
 
-`test/android-loop.test.ts` checks these decisions with a stub `just`, without a device. The stub stands in
-for the recipes, so a recipe that stops printing `evidence:` or `report:` is caught on a device run only.
-
 ## Report and replay a result
 
 Builder and Verifier use the same command. Report the summary's `status`, `revision`, `target` and failing
