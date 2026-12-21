@@ -205,10 +205,13 @@ describe('a failed check', () => {
     store.mockRestore();
   });
 
-  // Holds the next write to storage open until the test settles it, as a slow phone would.
+  // Holds the next write to storage open until the test settles it, as a slow phone would; the write still happens once released.
   const holdNextSave = () => {
+    const write = AsyncStorage.setItem.bind(AsyncStorage);
     const held = Promise.withResolvers<void>();
-    const store = vi.spyOn(AsyncStorage, 'setItem').mockImplementationOnce(() => held.promise);
+    const store = vi
+      .spyOn(AsyncStorage, 'setItem')
+      .mockImplementationOnce(async (key, value) => held.promise.then(() => write(key, value)));
     return { held, store };
   };
   const continueOnChecked = async () => {
@@ -242,6 +245,19 @@ describe('a failed check', () => {
     expect(screen.getByRole('button', { name: 'Use Multica Cloud' })).toBeDisabled();
     await act(async () => held.resolve());
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
+    store.mockRestore();
+  });
+
+  test('ignores a second Continue while a save is pending', async () => {
+    const { held, store } = await continueOnChecked();
+
+    await userEvent.press(screen.getByRole('button', { name: /Continue|Saving server/ }));
+    await act(async () => held.resolve());
+
+    expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
+    // A double save can store the server without making it active.
+    const stored = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
+    expect(stored?.value.active?.url).toBe('https://multica.example.com');
     store.mockRestore();
   });
 
