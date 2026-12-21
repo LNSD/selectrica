@@ -1,6 +1,5 @@
 import { defineConfig, type TestProjectConfiguration } from 'vitest/config';
 import { reactNative } from 'vitest-native';
-import { jestCompatSetup, jestMockTransform } from 'vitest-native/jest-compat';
 
 // Seeds faker before every test, in both projects.
 const fakerSetup = './test/faker.setup.ts';
@@ -16,12 +15,8 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
     },
   },
   {
-    // The jest-compat layer served the router's test library, which nothing imports now; it is removed on its own.
     // The screen tests render the app's real React Navigation stack, so vitest-native's stand-in for it stays off.
-    plugins: [
-      reactNative({ platform: 'android', presets: { navigation: false } }),
-      jestMockTransform(),
-    ],
+    plugins: [reactNative({ platform: 'android', presets: { navigation: false } })],
     test: {
       name: 'mobile',
       include: ['test/mobile/**/*.test.tsx'],
@@ -29,7 +24,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
       // Effect's scheduler yields through queueMicrotask. Faked, as vi.useFakeTimers() in render-app.tsx fakes it,
       // the scheduler and the fake clock feed each other and the run exhausts its memory.
       fakeTimers: { toNotFake: ['queueMicrotask'] },
-      setupFiles: [jestCompatSetup, fakerSetup],
+      setupFiles: [fakerSetup],
     },
   },
 ];

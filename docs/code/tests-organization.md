@@ -116,8 +116,7 @@ describe('fetchRun', () => {
 
 Put screen integration tests in `test/mobile/` as `*.test.tsx` for the `mobile` Vitest
 project. Render the real routes and providers, act through accessible controls and
-assert what appears on screen. Import test APIs from `vitest`. The router's Jest
-compatibility layer is internal to the renderer. Keep `jest.*` out of test code.
+assert what appears on screen. Import test APIs from `vitest`. Keep `jest.*` out of test code.
 
 Use an Android journey under `test/android/` when the behavior depends on the installed
 app, native services or actual connectivity. A screen test can show the retry control
