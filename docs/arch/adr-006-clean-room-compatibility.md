@@ -1,6 +1,6 @@
 ---
 name: "adr-006-clean-room-compatibility"
-description: "The ground rules every requirement, decision and line of code in selectrica is written under: the sources a document or code may come from and the upstream code nobody may read, the not-affiliated statement, what compatible with Multica means and how it is proven, which Multica releases selectrica targets and how that range moves, and the rule AGENTS.md carries for builders and reviewers. Load when writing or reviewing any PRD, ADR or code that relies on the Multica server, cites upstream Multica material, names a Multica release, records a server reply, starts a disposable Multica server for a test, or moves the supported range."
+description: "Permitted sources and proof of Multica compatibility. Load when using upstream evidence, recording fixtures or changing release support."
 type: "adr"
 status: "proposed"
 ---
@@ -23,124 +23,14 @@ status: "proposed"
 
 ## Context
 
+Use [Clean-room sources](#clean-room-sources) for research and implementation, [What compatible means](#what-compatible-means)
+for contract evidence and [The supported range](#the-supported-range) for release changes.
+The first release supports Cloud and self-hosted servers. Version information is diagnostic only.
+
 Selectrica is a mobile client for [Multica](https://github.com/multica-ai/multica). It is meant to do what the
 Multica web app does, more simply, against the same server, and it is not meant to be built from the web app, nor to
 copy its screens or wording; its colours, typeface and icons may follow Multica's (decision 5). Both halves need one
 written rule before the first feature is specified, or each PRD and ADR will answer them its own way.
-
-**The licence makes the second half concrete.** Read in the upstream `LICENSE` at `multica-ai/multica@be5fae2`:
-
-- Part I 1(b) calls an interface derived, in whole or in substantial part, from the interface code in the
-  upstream repository a "Multica user interface", and such an interface may not remove or change the Multica logo,
-  name or attribution without a written waiver. The paths it names (`apps/web/`, `apps/desktop/`, `apps/mobile/`,
-  `packages/views/`, `packages/ui/`) are "illustrative rather than exhaustive", and interface code stays covered
-  when it is "moved, renamed, or extracted into another package" (Observed).
-- Part I 1(c) asks a product "built on Multica's backend, daemon, or CLI without a Multica user interface" to
-  state in its user-facing documentation that it is built on Multica, with a link to the upstream repository
-  (Observed). Whether 1(c) reaches a client that only calls a server someone else runs is a reading, not a
-  fact (Inferred).
-- Part II section 6 allows the product name only to describe origin (Observed).
-
-An interface that is not derived from the upstream interface code is outside 1(b). Upstream ships an Expo mobile
-app of its own in `apps/mobile/`, so a look-alike is easy to produce by accident, and the only reliable way to
-stay outside 1(b) is never to read that code.
-
-**`packages/core/` is not only an API layer.** The licence does not name it, but at `v0.17.0` it holds interface
-code under the licence's wording, and likely upstream copy text (Inferred, from its directory listing alone, with
-no file opened). The listing is recorded under Listings and Reads Made Before This Record.
-
-**Upstream releases often and promises little.** Every release is numbered `v0.y.z` (Observed), and under
-SemVer 2.0.0 section 4 anything may change at major version zero. From 2026-11-03 to 2026-12-18 upstream
-published 21 releases, 10 of them opening a new `0.y` line, with a median of 4 days between lines; a line's
-patches arrive 1 to 3 days after it opens, and no line has been patched after the next one opened (Observed). The
-release notes are a flat list of commit titles with no breaking, deprecated or compatibility section (Observed),
-so upstream gives no signal that a line is deprecated. Releases and tags are not the same set: the tag `v0.12.2`
-has no GitHub release (Observed). The tags are lightweight, each pointing straight at a commit (Observed), so a
-tag name alone does not fix the source it names.
-
-The releases in the range the owner named:
-
-| Line | Release | Commit | Published (UTC) |
-|---|---|---|---|
-| 0.15 | `v0.15.0` | `2e230d5e40549caa4ccafa71fb444274dfaccfbd` | 2026-12-11 10:51 |
-| 0.15 | `v0.15.1` | `ad2c3d2f2bed6d0e07b7bb53973fab090d00680e` | 2026-12-14 10:24 |
-| 0.16 | `v0.16.0` | `122478446817690efd8a94fa4af77927ed048be3` | 2026-12-15 08:15 |
-| 0.16 | `v0.16.1` | `c0409c2666eeb36b8f8cad3ff52a5b09aa55f31b` | 2026-12-16 10:10 |
-| 0.17 | `v0.17.0` | `1d0a81802feb37dd60091fd7c365a6035c1ed99e` | 2026-12-18 09:39 |
-
-None is a draft or a prerelease (Observed). The `multica` CLI built at `v0.17.0` reports
-`v0.17.0 (commit: 1d0a81802)` and does not report the version of the server it talks to (Observed).
-
-**Multica Cloud is on no release.** `GET /api/config` is public and carries `server_version`, but the handler
-leaves the field out on the official Cloud deployment, which the source describes as continuously deployed; an
-unstamped self-hosted build leaves it empty too. Read at `v0.17.0` (`1d0a818`) in
-`server/internal/handler/config.go`, lines 123 to 128 and 166 to 173, and `server/cmd/server/router.go`, lines
-236 to 243; the same gate is in `v0.15.0` (`2e230d5`) (Observed). Cloud may therefore run ahead of the latest
-release, and no range of releases can bound it (Inferred).
-
-**The routes grew across the range, and a route list cannot show everything.** Comparing the route registrations of
-`server/cmd/server/router.go` at `2e230d5` (`v0.15.0`) and `1d0a818` (`v0.17.0`) gives 28 registration lines added
-and none removed or changed (Observed). A registration line is not a route: an added line can register a handler
-that was already registered elsewhere at the older release, so a route counts as new only once it has been checked
-on its own. Checked so far, inbox `snooze`, `GET /comments/{commentId}` and `/question-answer` are new since
-`v0.15.0`: no line in `server/cmd/server/router.go` names their handlers at `2e230d5` (Observed). That finding rests
-on that one file; the rest of `server/` at `v0.15.0` was not searched. The comparison cannot see a change behind an
-unchanged route: a request or reply shape, a status code or a permission.
-
-**How the amendment marks its facts.** In the paragraphs and bullets marked **Amendment**, a fact marked
-**Observed** was seen on a running server, and a fact marked **Documented** was read in the upstream file cited.
-Elsewhere in this record, "Observed" keeps its earlier meaning, which covers both.
-
-**A server at each bound starts from its published image** (Amendment). On 2026-12-20 the backend image
-`ghcr.io/multica-ai/multica-backend:<tag>` was started at `v0.15.0` (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`),
-digest `sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3`, and at `v0.17.0`
-(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), digest
-`sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0`. Each ran beside
-`pgvector/pgvector:pg17` on an empty database, with its port published on `127.0.0.1` only, under Docker. Each
-answered `GET /health` with `200` and a `commit` equal to its tag's full 40-character commit, and then served
-requests (Observed). The following are Documented in `SELF_HOSTING.md` at `v0.17.0`
-(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`):
-- migrations run when the backend starts (Upgrading, line 509);
-- the database is PostgreSQL 17 with `pgcrypto` and `pg_trgm` (line 11);
-- the Kubernetes stack uses `pgvector/pgvector:pg17` (line 200).
-
-The image ran at both bounds (Observed). The images at `v0.15.1`, `v0.16.0` and `v0.16.1` were not started.
-
-**Upstream documents a fixed sign-in code for private testing, at both bounds** (Amendment). The following are
-Documented at `v0.15.0` (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and at `v0.17.0`
-(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). The sources are `SELF_HOSTING.md` ("Step 2 — Log In" and the
-Kubernetes login step) and `apps/docs/content/docs/environment-variables.mdx` (the `APP_ENV` and
-`MULTICA_DEV_VERIFICATION_CODE` rows):
-
-- `MULTICA_DEV_VERIFICATION_CODE` holds a fixed six-digit sign-in code.
-- The code is honoured only when `APP_ENV` is `development`, `dev`, `local` or `test`. An empty or any other value
-  counts as production.
-- Upstream's Docker stack and Helm chart default to `APP_ENV=production` (`SELF_HOSTING.md`, line 102 and lines
-  312 to 344 at `2e230d5e40549caa4ccafa71fb444274dfaccfbd`; lines 102 and 314 at
-  `1d0a81802feb37dd60091fd7c365a6035c1ed99e`).
-- `SELF_HOSTING.md` says never to set the code on a publicly reachable instance. That is lines 110 and 344 at
-  `2e230d5e40549caa4ccafa71fb444274dfaccfbd`, and lines 110 and 346 at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`.
-  The environment-variables page does not mention reachability. Its production callout (lines 26 to 28, at both
-  commits) ends "Do not set `MULTICA_DEV_VERIFICATION_CODE`."
-- A development `APP_ENV` also lets the server start with no `JWT_SECRET` (environment-variables page, lines 27 and
-  45, at both commits). That is a second reason such a server must not be reachable.
-- Without an email service, codes are written to the backend log. This bullet alone is Documented at `v0.17.0`
-  only (`SELF_HOSTING.md`, Step 2, line 105, at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`), and is not claimed
-  for `v0.15.0`.
-
-On the servers above, `APP_ENV=test` with the code set accepted the code. A second server on the same database with
-`APP_ENV=production` refused it (Observed, at both bounds). The other development values were not run.
-
-**The sign-in routes are named in neither of the two documentation files** (Amendment). `SELF_HOSTING.md` and the
-environment-variables page name the settings, but neither names a route that sends or verifies a sign-in code, at
-either commit (Documented, by their absence from both files). The wider documentation site was not searched for
-them. Everything this record states about those routes was Observed on the servers above.
-
-**The proposed requirements this one must fit.** They are not settled: [prd-003](prd-003-server-connection.md) is
-a draft. prd-003 proposes that the app decide what a server supports from what the server declares, and never from
-the version it reports (FR-031), that it show the version a server reports or that it reports none (FR-003), and
-that it meet its requirements against Cloud and a self-hosted server alike (NFR-006). A release range in this
-record that became a gate at runtime would contradict those proposals.
 
 ## Decision
 
@@ -176,7 +66,7 @@ record that became a gate at runtime would contradict those proposals.
      list too. They are the paths the licence names, and the owner's decision on `packages/core/` was asked on
      the premise that they are excluded, but the owner has not confirmed them on their own.
    - The `LICENSE` text at `1d0a818` (`v0.17.0`) matches the text read at `be5fae2`, byte for byte (Observed), so
-     the licence reading in Context holds at the upper bound's release.
+     the licence reading in Supporting evidence holds at the upper bound's release.
    - **Proposed:** the list also covers any upstream code that the licence would count as interface code where it
      has been moved, renamed or extracted, since the licence's own list is illustrative. A writer in doubt about a
      path does not open it and asks the owner.
@@ -274,7 +164,7 @@ record that became a gate at runtime would contradict those proposals.
    missing item, a workspace the user is not in and an unknown route in one failure class, so the app cannot tell
    "this server lacks the route" from "this item is gone", and for a write it would find out only after the user
    acted. Example: inbox `snooze` is new since `v0.15.0`, on the evidence of `server/cmd/server/router.go` alone
-   (Context), so with a lower bound of `v0.15.0` a feature does not call it, unless the server declares it.
+   (Supporting evidence), so with a lower bound of `v0.15.0` a feature does not call it, unless the server declares it.
 
    - **Advisor-settled, accepted by the owner, what covers a route:** a server declaration covers a route
      only where a PRD or ADR maps that declaration to the route, citing by commit where the server ties them.
@@ -401,7 +291,7 @@ record that became a gate at runtime would contradict those proposals.
       public registry answered 200 to an anonymous manifest request for that image at `v0.15.0`, `v0.15.1`,
       `v0.16.0`, `v0.16.1` and `v0.17.0`, and 404 for a made-up tag (Observed). **Amendment:** the images at
       both bounds, `v0.15.0` and `v0.17.0`, started on an empty database and served on 2026-12-20 (Observed,
-      Context). The images at `v0.15.1`, `v0.16.0` and `v0.16.1` were not started. Decision 22 states how a
+      Supporting evidence). The images at `v0.15.1`, `v0.16.0` and `v0.16.1` were not started. Decision 22 states how a
       server at a bound is started.
     - **Proposed:** the check runs in CI, and the route comparison is repeated each time a bound moves. No run of
       the check requires a server. **Amendment, Proposed:** this stands as written. A run against a disposable
@@ -505,9 +395,8 @@ record that became a gate at runtime would contradict those proposals.
     server is Cloud: an unstamped self-hosted build omits it too.
 
 20. **The range decides what selectrica is built and proven against, never what it refuses at runtime**
-    (REQ-PIN-006). **Proposed.** At runtime the app reads support from the server's declarations, as prd-003
-    FR-031 proposes, and neither `server_version` nor its absence decides anything; the diagnostics view of
-    prd-003 FR-003 only shows it. A server outside the range,
+    (REQ-PIN-006). **Proposed.** Read support from declarations. Show `server_version` or its
+    absence in diagnostics only. A server outside the range,
     Cloud included, is not refused for its version.
 
 ### The rule in AGENTS.md
@@ -545,7 +434,7 @@ upstream source (decision 3).
         `2e230d5e40549caa4ccafa71fb444274dfaccfbd` (environment-variables page, line 473) and at
         `1d0a81802feb37dd60091fd7c365a6035c1ed99e` (line 489), and was set in every observed run. A run without it
         was not observed.
-      - No email service is configured, and no `JWT_SECRET` is set (Context).
+      - No email service is configured, and no `JWT_SECRET` is set (Supporting evidence).
       - `PORT` is left unset. The API then listens on container port 8080, its documented default (environment-
         variables page, line 43, at both commits). Both images declare `8080/tcp`, and every run reached the API
         there (Observed).
@@ -554,7 +443,7 @@ upstream source (decision 3).
       prefix match is not used. A run whose server reports another commit fails before any test request. The
       commit was Observed in full at both bounds. This checks the image under test, and it is no decision the app
       makes (decision 20).
-    - **Limit, from upstream:** the fixed code is never set on a publicly reachable instance (Context). Nothing
+    - **Limit, from upstream:** the fixed code is never set on a publicly reachable instance (Supporting evidence). Nothing
       outside the machine running the test reaches the server. The server is never given a public address or a
       shared host name, and it and its database are removed when the run ends.
     - **Proposed observable for the limit, not yet known to hold:** either the backend's published host port is
@@ -619,7 +508,7 @@ upstream source (decision 3).
         For example, a sign-in feature claims the sign-in routes, and a workspace list claims
         `GET /api/workspaces`.
       - A feature's claim never cites this decision, or a live run, as its evidence.
-      - The sign-in routes are named in neither of the two documentation files (Context). A change to them at a
+      - The sign-in routes are named in neither of the two documentation files (Supporting evidence). A change to them at a
         new release breaks the setup, whatever any feature claims.
     - Counterexample: a sign-in PRD that lists `POST /auth/verify-code` as proven because the test setup calls it
       on every run.
@@ -734,9 +623,7 @@ upstream source (decision 3).
 - **Contract facts reach the code only through documents and fixtures.** A builder who needs a reply shape
   waits for it to be written into a PRD or ADR, or records it from a running server, which is slower than reading
   `server/` and is the price of keeping code out of the upstream source.
-- **The 0.0.1 PRDs gain a requirement.** One of them has to state the about screen and the statement's wording
-  and place, under one constraint from decision 6: the statement is reachable without signing in, including from
-  a failed server check.
+- **About stays reachable during setup**, even if the server check fails.
 - **A newer undeclared route waits for the lower bound.** Under decision 9 a feature that needs such a route
   waits until the lower bound passes the release that added it. With the window rolling, that wait ends when the
   window has rolled past that release and its raise has passed its recordings.
@@ -756,7 +643,7 @@ upstream source (decision 3).
   rises with each new line too, once the recordings at the new bound pass.
 - **Cloud is always outside what the range proves.** The recordings show what a released server does; Cloud may
   already do more, or differently, and only the declarations it reports guard against that at runtime.
-- **What stays true:** support at runtime is decided from declarations, as prd-003 proposes, and this
+- **What stays true:** support at runtime is decided from declarations, and this
   record changes nothing the client sends.
 - **A builder can get a test account without reading upstream** (Amendment). Decision 23 carries the requests,
   so the test setup is written from this record, and recording an exchange at a bound needs no person to sign in.
@@ -770,47 +657,115 @@ upstream source (decision 3).
 - **A live run passing is not a release** (Amendment). The release gate still reads stored exchanges (decisions
   13 and 24). A green live job and a missing exchange still hold the feature back.
 
-## Alternatives Considered
+## Supporting evidence
 
-- **`packages/core/` readable as an API reference.** It holds interface code, and likely copy text, under the
-  licence's wording, and the server already gives the contract. Rejected by the owner.
-- **The statement in the README only.** App users never see the README. Rejected by the owner for the README and
-  the about screen.
-- **No statement.** Leaves the 1(c) reading and the use of the name unaddressed. Rejected by the owner.
-- **A single pinned release.** At a new line every few days any pin is stale within the week, and a self-hosted
-  server may sit on an older line. Rejected by the owner for a range.
-- **Any `v*` tag as a release.** It would admit `v0.12.2`, which upstream never published. Rejected.
-- **The route comparison alone as the proof.** It cannot see changes behind an unchanged route. Rejected for
-  recordings at the bounds.
-- **A recording at the latest patch of every line.** It would prove the middle of the range, but it asks for
-  servers nobody has yet: no runnable server per release has been confirmed. Rejected for the two bounds, with
-  the middle inferred; the claim can widen if a test server per release becomes available. **Amendment:** the
-  images at both bounds have now been started (decision 13). The middle releases' images have not, so this stays
-  rejected.
-- **A live run as the claim, instead of stored exchanges** (Amendment). Nothing would be left to read the proof
-  from after the run, and a release would depend on the registry answering on the day of the tag. Rejected:
-  decision 24 keeps the claim on stored exchanges.
-- **A shared, long-lived test server, or a credential kept as a CI secret** (Amendment). `SELF_HOSTING.md` says
-  never to set the fixed code on a publicly reachable instance, and a stored credential is what decision 4 keeps
-  out. Rejected for a server per run (decisions 22 and 4).
-- **Reading the sign-in code from the server log** (Amendment). Upstream documents, at `v0.17.0` only, that codes
-  go to the log when no email service is set, but the setup would then depend on a log line's format. Rejected for
-  the documented fixed code.
-- **The setup's use of a route as that route's proof** (Amendment). Calling a route in setup on every run would
-  stand in for the feature's own recorded exchanges, and no exchange would be read from. Rejected: under decision
-  23 the setup's use establishes no claim, and a feature that claims the same route records its own exchanges.
-- **Sending a newer route and handling its 404.** The 404 is ambiguous, and a write would fail after the user
-  acted. Rejected for decision 9.
-- **An analyst who may read the interface code for a behavioural report.** The report would carry into the
-  documents what the not-read rule keeps out, and the web app observed in a browser gives the same behaviour.
-  Rejected for a list closed to everyone.
-- **Probing Cloud for its version.** The handler omits `server_version` on Cloud by design, so a probe finds
-  nothing. Rejected; no probe was run.
-- **A minimum server version enforced at runtime.** Cloud reports no version, so it would be refused everything
-  or nothing. prd-003 FR-031 proposes against it.
-- **Compatibility defined by what the web app can show.** Which web app build, and how a reviewer would see
-  that it shows a value badly, has no check a review can run. Rejected for values the server accepts
-  (decision 11).
+**The licence makes the second half concrete.** Read in the upstream `LICENSE` at `multica-ai/multica@be5fae2`:
+
+- Part I 1(b) calls an interface derived, in whole or in substantial part, from the interface code in the
+  upstream repository a "Multica user interface", and such an interface may not remove or change the Multica logo,
+  name or attribution without a written waiver. The paths it names (`apps/web/`, `apps/desktop/`, `apps/mobile/`,
+  `packages/views/`, `packages/ui/`) are "illustrative rather than exhaustive", and interface code stays covered
+  when it is "moved, renamed, or extracted into another package" (Observed).
+- Part I 1(c) asks a product "built on Multica's backend, daemon, or CLI without a Multica user interface" to
+  state in its user-facing documentation that it is built on Multica, with a link to the upstream repository
+  (Observed). Whether 1(c) reaches a client that only calls a server someone else runs is a reading, not a
+  fact (Inferred).
+- Part II section 6 allows the product name only to describe origin (Observed).
+
+An interface that is not derived from the upstream interface code is outside 1(b). Upstream ships an Expo mobile
+app of its own in `apps/mobile/`, so a look-alike is easy to produce by accident, and the only reliable way to
+stay outside 1(b) is never to read that code.
+
+**`packages/core/` is not only an API layer.** The licence does not name it, but at `v0.17.0` it holds interface
+code under the licence's wording, and likely upstream copy text (Inferred, from its directory listing alone, with
+no file opened). The listing is recorded under Listings and Reads Made Before This Record.
+
+**Upstream releases often and promises little.** Every release is numbered `v0.y.z` (Observed), and under
+SemVer 2.0.0 section 4 anything may change at major version zero. From 2026-11-03 to 2026-12-18 upstream
+published 21 releases, 10 of them opening a new `0.y` line, with a median of 4 days between lines; a line's
+patches arrive 1 to 3 days after it opens, and no line has been patched after the next one opened (Observed). The
+release notes are a flat list of commit titles with no breaking, deprecated or compatibility section (Observed),
+so upstream gives no signal that a line is deprecated. Releases and tags are not the same set: the tag `v0.12.2`
+has no GitHub release (Observed). The tags are lightweight, each pointing straight at a commit (Observed), so a
+tag name alone does not fix the source it names.
+
+The releases in the range the owner named:
+
+| Line | Release | Commit | Published (UTC) |
+|---|---|---|---|
+| 0.15 | `v0.15.0` | `2e230d5e40549caa4ccafa71fb444274dfaccfbd` | 2026-12-11 10:51 |
+| 0.15 | `v0.15.1` | `ad2c3d2f2bed6d0e07b7bb53973fab090d00680e` | 2026-12-14 10:24 |
+| 0.16 | `v0.16.0` | `122478446817690efd8a94fa4af77927ed048be3` | 2026-12-15 08:15 |
+| 0.16 | `v0.16.1` | `c0409c2666eeb36b8f8cad3ff52a5b09aa55f31b` | 2026-12-16 10:10 |
+| 0.17 | `v0.17.0` | `1d0a81802feb37dd60091fd7c365a6035c1ed99e` | 2026-12-18 09:39 |
+
+None is a draft or a prerelease (Observed). The `multica` CLI built at `v0.17.0` reports
+`v0.17.0 (commit: 1d0a81802)` and does not report the version of the server it talks to (Observed).
+
+**Multica Cloud is on no release.** `GET /api/config` is public and carries `server_version`, but the handler
+leaves the field out on the official Cloud deployment, which the source describes as continuously deployed; an
+unstamped self-hosted build leaves it empty too. Read at `v0.17.0` (`1d0a818`) in
+`server/internal/handler/config.go`, lines 123 to 128 and 166 to 173, and `server/cmd/server/router.go`, lines
+236 to 243; the same gate is in `v0.15.0` (`2e230d5`) (Observed). Cloud may therefore run ahead of the latest
+release, and no range of releases can bound it (Inferred).
+
+**The routes grew across the range, and a route list cannot show everything.** Comparing the route registrations of
+`server/cmd/server/router.go` at `2e230d5` (`v0.15.0`) and `1d0a818` (`v0.17.0`) gives 28 registration lines added
+and none removed or changed (Observed). A registration line is not a route: an added line can register a handler
+that was already registered elsewhere at the older release, so a route counts as new only once it has been checked
+on its own. Checked so far, inbox `snooze`, `GET /comments/{commentId}` and `/question-answer` are new since
+`v0.15.0`: no line in `server/cmd/server/router.go` names their handlers at `2e230d5` (Observed). That finding rests
+on that one file; the rest of `server/` at `v0.15.0` was not searched. The comparison cannot see a change behind an
+unchanged route: a request or reply shape, a status code or a permission.
+
+**How the amendment marks its facts.** In the paragraphs and bullets marked **Amendment**, a fact marked
+**Observed** was seen on a running server, and a fact marked **Documented** was read in the upstream file cited.
+Elsewhere in this record, "Observed" keeps its earlier meaning, which covers both.
+
+**A server at each bound starts from its published image** (Amendment). On 2026-12-20 the backend image
+`ghcr.io/multica-ai/multica-backend:<tag>` was started at `v0.15.0` (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`),
+digest `sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3`, and at `v0.17.0`
+(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), digest
+`sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0`. Each ran beside
+`pgvector/pgvector:pg17` on an empty database, with its port published on `127.0.0.1` only, under Docker. Each
+answered `GET /health` with `200` and a `commit` equal to its tag's full 40-character commit, and then served
+requests (Observed). The following are Documented in `SELF_HOSTING.md` at `v0.17.0`
+(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`):
+- migrations run when the backend starts (Upgrading, line 509);
+- the database is PostgreSQL 17 with `pgcrypto` and `pg_trgm` (line 11);
+- the Kubernetes stack uses `pgvector/pgvector:pg17` (line 200).
+
+The image ran at both bounds (Observed). The images at `v0.15.1`, `v0.16.0` and `v0.16.1` were not started.
+
+**Upstream documents a fixed sign-in code for private testing, at both bounds** (Amendment). The following are
+Documented at `v0.15.0` (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and at `v0.17.0`
+(`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). The sources are `SELF_HOSTING.md` ("Step 2 — Log In" and the
+Kubernetes login step) and `apps/docs/content/docs/environment-variables.mdx` (the `APP_ENV` and
+`MULTICA_DEV_VERIFICATION_CODE` rows):
+
+- `MULTICA_DEV_VERIFICATION_CODE` holds a fixed six-digit sign-in code.
+- The code is honoured only when `APP_ENV` is `development`, `dev`, `local` or `test`. An empty or any other value
+  counts as production.
+- Upstream's Docker stack and Helm chart default to `APP_ENV=production` (`SELF_HOSTING.md`, line 102 and lines
+  312 to 344 at `2e230d5e40549caa4ccafa71fb444274dfaccfbd`; lines 102 and 314 at
+  `1d0a81802feb37dd60091fd7c365a6035c1ed99e`).
+- `SELF_HOSTING.md` says never to set the code on a publicly reachable instance. That is lines 110 and 344 at
+  `2e230d5e40549caa4ccafa71fb444274dfaccfbd`, and lines 110 and 346 at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`.
+  The environment-variables page does not mention reachability. Its production callout (lines 26 to 28, at both
+  commits) ends "Do not set `MULTICA_DEV_VERIFICATION_CODE`."
+- A development `APP_ENV` also lets the server start with no `JWT_SECRET` (environment-variables page, lines 27 and
+  45, at both commits). That is a second reason such a server must not be reachable.
+- Without an email service, codes are written to the backend log. This bullet alone is Documented at `v0.17.0`
+  only (`SELF_HOSTING.md`, Step 2, line 105, at `1d0a81802feb37dd60091fd7c365a6035c1ed99e`), and is not claimed
+  for `v0.15.0`.
+
+On the servers above, `APP_ENV=test` with the code set accepted the code. A second server on the same database with
+`APP_ENV=production` refused it (Observed, at both bounds). The other development values were not run.
+
+**The sign-in routes are named in neither of the two documentation files** (Amendment). `SELF_HOSTING.md` and the
+environment-variables page name the settings, but neither names a route that sends or verifies a sign-in code, at
+either commit (Documented, by their absence from both files). The wider documentation site was not searched for
+them. Everything this record states about those routes was Observed on the servers above.
 
 ## Open Questions
 
@@ -865,14 +820,12 @@ in this record.
 ## Follow-ups, not decisions of this record
 
 - **A route removed, or a value changed in meaning, on a server newer than the upper bound.** Cloud is always
-  such a server. No rule in this record depends on it (decision 20). It belongs to prd-003 FR-033 to FR-035, which
-  cover an added property, an unknown value and an unreadable list item but not a route that is gone or a value
-  that now means something else.
+  such a server. Decision 20 does not settle a removed route or a changed meaning.
 - **Whether a server runs at the lower bound** for decision 13's recordings. **Amendment:** settled for both
   bounds, which started and served on 2026-12-20 (decision 13). What remains for the work that builds the
   recording setup is to run them under Podman and Testcontainers (Open Questions).
-- **Whether every route 0.0.1 uses exists at the lower bound.** Only the route groups have been checked. Each
-  feature's PRD or ADR establishes its own routes against the lower bound, per decision 9.
+- **Whether every route 0.0.1 uses exists at the lower bound.** Only the route groups have been checked. Check each
+  route against the lower bound under decision 9.
 
 ## Listings and Reads Made Before This Record
 
@@ -1019,7 +972,5 @@ those names appear, is not exposure.
 
 ## References
 
-- [prd-003](prd-003-server-connection.md) - Related: Proposed constraints this record fits: support decided from
-  declarations, never from the version a server reports (FR-031), the reported version shown (FR-003), Cloud and
-  self-hosted alike (NFR-006), and a newer server's replies (US-5, FR-033 to FR-035)
+- [prd-007](prd-007-first-release-agents.md) - Related: Server support and the independence statement
 - [AGENTS.md](../../AGENTS.md) - Leads to: The source rule for builders and reviewers

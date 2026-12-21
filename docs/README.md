@@ -6,7 +6,9 @@ type: "meta"
 
 # selectrica Documentation
 
-Welcome to the selectrica documentation.
+Start with the [first release](arch/prd-007-first-release-agents.md). For work inside approved scope,
+put the goal and observable checks in the issue. Reuse the brief. Only changes to trust, phone storage
+or compatibility need a [decision record](../AGENTS.md#brief-led-changes).
 
 Each directory here is a corpus, governed by the spec of the same name in [`__meta__/`](__meta__/) and by the
 namespace specs that continue that name. Each spec states what its corpus holds, and `lorecraft inspect` lists

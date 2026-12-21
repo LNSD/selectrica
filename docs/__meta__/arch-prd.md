@@ -12,269 +12,66 @@ no such file may exist: every PRD is about one release, and its name says which.
 [arch](arch.md) corpus spec, and states only what it adds to it. Its machine-checkable half is
 [arch-prd.spec.json](arch-prd.spec.json), applied on its own beside the corpus file.
 
-A PRD states **what** a release must do and **why**, and nothing about **how**. Its reader is an agent or a
-person who will build the release without a follow-up conversation, so every requirement is explicit, numbered
-and checkable. How the feature is built goes in a design document, and each decision taken while building it
-goes in a decision record; the PRD links them. What shipped goes in the feat doc, which links the PRD; the PRD
-never links it back, as the [arch](arch.md#4-cross-references) corpus states.
-
-The examples in this spec are illustrative: they show the shape of a document in selectrica's subject matter, and
-state no requirement or decision selectrica has made.
-
 ## 1. Naming
 
-A PRD is named `prd-<NNN>-<feature>.md`, as in `prd-007-push-notifications.md`:
-
-- **`<NNN>`** is the document number the [arch](arch.md#2-naming) corpus allocates: one sequence shared by every
-  document in `docs/arch/`, so no PRD shares its number with any other document, an ADR included.
-- **`<feature>`** names the feature in a few kebab-case words. It is for a reader scanning the directory; the
-  number alone identifies the PRD, and `prd-007` is how other documents cite it.
+Use one `prd-<NNN>-<release>.md` per release. A feature inside its scope needs only an issue with a goal
+and observable checks. Change the brief if the release promise changes.
 
 ## 2. Frontmatter
 
-| Field | Value | Notes |
-|---|---|---|
-| `name` | `prd-<NNN>-<feature>` | Matches the filename minus `.md`; see [Naming](#1-naming) |
-| `description` | One sentence | The feature, and the problem it solves |
-| `type` | `"prd"` | Always |
-| `status` | `draft`, `approved`, `shipped` or `dropped` | `approved` once its implementation has landed and no open question is left; frozen once `shipped` or `dropped` |
+Use `type: "prd"` and start in `draft`. Keep owner approval explicit. Mark it `approved` once the
+implementation has landed, the owner agrees and release questions are settled. Freeze it when `shipped`
+or `dropped`.
 
 ## 3. Sections
 
-| Section | Required | Holds |
-|---|---|---|
-| Problem | yes | The need, who has it, and why now |
-| Goals | yes | The outcomes the feature commits to |
-| Non-Goals | yes | What is explicitly out of scope |
-| User Stories | yes | Prioritised stories, each testable on its own, each with Gherkin scenarios |
-| Requirements | yes | Numbered `FR-` and `NFR-` items, one behaviour each, in EARS form |
-| Edge Cases | no | Boundary conditions and failure paths the stories do not cover |
-| Key Entities | no | The concepts the requirements name, without their representation |
-| Success Criteria | yes | Numbered `SC-` items, measurable and technology-agnostic |
-| Assumptions | no | What the requirements take for granted |
-| Open Questions | no | Every `[NEEDS CLARIFICATION]` marker, gathered |
-| References | yes | The documents it comes from and leads to |
+Write for someone deciding what to ship. Aim for a page. Describe each outcome once in plain language.
+Use headings for links. Keep existing identifiers where another document or test relies on them.
 
-The sections are the whole document, in this order; a PRD adds none of its own. No section has a word cap and the
-file has no token budget, as the `arch` corpus states for every document in it: a PRD is as long as its
-requirements need. Problem, Goals and Non-Goals still state a few outcomes each, and the requirements carry the
-detail.
+- **Problem** names the person, the obstacle and why it matters.
+- **Scope** walks through the experience, including waiting, losing connectivity and recovery. Say what can wait.
+- **Acceptance** gives a few observable checks that distinguish a useful release from a broken one.
+- **Open Questions** is optional. Include only unresolved choices that affect delivery.
 
-**No implementation.** A PRD names no language, library, package, module, file format or algorithm. If a
-requirement cannot be stated without one, the requirement is a design decision.
+Leave implementation choices to the change. Record consequential decisions under
+[Brief-Led Changes](../../AGENTS.md#brief-led-changes). Skip parallel stories, numbered requirements
+and coverage tables that repeat the checks.
 
-## 4. User Stories
-
-A user story is one journey through the feature, told from the user's side. Each one is an H3 that opens with
-its identifier, `US-1`, `US-2` and on, gives a short title, and ends with its priority. Identifiers are stable
-and never reused, as requirement identifiers are. Under the heading, a story holds three parts:
-
-- **The story:** "As a {{user}}, I want {{capability}}, so that {{benefit}}." The user is a role, not a person.
-  The benefit says why the capability matters, not what it does again.
-- **The independent test:** how the story is verified with no other story built. A story that cannot be tested
-  alone is part of another one, and is merged into it.
-- **The acceptance:** one or more scenarios, each in a `gherkin` block of its own, holding one `Scenario:` with
-  its `Given`, `When` and `Then` steps, and `And` or `But` to extend one. The `Then` is something the user
-  observes, not something inside the system.
-
-**Scenarios specify; they do not run.** A block holds no `Feature:` line, since the H3 already names the story,
-and its steps describe the user's world rather than the system's internals, even though Gherkin is built to be
-executed. One scenario per block keeps each one quotable and diffable on its own.
-
-**Priority orders delivery.** `P1` is the smallest slice worth shipping on its own; each later priority builds
-on the ones before it. Two stories may share a priority.
-
-For example:
-
-````markdown
-### US-1: See my inbox on my phone (P1)
-
-As a member of a Multica workspace, I want my inbox on my phone, so that I can see what needs me when I am away
-from my desk.
-
-**Independent test:** Sign in to a workspace with three unread inbox items, and open the app.
-
-```gherkin
-Scenario: The inbox has unread items
-  Given a member with three unread inbox items
-  When the member opens the app
-  Then the inbox lists the three items, newest first
-```
-
-```gherkin
-Scenario: The phone is offline
-  Given a member who opened the inbox before losing the connection
-  When the member opens the app again
-  Then the inbox shows the items it last loaded, and says when it loaded them
-```
-````
-
-A story that names the implementation, or whose outcome the user cannot see, is rewritten from the user's side:
-
-````markdown
-<!-- ❌ Bad — names the implementation, has no benefit, and its outcome is internal -->
-As a member, I want the API client to cache responses.
-
-```gherkin
-Scenario: A response is read twice
-  Given a cached response
-  When it is read again
-  Then the cache is hit
-```
-
-<!-- ✅ Good — the user's role, what they gain, and an outcome they observe -->
-As a member, I want the inbox to open quickly, so that checking it costs me no more than a glance.
-
-```gherkin
-Scenario: A large inbox
-  Given a member with 1,000 inbox items
-  When the member opens the app
-  Then the first screen of items shows within one second
-```
-````
-
-## 5. Requirements
-
-A requirement is one observable behaviour, stated so that a test can pass or fail against it. Each one is a list
-item that opens with its identifier: `FR-` for a functional requirement, which is what the system does, and
-`NFR-` for a non-functional one, which is how well it does it. The two series are numbered separately, from `001`.
-
-**Identifiers are stable.** `FR-003` keeps its number when `FR-002` is removed, and a removed number is never
-reused, so that design documents, decision records, tests and feat docs can cite a requirement by its
-identifier.
-
-**One pattern per requirement.** Each requirement follows one of the EARS (Easy Approach to Requirements
-Syntax) patterns, and the keyword that opens it says when it applies:
-
-| Pattern | Form | Applies |
-|---|---|---|
-| Ubiquitous | THE SYSTEM SHALL … | Always |
-| Event-driven | WHEN … THE SYSTEM SHALL … | When a trigger occurs |
-| State-driven | WHILE … THE SYSTEM SHALL … | For as long as a state holds |
-| Unwanted behaviour | IF … THEN THE SYSTEM SHALL … | When something goes wrong |
-| Optional feature | WHERE … THE SYSTEM SHALL … | Only where a feature or option is present |
-
-For example:
-
-- **FR-001:** THE SYSTEM SHALL list the member's inbox items, newest first.
-- **FR-002:** WHEN an inbox item is read on another device, THE SYSTEM SHALL mark it read on the next refresh.
-- **FR-003:** WHILE the phone is offline, THE SYSTEM SHALL show the inbox items it last loaded, with the time it
-  loaded them.
-- **FR-004:** IF the server rejects the member's token, THEN THE SYSTEM SHALL ask the member to sign in again,
-  and keep the screen they were on.
-- **FR-005:** WHERE the member has turned on notifications, THE SYSTEM SHALL notify them of a new inbox item.
-- **NFR-001:** THE SYSTEM SHALL show the first screen of a 1,000-item inbox within one second of opening the app.
-
-A requirement that bundles several behaviours, or that cannot fail, is split or sharpened until each part can:
+## 4. Template
 
 ```markdown
-<!-- ❌ Bad — two behaviours, and "fast" and "gracefully" cannot fail a test -->
-- **FR-001:** The inbox should be fast and handle network errors gracefully.
-
-<!-- ✅ Good — one behaviour each, each with an outcome a test observes -->
-- **FR-001:** IF the inbox cannot be loaded, THEN THE SYSTEM SHALL say why, and offer to try again.
-- **NFR-001:** THE SYSTEM SHALL show the first screen of a 1,000-item inbox within one second of opening the app.
-```
-
-**Unknowns are marked, not guessed.** A requirement the writer cannot yet state in full carries an inline
-`[NEEDS CLARIFICATION: <the question>]` and is listed under Open Questions:
-
-- **FR-006:** WHEN the member opens an inbox item, THE SYSTEM SHALL mark it read
-  [NEEDS CLARIFICATION: at once, or only after the member has scrolled through it?].
-
-## 6. Template
-
-````markdown
 ---
-name: "prd-{{NNN}}-{{feature}}"
-description: "{{The feature, and the problem it solves, in one sentence}}"
+name: "prd-016-inbox"
+description: "Members can see which agents need a reply while away from their desk."
 type: "prd"
 status: "draft"
 ---
 
-# {{Feature Name}}
+# Check the inbox
 
 ## Problem
 
-{{Who needs this, what they cannot do today, and why it matters now. One or two paragraphs.}}
+A member away from their desk can miss a request that blocks an agent.
 
-## Goals
+## Scope
 
-- {{An outcome the feature commits to}}
+Show waiting requests, most recent first. Keep the last list readable offline. Replies can wait.
 
-## Non-Goals
+## Acceptance
 
-- {{Something a reader might expect that this feature does not do, and why}}
-
-## User Stories
-
-### US-1: {{Short title}} (P1)
-
-As a {{user}}, I want {{capability}}, so that {{benefit}}.
-
-**Independent test:** {{How this story is verified on its own, with no other story built}}.
-
-```gherkin
-Scenario: {{Short title}}
-  Given {{initial state}}
-  When {{action}}
-  Then {{observable outcome}}
-```
-
-### US-2: {{Short title}} (P2)
-
-{{…}}
-
-## Requirements
-
-- **FR-001:** WHEN {{trigger}} THE SYSTEM SHALL {{behaviour}}.
-- **FR-002:** WHILE {{state}} THE SYSTEM SHALL {{behaviour}}.
-- **FR-003:** IF {{unwanted condition}} THEN THE SYSTEM SHALL {{response}}.
-- **FR-004:** WHERE {{feature or option}} THE SYSTEM SHALL {{behaviour}}.
-- **FR-005:** THE SYSTEM SHALL {{behaviour}} [NEEDS CLARIFICATION: {{the question}}].
-- **NFR-001:** THE SYSTEM SHALL {{quality: performance, compatibility, limits}}.
-
-## Edge Cases {{OPTIONAL}}
-
-- What happens when {{boundary condition}}?
-
-## Key Entities {{OPTIONAL}}
-
-- **{{Entity}}:** {{What it is to the user, and how it relates to the others}}.
-
-## Success Criteria
-
-- **SC-001:** {{A measurable outcome, stated without naming the technology}}.
-
-## Assumptions {{OPTIONAL}}
-
-- {{Something the requirements take for granted}}
-
-## Open Questions {{OPTIONAL}}
-
-- **FR-005:** {{The question}}
+- Open offline after a successful load. The same requests and their age are visible.
+- Reconnect and refresh. Resolved requests disappear.
 
 ## References
 
-- [{{design-document}}]({{design-document}}.md) - Leads to: {{How the feature is built}}
-````
+- [Phone experience](../../AGENTS.md#the-goal-the-experience-on-a-phone) — Source for offline behaviour
+```
 
-## 7. Checklist
+## 5. Checklist
 
-- [ ] The file is named `prd-<NNN>-<feature>.md`, `name` matches it, and `status` is one of the four values
-- [ ] The number is the next free one in `docs/arch/`, and no other document, merged or dropped, has it
-- [ ] No section names a language, library, package, module, file format or algorithm
-- [ ] Every non-goal says why it is out of scope
-- [ ] Every user story has a priority, an independent test, and at least one scenario
-- [ ] Every scenario is a `gherkin` block of its own, with one `Scenario:` and no `Feature:`, and a `Then` the
-  user observes
-- [ ] Every requirement has an identifier, states one behaviour in EARS form, and can be verified
-- [ ] No identifier was renumbered or reused
-- [ ] Every success criterion is measurable
-- [ ] Every `[NEEDS CLARIFICATION]` marker is listed under Open Questions, and an `approved` PRD has none
-- [ ] An `approved` PRD's implementation has landed
-- [ ] The PRD links no feat doc, whatever its status
-- [ ] The PRD cites no issue, under References or inline, and names deferred work by what it is
+- [ ] The brief covers one release and makes the scope boundary clear.
+- [ ] A reader can check the outcomes on a phone, including failure and recovery.
+- [ ] Approval reflects the owner's decision and no release question remains at approval.
 
 ## References
 

@@ -1,268 +1,64 @@
 ---
 name: "adr-004-multica-client"
-description: "How selectrica's client for the Multica server is built: one Effect HttpClient with hand-written calls and schemas, one shared mapping from replies to the failure kinds of prd-003, a request budget with repeats limited to repeat-safe requests, capabilities read from the server's declarations, one paging interface, a supervised live connection, @effect/atom-react as the way screens reach it, a record of the Multica release that introduced, deprecated or removed each part of the server's contract the client relies on, and the list of outcomes and compared request headers the recorded-exchange check reads for the client's routes. Load when writing or reviewing code that talks to the Multica server, maps its failures, pages its lists, holds the live connection, runs a client call from a screen, records the Multica release of a part of the server's contract, or records or checks an exchange for the client's routes or its shared failures."
+description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections or recorded exchanges."
 type: "adr"
 status: "proposed"
 ---
 
 # The Multica Client
 
-> [!NOTE]
-> Amendment, 2026-12-20, not yet accepted: decision 30 lists, for the two routes the client calls and for the
-> failures of its shared mapping, the outcomes the recorded-exchange check of
-> [adr-006](adr-006-clean-room-compatibility.md) stores and the request headers it compares. Each statement in it
-> carries its own basis; those marked Proposed wait for the owner. Its open points are under Open Points of
-> Decision 30. The rest of this record is unchanged, apart from the entries that point to decision 30: a pointer in
-> decision 5, Consequences, the DEF-002 row of Deferred, the HYP-001 and HYP-011 rows, coverage, Checklist and
-> References.
-
-> [!NOTE]
-> Amendment, 2026-12-21, not yet accepted: decision 30's OUT-004 row, a guest's entry in the workspace list, now
-> gives its method, read from upstream `server/` at both bound commits, and its exchange is recorded at both bounds.
-> Its criterion also requires `settings` empty, the one field that tells a guest's entry from a member's. Each new
-> statement carries its basis, and those marked Proposed wait for the owner. It changes the OUT-004 row and what
-> depends on it: the sources of decision 30, one entry of Consequences and two of Open Points of Decision 30. The
-> parent clause of "What the public sources leave open" states a reading of adr-006 decision 1 for the OUT-006 and
-> OUT-010 items.
 ## Context
 
-[prd-003](prd-003-server-connection.md) states what every screen shows while it waits on the Multica server, when
-a request fails, when the server is older or newer than the app, and when the live connection drops. It leaves
-the design to this record: the time limit for the user's wait, how often and how soon a failure is repeated, how
-a silent live connection is noticed, and whether the live connection is kept in the background (prd-003
-Non-Goals). This record says how the client meets each of its requirements, so that a builder does not choose
-again.
+[prd-007](prd-007-first-release-agents.md) needs the same reliable behaviour on Cloud and self-hosted
+servers. Use one Effect client with hand-written schemas, a bounded wait, safe retries and one failure
+mapping. Screens show progress, preserve data and input on failure, and offer a useful next step.
+The first release uses refresh only. The live protocol below describes client capability outside that scope.
 
-The forces:
-
-- **One module serves every screen.** A reply decoded wrongly, or a failure told wrongly, is wrong on every
-  screen at once (prd-003 Problem).
-- **Two kinds of server.** Multica Cloud, at `https://api.multica.ai`, and a self-hosted server whose address the
-  user names (FR-001, FR-002, NFR-006). Either may be older or newer than the app.
-- **A phone on a poor connection.** Requests hang, the network changes under a running request, and the
-  operating system suspends the app in the background.
-- **The server's contract is partly public.** The public documentation covers authentication, the rate limit
-  and its headers, the self-host settings and the CLI. Failure bodies, capability declarations and the live
-  connection's messages are known from the server's source at one fixed version, not from a public promise.
-- **The framework is Effect** (`effect@4.2.1`). Every `http` and `socket` module this design uses is marked
-  `@stability unstable`; `Stream.paginate` and `Effect.timeout` are stable.
-
-### Evidence and its grades
-
-Every fact this record rests on carries one of the grades below:
-
-- **Contract**: stated in public documentation or a published type declaration.
-- **Observed**: seen in an experiment. The experiments ran on Linux against local stubs on 127.0.0.1, with
-  Node 22, the `multica` CLI v0.17.0 and `effect@4.2.1` as published, except where Multica Cloud is named; the
-  Cloud observations were made without a credential.
-- **Reported**: read in the Multica server's source at `multica-ai/multica@be5fae2`, and not yet observed
-  against a running server. Reported facts count as contract evidence for this record. A reported fact that
-  rests on one reading of the source and has not been checked against the evidence record is marked
-  **Reported, on one reading, not checked**. A fact marked **Reported, upstream `9a9818f`** was read in the same
-  source at the later version `multica-ai/multica@9a9818f` and written down in the project's evidence record, "How
-  the Multica API works", section "403 replies: what the body says", revision 2. It rests on that one reading:
-  it is not checked against a second reading, and not observed against a running server. A fact marked
-  **Reported, upstream `9a71bcf`** was read in the git history of the server's `server/` directory at
-  `multica-ai/multica@9a71bcf` and written down in the same evidence record, section "Which release introduced a
-  thing", revision 5, on the same terms. The same grade covers facts read in the server's source at each release
-  tag up to `9a71bcf` and written down in sections "Releases of the parts ADR-004 relies on" and "Parts other
-  ADR-004 decisions name", revision 9. The rows the first section marks as spot-checked, and every release in the
-  second except the points it marks as not checked or as "by", were read a second time at the tags on either side of their
-  release, so they rest on two readings; this record marks the points not checked as unverified. Three
-  live-connection end frames, `access_not_allowed`, `account_deleted` and `membership lookup failed`, are
-  confirmed by the server's source alone; the conditions that make a server send them, an access allow list, a
-  deleted account and a failed membership lookup, are not observed. The public release notes, which list commit
-  titles, are silent on `X-Client-Capabilities` and on the deprecation of the `api` autopilot trigger kind, and
-  consistent with the other releases this record cites without naming their strings; so each release rests on
-  the reading of the source, not on a published statement.
-- **Reported from published metadata**: read in a package's published manifest or code on npm, not run.
-- **Hypothesis**: an inference not yet checked. Each design point that rests on one is marked **HYP-nnn** and
-  listed under [Hypotheses to Confirm](#hypotheses-to-confirm).
-
-The CLI's behaviour is evidence of one client's practice, never a requirement.
-
-| Source | What it covers | Version |
-|---|---|---|
-| Multica docs, "Authentication and tokens" | Bearer tokens, workspace header, rate limits | <https://www.multica.ai/docs/auth-tokens.md>, read 2026-12-19 |
-| Multica docs, "Environment variables" | Self-host defaults, health check, rate-limit settings, origin check | <https://www.multica.ai/docs/environment-variables.md>, first 40k characters |
-| Multica docs, "Using the CLI" | Idempotency keys, paging of agent tasks and issues | <https://www.multica.ai/docs/cli.md>, first 40k characters |
-| `multica` CLI | `--help` text and observed requests | v0.17.0 |
-| `effect` | Type declarations of `http`, `socket`, `Schema`, `Stream`, `Effect`, `Schedule`, `ManagedRuntime`, `FiberHandle`, `reactivity/AsyncResult` | 4.2.1 |
-| `@effect/atom-react` | Package description, peers and hooks | 4.2.1 |
-| Expo, `expo-network` reference | Network state listener | SDK 58, <https://docs.expo.dev/versions/latest/sdk/network/> |
-| React Native, `AppState` reference | Foreground and background changes | 0.88, <https://reactnative.dev/docs/appstate> |
-| Multica server source | Failure bodies, capabilities, live connection, allowed headers | `multica-ai/multica@be5fae2` (Reported) |
-| Multica server source | The `code` of each 403, and which routes of this record can send one | `multica-ai/multica@9a9818f` (Reported, upstream `9a9818f`), as recorded in "How the Multica API works", section "403 replies: what the body says", revision 2 |
-| Multica server history | How the release that introduced a part of the contract is recovered, the limits of that method, the first release of each `GET /api/config` field the client reads, where the server marks a deprecation, and the first release holding each mark | `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", section "Which release introduced a thing", revision 5 |
-| Multica server source at each release tag | The method that confirms a first release and recovers a removal release, the first release of each part this record relies on, what an older server does instead, and the parts removed; the releases of the parts other decisions name, and whether the client relies on them | `v0.1.8` to `v0.17.0`, up to `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", sections "Releases of the parts ADR-004 relies on" and "Parts other ADR-004 decisions name", revision 9 |
-
-### Corrections to the contract as first summarised
-
-The contract was first summarised for this design before the public documentation was read. Four points of that
-summary differ from the evidence, and this record follows the evidence:
-
-1. **Rate-limit headers.** The summary named `X-RateLimit-*`. The public documentation names
-   `X-RateLimit-Requests-Limit`, `-Remaining` and `-Reset`, with Reset in UTC epoch milliseconds (Contract,
-   "Authentication and tokens"; Reported, agreeing).
-2. **Health check.** The summary named `GET /healthz`. The public self-host documentation names `GET /readyz`,
-   answering `{"status":"ok","checks":{…}}` (Contract). Multica Cloud answers `/healthz` with the same body
-   (Observed), and the two paths are one handler, both from Multica v0.2.16 (Reported, upstream `9a71bcf`, read at
-   v0.2.15 and v0.2.16).
-3. **Paging styles.** The summary named two styles, `limit` and `offset`, and a cursor with `next_cursor` and
-   `has_more`. The server pages lists in five body-based styles (Reported), and the agent-tasks list returns its
-   next cursor in the `X-Agent-Tasks-Next-Cursor` response header, capped at 200 (Contract, "Using the CLI").
-4. **Client headers.** The summary named three `X-Client-*` headers. The CLI also sends
-   `X-Client-Capabilities: stable_attachment_urls,workspace-guests-v1` (Observed), a comma-separated list of
-   reply forms the caller can process (Reported; see decision 4).
-
-## Alternatives Considered
-
-Each alternative is described as the user would meet it, where the user would meet it at all.
-
-**Decided before this record, and restated here with what each rejected:**
-
-- **Multica Cloud only in the first release.** The user of a self-hosted server could not use the app at all, and
-  the compatibility check against a self-hosted server would have no target. Rejected: self-hosted servers are
-  supported from the first release, and the server address is a parameter of the transport from the start.
-- **Calls derived from an `effect/http-api` declaration** (`HttpApi` with `HttpApiClient.make`). The user would
-  see no difference. The derived client wants errors declared per status and fails any other status as an
-  undeclared status code, while Multica returns one error body for every status; `HttpApiEndpoint` imports the
-  server router into the phone bundle; and the declaration is built to be shared by a server and its client,
-  while selectrica owns only the client. Both paths are `@stability unstable`, so stability does not separate
-  them. Rejected for calls written by hand over `HttpClient`.
-- **Schemas generated from the server.** The only OpenAPI file in the server's source describes the Plugin API on
-  another host, not `/api/*` (Reported). Generating from the server's Go types would need a tool of the project's
-  own and would read as a copy of the server rather than a statement of what the app relies on. Rejected for
-  schemas written by hand, one resource at a time.
-- **A minimum server version.** Multica Cloud reports no version (Observed), so the user of Cloud would be
-  refused everything or nothing. Rejected for gating on the capabilities the server declares.
-- **Another resource as the end-to-end proof.** The workspace list, `GET /api/workspaces`, needs authentication
-  and no workspace header, and choosing a workspace needs it first. Chosen as the proof.
-- **The live connection named by workspace short name** (`workspace_slug=`). An unknown short name is refused
-  before the connection opens, with no reason the app can read (Observed), so the app would reconnect without
-  end and the user would see "paused" forever. Rejected for the workspace identifier.
-
-**Settled for this record:**
-
-- **Phone platform header: omit it, or send `web`.** Omitting it hides the app from the operator's logs, so a
-  self-hosted operator cannot tell phone traffic apart; `web` misdeclares the client. Rejected for `mobile`
-  (decision 3).
-- **Device signals: none.** Without them the user waits out the back-off or the silent-connection check after a
-  network change or a return from the background before live updates resume. Rejected for `expo-network` and
-  `AppState` as hints (decision 21).
-- **React binding: hand-written hooks over `ManagedRuntime`.** The user would see the same screens, but the
-  subscription, the cancellation on leaving and the refresh would be written by the project, and those are the
-  parts where a mistake shows as a result from a screen the user already left. Kept as the fallback if the
-  binding fails on a device (DEF-001). **`effect/ui`**: its own experimental framework, not a React binding.
-  Rejected for `@effect/atom-react` (decision 24).
-- **Time limits and back-off: deferred to the first build.** SC-005 and SC-006 could not be tested against this
-  record, and each builder would pick numbers. Rejected for named parameters with starting values
-  ([Parameters](#parameters)).
-- **`retryTransient` with its defaults.** It repeats 408, 429 and 5xx replies, transport errors and timeouts
-  whatever the method, and it honours `Retry-After` as a minimum delay that `times` does not bound (Contract).
-  The user would have an action applied twice, and a refusal for too many requests repeated after its wait,
-  against FR-011 and FR-069. Rejected for a repeat policy of the client's own (decision 8).
-- **A 403 with a `code` the client does not recognise told as a feature turned off.** The server also sends coded
-  403s that refuse the user, such as a member limit, a role that may not run an agent, or a disabled account on
-  Google sign-in (Reported, upstream `9a9818f`). The user would read that a feature is off when they are the one
-  refused, and FR-020 keeps "feature turned off" for a feature that is off. Rejected, by the owner's decision, for
-  "not allowed" (decision 11).
-- **Feature-off codes recognised by their ending**, such as `_disabled` or `_not_configured`. No ending separates
-  the two groups: `account_disabled`, on Google sign-in, refuses the user and `plugin_api_disabled` is a feature
-  turned off (Reported, upstream `9a9818f`). Rejected for a named list of codes (decision 11).
-- **The feature-off list filled now with every feature-off code read from the server's source.** It would copy
-  about twenty codes for routes the app never calls, read from source and never recorded live; the list would go
-  stale with each server release, and nothing in the build could test it. Meanwhile the user would see no
-  difference, since an unlisted code gets the same next step, none. Rejected, as a proposal pending the owner's
-  approval, for a list that starts empty and grows with the routes (decision 11).
-- **One attempt limit for every request.** A change that is never repeated would be cut at the attempt limit, so
-  the user would meet "may not have been saved" sooner, in the case where an unknown outcome costs most, and the
-  app would have two user-wait limits. Rejected for an attempt limit that applies only to requests that will be
-  repeated (decision 8).
-- **Making an action uninterruptible so that it outlives its screen.** `Effect.timeout` waits for an
-  uninterruptible region to finish and then discards its result (Contract), so a hung action would hold the user
-  past the time limit of FR-007. Rejected for running actions in a scope the screen does not own (decision 25).
-- **The resume time of SC-005 as two figures**, one with a device signal and one without. The test would have no
-  single pass mark. **A longer resume time alone**, about 46 s with the earlier ping timing: the user would sit on
-  stale data that long without being told. Rejected for an immediate ping on every device signal, a shorter
-  silent-connection check, and one guaranteed bound (decisions 21 and 22, PAR-010).
-- **The live connection in the background.** Each choice as the user meets it:
-  - *Close it at once on `background`.* Least battery. Every system picker, share sheet or browser sign-in, which
-    sends the app to the background, costs a redial on return, a fresh read of the server's capabilities, and two
-    screen-reader announcements, "connecting" then "running".
-  - *Keep it open.* No churn on return, but the phone receives live updates nobody sees for as long as the system
-    lets the app run, at a cost in battery and data.
-  - *Close it after a grace period.* A short trip out of the app costs one ping instead of a redial; a long one
-    costs what closing at once costs. One more parameter. Every return still shows connecting until the server
-    answers (decision 23).
-
-  Chosen: the grace period (decision 23, PAR-012). The owner accepts or strikes it by accepting this record.
-- **Showing running on a short return from the background, and asking for the PRD scenario to change.** It would
-  hold this record on a PRD change to save a state that usually lasts under a second, and it would show running
-  before the app knows the connection is alive. Rejected for connecting until the `pong` (decision 23).
-- **A refused credential left to the next request while the live connection's error frame may be lost.** A user
-  idle on one screen would see the app reconnect with a dead credential every 30 s without end, against FR-050
-  and SC-009. Rejected for a classifying request after repeated failed connects (decision 20).
-- **No record of the Multica release behind a part of the contract.** A field missing from a reply, or a route
-  that answers 404, reads the same whether the server is too old or the client is wrong, and nobody can tell when
-  a fallback kept for older servers may go. The user meets the result as a bug that takes longer to tell apart
-  from an old server. Rejected, by the owner's decision, for a recorded release (decision 29).
-- **A release on every field.** Every property of every reply would need its own read of the server's history,
-  most of them giving the release of the shape they belong to. Rejected, as a proposal, for a release on each
-  part the client relies on, and on a field only when it arrived later than its shape (decision 29).
-- **The release of a removed part left out, or kept in a separate list of removed parts.** Left out, a part
-  missing from a newer server is as hard to read as one missing from an older server. A separate list splits one
-  part's history across two places. The server also blurs deprecation and removal: the `api` autopilot trigger
-  kind was marked deprecated and refused in the same release, Multica v0.3.2, with 400 and the body
-  `{"error":"kind must be schedule or webhook"}`, and is still named in the source (Reported, upstream
-  `9a71bcf`), so an entry that could only say "deprecated" would misdescribe it.
-  Rejected, as a proposal pending the owner's explicit approval, for a removal
-  release in the same entry (decision 29).
-- **A first release that cannot be established recorded as "unknown", as "not earlier than" a release, or held
-  until it is confirmed.** A search of one server file's history finds the first release in which a name appears
-  there; a rename, or a move from another file, makes the true first release earlier, never later (Reported,
-  upstream `9a71bcf`). Until the stronger method of decision 29 confirms it, that is all an entry holds.
-  "Unknown" discards the bound the evidence holds; "not earlier than" states the bound the wrong way round; holding
-  the record would make each feature wait on a read of the server's history for a record that decides nothing.
-  Rejected, as a proposal, for "present by" the earliest verified release, marked unconfirmed (decision 29).
-- **A deprecation whose mark names no release recorded as "release unknown", or left out until its release is
-  confirmed.** "Release unknown" discards the bound the server's history holds, as it would for an introduction;
-  leaving it out hides a deprecation the server states. Rejected, as a proposal, for "deprecated by" the first
-  release that holds the mark, marked unconfirmed (decision 29).
-- **The record kept in one registry, or in the evidence record only.** A registry is a second place to keep in
-  step with the code, and a reader looks each part up by name instead of reading the release where the part is.
-  The evidence record is kept outside the repository, so a check in the build cannot depend on it. Rejected, as
-  a proposal, for a record beside each part (decision 29).
-- **Showing the recorded release to the user**, as in "needs Multica v0.13.0 or later" where the app says a server
-  is too old. Multica Cloud reports no version to compare it with (Observed), support is decided from the
-  server's declarations (FR-031, decision 15), and a release the user reads would need more certainty than an
-  unconfirmed entry gives. It would need a requirement of its own in prd-003. Deferred, as a proposal, with "not
-  shown" as the default (DEF-007).
+For ordinary changes start at [Transport](#transport-and-server-address), [Failures](#failures-in-the-users-terms)
+or [Parameters](#parameters). The numbered decisions remain stable for code and test references.
+FR, NFR, US and SC citations in this technical record refer to the original connection draft
+(`docs/arch/prd-003-server-connection.md` at `a49e5cf5fe3dc52b0315e97bf8afd90c6bb579f5`).
+They describe the origin of the design, not additional release gates.
 
 ## Decision
 
-Every decision below is proposed. It becomes the project's decision only when the owner accepts this record.
-Each names the prd-003 requirements it answers.
+Use the same client for every screen. Give a call 30 seconds in total and repeat only safe
+requests. Decode at the boundary, page by identity and decide support from declarations.
+[Evidence grades](#evidence-and-its-grades) distinguish published facts from observations.
+For changes to the protocol, see [recorded releases](#recorded-server-releases) and
+[exchange outcomes](#outcomes-and-headers-for-the-recorded-exchange-check).
 
 ### Transport and server address
 
 1. **One `HttpClient` layer over `FetchHttpClient`, with the server's base URL from a server service.** The base
    URL is `https://api.multica.ai` until the user names a self-hosted server, and that server's address after.
-   Every request and the live connection go to that one address and to no other Multica server (FR-001, FR-002).
-   How the address is entered and checked belongs to the feature that owns it.
+   Every request and the live connection go to that one address and to no other Multica server.
+   Apply the following setup policy before sending anything.
+
+   - Accept a host, IPv4 or bracketed IPv6 with optional port. Default names to HTTPS and IP
+     literals to HTTP subject to the restriction below. Strip path, query and fragment and show
+     the effective API root. Sub-path installations are unsupported.
+   - Permit HTTP only for `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `::1`,
+     `fc00::/7`, `localhost` or names ending in `.ts.net`. Match the written host before DNS.
+     Exclude link-local addresses. Warn about cleartext. A match proves nothing about network safety.
+   - Bound anonymous redirects by the same deadline. Reject HTTPS downgrades, forbidden HTTP
+     targets and changed paths before following. Show and use the final checked address.
+   - Allow 10 seconds for setup including redirects. Check readiness after identifying Multica.
+     Only an explicit unready answer fails readiness. If only readiness is outstanding at the
+     deadline, continue. This proposed setup check needs its own recorded evidence before use.
+     Cancel or edit invalidates all pending results.
 2. **Trace propagation is off on every build** (`HttpClient.TracerPropagationEnabled` set to false). With it on,
    `FetchHttpClient` adds `b3` and `traceparent` (Contract), and the server's allowed request headers do not
    include them (Reported, on one reading, not checked), so a browser preflight would fail. Every build turns it off, so no build depends on
-   a header the server does not allow (NFR-006).
+   a header the server does not allow.
 3. **Every request carries the client's identity.** `X-Client-Platform: mobile`, `X-Client-Version` with the app's
    version, and `X-Client-OS` with `ios` or `android`; the live connection sends the same three as the query
    parameters `client_platform`, `client_version` and `client_os`. The server knows `mobile` as a platform, and
    these headers never gate access (Reported, on one reading, not checked). The app does not call
    `POST /api/client-usage`, which refuses any platform but `web` and `desktop` (Reported), because no requirement
-   needs it. **This decision answers no prd-003 requirement.** Its basis is the operator's view: a self-hosted
+   needs it. Its basis is the operator's view: a self-hosted
    operator can tell phone traffic apart in the server's logs.
-4. **The transport owns `X-Client-Capabilities`, and its list starts empty** (FR-033, SC-002, and prd-003's Edge
-   Case on a credential limited to one workspace). The header names the reply forms the caller can process.
+4. **The transport owns `X-Client-Capabilities`, and its list starts empty**. The header names the reply forms the caller can process.
    Authorisation never depends on the header (Reported). Without a token the server keeps its older reply
    (Reported for the invitation list; as a general rule, Reported, on one reading, not checked). A feature that can process a newer form adds its token to the list when it lands; while
    the list is empty, the header is not sent. The workspace list needs no token (Reported):
@@ -273,16 +69,15 @@ Each names the prd-003 requirements it answers.
    - A guest's entry is narrowed: its `context` is null, its `repos` is empty and its `settings` keeps only an
      allow-listed set of keys. The fields stay present, so one schema decodes both kinds of entry.
    - A credential bound to one workspace, a task token or a personal access token made for a workspace, lists only
-     that workspace, as prd-003's Edge Cases state.
-5. **Credential and workspace come from services** (FR-002, and prd-003's Edge Cases on a workspace the user is
-   not a member of and on a missing workspace). Every request carries `Authorization: Bearer <token>` from
+     that workspace.
+5. **Credential and workspace come from services**. Authenticated API requests normally carry `Authorization: Bearer <token>` from
    the credential service, the same personal access token or session token for HTTP and the live connection. A
    request inside a workspace names it by `X-Workspace-ID`, never by `X-Workspace-Slug`: on HTTP the short name
    wins over the identifier when both are sent (Reported), and the live connection must use the identifier
    (decision 18). Obtaining the credential and choosing the workspace belong to the features that own them.
    Neither `GET /api/config` nor `GET /api/workspaces` carries `X-Workspace-ID`, even with a workspace chosen
    (decision 30, Proposed).
-6. **The client's work runs in a scope owned by the current server** (FR-071, FR-082). Requests are made through
+6. **The client's work runs in a scope owned by the current server**. Requests are made through
    `HttpClient.withScope` on that scope. When the user changes server, the scope closes: pending requests and
    open bodies are aborted, and a request issued after the close is aborted before it starts (Contract). The
    live connection to the old server closes, every stop of the live connection ends, the capabilities are read
@@ -290,12 +85,11 @@ Each names the prd-003 requirements it answers.
 
 ### Calls, time limits and repeats
 
-7. **Each call is a small hand-written function over `HttpClient`** (FR-012, FR-013): build the request, run it, read the body,
+7. **Each call is a small hand-written function over `HttpClient`**: build the request, run it, read the body,
    decode it with its `Schema`, and pass every failure through the one shared mapping of decision 11. A call
    states whether it only reads data or changes it, and, for a change, whether the server recognises a repeat
    of it (decision 9).
-8. **The whole call has one budget, and only repeat-safe requests are repeated** (FR-007, FR-011, NFR-001,
-   SC-006).
+8. **The whole call has one budget, and only repeat-safe requests are repeated**.
    - The **wait limit** (PAR-001) bounds the whole call with `Effect.timeout`: every attempt, every repeat, the
      delays between them, the body read and the decode. `HttpClient.timeout` stops when the response headers
      arrive and does not cover a body read outside it (Contract), so the budget sits around the call, not around
@@ -306,14 +100,14 @@ Each names the prd-003 requirements it answers.
      before the repeat step, where it gives each attempt its own budget (Contract). A request that is not
      repeat-safe has one attempt, bounded by the wait limit alone.
    - A repeat-safe request is repeated only after a transport failure, an attempt that hit the attempt limit, or
-     a reply of 408, 500, 502, 503 or 504. A 429 is never repeated by the client (FR-069), and no other status is.
+     a reply of 408, 500, 502, 503 or 504. A 429 is never repeated by the client, and no other status is.
    - It is repeated at most as often, and after the delays, that PAR-003 sets, with the jitter of
      [Parameters](#parameters). Three attempts and both delays fit inside the wait limit. `Retry-After` on a reply
      other than 429 is ignored, so no repeat sleeps past the budget.
    - Nothing inside a call is made uninterruptible, since `Effect.timeout` waits for an uninterruptible region
      before it ends (Contract).
 9. **An action whose outcome is unknown is told so, and its repeat is applied once where the server allows it**
-   (FR-009, FR-010, FR-057, FR-058).
+  .
    - **Unknown outcome.** The outcome of a change is unknown when no reply came, when a limit ended it, when the
      reply was a 5xx or could not be read, or when the reply was one of two 4xx exceptions:
      - a 409 to a request carrying an `Idempotency-Key` (Reported; see below);
@@ -323,29 +117,29 @@ Each names the prd-003 requirements it answers.
        "may not have been saved" costs the user one check; a wrong "not accepted" can cost a duplicate.
 
      Counting 5xx and unreadable replies as unknown is the cautious reading; the server's contract does not say
-     whether a 5xx can follow an applied change. An unknown outcome shows FR-010's message; after a 408, as after
+     whether a 5xx can follow an applied change. An unknown outcome shows a warning that the change may not have been saved; after a 408, as after
      any limit, it says that the change may not have been saved and that the server took too long. Try again
-     resends with the same key on a keyed route (FR-057); on a route without one, the check-first warning applies
-     (FR-058). A 408 on a read stays "took too long" and may be repeated (decisions 8 and 11).
+     resends with the same key on a keyed route; on a route without one, the check-first warning applies
+    . A 408 on a read stays "took too long" and may be repeated (decisions 8 and 11).
    - **Known refusal.** Any other 4xx means the change was not applied. **HYP-008**: no route answers a 4xx after
      applying a change, other than the keyed 409 and the 408 above. A 422 to a keyed request means the key was
      already used for another target, and is a known refusal (Reported).
    - **The key is bound to the exact payload.** Where the route recognises a repeat, the client creates one
      `Idempotency-Key` when the user starts the action, for what the user entered, keeps it with that input
-     (FR-009), and sends it on every attempt and on the user's try again of the same input. **This is why an edit
+    , and sends it on every attempt and on the user's try again of the same input. **This is why an edit
      takes a new key**: the server fingerprints a key by issue, parent and type, not by the body (Reported), so a
      key reused for an edited body is replayed as the first comment, with no refusal, and the edit is lost
      silently. The server does not catch it; the client must.
    - **A key lives at most as long as the server's receipt**, which is kept for 7 days (Reported). The client
      keeps a key no longer than that; a try again of an unknown outcome older than 7 days is treated as on a route
-     that does not recognise a repeat, with the check-first warning of FR-058.
+     that does not recognise a repeat, with a warning to check whether the action was saved before retrying.
    - **An edit is a new action.** When the user changes the input after an unknown outcome, the edited action gets
      a new key. Where the route offers a lookup by key, the client first asks it with the old key:
      - **200, the first action landed.** The app says that the earlier, unedited version was saved, and sends
-       nothing. It keeps the user's edited input (FR-009), so the user can act on it, such as editing what was
+       nothing. It keeps the user's edited input, so the user can act on it, such as editing what was
        saved, and does not present the edit as saved.
      - **404, or a lookup that itself fails** by a limit, a 5xx or an unreadable reply: the check-first warning of
-       FR-058 applies before the edited action is sent. A 404 cannot prove that the first will never land, since the
+       Warn the user to check for a saved change before sending the edit. A 404 cannot prove that the first will never land, since the
        server puts no bound on an in-flight repeat's wait (Reported). A 404 more than 7 days after the first attempt
        is the same case as the key lifetime above, and the two agree.
      - **No lookup on the route**: the check-first warning applies.
@@ -374,21 +168,21 @@ Each names the prd-003 requirements it answers.
      The CLI sends the same key on a resend (Observed). A route the server does not document as honouring the key
      is treated as not recognising a repeat.
    - Where the route does not recognise a repeat, the try again of an unknown outcome first tells the user to
-     check whether it was saved (FR-058).
-   - Where FR-007 also applies, the failure is told as "the server took too long" with the "may not have been
-     saved" message (FR-010).
-10. **A running action cannot be started twice** (FR-059). The action's state shows it running at once, and a
+     check whether it was saved.
+   - When the wait limit expires, the failure is told as "the server took too long" with the "may not have been
+     saved" message.
+10. **A running action cannot be started twice**. The action's state shows it running at once, and a
     second tap while it runs starts nothing, including from a screen the user has left and opened again
     (decision 25).
 
 ### Failures in the user's terms
 
-11. **One shared step maps every outcome to one failure kind of FR-012, with the next step of FR-056.** The
-    result is a tagged failure; no status code, server wording or reply content passes it (FR-013, FR-027). The
+11. **One shared step maps every outcome to one failure kind and its next step.** The
+    result is a tagged failure; no status code, server wording or reply content passes it. The
     order:
     1. **No reply.** An `HttpClientError` `TransportError` whose cause is a `TimeoutError`, or the end of the
        wait limit, is "the server took too long". Any other `TransportError` is "the server cannot be reached"
-       (FR-015). A timeout and a transport failure carry the same reason tag (Contract; Observed), so the
+      . A timeout and a transport failure carry the same reason tag (Contract; Observed), so the
        mapping inspects the cause.
     2. **A reply with a failure status.** The body is read as JSON whatever its `Content-Type`: `response.json`
        succeeds on a JSON body labelled `text/plain`, and the status stays readable when the body is an HTML page
@@ -396,12 +190,12 @@ Each names the prd-003 requirements it answers.
        own status: a code that a row of another status names is not recognised there (for a 403, see the
        paragraph under the table). Otherwise the status, and for the rows below that share a status, the server's
        error sentence, decides. A body that cannot be read leaves the status
-       alone to decide (FR-027).
+       alone to decide.
     3. **A success reply whose body does not decode** is "the reply could not be read", with try again.
     4. **Any status the table does not name** is told by its class: another 4xx as "the request was not
        accepted", another 5xx as "the server had a problem".
 
-    | Reply (Reported unless marked; *rule* marks a design rule, not a reported fact) | Kind (FR-012) | Next step | Requirement |
+    | Reply (Reported unless marked; *rule* marks a design rule, not a reported fact) | Kind | Next step | Requirement |
     |---|---|---|---|
     | No reply, or no reply within a limit (*rule*; Contract and Observed for the error shape) | Cannot be reached; took too long | Try again | FR-015, FR-007 |
     | 408 (HYP-011) | Took too long; on a change, also "may not have been saved" (decision 9) | Try again; on a change, with the same key on a keyed route, else after the check-first warning | FR-007, FR-010, FR-057, FR-058 |
@@ -468,39 +262,37 @@ Each names the prd-003 requirements it answers.
     middleware sends one coded 403, `access_not_allowed`, while its other 403s carry no code (Reported, upstream
     `9a9818f`). Comment creation is outside this claim: this record describes its key handling
     (decision 9) but builds no call for it, and its endpoints, with the feature-off codes they can return, arrive
-    with the feature for comments under decision 28 and the rule above. While the list is empty, FR-020's message
+    with the feature for comments under decision 28 and the rule above. While the list is empty, the feature-disabled message
     cannot be reached: a feature-off reply is told as "not allowed", with the same next step, none.
-12. **A refusal for too many requests carries the time the user may try again** (FR-023 to FR-025, FR-069,
-    FR-070, FR-083).
+12. **A refusal for too many requests carries the time the user may try again**.
     - Only `Retry-After`, in seconds, states a wait (Contract). The failure carries the time it ends. A 429
-      without `Retry-After` carries none (FR-025): five refusals carry none (Reported), and a self-hosted server
+      without `Retry-After` carries none: five refusals carry none (Reported), and a self-hosted server
       has no limit on personal access tokens by default (Contract).
     - `X-RateLimit-Requests-Reset` is not read as a stated wait. It describes the quota window, and whether it is
       present on the refusals without `Retry-After` is not recorded (DEF-002).
     - The screen that met the refusal holds its end time. Until it passes, a refresh or try again on that screen
-      is not sent and the time is shown again (FR-083). When it passes, the screen offers try again and sends
-      nothing by itself (FR-069). With no time, try again is offered at once beside the advice to wait (FR-070).
-13. **A refused credential raises one sign-in prompt, and the screen is still there after it** (FR-009, FR-016,
-    FR-050, FR-073, FR-074).
+      is not sent and the time is shown again. When it passes, the screen offers try again and sends
+      nothing by itself. With no time, try again is offered at once beside the advice to wait.
+13. **A refused credential raises one sign-in prompt, and the screen is still there after it**.
     - **One signal per credential.** Every request and the live connection signal a refused credential to one
       sign-in service, stamped with the credential they were sent under. A signal stamped with a credential that is
       no longer current, such as a late 401 to a request sent before the user signed in again, is ignored. Signals
-      for the current credential that arrive while a prompt is pending join it, so the user is asked once (FR-074).
-    - **What the user entered is kept in a store**, the same one that keeps input under FR-009, keyed by screen and
+      for the current credential that arrive while a prompt is pending join it, so the user is asked once.
+    - **What the user entered is kept in a store**, keyed by screen and
       action, not in the state of a mounted component, so it survives the screen being unmounted. Keeping it across
       the app being ended by the system while the user signs in elsewhere belongs to the feature for the data kept
       on the phone; until it lands, that input is lost in that case.
-    - **After signing in**, the user is on the screen they were on (FR-016). Its failed reads are run again, so the
-      workspace list of the PRD's scenario loads; what the user entered is restored (FR-073); a failed action is not
-      sent again by itself, and the user taps try again. A stop of FR-050 or FR-076 ends and the live connection
+    - **After signing in**, the user is on the screen they were on. Its failed reads are run again, so the
+      workspace list of the PRD's scenario loads; what the user entered is restored; a failed action is not
+      sent again by itself, and the user taps try again. A stop for a refused credential or disabled account ends and the live connection
       dials.
     - **When the user dismisses the prompt**, the screen shows its signed-out failure with "sign in again" as its
-      next step, which opens the prompt again; live updates stay stopped as signed out (FR-050); and further signals
+      next step, which opens the prompt again; live updates stay stopped as signed out; and further signals
       for the same credential raise no new prompt until the user taps "sign in again".
     - **Constraint on the sign-in feature**, which owns the prompt and its content: it keeps the current screen and
       its input in place while the user signs in; while the prompt is open, focus moves into it and the screen
       behind it is hidden from the screen reader; when it closes, focus returns to the screen.
-14. **The last failure is kept for diagnostics** (FR-054, FR-003, FR-072). The client keeps one record, replaced
+14. **The last failure is kept for diagnostics**. The client keeps one record, replaced
     by each failure of a request or of the live connection: its kind, the time, the server's address, and the
     status the server answered, or "none". It never holds the credential or reply content. The diagnostics view
     also shows the server's address and one of three values for its version: the `server_version` it reports,
@@ -509,28 +301,27 @@ Each names the prd-003 requirements it answers.
 
 ### Capabilities
 
-15. **The client reads `GET /api/config` and exposes the server's capabilities as a service** (FR-028 to FR-032,
-    FR-063, FR-064, FR-081, FR-003).
+15. **The client reads `GET /api/config` and exposes the server's capabilities as a service**.
     - The route needs no credential (Contract). On Cloud it returns seven `*_supported` flags, a
       `feature_flags` map and no `server_version` (Observed); an unstamped self-hosted build omits
       `server_version` too (Reported). It is the same code on Cloud and on a self-hosted server (Reported, on one reading, not checked; DEF-003
       checks it live).
-    - It is read when the app starts, when the app returns to the foreground, when the user changes server, and,
-      after a failed read, when a feature that depends on it is next used (FR-063). The earlier decision to read it
-      once per server stands as prd-003 FR-063 refines it; this is that refinement, not a new decision.
-    - **A flag that is absent counts as unsupported**, for every flag (FR-029). The server states this rule for
+    - Read on start, on server change and after a failure when a dependent feature is next used.
+      The broader client design includes foreground reads. The first release requires only the
+      workspace and agent refresh on return.
+    - **A flag that is absent counts as unsupported**, for every flag. The server states this rule for
       four of the seven (Reported); the app applies it to all.
     - A feature whose flag is false or absent is refused before any request is sent, with "this server is too old
-      for <feature>"; its entry stays visible (FR-028). A flag that covers an option inside an action disables
-      that option only (FR-064). Every other feature keeps working (FR-030).
-    - Support is never decided from `server_version` (FR-031), which only the diagnostics view shows.
+      for <feature>"; its entry stays visible. A flag that covers an option inside an action disables
+      that option only. Every other feature keeps working.
+    - Support is never decided from `server_version`, which only the diagnostics view shows.
     - A failed read that follows a successful read from the same server keeps the last result while the app runs
-      (FR-081). A failed read with nothing learned before tells the dependent feature the failure kind of
-      decision 11, never "too old" (FR-032), and diagnostics shows that the declarations could not be read.
+     . A failed read with nothing learned before tells the dependent feature the failure kind of
+      decision 11, never "too old", and diagnostics shows that the declarations could not be read.
     - The `feature_flags` map is not interpreted by this record. A feature turned off is told by the server's 403
       (decision 11, FR-020).
-    - `GET /readyz` is the documented health check (Contract) and no requirement of prd-003 needs it; the
-      capability read is the client's first contact with a server.
+    - `GET /readyz` is the documented health check (Contract). Setup checks readiness separately
+      from the capability read.
 
 ### Schemas and a newer server
 
@@ -538,19 +329,18 @@ Each names the prd-003 requirements it answers.
     ([principle-validate-at-edge](../code/principle-validate-at-edge.md)). Shared shapes, such as identifiers,
     timestamps and actor references, are written once. For a newer server:
     - **Unknown properties are dropped.** `Schema` ignores excess properties by default (Contract; Observed), so a
-      reply with an added property decodes as it would without it (FR-033).
+      reply with an added property decodes as it would without it.
     - **Every value set a screen shows is open.** A closed literal union fails the whole decode on an unknown
       value (Observed), so each is decoded as its known literals plus a fallback member that keeps an unknown
-      string as an unknown value, which the screen shows with a neutral label (FR-034).
+      string as an unknown value, which the screen shows with a neutral label.
     - **List items are decoded one by one.** An item that fails to decode becomes a placeholder that the list shows
-      as "could not be shown", and the other items show (FR-035). A reply whose envelope fails to decode is "the
+      as "could not be shown", and the other items show. A reply whose envelope fails to decode is "the
       reply could not be read". **HYP-002**: no built-in tolerant array decode exists in `effect@4.2.1`'s
       `Schema`, so the per-item decode is written once by the project and shared.
 
 ### Long lists
 
-17. **Every long list pages through one interface, with one adapter per server paging style** (FR-036 to FR-041,
-    FR-084).
+17. **Every long list pages through one interface, with one adapter per server paging style**.
     - The interface loads the first part, and loads the next part from the state the last part returned; each
       part yields its items and whether more remain.
     - An adapter turns one server style into that interface: `limit` and `offset`; a cursor in the body with
@@ -561,21 +351,20 @@ Each names the prd-003 requirements it answers.
       state, which is loading, failed or complete. A stream ends at its first failure (Contract), and FR-039 keeps
       the loaded items and tries again from the same point. **HYP-003**: `Stream.paginate` is therefore not the
       holder of the list state.
-    - The next part loads when the user reaches the end of the loaded items, with no separate action (FR-037),
-      shows that more is loading at the end (FR-038), offers try again at the end on failure and loads again only
-      on that tap (FR-039), and asks for nothing more once complete (FR-040).
-    - Items are kept unique by identifier, so a shifted offset never shows an item twice (FR-041). The skipped item
-      after a deletion in an offset list is accepted (prd-003 Edge Cases).
-    - A refresh discards the loaded parts and loads the first part again, and the list shows its start (FR-084).
+    - The next part loads when the user reaches the end of the loaded items, with no separate action,
+      shows that more is loading at the end, offers try again at the end on failure and loads again only
+      on that tap, and asks for nothing more once complete.
+    - Items are kept unique by identifier, so a shifted offset never shows an item twice. The skipped item
+      after a deletion in an offset list is accepted.
+    - A refresh discards the loaded parts and loads the first part again, and the list shows its start.
 
 ### Live connection
 
-18. **The live connection is one `Socket` from `effect/socket`, dialled per workspace by identifier** (FR-042,
-    FR-049, FR-052, and prd-003's Edge Case on a live connection opened for a workspace that does not exist).
+18. **The live connection is one `Socket` from `effect/socket`, dialled per workspace by identifier**.
     - `makeWebSocket` with the global constructor dials again each time its reader is acquired, and its URL can be
       an effect (Contract), so each dial reads the current server and workspace:
       `/ws?workspace_id=<id>&client_platform=mobile&client_version=<v>&client_os=<os>`, on `wss` for an `https`
-      server and `ws` for an `http` one. Never `workspace_slug` (Alternatives Considered).
+      server and `ws` for an `http` one. Never `workspace_slug`.
     - The global constructor cannot send handshake headers (Contract), so the first frame authenticates:
       `{"type":"auth","payload":{"token":"<token>"}}`, due within 10 s (Reported). The server accepts it with
       `{"type":"auth_ack"}` (Reported).
@@ -584,8 +373,7 @@ Each names the prd-003 requirements it answers.
       it is set; above it, the socket fails and closes with 1008 (Contract), which counts as a drop.
     - Frames other than `auth_ack`, `pong` and an error frame go to the consumer of live updates, which belongs to
       the feature for the data kept on the phone.
-19. **The connection has four states, and only the server's acceptance makes it running** (FR-042, FR-043,
-    FR-046, FR-049, FR-067, FR-068).
+19. **The connection has four states, and only the server's acceptance makes it running**.
 
     | State | Entered when | Shown as |
     |---|---|---|
@@ -600,9 +388,8 @@ Each names the prd-003 requirements it answers.
     new dial or by the `pong` to the immediate ping on a connection kept through the grace period (decision 23).
 
     No indication covers or blocks the screen, and every request that does not need the connection keeps working
-    (FR-044). The connection is kept while the app is in the foreground with a workspace open (FR-042).
-20. **An end is classified by the last error frame received before it** (FR-045, FR-050, FR-051, FR-065, FR-066,
-    FR-076, FR-077).
+   . The connection is kept while the app is in the foreground with a workspace open.
+20. **An end is classified by the last error frame received before it**.
     - The socket does not classify closes: any close code fails the reader (Contract). A text frame sent just
       before an abrupt drop reaches the reader before the 1006 failure (Observed, on Node's `WebSocket`).
       **HYP-004**: the same order holds on React Native's `WebSocket` (DEF-001). Every row of the table below rests
@@ -622,19 +409,19 @@ Each names the prd-003 requirements it answers.
       `code` beside it (Reported). A frame with a `code` is recognised by its code first, as decision 11 reads a
       reply; a frame whose code the app does not know is recognised by its sentence, and failing that is an
       unrecognised reason.
-    - **A classifying request catches a lost frame** (FR-050, FR-076, SC-009). After the number of consecutive ends
+    - **A classifying request catches a lost frame**. After the number of consecutive ends
       before `auth_ack` that PAR-013 sets, and at every such number after that, the client makes one authenticated
       request, the workspace list, and maps its reply with decision 11. Signed out, account deleted and not
       allowed on this server stop live updates with that reason, as the rows for `invalid token`, `account_deleted`
       and `access_not_allowed` would. Account disabled does so only once the recorded-reply check
       (DEF-002) records the reply that tells it (HYP-001); until then the request finds "not allowed". Any other
-      result, success included, leaves them paused and reconnecting. A lost "not available to you in this workspace" frame (FR-066) cannot be found
+      result, success included, leaves them paused and reconnecting. A lost "not available to you in this workspace" frame cannot be found
       this way, because the ordinary requests of a guest succeed; that case keeps reconnecting at the back-off cap
       until DEF-001 shows whether frames are lost at all.
     - A first frame over 64 KiB closes with 1009 and no frame (Reported); the app's first frame is far below it.
       The frame `expected auth message as first frame` (Reported) would mean a fault in the app, and is told as an
       unrecognised reason.
-21. **Reconnecting backs off, and device signals cut the wait** (FR-045, FR-047, FR-048, FR-053, SC-005).
+21. **Reconnecting backs off, and device signals cut the wait**.
     - While paused, the client reconnects after the **back-off** of PAR-005: doubling to a cap, with jitter and no
       attempt limit, reset by `auth_ack`. The socket has no reconnect or back-off of its own (Contract).
     - A **network change** from `expo-network`'s `addNetworkStateListener`, a **return to the foreground** from
@@ -654,7 +441,7 @@ Each names the prd-003 requirements it answers.
       expectation, not a limit. Without one, the silent-connection check and the back-off bring them back within the
       guaranteed bound of PAR-010.
     - `expo-network` is a new dependency.
-22. **A silent connection is noticed by the app's own ping** (FR-045, SC-005). App code cannot see protocol pings.
+22. **A silent connection is noticed by the app's own ping**. App code cannot see protocol pings.
     Every ping interval (PAR-006) while running in the foreground, the client sends `{"type":"ping"}`, which the
     server answers with `{"type":"pong"}` (Reported). No `pong` within the pong limit (PAR-007) counts as a drop.
     - The app's ping only tells the app that the connection is dead; it does not keep the connection alive. The
@@ -666,8 +453,7 @@ Each names the prd-003 requirements it answers.
       up. Until DEF-001 checks it, the design is unchanged: if it does not, the server drops the connection every
       60 s, and the app reconnects each time, showing paused only when the reconnect takes longer than the pause
       delay (PAR-008). The device check finds it as repeated reconnects.
-23. **The connection follows the app, the workspace and the server** (FR-042, FR-048, FR-049, FR-052, FR-066,
-    FR-076, FR-082).
+23. **The connection follows the app, the workspace and the server**.
     - **Background: close after a grace period.** On `background`, the client records the time, stops its pings and
       starts the grace timer of PAR-012; when it fires, the client closes the connection. `inactive` on iOS does
       nothing.
@@ -675,88 +461,82 @@ Each names the prd-003 requirements it answers.
       nothing is dialled. Otherwise:
       - if at least PAR-012 has passed since `background` by the wall clock, the connection counts as closed,
         whether or not the timer fired: the client closes the old socket if it is still open, drops any frame it
-        still delivers, and only then dials, shown as connecting until `auth_ack` (FR-048, FR-049). Two sockets are
-        never open for one workspace, so no frame from the old one reaches the consumer (FR-042 and prd-003's Key
-        Entities, where one live connection serves one workspace at a time; FR-052 by analogy);
+        still delivers, and only then dials, shown as connecting until `auth_ack`. Two sockets are
+        never open for one workspace, so no frame from the old one reaches the consumer;
       - if the connection was closed or is down, the client dials, shown the same way;
       - if less than PAR-012 has passed and the connection looks open, the client shows **connecting**, sends the
         immediate ping of decision 21, and shows running when the `pong` arrives; that `pong` counts as the server's
         acceptance under FR-049. If no `pong` arrives within PAR-007, the client dials and the state stays
         connecting; it does not pass through paused.
-    - **Why connecting on every return.** prd-003's scenario "The app comes back from the background" has no
-      condition on the time away, and the app does not know that a kept connection is alive until the `pong`. The
+    - **Why connecting on every return.** The app does not know that a kept connection is alive until the `pong`. The
       grace period still earns its place: a short trip costs one ping, not a redial, a new handshake and a read of
       `/api/config`.
-    - **A stop outlives the background.** The background close does not end a stop of FR-050, FR-066, FR-076,
-      FR-085 or FR-086,
-      so a return to the foreground makes no connection attempt while stopped (SC-010).
+    - **A stop outlives the background.** Returning to the foreground never retries a stopped connection.
     - **The design does not depend on the timer firing.** **HYP-010**: timers run while the app is in the
       background; no public documentation says so. Because the wall clock decides on return, a timer that does not
       run affects only battery: the connection stays open longer than PAR-012 while the system lets the app run.
     - A switch of workspace closes the connection and dials for the new identifier; frames from the old connection
-      are dropped (FR-052). It ends a stop of FR-066 and not one of FR-076, FR-085 or FR-086.
+      are dropped. It clears a workspace restriction. Account restrictions remain.
     - A change of server closes it, ends every stop, and dials once a credential and a workspace for the new server
-      are in place (FR-082).
+      are in place.
 
 ### Reaching React
 
-24. **Screens reach the client through `@effect/atom-react@4.2.1`** (FR-004, FR-006, FR-008, FR-062, FR-078 to
-    FR-080). It is the published React binding for Effect's Atom modules, at the version of `effect`; its peers
+24. **Screens reach the client through `@effect/atom-react@4.2.1`**. It is the published React binding for Effect's Atom modules, at the version of `effect`; its peers
     are `react >=19 <20`, `effect ^4.2.1` and `scheduler >=0.25 <0.29`, which the app's React Native release
     meets through its own `scheduler` dependency, and it imports no `react-dom` (Reported from published
     metadata). Whether it runs on that React Native release is DEF-001.
     - One `Atom.runtime` is built from the app's layer, once. A `RegistryProvider` holds the atoms.
     - A screen reads data with `useAtomValue` on an atom whose value is an `AsyncResult`: `Initial` is loading
-      (FR-004); `Success` is content or, for an empty list, the empty state (FR-005); `Failure` without a previous
-      success is the failure in place of the loading state (FR-006); `Failure` with `previousSuccess` keeps the
-      content and shows the failure beside it (FR-062); the `waiting` flag over content is refreshing (FR-079).
+     ; `Success` is content or, for an empty list, the empty state; `Failure` without a previous
+      success is the failure in place of the loading state; `Failure` with `previousSuccess` keeps the
+      content and shows the failure beside it; the `waiting` flag over content is refreshing.
     - A refresh is `useAtomRefresh`, offered by the platform's usual refresh action in every live-connection state
-      (FR-078); a successful refresh replaces the content (FR-080).
+     ; a successful refresh replaces the content.
     - **HYP-006**: when a screen leaves, its read atoms are disposed and disposal interrupts their requests, so no
-      result or failure appears afterwards (FR-008). Interruption aborts a request in flight (Contract); whether
+      result or failure appears afterwards. Interruption aborts a request in flight (Contract); whether
       React Native's `fetch` honours the abort is DEF-001. If it does not, the reply is still discarded.
     - The package is `@stability unstable`, as are the `http`, `socket` and `AsyncResult` modules. Running it on
       React Native is DEF-001; if it fails there, hooks written over `ManagedRuntime` replace it.
     - It is a new dependency, and it shapes how the feature for the data kept on the phone holds data.
-25. **An action outlives the screen that started it** (FR-059, FR-060, FR-061, FR-009).
+25. **An action outlives the screen that started it**.
     - An action is an `Atom.fn` atom run with `useAtomSet`; its `waiting` state shows it running and blocks a
-      second start (FR-059).
+      second start.
     - **An action atom is keyed by the action and its target**, such as "add a comment to this issue", so a screen
       that is left and opened again finds the same atom, still waiting, and cannot start the action twice.
     - **HYP-007**: an action atom kept alive, or forked into a scope the app owns (`FiberHandle`, `Effect.forkIn`),
-      runs to its end after its screen leaves (FR-060). The `uninterruptible` option of `Atom.fn` is not used
-      (Alternatives Considered).
+      runs to its end after its screen leaves. The `uninterruptible` option of `Atom.fn` is not used
+     .
     - **If HYP-007 fails**, actions run in one action service outside the binding: it forks each action into the
       app's scope through the app's runtime, keyed the same way, and the action atom only reads that service's state.
       The screen sees the same running, done and failed states.
     - An action that fails after its screen left posts a notice to one notice service, which the current screen
-      shows; the notice names the action and leads back to it, with what the user entered kept (FR-061, FR-009).
-26. **One set of shared components shows every state of this record** (FR-005, FR-014, FR-055, NFR-002 to
-    NFR-005). They render the loading, empty, failure, end-of-list and live-connection indications from the
-    client's values, so each screen shows them the same way. Every state is told in text (NFR-004). The failure
-    says what failed, the next step and, where the user entered something, whether it was kept (NFR-002); a failure
-    with no next step says that none applies (FR-014). Each try again and sign in again is one tap on a control no
-    smaller than the platform's minimum touch target (NFR-005). A failure shows within the screen and leaves its
-    ordinary way back working (FR-055). The screen reader announces a failure, a change of live-connection state
+      shows; the notice names the action and leads back to it, with what the user entered kept.
+26. **One set of shared components shows every state of this record**. They render the loading, empty, failure, end-of-list and live-connection indications from the
+    client's values, so each screen shows them the same way. Every state is told in text. The failure
+    says what failed, the next step and, where the user entered something, whether it was kept; a failure
+    with no next step says that none applies. Each try again and sign in again is one tap on a control no
+    smaller than the platform's minimum touch target. A failure shows within the screen and leaves its
+    ordinary way back working. The screen reader announces a failure, a change of live-connection state
     and the end of a list when they appear, and a loading state or a user's refresh once it has lasted the
-    announce delay (PAR-009) (NFR-003).
+    announce delay (PAR-009).
 
 ### Testing and proof
 
-27. **Tests replace the transport, not the client** (SC-001 to SC-013).
+27. **Tests replace the transport, not the client**.
     - A test `HttpClient` built from a plain function serves recorded or written replies with no network
       (Contract), and a fake `WebSocketConstructor` service drives the live connection (Contract). Both paths ran
       against local stubs (Observed).
-    - Each failure kind of decision 11 has a test that drives it and finds the message and next step (SC-001).
+    - Each failure kind of decision 11 has a test that drives it and finds the message and next step.
       No kind is exempt. The feature-off kind is driven with a list the test supplies, holding a test-only code,
       and a 403 carrying that code. A second test drives a 403 with a code that is neither `access_not_allowed`
       nor on the app's own list, and finds "not allowed", with no next step.
     - Replies recorded from a real server, with one property added and one unknown value, decode and show
-      (SC-003); the recorded live-connection ends drive decision 20 (SC-012).
-    - Timing is tested against a never-answering stub for the wait limit (SC-006), and the parameters are read from
+     ; the recorded live-connection ends drive decision 20.
+    - Timing is tested against a never-answering stub for the wait limit, and the parameters are read from
       one place so that tests and code use the same values.
     - SC-002 runs against Multica Cloud and a self-hosted server; SC-005 and SC-007 run on a device.
-28. **The workspace list is the end-to-end proof, and the pattern for every resource** (SC-002). The endpoints of each other
+28. **The workspace list is the end-to-end proof, and the pattern for every resource**. The endpoints of each other
     resource arrive with the feature that first needs them, in the same shape: a call per decision 7, a hand-written
     schema per decision 16, and a paging adapter per decision 17 where the list pages.
 
@@ -765,7 +545,7 @@ Each names the prd-003 requirements it answers.
 29. **The client documents the Multica release in which each functionality, field or other part of the server's
     contract was introduced, and the release since which it is deprecated.** The owner has decided this much.
     Limiting it to the parts the client relies on, and to the deprecations the server marks, is proposed, as is
-    everything else in this decision; removal releases need the owner's explicit approval. **This decision answers no prd-003 requirement.** Its basis is the reader's view: someone
+    everything else in this decision; removal releases need the owner's explicit approval. Its basis is the reader's view: someone
     reading a call, a schema or a fallback can tell, where the record allows it, whether something absent is an
     old server or a defect, and when a fallback for older servers may be removed.
     - **What carries a release.** Each part of the contract the client relies on: a route, a request shape, a
@@ -809,10 +589,10 @@ Each names the prd-003 requirements it answers.
         refusal for too many failed code checks, from Multica v0.14.0, sends the time left; the refusal for
         asking for another code too soon sends none. If the client ever calls a sign-in route, a `Retry-After`
         that gives the window's length would make decision 12 hold the user back longer than the server
-        requires (FR-083), and that conflict must be recorded then.
+        requires, and that conflict must be recorded then.
       - *Not relied on:* the health check paths `/healthz` and `/readyz` (decision 15) both first appear in
         Multica v0.2.16, one handler answering both, read at v0.2.15 and v0.2.16; older servers serve `/health` only.
-        Noted here as the documented check; no entry in the client, since the client does not call them.
+        Record the setup exchange when the client adds this call.
       - *Not relied on yet:* paging (decision 17) has no single server release, since each list route adopted its
         style on its own. The figures below are context, not entries: each route gets its own entry, under the rule
         for confirmed and unconfirmed entries, when a feature first calls it. The earliest found anywhere in the
@@ -859,7 +639,7 @@ Each names the prd-003 requirements it answers.
       owner declines, removal is deferred with "not recorded" as its default, and nothing else in this decision
       changes.
     - **Documentation only.** A recorded release never decides support, never gates a request, and is never
-      compared with `server_version` by the client at run time. Decision 15 and FR-031 stand: support is decided
+      compared with `server_version` by the client at run time. Under decision 15, support is decided
       from the server's declarations, and Multica Cloud reports no version (Observed). Until DEF-007 is decided,
       no screen, diagnostics included, shows a recorded release.
     - **Where the releases come from.** The project's evidence record, "How the Multica API works", filled from
@@ -943,7 +723,7 @@ Each names the prd-003 requirements it answers.
     | OUT-002 | `GET /api/workspaces` | `200` with an array of the caller's workspaces, each with the caller's role | The workspace list (decision 28), and the classifying request of decision 20 | After the four steps of adr-006 decision 23, with the sign-in token or the `mul_` token, both observed to work there (Proposed, adr-006 decision 23) | At least one entry, holding the workspace the run made |
     | OUT-003 | `GET /api/workspaces` | `200` with an empty array | The list's empty state (decision 24, FR-005) | Steps 1 and 2 of adr-006 decision 23 only, then the request with the sign-in token from step 2. The token was observed to work on this route only after a workspace existed; the empty case was not observed | An empty array |
     | OUT-004 | `GET /api/workspaces` | `200` with a guest's entry among the caller's workspaces: `context` null, `repos` empty, `settings` narrowed | One schema decodes both kinds of entry (decision 4) | Reported, from upstream `server/`, which adr-006 decision 1 admits as evidence of paths and request shapes, at `2e230d5e40549caa4ccafa71fb444274dfaccfbd` and `1d0a81802feb37dd60091fd7c365a6035c1ed99e`. An owner account goes through the four steps of adr-006 decision 23. (5) The owner sends `POST /api/projects` `{"title"}` with `X-Workspace-ID` naming its workspace (`server/cmd/server/router.go`, lines 2647 / 2712). (6) The owner invites a fresh address with `POST /api/workspaces/{id}/members` `{"email", "role": "guest", "project_ids": [<project from 5>]}`; the field `project_ids` names a guest's projects and is required for one (`server/internal/handler/workspace.go`, lines 739 to 744, at both commits). (7) A second account signs in at the invited address by steps 1 and 2 of adr-006 decision 23, then reads its pending invitations with `GET /api/invitations` and (8) accepts with `POST /api/invitations/{id}/accept` (`router.go`, lines 2319 to 2321 / 2384 to 2386). The accept route needs only the invitee's credential, so no email service is needed. Guests are on for any server that names no Cloud URL (`server/internal/handler/guest.go`, lines 47 to 55, at both commits). (9) The second account sends the request. Observed earlier, black-box, at both bounds: without `project_ids` the invite answers `400` `{"error":"a guest needs at least one project"}`, and signing in does not by itself accept a pending invitation. S6 says the invitee accepts by signing in with the invited address (Contract, S6, line 40 / 40); this record follows the observation and the accept route instead (Proposed). Observed at both bounds on 2026-12-21: the method above gives the outcome | The entry for the owner's workspace has `context` null, `repos` empty and `settings` empty. `settings` is what tells it from a member's entry: a fresh workspace's own entry also has `context` null and `repos` empty, but its `settings` is not empty at either bound (OUT-002) |
-    | OUT-005 | `GET /api/workspaces` | `200` to a credential bound to one workspace, listing only that workspace | prd-003's Edge Case on a credential limited to one workspace (decision 4) | Two workspaces, then `POST /api/tokens` with `workspace_id` for one of them. adr-006 decision 23 observed that request answering `201`, not that the server enforces the binding | Exactly one entry, the bound workspace, while the account belongs to both |
+    | OUT-005 | `GET /api/workspaces` | `200` to a credential bound to one workspace, listing only that workspace | Workspace-limited credential (decision 4) | Two workspaces, then `POST /api/tokens` with `workspace_id` for one of them. adr-006 decision 23 observed that request answering `201`, not that the server enforces the binding | Exactly one entry, the bound workspace, while the account belongs to both |
 
     - **Neither route has a failure of its own** (Proposed). `GET /api/config` answers only `200`, and
       `GET /api/workspaces` answers `200`, or `500` when its query fails (Reported, upstream `9a9818f`, decision
@@ -1096,7 +876,7 @@ is a starting value, to be tuned on a device.
 | PAR-006 | Ping interval, foreground only | 15 s | With PAR-007, notices a dead connection within 20 s, so PAR-010 holds with no signal | FR-045, SC-005 |
 | PAR-007 | Pong limit | 5 s | A pong missing for 5 s means a dead path | FR-045, SC-005 |
 | PAR-008 | Pause delay before "paused" shows | 2 s | Long enough for one reconnect on a network switch | FR-068, FR-043 |
-| PAR-009 | Announce delay for a loading state or a refresh | 1 s | prd-003 uses one phrase, "short delay", for this and PAR-008; they are separate | NFR-003 |
+| PAR-009 | Announce delay for a loading state or a refresh | 1 s | Independent of the live pause delay in PAR-008 | NFR-003 |
 | PAR-010 | Live updates resume, from a working connection: the guaranteed bound, with no device signal | 30 s | Counted, as SC-005 counts, from the moment the phone has a working connection again, and holding when the first dial succeeds: 15 + 5 to notice the drop, 1.2 s of back-off with jitter, then up to 8 s to connect, 29.2 s. A return after a minute in the background, SC-005's second case, takes the wall-clock path of decision 23: the client dials at once and shows running within 8 s (PAR-004) once the dial succeeds. A return within PAR-012 through the immediate ping that gets no `pong`: 5 + 1.2 + 8 = 14.2 s. A first dial that fails means the server did not accept the connection in time; the back-off continues, and no limit bounds that. With a signal, a few seconds are expected; that is not a second limit | SC-005 |
 | PAR-011 | Live buffer high-water mark | **Pending** (DEF-006): set by the first build that adds the live connection, from the size of the frames it records | No source states the frame sizes | FR-045 |
 | PAR-012 | Grace period in the background before the connection closes | 30 s | A picker, a share sheet or a browser sign-in costs one ping, not a redial; a longer stay costs what closing costs | FR-042, FR-048 |
@@ -1135,8 +915,7 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   is not yet recorded.
 - **Every return from the background shows connecting, then running.** A short trip costs one ping; after more
   than PAR-012, the return costs a redial, and the feature for the data kept on the phone decides what is refreshed
-  then. Either way the screen reader makes two announcements per return, "connecting" then "running" (NFR-003). If
-  they prove a nuisance on a device, the remedy is a change to prd-003's scenario, not to this record.
+  then. Either way the screen reader makes two announcements per return, "connecting" then "running".
 - **Known limit: an authenticating proxy loops the sign-in prompt.** A self-hosted server behind a proxy that asks
   for its own credentials (`WWW-Authenticate: Basic`) answers 401 with a body that cannot be read, which decision 11
   tells as signed out. After each sign-in, the failed reads run again (decision 13) and meet a fresh 401 for the new
@@ -1148,12 +927,12 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
 - **Every API this design uses from `http`, `socket` and Atom is `@stability unstable`.** An `effect` release can
   change them; the shared steps of decisions 7, 11, 18 and 24 are where such a change lands.
 - **A guest's live updates stay stopped.** The server gives one reason for a guest, a non-member and a missing
-  workspace (prd-003 FR-066), so a guest sees the stopped state for as long as they use that workspace, with text
+  workspace, so a guest sees the stopped state for as long as they use that workspace, with text
   that says screens update when opened or refreshed.
 - **A credential limited to another workspace asks the user to sign in again on the live connection**, which does
-  not help; this is prd-003's known limit, and the feature for choosing the workspace can prevent it.
+  not help; workspace selection can prevent it.
 - **"Feature turned off" is not shown until a feature-off code is listed.** If the owner accepts the proposal
-  that the list starts empty (decision 11), FR-020's message cannot be reached until a later route adds a code,
+  that the list starts empty (decision 11), the feature-disabled message cannot be reached until a later route adds a code,
   as FR-019's "which of these applies" cannot under HYP-001. The list grows with the routes: a route whose work
   does not add its feature-off codes tells a feature turned off as "not allowed", with the same next step, none.
 - **Known limit: a feature-off 403 with no code is told as "not allowed".** Decision 11 matches feature-off
@@ -1180,11 +959,10 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   |---|---|
   | Older than Multica v0.1.28 | The dial is refused before the connection opens, with no frame: paused, reconnecting without end. Ordinary requests work |
   | Older than Multica v0.2.16 | The connection authenticates, but no `pong` ever arrives, so the app's own ping declares it dead and redials, again and again. The server's protocol-level control pings, since Multica v0.1.35, are not the app's `ping`: the connection stays alive at protocol level, but the app's own ping still gets no `pong` |
-  | Older than Multica v0.6.3 | A passing failure of the server's membership lookup arrives as `not a member of this workspace` and stops live updates until the app starts or the workspace is chosen again (FR-066) |
+  | Older than Multica v0.6.3 | A passing failure of the server's membership lookup arrives as `not a member of this workspace` and stops live updates until the app starts or the workspace is chosen again |
 
   No minimum server version is set: the client cannot tell these servers apart without deciding support from the
-  version, against FR-031 and the alternative rejected above. Whether prd-003 names an oldest release is open
-  (DEF-008).
+  version, against FR-031 and capability-based gating. See adr-006 for the tested range.
 - **The client's compatibility claim covers fewer failures than its mapping handles** (decision 30, Proposed). At both bounds it
   covers the two routes' replies and three shared failures: a refused credential, a `403` with no code and a
   failed lookup. A refusal for too many requests, a deleted account, an account not allowed on the server, the
@@ -1204,6 +982,76 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
 - **A recorded release can be wrong without changing what the user sees.** It decides nothing, so an error in it
   misleads a reader, not a screen, and the unconfirmed entries say where it may be wrong.
 
+## Supporting evidence
+
+### Evidence and its grades
+
+Every fact this record rests on carries one of the grades below:
+
+- **Contract**: stated in public documentation or a published type declaration.
+- **Observed**: seen in an experiment. The experiments ran on Linux against local stubs on 127.0.0.1, with
+  Node 22, the `multica` CLI v0.17.0 and `effect@4.2.1` as published, except where Multica Cloud is named; the
+  Cloud observations were made without a credential.
+- **Reported**: read in the Multica server's source at `multica-ai/multica@be5fae2`, and not yet observed
+  against a running server. Reported facts count as contract evidence for this record. A reported fact that
+  rests on one reading of the source and has not been checked against the evidence record is marked
+  **Reported, on one reading, not checked**. A fact marked **Reported, upstream `9a9818f`** was read in the same
+  source at the later version `multica-ai/multica@9a9818f` and written down in the project's evidence record, "How
+  the Multica API works", section "403 replies: what the body says", revision 2. It rests on that one reading:
+  it is not checked against a second reading, and not observed against a running server. A fact marked
+  **Reported, upstream `9a71bcf`** was read in the git history of the server's `server/` directory at
+  `multica-ai/multica@9a71bcf` and written down in the same evidence record, section "Which release introduced a
+  thing", revision 5, on the same terms. The same grade covers facts read in the server's source at each release
+  tag up to `9a71bcf` and written down in sections "Releases of the parts ADR-004 relies on" and "Parts other
+  ADR-004 decisions name", revision 9. The rows the first section marks as spot-checked, and every release in the
+  second except the points it marks as not checked or as "by", were read a second time at the tags on either side of their
+  release, so they rest on two readings; this record marks the points not checked as unverified. Three
+  live-connection end frames, `access_not_allowed`, `account_deleted` and `membership lookup failed`, are
+  confirmed by the server's source alone; the conditions that make a server send them, an access allow list, a
+  deleted account and a failed membership lookup, are not observed. The public release notes, which list commit
+  titles, are silent on `X-Client-Capabilities` and on the deprecation of the `api` autopilot trigger kind, and
+  consistent with the other releases this record cites without naming their strings; so each release rests on
+  the reading of the source, not on a published statement.
+- **Reported from published metadata**: read in a package's published manifest or code on npm, not run.
+- **Hypothesis**: an inference not yet checked. Each design point that rests on one is marked **HYP-nnn** and
+  listed under [Hypotheses to Confirm](#hypotheses-to-confirm).
+
+The CLI's behaviour is evidence of one client's practice, never a requirement.
+
+| Source | What it covers | Version |
+|---|---|---|
+| Multica docs, "Authentication and tokens" | Bearer tokens, workspace header, rate limits | <https://www.multica.ai/docs/auth-tokens.md>, read 2026-12-19 |
+| Multica docs, "Environment variables" | Self-host defaults, health check, rate-limit settings, origin check | <https://www.multica.ai/docs/environment-variables.md>, first 40k characters |
+| Multica docs, "Using the CLI" | Idempotency keys, paging of agent tasks and issues | <https://www.multica.ai/docs/cli.md>, first 40k characters |
+| `multica` CLI | `--help` text and observed requests | v0.17.0 |
+| `effect` | Type declarations of `http`, `socket`, `Schema`, `Stream`, `Effect`, `Schedule`, `ManagedRuntime`, `FiberHandle`, `reactivity/AsyncResult` | 4.2.1 |
+| `@effect/atom-react` | Package description, peers and hooks | 4.2.1 |
+| Expo, `expo-network` reference | Network state listener | SDK 58, <https://docs.expo.dev/versions/latest/sdk/network/> |
+| React Native, `AppState` reference | Foreground and background changes | 0.88, <https://reactnative.dev/docs/appstate> |
+| Multica server source | Failure bodies, capabilities, live connection, allowed headers | `multica-ai/multica@be5fae2` (Reported) |
+| Multica server source | The `code` of each 403, and which routes of this record can send one | `multica-ai/multica@9a9818f` (Reported, upstream `9a9818f`), as recorded in "How the Multica API works", section "403 replies: what the body says", revision 2 |
+| Multica server history | How the release that introduced a part of the contract is recovered, the limits of that method, the first release of each `GET /api/config` field the client reads, where the server marks a deprecation, and the first release holding each mark | `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", section "Which release introduced a thing", revision 5 |
+| Multica server source at each release tag | The method that confirms a first release and recovers a removal release, the first release of each part this record relies on, what an older server does instead, and the parts removed; the releases of the parts other decisions name, and whether the client relies on them | `v0.1.8` to `v0.17.0`, up to `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", sections "Releases of the parts ADR-004 relies on" and "Parts other ADR-004 decisions name", revision 9 |
+
+### Corrections to the contract as first summarised
+
+The contract was first summarised for this design before the public documentation was read. Four points of that
+summary differ from the evidence, and this record follows the evidence:
+
+1. **Rate-limit headers.** The summary named `X-RateLimit-*`. The public documentation names
+   `X-RateLimit-Requests-Limit`, `-Remaining` and `-Reset`, with Reset in UTC epoch milliseconds (Contract,
+   "Authentication and tokens"; Reported, agreeing).
+2. **Health check.** The summary named `GET /healthz`. The public self-host documentation names `GET /readyz`,
+   answering `{"status":"ok","checks":{…}}` (Contract). Multica Cloud answers `/healthz` with the same body
+   (Observed), and the two paths are one handler, both from Multica v0.2.16 (Reported, upstream `9a71bcf`, read at
+   v0.2.15 and v0.2.16).
+3. **Paging styles.** The summary named two styles, `limit` and `offset`, and a cursor with `next_cursor` and
+   `has_more`. The server pages lists in five body-based styles (Reported), and the agent-tasks list returns its
+   next cursor in the `X-Agent-Tasks-Next-Cursor` response header, capped at 200 (Contract, "Using the CLI").
+4. **Client headers.** The summary named three `X-Client-*` headers. The CLI also sends
+   `X-Client-Capabilities: stable_attachment_urls,workspace-guests-v1` (Observed), a comma-separated list of
+   reply forms the caller can process (Reported; see decision 4).
+
 ## Deferred
 
 Each item below is open until its check runs. This record does not wait for it; the behaviour stated is what holds
@@ -1216,34 +1064,14 @@ decision, and is open.
 | DEF-002 | Replies to a signed-in user, the 403 discriminators of HYP-001, other 401 sentences, a 4xx after an applied change (HYP-008), whether the server answers 408 (HYP-011), and Cloud's rate-limit headers, recorded live | The recorded-reply check of the build, read as decision 30 proposes (Proposed): a one-off observation from any server that can reach the state, Multica Cloud included, kept as a fixture under adr-006 decision 4; it stands for no bound and is no part of adr-006's recorded-exchange check | FR-010, FR-016 to FR-025, FR-033, FR-034, FR-057, FR-058, FR-076, SC-003, SC-012 | Unknown properties are dropped; a 403 with an unrecognised `code`, or with none, that matches no row is "not allowed"; any other 401 is signed out; any 4xx other than a keyed 409 or a 408 is a known refusal; a 408 on a change is an unknown outcome; a 429 without `Retry-After` gives no time |
 | DEF-003 | `GET /api/config` from a default self-hosted build, live | The same check against a self-hosted server | FR-003, FR-029, NFR-006, SC-002 | Every absent flag is unsupported |
 | DEF-004 | The frame for a malformed workspace identifier after a valid token | The recorded-reply check of the build (DEF-002) dials once with a malformed identifier and records the frame. Until then it is an accepted assumption: the app dials only with an identifier from the workspace list, so the case should not arise | FR-077 | An unrecognised reason pauses and reconnects |
-| DEF-005 | The comment lookup by key, `GET /api/issues/{id}/comments/idempotent`: whether it exists, its replies, and whether it applies the same issue, parent and type fingerprint as the key check | A read of the server's contract by the Researcher, before the feature for comments is built | FR-057, FR-058 | Comment creation counts as offering no lookup; an edit after an unknown outcome gets the check-first warning (FR-058) |
+| DEF-005 | The comment lookup by key, `GET /api/issues/{id}/comments/idempotent`: whether it exists, its replies, and whether it applies the same issue, parent and type fingerprint as the key check | A read of the server's contract by the Researcher, before the feature for comments is built | FR-057, FR-058 | Comment creation counts as offering no lookup; an edit after an unknown outcome gets the check-first warning |
 | DEF-006 | The live buffer high-water mark (PAR-011) | The first build's device run, which records the size of the frames it receives and sets the value from them | FR-045 | With no value, the socket buffers without limit on a runtime that cannot pause it; the build must not ship with no value |
-| DEF-007 | Whether a recorded release (decision 29) is shown to the user, as in "needs Multica v0.13.0 or later" where the app says a server is too old | The owner's decision; showing it needs a requirement of its own in prd-003 | None; FR-031 stands | No screen shows a recorded release |
-| DEF-008 | The oldest self-hosted release NFR-006 holds against. NFR-006 names none. On a server older than Multica v0.2.16, FR-045 and SC-005 cannot be met; on a server older than Multica v0.6.3, a passing membership failure stops live updates where FR-065 asks for paused with reconnecting (Consequences, the live connection on an older self-hosted server). Combined with DEF-007's default and no minimum server version, a user on a server older than Multica v0.2.16 sees "Paused, no reason" with no way out, and no screen tells them that upgrading the server would fix it; on Multica v0.2.16 to v0.6.2, a passing membership failure shows "live updates are not available to you in this workspace", and recovery needs an app restart or a new workspace choice, which nothing points them to | The owner's decision; naming one needs a change to prd-003 | NFR-006, FR-045, FR-065, SC-005 | No oldest release; the older servers are a known limit, and no minimum server version is set |
+| DEF-007 | Whether a recorded release (decision 29) is shown to the user, as in "needs Multica v0.13.0 or later" where the app says a server is too old | The owner's decision; revisit if the release brief calls for it | None; FR-031 stands | No screen shows a recorded release |
 
 ## Open Points of Decision 30
 
 Each is open until the owner or the review settles it. Decision 30 does not choose for them.
 
-- **The two-way citation.** The corpus rule for cross-references has a document name what it builds on, and none of
-  those name it back (`docs/__meta__/arch.md`, Cross-References). Decision 30 must name adr-006, since adr-006
-  decision 13 makes this record the document that holds the list. adr-006, at
-  `f12000a9c81484e8fd6c8974cc0451e38fbb30d6`, already names this record in seven places: its Context, twice (the
-  proposed records it must fit); decision 9 ("adr-004 (proposed)", on the failure class of a 404); decision 13 ("the
-  client's one shared mapping (adr-004, proposed)"); Consequences (support decided from declarations, as adr-004
-  proposes); Alternatives Considered (the minimum server version adr-004 rejects); Follow-ups, not decisions of this
-  record (adr-004 decision 16); and References. Two ways out, and the choice is the owner's:
-  - *(a) A recorded exception, in this record's amendment callout.* Nothing outside this record changes, and decision
-    30 can merge as it is. The corpus keeps one pair of records that name each other, against its own rule, and a
-    reviewer of either record has to know the exception is deliberate. A later change to either record that relies
-    on the other's wording has no rule telling which one leads.
-  - *(b) A separate change to adr-006*, which removes every one of those seven names: it drops this record from its
-    References, and rewrites each of the six places in its text in terms of the behaviour it describes, such as "the
-    client's shared mapping" in decisions 9 and 13, with no name of this record. Leaving any one of them keeps the
-    cycle. The direction is restored, with this
-    record building on adr-006. That change edits text in adr-006 decision 13 that is marked Owner decision, so the
-    owner reviews it as its own change. If it is to land first, decision 30 waits for it; if after, the corpus
-    breaks the rule between the two merges.
 - **The route-arrival entries of adr-006 decision 9.** Decision 9 has each feature's document record when each
   route it uses arrived: "at or before" the lower bound, or its first release, found by searching the route's wire
   literal in the server tree. This record does not record that for `GET /api/config` or `GET /api/workspaces`.
@@ -1296,55 +1124,6 @@ Each is a design point that rests on an inference. A review may challenge any of
 | HYP-010 | Timers run while the app is in the background, so the grace period closes the connection; only battery depends on it | Decision 23 | DEF-001 |
 | HYP-011 | A proxy may answer 408 after passing a request on, so a 408 on a change leaves its outcome unknown; whether the Multica server answers 408 is not checked | Decisions 9 and 11, FR-010 | The recorded-reply check (DEF-002), read as decision 30 proposes (Proposed), for the server; for proxies, an accepted assumption with no check |
 
-## Requirement Coverage
-
-Every requirement of [prd-003](prd-003-server-connection.md) and the decision that meets it.
-
-| Requirement | Decision | Requirement | Decision |
-|---|---|---|---|
-| FR-001 | 1 | FR-036 to FR-041 | 17 |
-| FR-002 | 1, 5 | FR-033 | 4, 16 |
-| FR-071 | 6 | FR-084 | 17 |
-| FR-003 | 14, 15 | FR-042 | 18, 19, 23, PAR-012 |
-| FR-004, FR-006 | 24 | FR-043, FR-046, FR-067, FR-068 | 19, PAR-008 |
-| FR-005 | 24, 26 | FR-044 | 19 |
-| FR-007 | 8, 11, PAR-001 | FR-045 | 20, 21, 22, PAR-005 to PAR-007 (HYP-009) |
-| FR-008 | 24 (HYP-006, DEF-001) | FR-047 | 21 (HYP-005), 22, PAR-006, PAR-007, PAR-010 |
-| FR-060 | 25 (HYP-007) | FR-048 | 21, 23, PAR-012 (DEF-001) |
-| FR-061 | 25 | FR-049 | 18, 19, 23, PAR-004 |
-| FR-062, FR-078 to FR-080 | 24 | FR-050 | 13, 20, PAR-013 (HYP-004) |
-| FR-083 | 12 | FR-051 | 20 (HYP-004) |
-| FR-009 | 9, 13, 25 | FR-065, FR-066 | 20 (HYP-004) |
-| FR-010 | 9 (HYP-008, HYP-011) | FR-076 | 20, PAR-013 (HYP-004, HYP-001, DEF-002) |
-| | | FR-085, FR-086 | 20, PAR-013 (HYP-004) |
-| FR-057, FR-058 | 9 (HYP-011), DEF-005 | FR-077 | 20 |
-| FR-011 | 8, PAR-002, PAR-003 | FR-082 | 6, 23 |
-| FR-059 | 10, 25 | FR-052 | 18, 23 |
-| FR-012, FR-013 | 7, 11, 26 | FR-053 | 21 |
-| FR-014, FR-056 | 11, 26 | NFR-001 | 8, PAR-001 |
-| FR-054 | 14 | | |
-| FR-072 | 14 | NFR-002, NFR-004, NFR-005 | 26 |
-| FR-055 | 26 | NFR-003 | 26, PAR-009 |
-| FR-015 to FR-018, FR-021, FR-022, FR-026, FR-027 | 11 | NFR-006 | 1, 2, DEF-003, DEF-008 |
-| FR-019 | 11 (HYP-001, DEF-002) | SC-001, SC-003, SC-006, SC-012 | 27 |
-| FR-020 | 11 (feature-off list; its empty start is the owner's pending choice) | | |
-| FR-016, FR-073, FR-074 | 13 | SC-002 | 4, 27, 28, DEF-003 |
-| FR-023 to FR-025, FR-069, FR-070 | 12 | SC-004 | 15, 27 |
-| FR-028 to FR-032, FR-063, FR-064, FR-081 | 15 | SC-005 | 21, 22, 23, PAR-004, PAR-010, DEF-001 |
-| FR-034, FR-035 | 16 | SC-007 | 26, 27 |
-| Edge Cases | 4, 5, 18 | Not a requirement | 3 (operator's view) |
-| | | SC-008 | 17, 27 |
-| | | SC-009 | 13, 20, 27, PAR-013 |
-| | | SC-010 | 20, 23, 27 |
-| | | SC-011 | 24, 27 |
-| | | SC-013 | 12, 15, 17, 23, 27 |
-
-Decision 30 answers no requirement of prd-003; it is the list adr-006 decision 13 asks of this record
-(REQ-COMPAT-005, REQ-COMPAT-008).
-
-Decision 29 answers no requirement of prd-003; its basis is the reader's view. It cites FR-031 only to keep it
-from deciding support, and FR-083 only as a conflict to record if the client ever calls a sign-in route.
-
 ## Checklist
 
 - [ ] Every request goes to the one server address of the server service, and none carries `traceparent` or `b3`
@@ -1395,11 +1174,11 @@ from deciding support, and FR-083 only as a conflict to record if the client eve
 
 ## References
 
-- [prd-003](prd-003-server-connection.md) - Source: The requirements this design answers
+- [prd-007](prd-007-first-release-agents.md) - Source: First release and refresh behaviour
 - [principle-validate-at-edge](../code/principle-validate-at-edge.md) - Related: The rule for decoding every reply
   at the edge
 - [adr-006](adr-006-clean-room-compatibility.md) - Source: The recorded-exchange check, what a feature's
   document lists for it (decision 13), and the disposable server at each bound (decisions 22 to 25), which
   decision 30 answers
 - [AGENTS.md](../../AGENTS.md#the-goal-the-experience-on-a-phone) - Source: The goal for the experience on a phone,
-  which the alternatives are argued from
+  which the client supports
