@@ -7,11 +7,13 @@ import { DatedLine } from '../../design/dated-line';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link } from '../../design/link';
 import { Message } from '../../design/message';
+import { shownOn } from '../../design/palette';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { StatusLabel, Step } from '../../design/status';
-import { Text } from '../../design/text';
+import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
+import { useTheme } from '../../design/theme';
 
 // The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
 // appearance, contrast and text size, so the design-system checks run on one screen. Development builds only.
@@ -22,6 +24,43 @@ const Section = ({ title, children }: { readonly title: string; readonly childre
     {children}
   </View>
 );
+
+const styleNames = Object.keys(textStyles) as ReadonlyArray<TextStyleName>;
+
+// Every text style, and every palette member with a contrast target drawn on each surface it is measured on, from the
+// palette's own `shownOn` list so a new entry appears here without an edit.
+const Foundations = () => {
+  const { colors } = useTheme();
+  return (
+    <Section title="Foundations">
+      {styleNames.map((name) => (
+        <Text key={name} variant={name}>
+          {name}
+        </Text>
+      ))}
+      {shownOn.map(({ member, on }) => (
+        <View key={member} style={styles.swatches}>
+          <Text variant="footnote">{member}</Text>
+          <View style={styles.wrap}>
+            {on.map((surface) => (
+              <View
+                key={surface}
+                accessible
+                accessibilityLabel={`${member} on ${surface}`}
+                style={[
+                  styles.swatch,
+                  { backgroundColor: colors[surface], borderColor: colors.separator },
+                ]}
+              >
+                <View style={[styles.chip, { backgroundColor: colors[member] }]} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+    </Section>
+  );
+};
 
 const Catalogue = () => {
   const [busy, setBusy] = useState(false);
@@ -40,6 +79,8 @@ const Catalogue = () => {
     <ScrollView contentContainerStyle={styles.page}>
       <Stack.Screen options={{ title: 'Catalogue' }} />
       <Text variant="title">Design system</Text>
+
+      <Foundations />
 
       <Section title="Buttons">
         <Button
@@ -174,4 +215,14 @@ const styles = StyleSheet.create({
   page: { padding: space[4], gap: space[8] },
   section: { gap: space[3] },
   row: { flexDirection: 'row', gap: space[2] },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  swatches: { gap: space[1] },
+  swatch: {
+    width: space[12],
+    height: space[12],
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  chip: { width: space[6], height: space[6], borderRadius: space[1] },
 });

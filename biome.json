@@ -25,7 +25,10 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "style": {
+        "noReactNativeLiteralColors": "error"
+      }
     }
   },
   "overrides": [
@@ -41,6 +44,37 @@
                   {
                     "group": ["effect", "effect/**", "@effect/**", "../**", "@/**"],
                     "message": "src/design/ imports nothing from another module of src/ and nothing from Effect (adr-016 decision 17)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/**", "!src/design/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["react-native"],
+                    "importNamePattern": "Text",
+                    "message": "Draw text with Text from src/design/text: it scales with the phone's text size and takes its colour from the theme."
+                  },
+                  {
+                    "group": ["react-native"],
+                    "importNamePattern": "Pressable|Touchable[A-Za-z]*",
+                    "message": "Use a src/design/ control (Button, Link, IconButton or a row): each requires an accessible name and keeps a 48 target."
+                  },
+                  {
+                    "group": ["react-native"],
+                    "importNamePattern": "TextInput",
+                    "message": "Use TextField from src/design/text-field: it carries its label and error to the screen reader."
                   }
                 ]
               }
