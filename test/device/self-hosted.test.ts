@@ -231,9 +231,7 @@ describe('the app against a self-hosted server, with TalkBack on', () => {
       await sleep(1000);
     }
     // Bundles once before any timed step, so the first launch does not wait on the bundler.
-    await fetch(
-      `http://localhost:${metroPort}/node_modules/expo-router/entry.bundle?platform=android&dev=true`,
-    );
+    await fetch(`http://localhost:${metroPort}/index.bundle?platform=android&dev=true`);
 
     // The debug build of this source, which loads its JavaScript from Metro.
     run('just', ['android-install', serial, 'debug']);

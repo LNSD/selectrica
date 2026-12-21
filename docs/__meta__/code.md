@@ -239,7 +239,7 @@ Most code rules are `core`.
 
 A `core` code rule about using one third-party dependency is scoped to that dependency's package URL, a
 [purl](https://github.com/package-url/purl-spec), written whole as its specification defines it: its
-ecosystem decides the rest, as in `pkg:npm/effect` or `pkg:npm/expo-router`. A purl
+ecosystem decides the rest, as in `pkg:npm/effect` or `pkg:npm/react-native`. A purl
 starts with `pkg:` and holds a `/`, so it is never read as a `module:<name>` scope naming a module of this app. The scope
 says which dependency the code rule is about, so the code rule is found from the dependency, and a change that drops
 the dependency knows which code rules go with it.
@@ -533,7 +533,7 @@ So:
 
 - **Never write a file path into an example**, in the `// ✅ Good —` comment or anywhere else. The
   comment says _why_ the example is good or bad, never _where_ it came from.
-- **Never assert, in prose, that a named module does the thing.** "`src/app/_layout.tsx`
+- **Never assert, in prose, that a named module does the thing.** "`src/app/navigator.tsx`
   states X" is a citation wearing a sentence, and it rots on the next rename. State the rule.
 - **Prefer invented names.** Illustrative subjects (`parseHeader`, `ConnectOptions`, `fetchUser`) are
   preferred precisely because they are obviously not an inventory of the project. A real type or function name
@@ -549,7 +549,7 @@ So:
 Three things stay exact, because they are what the doc is teaching rather than evidence for it:
 
 - **Third-party and platform APIs**: `Schema.Struct`, `Schema.TaggedError`, `Effect.gen`, `Layer.effect`,
-  `useLocalSearchParams`. A doc that gets these wrong teaches the wrong thing.
+  `useRoute`. A doc that gets these wrong teaches the wrong thing.
 - **The names of modules and files.** The modules of the app and the files declared
   under them — written as they really are, never disguised. These are the project's vocabulary,
   and a reader who cannot map an example onto the package it concerns has to translate before they can

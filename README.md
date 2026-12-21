@@ -10,7 +10,7 @@
 
 </div>
 
-Selectrica (the project's codename) is an Expo app, written in TypeScript with React Native and expo-router. It talks to a
+Selectrica (the project's codename) is an Expo app, written in TypeScript with React Native and React Navigation. It talks to a
 Multica server over the same HTTP API the `multica` CLI uses, through a client written with
 [Effect](https://effect.website).
 

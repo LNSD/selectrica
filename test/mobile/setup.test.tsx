@@ -1,14 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ClientServicesContext } from '../../src/client/provider';
 import { type Answer, clientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { setupLimit } from '../../src/setup/check';
 import { typingPause } from '../../src/setup/screen';
-import { renderApp } from './render-app';
+import { navigation, renderApp } from './render-app';
 
 // Every request the app sends reaches this stub, by full URL; each test sets its own answers. Only the transport is
 // replaced: the check, the screen and the stored server run as they ship (adr-004 decision 27).
@@ -68,12 +67,12 @@ describe('first-run setup', () => {
 
   test('checks Cloud in place and opens sign-in on that server', async () => {
     multicaAt('https://api.multica.ai');
-    const app = await openSetup();
+    await openSetup();
 
     await userEvent.press(await screen.findByRole('button', { name: 'Use Multica Cloud' }));
 
     expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
-    expect(app.getPathname()).toBe('/sign-in');
+    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
     expect(stub.asked).toEqual([
       'https://api.multica.ai/api/config',
       'https://api.multica.ai/readyz',
@@ -98,12 +97,12 @@ describe('first-run setup', () => {
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
 
     // Back from sign-in restores the checked address; leaving and returning finds the client on that server.
-    await act(async () => router.back());
+    await act(async () => navigation.goBack());
     expect(await screen.findByText('Multica v0.17.0')).toBeOnTheScreen();
     expect(screen.getByLabelText('Server address')).toHaveDisplayValue(
       'multica.example.com/some/page',
     );
-    await act(async () => router.push('/sign-in'));
+    await act(async () => navigation.navigate('SignIn'));
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
   });
 
@@ -216,16 +215,16 @@ describe('a failed check', () => {
   };
   const continueOnChecked = async () => {
     multicaAt('https://multica.example.com');
-    const app = await openSetup();
+    await openSetup();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     const save = holdNextSave();
     await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
-    return { app, ...save };
+    return save;
   };
 
   test('keeps the address and its draft fixed while a save is pending', async () => {
-    const { app, held, store } = await continueOnChecked();
+    const { held, store } = await continueOnChecked();
 
     const field = screen.getByLabelText('Server address');
     expect(field).toBeDisabled();
@@ -233,7 +232,7 @@ describe('a failed check', () => {
     await act(async () => held.resolve());
 
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
-    expect(app.getPathname()).toBe('/sign-in');
+    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
     expect(await AsyncStorage.getItem('environments')).toContain('https://multica.example.com');
     expect(await AsyncStorage.getItem('setup/address')).toBeNull();
     store.mockRestore();

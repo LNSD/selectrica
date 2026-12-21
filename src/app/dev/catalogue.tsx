@@ -1,4 +1,3 @@
-import { Stack } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Waiting } from '../../design/busy';
@@ -77,7 +76,6 @@ const Catalogue = () => {
   };
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Stack.Screen options={{ title: 'Catalogue' }} />
       <Text variant="title">Design system</Text>
 
       <Foundations />
@@ -206,10 +204,7 @@ const Catalogue = () => {
   );
 };
 
-// A release build shows nothing here.
-export default function CatalogueRoute() {
-  return __DEV__ ? <Catalogue /> : null;
-}
+export default Catalogue;
 
 const styles = StyleSheet.create({
   page: { padding: space[4], gap: space[8] },

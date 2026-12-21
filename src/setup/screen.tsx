@@ -1,8 +1,8 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
+import { useNavigation } from '@react-navigation/native';
 import { Data, Effect, Option, Result, Stream } from 'effect';
 import { HttpClient } from 'effect/http';
 import { AsyncResult, Atom } from 'effect/reactivity';
-import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { NoRedirectClient } from '../client/no-redirect';
@@ -188,6 +188,7 @@ const SetupForm = ({
   const keep = useAtomSet(keepDraft);
   const keyboard = useKeyboardHeight();
   const rememberNow = useAtomSet(rememberServer, { mode: 'promise' });
+  const navigation = useNavigation();
 
   useEffect(() => {
     if (choice !== 'self' || text === initialText) return;
@@ -215,7 +216,7 @@ const SetupForm = ({
     setContinuing(true);
     setUnsaved(undefined);
     rememberNow(url)
-      .then(() => router.push('/sign-in'))
+      .then(() => navigation.navigate('SignIn'))
       .catch(() => setUnsaved(url))
       .finally(() => setContinuing(false));
   };
@@ -314,7 +315,7 @@ const SetupForm = ({
             actions={<Button kind="secondary" label="Try again" onPress={() => goOn(unsaved)} />}
           />
         ) : null}
-        <NavigationRow title="About selectrica" onPress={() => router.push('/about')} />
+        <NavigationRow title="About selectrica" onPress={() => navigation.navigate('About')} />
       </ScrollView>
       {selfPassed !== undefined ? (
         <View style={styles.footer}>
@@ -340,7 +341,6 @@ export const SetupScreen = () => {
   const start = useAtomValue(startState);
   return (
     <>
-      <Stack.Screen options={{ title: 'Selectrica' }} />
       {AsyncResult.isSuccess(start) ? (
         <SetupForm
           initialText={Option.getOrElse(start.value.draft, () =>

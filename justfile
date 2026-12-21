@@ -115,7 +115,7 @@ test *EXTRA_FLAGS:
     # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
     node -e 'const r = require("./.expo/test-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("test: no test ran"); process.exit(1); }'
 
-# Render the real Expo Router screens in the React Native test renderer (vitest, mobile project)
+# Render the app's real React Navigation stack in the React Native test renderer (vitest, mobile project)
 [group: 'test']
 [script('bash')]
 [positional-arguments]

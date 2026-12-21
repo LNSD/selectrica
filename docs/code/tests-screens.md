@@ -1,6 +1,6 @@
 ---
 name: "tests-screens"
-description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and accessible name, acting with userEvent, state matchers and a stub layer through wrapper. Load when writing or reviewing a screen test, rendering an Expo Router route in a test or querying a rendered screen"
+description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and accessible name, acting with userEvent, state matchers and a stub layer through wrapper. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
 type: "core"
 scope: "global"
 ---
@@ -15,21 +15,22 @@ user sees. Where it lives and what only a device proves are in `tests-organizati
 ## Render the routes through the shared helper
 
 Render through the shared render helper in `test/mobile/`, and pass the initial URL the test starts from. The
-helper loads every route through Vite, so a module mock reaches what a route imports. Never pass a directory
-string to `renderRouter`: it loads the routes with Node, and a mock the test declares never reaches them.
+helper renders the app's own stack from `src/app/navigator.tsx`, with its screen options and its links, and
+loads every screen through Vite, so a module mock reaches what a screen imports. Never render a screen alone or in
+a navigator the test declares: it skips the app bar and the links the person meets.
 
 ```tsx
 vi.mock('./fixtures/clock', () => ({ now: () => new Date('2026-01-01T09:00:00Z') }));
 
-// ✅ Good — the routes load through Vite, and the mocked clock reaches the agents screen.
+// ✅ Good — the app's stack opens the agents screen from its link, and the mocked clock reaches it.
 await renderApp({ initialUrl: '/agents' });
 
-// ❌ Bad — the routes load with Node; the screen reads the real clock and the test passes only by the hour.
-renderRouter('./src/app', { initialUrl: '/agents' });
+// ❌ Bad — the screen renders with no app bar and no link; a wrong title or a broken path still passes.
+render(<AgentsScreen />);
 ```
 
-A route used only by tests is passed to the helper with the test's routes, keyed like a path under `src/app`.
-It is never placed under `src/app`, where it would ship in the app.
+A route used only by tests is passed to the helper with the test's routes, keyed by the path that
+opens it. It is never registered in `src/app/navigator.tsx`, where it would ship in the app.
 
 ```tsx
 // ✅ Good — the fixture route exists only in the test.
@@ -89,8 +90,8 @@ await renderApp({ initialUrl: '/runs', wrapper: withRuns([queuedRun]) });
 
 ## Checklist
 
-- [ ] The test renders through the shared render helper with an initial URL, never `renderRouter` with a directory.
-- [ ] A test-only route is passed to the helper and is not under `src/app`.
+- [ ] The test renders through the shared render helper with an initial URL, never a screen alone or a navigator of its own.
+- [ ] A test-only route is passed to the helper and is not registered in `src/app/navigator.tsx`.
 - [ ] Elements are queried by role and accessible name, then text, then test id; a control with no role is fixed in the screen.
 - [ ] The test acts with `userEvent` and asserts state with the testing library's matchers.
 - [ ] A service reaches the screen as a stub layer through the helper's `wrapper` option.

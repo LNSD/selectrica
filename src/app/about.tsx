@@ -1,5 +1,5 @@
+import { useNavigation } from '@react-navigation/native';
 import Constants from 'expo-constants';
-import { router, Stack } from 'expo-router';
 import { Linking, ScrollView, StyleSheet } from 'react-native';
 import { Link } from '../design/link';
 import { NavigationRow } from '../design/rows';
@@ -13,9 +13,9 @@ const multicaUrl = 'https://github.com/multica-ai/multica';
  * first connection and after a failed check; Settings extends it later.
  */
 export default function About() {
+  const navigation = useNavigation();
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: 'About' }} />
       <Text variant="heading">selectrica</Text>
       <Text>{`Version ${Constants.expoConfig?.version ?? 'unknown'}`}</Text>
       <Text>
@@ -27,15 +27,15 @@ export default function About() {
         <>
           <NavigationRow
             title="Server check (development)"
-            onPress={() => router.push('/dev/server')}
+            onPress={() => navigation.navigate('ServerCheck')}
           />
           <NavigationRow
             title="Workspaces (development)"
-            onPress={() => router.push('/dev/workspaces')}
+            onPress={() => navigation.navigate('Workspaces')}
           />
           <NavigationRow
             title="Design system catalogue (development)"
-            onPress={() => router.push('/dev/catalogue')}
+            onPress={() => navigation.navigate('Catalogue')}
           />
         </>
       ) : null}

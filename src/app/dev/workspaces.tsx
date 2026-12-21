@@ -1,7 +1,6 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { Stack } from 'expo-router';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { appRuntime } from '../../client/runtime';
 import { isUnreadable, type UnreadableItem } from '../../client/tolerant';
@@ -42,7 +41,6 @@ const Workspaces = () => {
       }
       ListHeaderComponent={
         <>
-          <Stack.Screen options={{ title: 'Workspaces' }} />
           {/* Until the sign-in feature lands, signing in again reads the list again. */}
           <RequestView
             result={result}
@@ -58,7 +56,4 @@ const Workspaces = () => {
   );
 };
 
-// A release build shows nothing here and sends no request.
-export default function WorkspacesRoute() {
-  return __DEV__ ? <Workspaces /> : null;
-}
+export default Workspaces;

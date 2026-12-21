@@ -16,14 +16,17 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
     },
   },
   {
-    // expo-router/testing-library calls jest.mock and jest.useFakeTimers itself, so the
-    // screen tests need the jest-compat layer until Expo supports Vitest (expo/expo#39654).
-    plugins: [reactNative({ platform: 'android' }), jestMockTransform()],
+    // The jest-compat layer served the router's test library, which nothing imports now; it is removed on its own.
+    // The screen tests render the app's real React Navigation stack, so vitest-native's stand-in for it stays off.
+    plugins: [
+      reactNative({ platform: 'android', presets: { navigation: false } }),
+      jestMockTransform(),
+    ],
     test: {
       name: 'mobile',
       include: ['test/mobile/**/*.test.tsx'],
       environment: 'node',
-      // Effect's scheduler yields through queueMicrotask. Faked, as expo-router's jest.useFakeTimers() fakes it,
+      // Effect's scheduler yields through queueMicrotask. Faked, as vi.useFakeTimers() in render-app.tsx fakes it,
       // the scheduler and the fake clock feed each other and the run exhausts its memory.
       fakeTimers: { toNotFake: ['queueMicrotask'] },
       setupFiles: [jestCompatSetup, fakerSetup],

@@ -1,7 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Effect } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { Stack } from 'expo-router';
 import { ScrollView, StyleSheet } from 'react-native';
 import { appRuntime } from '../client/runtime';
 import { Server } from '../client/server';
@@ -24,7 +23,6 @@ export default function SignIn() {
   const url = useAtomValue(current);
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: 'Sign in' }} />
       {AsyncResult.isSuccess(url) ? (
         <>
           <Text variant="heading">{`Sign in to ${url.value}`}</Text>

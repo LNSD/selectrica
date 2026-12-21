@@ -44,7 +44,7 @@
       "scope": {
         "type": "string",
         "pattern": "^(?:global|module:[a-z0-9]+(?:-[a-z0-9]+)*|pkg:[a-z][a-z0-9.+-]*/[^\\s@?#/]+(?:/[^\\s@?#/]+)*(?:@[^\\s?#]+)?(?:\\?[^\\s#]+)?(?:#\\S+)?)$",
-        "description": "global; module:<name> naming a module of the app by its directory name under src/, kebab-case, as in module:api; or a core code rule's one dependency by its package URL, a purl written whole as the purl specification defines it, as in pkg:npm/effect or pkg:npm/expo-router; a purl starts with pkg: and holds a /, which a module scope never does."
+        "description": "global; module:<name> naming a module of the app by its directory name under src/, kebab-case, as in module:api; or a core code rule's one dependency by its package URL, a purl written whole as the purl specification defines it, as in pkg:npm/effect or pkg:npm/react-native; a purl starts with pkg: and holds a /, which a module scope never does."
       },
       "status": {
         "enum": [
