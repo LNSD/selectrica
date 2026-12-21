@@ -114,6 +114,10 @@ If you are an AI agent working on this repository, follow these rules first:
 
 Testing default: run tests only after `/code-format` and `/code-check` are green. Default to the tests of the edited module. Escalate to the whole suite only for shared modules, shared types, or changes to `package.json`, the lockfile or the tool configuration.
 
+Builder, Verifier and Tester keep host and device check logs under this worktree's ignored
+`.android-target/run/`. Use a separate log for each suite or pass. For a required comparison,
+identify the base and candidate logs by full revision and run the same scenario on both builds.
+
 Check tiers: every change gets tier 0, and a device change adds tier 1 or tier 2.
 
 | Tier | What | When |
@@ -135,7 +139,7 @@ Biome formats and lints, `tsc` type-checks, and Vitest runs every test from one 
 project runs the TypeScript tests, and the `mobile` project runs the screen integration tests in `test/mobile/`
 as `*.test.tsx` with `vitest-native`. Tests import from `vitest`, never call `jest.*`.
 Maestro runs device journeys in `test/android/`. `/android-loop` is the one
-command for checking a change on an Android target, for Builder and Verifier alike.
+command for checking a change on an Android target, for Builder, Tester and Verifier.
 
 When `nix` is not on PATH, an agent shell may simply have skipped the Nix profile. Check the default profile
 before reporting Nix missing, and use it for the current shell:

@@ -14,6 +14,10 @@ filters by test name.
 
 **`/code-format` and `/code-check` must be green first.** If dirty, return to `/code-check` — type and lint errors are faster and cheaper to surface there than through a test run.
 
+Keep the logic and mobile Vitest reports separate under `.android-target/run/`. For a required
+baseline comparison, use the same project, file filter and test name on both revisions. Check the
+test counts in both logs so a filter that matched nothing cannot look like a passing baseline.
+
 ## Both suites
 
 For shared tooling, dependency changes and pre-PR sweeps, run both `just test` and `just test-mobile`
