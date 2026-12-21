@@ -12,6 +12,23 @@ The app's Android ID is `io.github.lnsd.selectrica.dev`, set in `app.json`. The 
 generated from `app.json` by `expo prebuild` on every build and is not in Git, nor is the debug key that signs the
 APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
 
+## Finish editing first
+
+Finish editing, and commit, before `android-build`. The build record holds a fingerprint of the commit, the diff
+and every untracked file Git does not ignore, so any edit after the build, including one made while it runs, makes
+the APK stale. `android-install`, `android-test` and `android-self-hosted` then refuse it with a message like:
+
+```text
+android-install: dist/android/selectrica-release.apk was built from <revision> (dirty: true), not from this source; run: just android-build release
+```
+
+`android-test` names the same case as the `stale-build` outcome, exit 4. The remedy is to stop editing and run
+`android-build` again; nothing on the device was changed.
+
+## Wait on the command, not on a timer
+
+`android-build` usually takes several minutes, and longer on a cold Gradle cache; `android-loop` bounds it at 30 minutes. `android-install` takes under a minute. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
+
 ## Build and install
 
 ```bash
