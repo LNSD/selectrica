@@ -366,7 +366,9 @@ only if it is the point. A change across modules, or to root config, omits the s
 
 ## Sign-off
 
-**REQUIRED: sign off with the command, not by hand**
+**REQUIRED: every commit is signed off, with the command, not by hand**
+
+This includes a commit an agent prepares: it records the sign-off of the person it works for with `-s`.
 
 ```bash
 git commit -s
