@@ -136,6 +136,11 @@ export class Environments extends Context.Service<
       signIn: string,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /**
+     * Removes every secret no sign-in refers to, as an `endSignIn` that failed after its first step leaves. It fails
+     * when the protected store does, so a sign-out never counts as finished while a secret may still be there.
+     */
+    readonly discardOrphans: Effect.Effect<void, StorageFailure | SecretFailure>;
+    /**
      * Which life of an account's data, or of one workspace's, is current: clearing it starts another. None from the
      * moment the account is cleared until it signs in again. Work that may end late captures it before it starts and
      * stamps its records with it (adr-014 decision 14).
@@ -431,6 +436,7 @@ export const layer = Layer.effect(
             return true;
           }),
         ),
+      discardOrphans: lock.withPermits(1)(discardOrphans),
       generation: ({ environment, account, workspace }) =>
         Effect.map(Ref.get(lives), (all) =>
           generationIn(all, environment, {

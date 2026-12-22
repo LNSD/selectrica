@@ -3,7 +3,7 @@ import type { Account } from '../../client/account';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
 import { Server, type ServerSession } from '../../client/server';
 import type { SignInKind } from '../../services/environment/environments';
-import { Session } from '../../services/session';
+import { type Completion, Session, type SignInNotSaved } from '../../services/session';
 
 /** What a method hands over once the server accepted what the person entered: the credential and its account. */
 interface Accepted {
@@ -12,9 +12,15 @@ interface Accepted {
   readonly account: Account;
 }
 
+/** How a sign-in the server accepted ended; one the phone did not save carries the way to save it again. */
+export type Ending =
+  | { readonly kind: Completion }
+  | { readonly kind: 'not-saved'; readonly retry: SignInNotSaved['retry'] };
+
 /**
  * Saves the sign-in a method's check was accepted for: the one way every method completes. The server is taken before
- * the check, so a reply that outlives a change of server is saved nowhere.
+ * the check, so a reply that outlives a change of server is saved nowhere. Only the check fails it, so a phone that
+ * could not save is never told as the server's refusal.
  */
 export const completeWith = <R>(
   check: (server: ServerSession) => Effect.Effect<Accepted, ClientFailure, R>,
@@ -22,7 +28,14 @@ export const completeWith = <R>(
   Effect.gen(function* () {
     const server = yield* (yield* Server).current;
     const { secret, kind, account } = yield* check(server);
-    return yield* (yield* Session).complete(secret, kind, account, server);
+    return yield* endingOf((yield* Session).complete(secret, kind, account, server));
+  });
+
+/** How a save ended: a phone that failed is one of the outcomes. */
+export const endingOf = (save: SignInNotSaved['retry']): Effect.Effect<Ending> =>
+  Effect.match(save, {
+    onFailure: ({ retry }) => ({ kind: 'not-saved', retry }),
+    onSuccess: (completion) => ({ kind: completion }),
   });
 
 /** The failure a sign-in call ended with, unless it was only interrupted. */

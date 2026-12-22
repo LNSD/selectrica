@@ -8,9 +8,9 @@ import { NavigationRow } from '../../design/rows';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
-import { type Completion, Session } from '../../services/session';
+import { Session } from '../../services/session';
 import type { FailureMessage } from '../request-state/messages';
-import { completeWith, failureIn } from './completion';
+import { completeWith, type Ending, failureIn } from './completion';
 import { useEmailDraft } from './draft';
 import {
   changeEmailLabel,
@@ -95,14 +95,14 @@ export const EmailCodeMethod = ({
   shown,
   busy,
   onBusy,
-  onCompleted,
+  onAccepted,
   onUseToken,
 }: {
   readonly shown: boolean;
   /** Whether either method has a request running: nothing else is sent until it ends. */
   readonly busy: boolean;
   readonly onBusy: (busy: boolean) => void;
-  readonly onCompleted: (completion: Completion) => void;
+  readonly onAccepted: (ending: Ending) => void;
   readonly onUseToken: () => void;
 }) => {
   const ask = useAtomSet(askForCode, { mode: 'promiseExit' });
@@ -166,7 +166,7 @@ export const EmailCodeMethod = ({
     onBusy(true);
     const exit = await check({ email, code: entered });
     onBusy(false);
-    if (Exit.isSuccess(exit)) return onCompleted(exit.value);
+    if (Exit.isSuccess(exit)) return onAccepted(exit.value);
     const failure = failureIn(exit);
     if (Option.isSome(failure)) setProblem(verifyFailure(failure.value));
   };

@@ -8,9 +8,8 @@ import { NavigationRow } from '../../design/rows';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
-import type { Completion } from '../../services/session';
 import type { FailureMessage } from '../request-state/messages';
-import { completeWith, failureIn } from './completion';
+import { completeWith, type Ending, failureIn } from './completion';
 import {
   checkingTokenText,
   enterToken,
@@ -48,14 +47,14 @@ export const TokenMethod = ({
   shown,
   busy,
   onBusy,
-  onCompleted,
+  onAccepted,
   onUseEmail,
 }: {
   readonly shown: boolean;
   /** Whether either method has a request running: nothing else is sent until it ends. */
   readonly busy: boolean;
   readonly onBusy: (busy: boolean) => void;
-  readonly onCompleted: (completion: Completion) => void;
+  readonly onAccepted: (ending: Ending) => void;
   readonly onUseEmail: () => void;
 }) => {
   const check = useAtomSet(checkToken, { mode: 'promiseExit' });
@@ -79,7 +78,7 @@ export const TokenMethod = ({
     onBusy(true);
     const exit = await check(token.value);
     onBusy(false);
-    if (Exit.isSuccess(exit)) return onCompleted(exit.value);
+    if (Exit.isSuccess(exit)) return onAccepted(exit.value);
     const failure = failureIn(exit);
     if (Option.isSome(failure)) setProblem(tokenFailure(failure.value));
   };

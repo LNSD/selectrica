@@ -13,21 +13,24 @@ import {
   signedOutNotice,
   signingOutText,
   signOutLabel,
+  signOutNotStarted,
   unreadableNotice,
 } from '../sign-in/messages';
 import { useSignOut } from './sign-out';
+import { SigningOutOrGone } from './signing-out';
 
 /** The signed-in account on the active server, its server, and signing out. */
 export default function Account() {
   const view = useAtomValue(sessionView);
   const prompt = useAtomSet(openPrompt);
-  const { signingOut, onSignOut } = useSignOut();
+  const { signingOut, notStarted, onSignOut } = useSignOut();
 
   if (!AsyncResult.isSuccess(view)) return null;
   const session = view.value;
   if (session.status === 'none') return <Replace to="Setup" />;
+  if (session.status === 'signing-out') return <SigningOutOrGone signingOut={signingOut} />;
   const account = session.status === 'signed-in' ? Option.some(session.account) : session.account;
-  if (Option.isNone(account)) return signingOut ? null : <Replace to="SignIn" />;
+  if (Option.isNone(account)) return <SigningOutOrGone signingOut={signingOut} />;
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -44,6 +47,9 @@ export default function Account() {
       <DetailRow label="Name" value={account.value.name} />
       <DetailRow label="Email" value={account.value.email} />
       <DetailRow label="Server" value={session.url} />
+      {notStarted ? (
+        <Message kind="error" title={signOutNotStarted.what} body={signOutNotStarted.next} />
+      ) : null}
       <Button
         kind="secondary"
         label={signOutLabel}

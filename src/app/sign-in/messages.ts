@@ -128,6 +128,25 @@ export const confirmSignOutBody =
   'This removes your account and its data from this phone. The server stays remembered.';
 export const cancelLabel = 'Cancel';
 
+/** The phone could not record the sign-out, so nothing was removed. */
+export const signOutNotStarted: FailureMessage = {
+  what: 'This phone could not start signing out. Nothing changed.',
+  next: 'Your account and its data are still here. Unlock the phone and check that it has free space, then sign out again.',
+};
+/** The sign-out started, and the phone failed before the sign-in was removed. */
+export const signOutUnfinished: FailureMessage = {
+  what: 'Signing out is not finished.',
+  next: 'Your sign-in may still be stored on this phone, but the app no longer uses it. Keep the phone unlocked and try again. The app also tries when you return to it.',
+};
+
+/** The server accepted the sign-in, and the phone failed to keep it. */
+export const signInNotSaved: FailureMessage = {
+  what: 'This phone could not save your sign-in.',
+  next: "The server accepted it, but the phone's storage failed. Unlock the phone and check that it has free space, then try again.",
+};
+export const startOverLabel = 'Start sign-in over';
+export const savingSignInText = 'Saving your sign-in…';
+
 export const signedOutDone = 'You are signed out.';
 export const tokenMayWork: FailureMessage = {
   what: 'Signed out on this phone, but the token may still work.',

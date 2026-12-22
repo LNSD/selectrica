@@ -1,10 +1,21 @@
+import { useAtomSet } from '@effect/atom-react';
 import { useIsFocused } from '@react-navigation/native';
+import { Exit } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Button } from '../../design/button';
+import { Message } from '../../design/message';
 import { space } from '../../design/space';
-import type { Completion } from '../../services/session';
+import { appRuntime } from '../../runtime/runtime';
+import { tryAgainLabel } from '../request-state/messages';
+import { type Ending, endingOf } from './completion';
 import { EmailCodeMethod } from './email-code';
+import { savingSignInText, signInNotSaved, startOverLabel } from './messages';
 import { TokenMethod } from './token';
+
+type NotSaved = Extract<Ending, { kind: 'not-saved' }>;
+
+const saveAgain = appRuntime.fn(({ retry }: NotSaved) => endingOf(retry));
 
 /**
  * Signing in with an emailed code or a pasted personal access token (prd-007, "Connect and sign in"). It owns which
@@ -17,6 +28,9 @@ export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) 
   const [method, setMethod] = useState<'email-code' | 'token'>('email-code');
   // One for both methods: a request left running in the hidden one must not end after another sign-in and replace it.
   const [busy, setBusy] = useState(false);
+  // A sign-in the server accepted and the phone did not save. It is saved again as it is: a code works only once.
+  const [notSaved, setNotSaved] = useState<NotSaved | undefined>(undefined);
+  const save = useAtomSet(saveAgain, { mode: 'promiseExit' });
 
   const [signedIn, setSignedIn] = useState(false);
   const focused = useIsFocused();
@@ -28,24 +42,57 @@ export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) 
   }, [signedIn, focused]);
 
   // A reply for a server that is no longer active saved nothing, so nothing follows it (adr-014 decision 14).
-  const finish = (completion: Completion) => {
-    if (completion === 'signed-in') setSignedIn(true);
+  const finish = (ending: Ending) => {
+    setNotSaved(ending.kind === 'not-saved' ? ending : undefined);
+    if (ending.kind === 'signed-in') setSignedIn(true);
+  };
+
+  const onSaveAgain = async (unsaved: NotSaved) => {
+    if (busy) return;
+    setBusy(true);
+    const exit = await save(unsaved);
+    setBusy(false);
+    if (Exit.isSuccess(exit)) finish(exit.value);
   };
 
   return (
     <View style={styles.form}>
+      {notSaved === undefined ? null : (
+        <Message
+          kind="error"
+          title={signInNotSaved.what}
+          body={signInNotSaved.next}
+          actions={
+            <>
+              <Button
+                kind="primary"
+                label={tryAgainLabel}
+                onPress={() => onSaveAgain(notSaved)}
+                busy={busy}
+                taskText={savingSignInText}
+              />
+              <Button
+                kind="secondary"
+                label={startOverLabel}
+                onPress={() => setNotSaved(undefined)}
+                disabled={busy}
+              />
+            </>
+          }
+        />
+      )}
       <EmailCodeMethod
-        shown={method === 'email-code'}
+        shown={notSaved === undefined && method === 'email-code'}
         busy={busy}
         onBusy={setBusy}
-        onCompleted={finish}
+        onAccepted={finish}
         onUseToken={() => setMethod('token')}
       />
       <TokenMethod
-        shown={method === 'token'}
+        shown={notSaved === undefined && method === 'token'}
         busy={busy}
         onBusy={setBusy}
-        onCompleted={finish}
+        onAccepted={finish}
         onUseEmail={() => setMethod('email-code')}
       />
     </View>
