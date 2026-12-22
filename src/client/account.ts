@@ -1,6 +1,7 @@
 import { Effect, Option, Redacted, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 import { authorizationHeader, read } from './call';
+import { ClientFailure, classify, tookTooLong } from './failure';
 import { parameters } from './parameters';
 import { Server } from './server';
 
@@ -54,7 +55,8 @@ const renewedFrom = (setCookie: string | undefined) =>
  * Asks the server to renew a session (adr-014 decision 3, adr-004 decision 5): the session goes as the
  * `multica_auth` cookie on `GET /api/me` only, to the server that issued it, which `issuer` names. A renewed session
  * comes back as a `Set-Cookie`. Every failure, a refusal included, is none: renewal never ends a session, and the next
- * ordinary request checks it. It is one attempt within the wait limit, never repeated, and records no failure.
+ * ordinary request checks it. It is one attempt within the wait limit, never repeated, and is not kept as the last
+ * failure; only its span says how it failed.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
@@ -69,7 +71,7 @@ export const renewSession = (issuer: string, session: Redacted.Redacted<string>)
     const request = HttpClientRequest.get(`${issuer}${accountPath}`).pipe(
       HttpClientRequest.setHeader('Cookie', `${sessionCookie}=${Redacted.value(session)}`),
     );
-    const response = yield* client.execute(request).pipe(Effect.scoped);
+    const response = yield* client.execute(request);
     return Option.map(
       Option.filter(
         renewedFrom(response.headers['set-cookie']),
@@ -78,6 +80,16 @@ export const renewSession = (issuer: string, session: Redacted.Redacted<string>)
       Redacted.make,
     );
   }).pipe(
+    Effect.catch((error) =>
+      Effect.flatMap(classify(error, { userEntered: false }), ({ failure }) =>
+        Effect.fail(new ClientFailure({ failure })),
+      ),
+    ),
+    // Scoped around the classification, which reads the body of a refusal.
+    Effect.scoped,
     Effect.timeout(parameters.waitLimit),
+    Effect.catchTag('TimeoutError', () => Effect.fail(new ClientFailure({ failure: tookTooLong }))),
+    // Named as the other client calls are; the span fails with the kind before the failure becomes none.
+    Effect.withSpan(`client GET ${accountPath}`, { attributes: { 'client.repeat': false } }),
     Effect.orElseSucceed(() => Option.none<Redacted.Redacted<string>>()),
   );

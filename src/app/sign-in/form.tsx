@@ -63,14 +63,14 @@ const askForCode = appRuntime.fn((email: string) =>
     yield* sendCode(email);
     yield* (yield* Session).saveDraft({ email, requestedAt });
     return requestedAt;
-  }),
+  }).pipe(Effect.withSpan('sign-in.ask-for-code')),
 );
 
 const checkCode = appRuntime.fn(({ email, code }: { email: string; code: string }) =>
   Effect.gen(function* () {
     const reply = yield* verifyCode(email, code);
     return yield* (yield* Session).complete(Redacted.make(reply.token), 'session', reply.user);
-  }),
+  }).pipe(Effect.withSpan('sign-in.check-code')),
 );
 
 const checkToken = appRuntime.fn((token: string) =>
@@ -79,7 +79,7 @@ const checkToken = appRuntime.fn((token: string) =>
     // Checked against the account before it is saved (adr-014 decision 4).
     const account = yield* readAccountWith(secret);
     return yield* (yield* Session).complete(secret, 'token', account);
-  }),
+  }).pipe(Effect.withSpan('sign-in.check-token')),
 );
 
 const keepEmail = appRuntime.fn((email: string) =>

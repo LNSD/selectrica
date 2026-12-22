@@ -28,6 +28,19 @@ For shared tooling, dependency changes and pre-PR sweeps, run both `just test` a
 Device behavior is verified on the Android target, not here: use `/android-test`, or `/android-loop` for the
 gates, suites and journey in one command.
 
+## Reading a failed test's trace
+
+The app records its spans and logs with Effect's tracer and logger. In both projects `test/trace.setup.ts` keeps
+them per test: a failing test prints them on stderr while the tests run, above "Failed Tests", as
+`Trace of "<test>", <n> records:` and one JSON record per line; search the output for `Trace of "`. A passing
+test prints none. A test on the test clock shows `start` from `1970-01-01T00:00:00.000Z` and durations in
+test-clock time. A span names the operation (`client POST /auth/verify-code`,
+`storage.set`, `live.connection`), its `durationMs` and `outcome`, and for a failure the kind the user is told.
+Read the last failed span first; `parent` links a span to the one it ran in. A test reaches the recording through
+the app's runtime (`appServices`) or the client's test layers in `src/client/test-transport.ts`, which the setup
+file gives `Trace.layer`; a test that builds its own layers gets it by adding `testRecording()` from
+that same file. The device's trace is described in `/android-loop`.
+
 ## Continuous feedback
 
 During mobile work, run `just mobile-loop` (or `--once` for a single pass). It runs the gates and both suites;

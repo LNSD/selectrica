@@ -2,6 +2,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { faker } from '@faker-js/faker/locale/en';
 import { Effect, Layer, Schema } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
+import { testRecording } from '../../src/client/test-transport';
 
 const Issue = Schema.Struct({ key: Schema.String, title: Schema.String });
 type Issue = typeof Issue.Type;
@@ -22,9 +23,12 @@ const getIssue = (key: string) =>
 
 // Answers every request with the given response, as Effect's own HttpApiClient tests do.
 const respondWith = (response: () => Response) =>
-  Layer.succeed(
-    HttpClient.HttpClient,
-    HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, response()))),
+  Layer.merge(
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, response()))),
+    ),
+    testRecording(),
   );
 
 describe('an HTTP call', () => {

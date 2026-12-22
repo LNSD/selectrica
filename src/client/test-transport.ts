@@ -46,6 +46,19 @@ export const transportFailure = (request: HttpClientRequest.HttpClientRequest) =
 
 export const testServerUrl = 'https://multica.test';
 
+// What the app's tests record with. The client imports no other module of src/, so the test setup supplies it.
+let recording: Layer.Layer<never> = Layer.empty;
+
+/** Makes every client layer built here record its spans and logs with `layer`, and returns what they used before. */
+export const recordWith = (layer: Layer.Layer<never>) => {
+  const previous = recording;
+  recording = layer;
+  return previous;
+};
+
+/** What the test setup records with, for a test that builds its own layers instead of the client's. */
+export const testRecording = () => recording;
+
 /** The token a test credential carries unless a test supplies its own. */
 export const testToken = 'mul_test';
 
@@ -95,6 +108,7 @@ export const clientServices = (
     LastFailure.layer,
     credential,
     refused,
+    recording,
   );
 };
 
@@ -117,6 +131,7 @@ export const appClientLayer = (
     Server.layer(url),
     LastFailure.layer,
     noSignals,
+    recording,
   );
 };
 

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { resendWait } from '../../src/app/sign-in/form';
 import {
   type Answer,
@@ -12,6 +12,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
+import { writeTo } from '../../src/trace/trace';
 import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -82,6 +83,12 @@ beforeEach(() => {
 
 describe('signing in with an emailed code', () => {
   test('sends a code, explains a wrong one and signs in with the right one', async () => {
+    const records: Array<Record<string, unknown>> = [];
+    const previous = writeTo((line) => {
+      records.push(JSON.parse(line));
+      previous?.(line);
+    });
+    onTestFinished(() => void writeTo(previous));
     await remembered();
     stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
     // The stub records each request before answering it, so the last one sent is this one.
@@ -108,6 +115,22 @@ describe('signing in with an emailed code', () => {
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    // The trace shows the refused code by the kind the person was told, then the sign-in that followed.
+    const spans = records.filter((record) => record.type === 'span');
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        name: 'sign-in.check-code',
+        outcome: 'failed',
+        failure: 'not-accepted',
+      }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({ name: 'sign-in.check-code', outcome: 'ok' }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({ name: 'session.complete', outcome: 'ok' }),
+    );
+    expect(spans).toContainEqual(expect.objectContaining({ name: 'session.renew', outcome: 'ok' }));
     expect(JSON.parse(sentTo('POST', '/auth/send-code')[0]?.body ?? '{}')).toEqual({
       email: testAccount.email,
     });

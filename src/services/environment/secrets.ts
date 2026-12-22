@@ -33,3 +33,15 @@ export const layerMemory = Layer.sync(SecretStore, () => {
     ids: Effect.sync(() => [...secrets.keys()]),
   });
 });
+
+/**
+ * The same store, each read and write a span. The span names the operation and never the ID or the secret, so the
+ * trace shows how long the protected store took and how it ended.
+ */
+export const tracedSecrets = (store: SecretStore['Service']): SecretStore['Service'] =>
+  SecretStore.of({
+    get: (id) => Effect.withSpan(store.get(id), 'secrets.get'),
+    set: (id, secret) => Effect.withSpan(store.set(id, secret), 'secrets.set'),
+    remove: (id) => Effect.withSpan(store.remove(id), 'secrets.remove'),
+    ids: Effect.withSpan(store.ids, 'secrets.ids'),
+  });

@@ -2,6 +2,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Option, Redacted, Schema, type Scope } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import * as Server from '../../client/server';
+import { testRecording } from '../../client/test-transport';
 import { Environments, layer, type Stamp } from './environments';
 import { EnvironmentKey, environmentPrefix } from './record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './secrets';
@@ -51,7 +52,7 @@ const run = <A, E>(
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, testRecording())),
   );
 
 describe('the active environment', () => {

@@ -111,7 +111,13 @@ const run = <A>(
     // Interrupting the caller, as leaving a screen does, stops the call and its repeats too (FR-008); joining
     // alone would leave it running in the server's scope.
     return yield* Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
-  });
+  }).pipe(
+    // One span per call, named by what it asks for; a failed call's span carries its failure kind. The request's
+    // body and headers are never recorded.
+    Effect.withSpan(`client ${request.method} ${request.url}`, {
+      attributes: { 'client.repeat': options.repeat },
+    }),
+  );
 
 /** Runs a request that only reads data, repeating a failed attempt (decision 8). */
 export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>

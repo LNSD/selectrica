@@ -172,7 +172,33 @@ export class LiveConnection extends Context.Service<
   }
 >()('client/LiveConnection') {}
 
-class Dropped extends Data.TaggedError('Dropped') {}
+/** The client gave up on a connection: no `auth_ack` within the connect limit, or no `pong`. */
+class Dropped extends Data.TaggedError('Dropped')<{
+  readonly why: 'took-too-long' | 'no-pong';
+}> {}
+
+/** What the supervisor reads from a connection that ended. */
+interface End {
+  readonly acked: boolean;
+  readonly lastError: Option.Option<Frame>;
+  /** The ping on a return got no `pong`: dial at once and stay connecting (decision 23). */
+  readonly redialAtOnce: boolean;
+}
+
+/** Fails the `live.connection` span, so a trace shows the end as a failure; the supervisor gets its `end`. */
+class ConnectionEnded extends Data.TaggedError('ConnectionEnded')<{ readonly end: End }> {}
+
+/**
+ * Why a connection ended, for its span only; decision 20 classifies by the error frame alone. The server's sentence
+ * is never recorded: a frame the app does not know is `error-frame`.
+ */
+const endReason = (error: Dropped | Socket.SocketError, lastError: Option.Option<Frame>) => {
+  if (Option.isSome(lastError))
+    return Option.getOrElse(classifyEnd(lastError), () => 'error-frame' as const);
+  if (error._tag === 'Dropped') return error.why;
+  if (error.reason._tag !== 'SocketOpenError') return 'closed';
+  return error.reason.kind === 'Timeout' ? 'took-too-long' : 'unreachable';
+};
 
 /** @server since Multica v0.1.8 */
 const livePath = '/ws';
@@ -256,12 +282,12 @@ const connectOnce = (options: {
     }).pipe(
       Effect.timeoutOrElse({
         duration: parameters.connectLimit,
-        orElse: () => Effect.fail(new Dropped()),
+        orElse: () => Effect.fail(new Dropped({ why: 'took-too-long' })),
       }),
     );
 
     // A missing pong drops the connection, whichever ping it answered.
-    const dead = yield* Deferred.make<void, Dropped>();
+    const dead = yield* Deferred.make<never, Dropped>();
     const missedOnReturn = yield* Ref.make(false);
     const probe = (onReturn: boolean) =>
       Effect.gen(function* () {
@@ -271,14 +297,14 @@ const connectOnce = (options: {
         yield* Deferred.await(answered).pipe(
           Effect.timeoutOrElse({
             duration: parameters.pongLimit,
-            orElse: () => Effect.fail(new Dropped()),
+            orElse: () => Effect.fail(new Dropped({ why: 'no-pong' })),
           }),
         );
       }).pipe(
         Effect.as(true),
         Effect.catch(() =>
           Ref.set(missedOnReturn, onReturn).pipe(
-            Effect.andThen(Deferred.fail(dead, new Dropped())),
+            Effect.andThen(Deferred.fail(dead, new Dropped({ why: 'no-pong' }))),
             Effect.as(false),
           ),
         ),
@@ -311,19 +337,34 @@ const connectOnce = (options: {
       if (yield* options.inForeground) yield* pingRegularly;
       yield* Ref.set(options.link, Option.some(link));
       yield* options.onAccepted;
-      yield* Effect.raceFirst(Effect.forever(Effect.flatMap(pull, handle)), Deferred.await(dead));
+      return yield* Effect.raceFirst(
+        Effect.forever(Effect.flatMap(pull, handle)),
+        Deferred.await(dead),
+      );
     });
 
     // Decision 20 classifies an end by its last error frame only, so every way the run fails (a close, a socket
     // error, the connect limit, a missing pong) counts as the same drop.
-    yield* Effect.ignore(run).pipe(Effect.ensuring(Ref.set(options.link, Option.none())));
-    return {
+    const error = yield* Effect.flip(run).pipe(
+      Effect.ensuring(Ref.set(options.link, Option.none())),
+    );
+    const end: End = {
       acked: yield* Ref.get(acked),
       lastError: yield* Ref.get(lastError),
-      /** The ping on a return got no `pong`: dial at once and stay connecting (decision 23). */
       redialAtOnce: yield* Ref.get(missedOnReturn),
     };
-  }).pipe(Effect.scoped);
+    yield* Effect.annotateCurrentSpan({
+      'live.accepted': end.acked,
+      'live.end': endReason(error, end.lastError),
+      'live.missed-pong-on-return': end.redialAtOnce,
+    });
+    return end;
+  }).pipe(
+    Effect.scoped,
+    Effect.flatMap((end) => Effect.fail(new ConnectionEnded({ end }))),
+    Effect.withSpan('live.connection'),
+    Effect.catch(({ end }) => Effect.succeed(end)),
+  );
 
 export const layer = Layer.effect(
   LiveConnection,
@@ -358,6 +399,7 @@ export const layer = Layer.effect(
     // interrupts the runner, and awaits it, before it reads or writes `control`, so the two never interleave.
     const stop = (reason: StopReason) =>
       Effect.gen(function* () {
+        yield* Effect.logInfo('live updates stopped:', reason);
         yield* Ref.update(control, (c) => ({ ...c, stop: Option.some(reason) }));
         yield* FiberHandle.clear(pauseTimer);
         yield* show({ state: 'stopped', reason });
@@ -436,7 +478,9 @@ export const layer = Layer.effect(
             if (Option.isSome(found)) return yield* stop(found.value);
           }
           const jitter = yield* Random.nextBetween(parameters.jitter.min, parameters.jitter.max);
-          yield* waitToReconnect(backoffDelay(attempt, jitter));
+          yield* waitToReconnect(backoffDelay(attempt, jitter)).pipe(
+            Effect.withSpan('live.back-off', { attributes: { 'live.attempt': attempt } }),
+          );
           attempt += 1;
         }
       });
@@ -459,7 +503,8 @@ export const layer = Layer.effect(
         yield* FiberHandle.run(runner, supervise(next.workspace.value));
       });
 
-    const transition = (update: (c: Control) => Control) => lock.withPermit(change(update));
+    const transition = (name: string, update: (c: Control) => Control) =>
+      lock.withPermit(change(update)).pipe(Effect.withSpan(`live.${name}`));
 
     // Whether a signal may act: a workspace is open, live updates are not stopped, and the connection was not
     // closed in the background (decision 21).
@@ -494,7 +539,7 @@ export const layer = Layer.effect(
           graceTimer,
           Effect.andThen(
             Effect.sleep(parameters.gracePeriod),
-            transition((c) => ({ ...c, closedInBackground: true })),
+            transition('closed-in-background', (c) => ({ ...c, closedInBackground: true })),
           ),
         );
       }),
@@ -531,10 +576,16 @@ export const layer = Layer.effect(
       }),
     );
 
-    yield* Effect.forkScoped(Stream.runForEach(signals.networkChanges, () => networkChanged));
+    yield* Effect.forkScoped(
+      Stream.runForEach(signals.networkChanges, () =>
+        Effect.withSpan(networkChanged, 'live.network-changed'),
+      ),
+    );
     yield* Effect.forkScoped(
       Stream.runForEach(appMoves(signals.appPhases), (move) =>
-        move === 'return' ? returned : wentToBackground,
+        move === 'return'
+          ? Effect.withSpan(returned, 'live.return')
+          : Effect.withSpan(wentToBackground, 'live.background'),
       ),
     );
 
@@ -547,7 +598,11 @@ export const layer = Layer.effect(
     // server is chosen (FR-082).
     yield* Effect.forkScoped(
       Stream.runForEach(Stream.drop(server.sessions, 1), () =>
-        transition((c) => ({ ...c, workspace: Option.none(), stop: Option.none() })),
+        transition('server-changed', (c) => ({
+          ...c,
+          workspace: Option.none(),
+          stop: Option.none(),
+        })),
       ),
     );
 
@@ -555,13 +610,13 @@ export const layer = Layer.effect(
       shown: SubscriptionRef.get(shown),
       changes: SubscriptionRef.changes(shown),
       open: (workspaceId) =>
-        transition((c) => ({
+        transition('open', (c) => ({
           ...c,
           workspace: Option.some(workspaceId),
           stop: endStop('workspace-chosen')(c.stop),
         })),
-      close: transition((c) => ({ ...c, workspace: Option.none() })),
-      signedIn: transition((c) => ({ ...c, stop: endStop('sign-in')(c.stop) })),
+      close: transition('close', (c) => ({ ...c, workspace: Option.none() })),
+      signedIn: transition('signed-in', (c) => ({ ...c, stop: endStop('sign-in')(c.stop) })),
       reconnectNow: Effect.gen(function* () {
         const state = yield* SubscriptionRef.get(shown);
         if (!Option.exists(state, (s) => s.state === 'paused')) return;

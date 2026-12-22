@@ -317,7 +317,7 @@ export const layer = Layer.effectContext(
           }),
         )
         .pipe(Effect.ignore);
-    });
+    }).pipe(Effect.withSpan('session.renew'));
 
     // Start: finish an interrupted sign-out, show the session, then renew it; and renew on each return to the app.
     const startKey = yield* activeKey;
@@ -382,7 +382,7 @@ export const layer = Layer.effectContext(
               return 'signed-in' as const;
             }),
           )
-          .pipe(Effect.orDie),
+          .pipe(Effect.orDie, Effect.withSpan('session.complete')),
       signOut: lock
         .withPermits(1)(
           Effect.gen(function* () {
@@ -412,7 +412,7 @@ export const layer = Layer.effectContext(
             return withdrawal;
           }),
         )
-        .pipe(Effect.orDie),
+        .pipe(Effect.orDie, Effect.withSpan('session.sign-out')),
       renew,
       prompt: SubscriptionRef.changes(prompt),
       openPrompt: SubscriptionRef.set(prompt, true),

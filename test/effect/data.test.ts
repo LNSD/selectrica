@@ -2,6 +2,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { faker } from '@faker-js/faker/locale/en';
 import { Clock, Context, Effect, Layer, Schema } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
+import { testRecording } from '../../src/client/test-transport';
 
 const Issue = Schema.Struct({
   id: Schema.NonEmptyString,
@@ -30,9 +31,12 @@ const getIssue = (id: string) =>
   });
 
 const respondWith = (response: () => Response) =>
-  Layer.succeed(
-    HttpClient.HttpClient,
-    HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, response()))),
+  Layer.merge(
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, response()))),
+    ),
+    testRecording(),
   );
 
 class Inbox extends Context.Service<

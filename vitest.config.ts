@@ -3,6 +3,8 @@ import { reactNative } from 'vitest-native';
 
 // Seeds faker before every test, in both projects.
 const fakerSetup = './test/faker.setup.ts';
+// Prints the app's spans and logs for a failing test, and nothing for a passing one, in both projects.
+const traceSetup = './test/trace.setup.ts';
 
 // The suites that need no server and pass on any change: the ones mutation testing runs (stryker.config.mjs).
 export const offlineProjects: Array<TestProjectConfiguration> = [
@@ -11,7 +13,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
       name: 'logic',
       include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
       exclude: ['test/bounds/**', 'test/device/**', 'test/exchanges/claim.test.ts'],
-      setupFiles: [fakerSetup],
+      setupFiles: [fakerSetup, traceSetup],
     },
   },
   {
@@ -24,7 +26,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
       // Effect's scheduler yields through queueMicrotask. Faked, as vi.useFakeTimers() in render-app.tsx fakes it,
       // the scheduler and the fake clock feed each other and the run exhausts its memory.
       fakeTimers: { toNotFake: ['queueMicrotask'] },
-      setupFiles: [fakerSetup, './test/mobile/secure-store.setup.ts'],
+      setupFiles: [fakerSetup, traceSetup, './test/mobile/secure-store.setup.ts'],
     },
   },
 ];
