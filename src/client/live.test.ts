@@ -618,6 +618,36 @@ describe('the live connection', () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect('applies a batch that mixes protocol frames and live updates in order', () =>
+    Effect.gen(function* () {
+      //* Given
+      const t = yield* setup();
+      yield* t.dial();
+      const socket = t.sockets.last();
+
+      //* When
+      socket.receive({ type: 'issue:updated', payload: { id: '1' } });
+      socket.receive({ type: 'auth_ack' });
+      socket.receive({ error: 'account disabled' });
+      socket.receive({ type: 'later:release', payload: { id: '2' } });
+      socket.receive({ type: 'pong' });
+      socket.receive({ error: 'invalid token' });
+      socket.receive({ type: 'issue:updated', payload: { id: '3' } });
+      yield* settle;
+      const running = yield* t.state;
+      yield* t.endWith();
+
+      //* Then
+      expect(running).toEqual({ state: 'running' });
+      expect(t.received).toEqual([
+        { type: 'issue:updated', payload: { id: '1' } },
+        { type: 'later:release', payload: { id: '2' } },
+        { type: 'issue:updated', payload: { id: '3' } },
+      ]);
+      expect(yield* t.state).toEqual(stopped('signed-out'));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     'after a workspace switch no old frame reaches the consumer, and two sockets are never open (FR-052)',
     () =>
