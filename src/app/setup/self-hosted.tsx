@@ -3,8 +3,7 @@ import { Data, Effect, Result, Stream } from 'effect';
 import { HttpClient } from 'effect/http';
 import { AsyncResult, Atom } from 'effect/reactivity';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { NoRedirectClient } from '../../client/no-redirect';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
@@ -14,6 +13,7 @@ import { StepLine } from '../../design/step-line';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
+import { useCoveredHeight } from '../covered-height';
 import { type ApiRoot, parseAddress, rootText } from './address';
 import { check, type Progress, stepIds } from './check';
 import { useConnect } from './connect';
@@ -135,27 +135,6 @@ const Running = ({
       <Button kind="secondary" label="Cancel" onPress={onCancel} />
     </>
   );
-};
-
-/**
- * How much of the screen's bottom the keyboard and the system bar cover. The app draws edge to edge, so Android does
- * not resize the window for the keyboard; the screen lifts its footer itself. Android's keyboard height leaves out the
- * system bar beneath it, iOS's includes it.
- */
-const useCoveredHeight = () => {
-  const { bottom } = useSafeAreaInsets();
-  const [keyboard, setKeyboard] = useState(0);
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', (event) =>
-      setKeyboard(event.endCoordinates.height),
-    );
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return Platform.OS === 'android' ? keyboard + bottom : Math.max(keyboard, bottom);
 };
 
 const ServerForm = ({

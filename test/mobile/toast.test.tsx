@@ -1,0 +1,187 @@
+import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { type ToastOptions, useToast } from '../../src/design/toast';
+import { navigation, renderApp } from './render-app';
+
+// The toast of adr-016 decision 19: when it leaves, what replaces it and what cannot be written. Where it sits and
+// what a tap beneath it reaches are the device's to show.
+
+let raise: ReturnType<typeof useToast>;
+
+const Raiser = () => {
+  raise = useToast();
+  return null;
+};
+
+const renderRaiser = () =>
+  renderApp({ initialUrl: '/fixtures/toast', routes: { 'fixtures/toast': Raiser } });
+
+const show = (words: string, options?: ToastOptions) => act(() => raise(words, options));
+/** Lets time pass in short steps, as the phone draws, so each step of a toast starts when the one before it ends. */
+const wait = async (milliseconds: number) => {
+  for (let passed = 0; passed < milliseconds; passed += 50)
+    await act(() => vi.advanceTimersByTimeAsync(50));
+};
+
+/** Past the entrance or the exit, whichever is under way. */
+const moved = 250;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('a toast', () => {
+  test('leaves by itself after four seconds', async () => {
+    //* Given
+    await renderRaiser();
+    await show('Signed in');
+
+    //* When
+    await wait(4000);
+    const before = screen.queryByText('Signed in');
+    await wait(2 * moved);
+
+    //* Then
+    expect(before).not.toBeNull();
+    expect(screen.queryByText('Signed in')).toBeNull();
+  });
+
+  test('leaves at once when tapped', async () => {
+    //* Given
+    await renderRaiser();
+    await show('Signed in');
+    await wait(moved);
+
+    //* When
+    await userEvent.press(screen.getByRole('button', { name: 'Signed in' }));
+    await wait(moved);
+
+    //* Then
+    expect(screen.queryByText('Signed in')).toBeNull();
+  });
+
+  test('waits while a finger holds it, then has the rest of its time', async () => {
+    //* Given
+    await renderRaiser();
+    await show('Signed in');
+    await wait(moved + 2000);
+    await fireEvent(screen.getByText('Signed in'), 'touchStart');
+
+    //* When
+    await wait(10_000);
+    await fireEvent(screen.getByText('Signed in'), 'touchEnd', { nativeEvent: { touches: [] } });
+    await wait(1800);
+    const before = screen.queryByText('Signed in');
+    await wait(2 * moved);
+
+    //* Then
+    expect(before).not.toBeNull();
+    expect(screen.queryByText('Signed in')).toBeNull();
+  });
+
+  test('has its whole time when it replaces another', async () => {
+    //* Given
+    await renderRaiser();
+    await show('Signed in');
+    await wait(3000);
+
+    //* When
+    await show('Diagnostics copied', { place: 'top' });
+    const first = screen.queryByText('Signed in');
+    await wait(4000);
+
+    //* Then
+    expect(first).toBeNull();
+    expect(screen.getByText('Diagnostics copied')).toBeOnTheScreen();
+  });
+
+  test('stays until closed when it is an error, beside a timed one', async () => {
+    //* Given
+    await renderRaiser();
+    await show("Couldn't copy", { kind: 'error' });
+    await show('Signed in');
+
+    //* When
+    await wait(10_000);
+    const error = screen.queryByText("Couldn't copy");
+    await userEvent.press(screen.getByRole('button', { name: 'Dismiss' }));
+    await wait(moved);
+
+    //* Then
+    expect(error).not.toBeNull();
+    expect(screen.queryByText('Signed in')).toBeNull();
+    expect(screen.queryByText("Couldn't copy")).toBeNull();
+  });
+
+  test('replaces the one that stays when it stays too, and leaves the timed one', async () => {
+    //* Given
+    await renderRaiser();
+    await show("Couldn't copy", { kind: 'error' });
+    await show('Signed in');
+
+    //* When
+    await show('Code ends soon', { kind: 'warning' });
+
+    //* Then
+    expect(screen.queryByText("Couldn't copy")).toBeNull();
+    expect(screen.getByText('Code ends soon')).toBeOnTheScreen();
+    expect(screen.getByText('Signed in')).toBeOnTheScreen();
+  });
+
+  test('is still showing on the next screen', async () => {
+    //* Given
+    await renderRaiser();
+    await show('Signed in');
+
+    //* When
+    await act(() => navigation.navigate('About'));
+
+    //* Then
+    expect(screen.getByText('Multica on GitHub')).toBeOnTheScreen();
+    expect(screen.getByText('Signed in')).toBeOnTheScreen();
+  });
+
+  test('is not shown again after the background when it is timed', async () => {
+    //* Given
+    const listen = vi.spyOn(AppState, 'addEventListener');
+    await renderRaiser();
+    await show("Couldn't copy", { kind: 'error' });
+    await show('Signed in');
+
+    //* When
+    await act(() => {
+      for (const [event, listener] of listen.mock.calls)
+        if (event === 'change') listener('background');
+    });
+
+    //* Then
+    expect(screen.queryByText('Signed in')).toBeNull();
+    expect(screen.getByText("Couldn't copy")).toBeOnTheScreen();
+  });
+});
+
+describe('the options of a toast', () => {
+  test('refuse what the design does not allow', () => {
+    const refused: ReadonlyArray<ToastOptions> = [
+      // @ts-expect-error A warning stays until it is closed.
+      { kind: 'warning', stays: 4 },
+      // @ts-expect-error An error stays until it is closed.
+      { kind: 'error', stays: 8 },
+      // @ts-expect-error An error always has its close mark.
+      { kind: 'error', closeMark: false },
+      // @ts-expect-error A warning always has its symbol.
+      { kind: 'warning', symbol: false },
+      // @ts-expect-error A toast that stays has no time to draw.
+      { stays: 'until-closed', timeLine: true },
+      // @ts-expect-error An error stays, so it has no time to draw.
+      { kind: 'error', timeLine: true },
+      // @ts-expect-error A toast that stays is closed by its mark.
+      { stays: 'until-closed', closeMark: false },
+      // @ts-expect-error Its colours come from its kind and tone, never from the screen.
+      { color: 'failed' },
+    ];
+
+    expect(refused).toHaveLength(8);
+  });
+});

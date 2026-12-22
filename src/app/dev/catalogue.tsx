@@ -15,6 +15,7 @@ import { StepLine } from '../../design/step-line';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { useTheme } from '../../design/theme';
+import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 
 // The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
 // light or dark appearance, so the design-system checks run on one screen. Development builds, and the
@@ -59,6 +60,99 @@ const Foundations = () => {
             ))}
           </View>
         </View>
+      ))}
+    </Section>
+  );
+};
+
+// Each option of the toast (adr-016 decision 19) drawn still, under what it shows.
+const stillToasts: ReadonlyArray<{
+  readonly shows: string;
+  readonly toasts: ReadonlyArray<{ readonly words: string; readonly options?: ToastOptions }>;
+}> = [
+  {
+    shows: 'Contrast: done, notice, warning, error',
+    toasts: [
+      { words: 'Signed in' },
+      { words: 'Diagnostics copied', options: { kind: 'notice' } },
+      { words: 'Code ends soon', options: { kind: 'warning' } },
+      { words: "Couldn't copy", options: { kind: 'error' } },
+    ],
+  },
+  {
+    shows: 'Surface: done, notice, warning, error',
+    toasts: [
+      { words: 'Signed in', options: { tone: 'surface' } },
+      { words: 'Diagnostics copied', options: { tone: 'surface', kind: 'notice' } },
+      { words: 'Code ends soon', options: { tone: 'surface', kind: 'warning' } },
+      { words: "Couldn't copy", options: { tone: 'surface', kind: 'error' } },
+    ],
+  },
+  {
+    shows: 'Compact',
+    toasts: [
+      { words: 'Signed in', options: { size: 'compact' } },
+      { words: "Couldn't copy", options: { size: 'compact', kind: 'error', tone: 'surface' } },
+    ],
+  },
+  { shows: 'Symbol hidden', toasts: [{ words: 'Signed in', options: { symbol: false } }] },
+  { shows: 'Close mark', toasts: [{ words: 'Signed in', options: { closeMark: true } }] },
+  { shows: 'Time line', toasts: [{ words: 'Diagnostics copied', options: { timeLine: true } }] },
+  { shows: 'Full width', toasts: [{ words: 'Signed in', options: { width: 'full' } }] },
+];
+
+// Toasts as the app shows them, for what a still one cannot: where they sit, how long they stay and how they leave.
+const raisedToasts: ReadonlyArray<{
+  readonly label: string;
+  readonly words: string;
+  readonly options?: ToastOptions;
+}> = [
+  { label: 'Default toast', words: 'Signed in' },
+  {
+    label: 'Toast of many words',
+    words: 'Diagnostics copied, with the server address and the version of the app',
+  },
+  {
+    label: 'Toast at the top',
+    words: 'Diagnostics copied',
+    options: { kind: 'notice', tone: 'surface', place: 'top' },
+  },
+  {
+    label: 'Toast for 8 seconds with its time line',
+    words: 'Diagnostics copied',
+    options: { stays: 8, timeLine: true },
+  },
+  { label: 'Compact toast', words: 'Signed in', options: { size: 'compact' } },
+  {
+    label: 'Toast until closed',
+    words: 'Diagnostics copied',
+    options: { kind: 'notice', stays: 'until-closed' },
+  },
+  {
+    label: 'Error toast',
+    words: "Couldn't copy diagnostics",
+    options: { kind: 'error', tone: 'surface', width: 'full' },
+  },
+];
+
+const Toasts = () => {
+  const toast = useToast();
+  return (
+    <Section title="Toasts">
+      {stillToasts.map(({ shows, toasts }) => (
+        <View key={shows} style={styles.swatches}>
+          <Text variant="footnote">{shows}</Text>
+          <View style={styles.wrap}>
+            {toasts.map(({ words, options }) => (
+              <View key={words} style={options?.width === 'full' ? styles.fullWidth : undefined}>
+                <ToastStrip words={words} options={options} timeLeft={0.6} onClose={() => {}} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+      {raisedToasts.map(({ label, words, options }) => (
+        <Button key={label} kind="secondary" label={label} onPress={() => toast(words, options)} />
       ))}
     </Section>
   );
@@ -212,6 +306,8 @@ const Catalogue = () => {
         />
       </Section>
 
+      <Toasts />
+
       <Section title="Waiting and dates">
         <DatedLine
           loadTime="Loaded at 09:41"
@@ -232,6 +328,7 @@ const styles = StyleSheet.create({
   section: { gap: space[3] },
   row: { flexDirection: 'row', gap: space[2] },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  fullWidth: { width: '100%' },
   swatches: { gap: space[1] },
   swatch: {
     width: space[12],

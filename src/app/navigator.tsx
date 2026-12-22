@@ -20,6 +20,7 @@ import {
 import { AsyncResult } from 'effect/reactivity';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, type ComponentType, useEffect, useState } from 'react';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
@@ -34,6 +35,7 @@ import { WelcomeScreen as Setup } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
 import SignIn from './sign-in/screen';
+import { TitleBarReport, Toasts } from './toasts';
 import Workspace from './workspace/screen';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
 
@@ -125,6 +127,7 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
   createNativeStackNavigator({
     initialRouteName: 'Home',
     screenOptions,
+    screenLayout: ({ children }) => <TitleBarReport>{children}</TitleBarReport>,
     screens: { ...screens, ...extra },
   });
 
@@ -162,7 +165,7 @@ const navigationTheme = (design: Theme): NavigationTheme => {
 
 type StaticLinking = ComponentProps<ReturnType<typeof createStaticNavigation>>['linking'];
 
-/** A static navigation of the root stack, under the design system's theme and the client. */
+/** A static navigation of the root stack, under the design system's theme, the client and the app's toasts. */
 export const NavigationRoot = ({
   Navigation,
   linking: links,
@@ -172,11 +175,15 @@ export const NavigationRoot = ({
   readonly linking: StaticLinking;
   readonly navigationRef?: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
 }) => (
-  <ThemeProvider>
-    <ClientProvider>
-      <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
-    </ClientProvider>
-  </ThemeProvider>
+  <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+    <ThemeProvider>
+      <ClientProvider>
+        <Toasts>
+          <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
+        </Toasts>
+      </ClientProvider>
+    </ThemeProvider>
+  </SafeAreaProvider>
 );
 
 const Themed = ({

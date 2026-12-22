@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  type Insets,
   Pressable,
   type Role,
   type StyleProp,
@@ -25,6 +26,8 @@ export interface ControlProps {
   readonly pressedFill?: Member;
   readonly pressedOutline?: Member;
   readonly radius: number;
+  /** How far the touch area reaches beyond a visible box smaller than 48 (adr-016 decision 5). */
+  readonly hitSlop?: number | Insets;
   readonly style?: StyleProp<ViewStyle>;
   readonly testID?: string;
   readonly children: ReactNode;
@@ -39,6 +42,7 @@ export const Control = ({
   pressedFill = 'pressed',
   pressedOutline = 'textPrimary',
   radius,
+  hitSlop,
   style,
   testID,
   children,
@@ -50,6 +54,7 @@ export const Control = ({
       role={role}
       accessibilityLabel={name}
       disabled={disabled}
+      hitSlop={hitSlop}
       onPress={() => {
         if (!busy) onPress();
       }}
