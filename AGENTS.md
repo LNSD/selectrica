@@ -138,7 +138,8 @@ One Expo app at the repository root, managed with pnpm. The Nix flake (`flake.ni
 source of the toolchain: node, pnpm, just, uv, gitlint and pre-commit, locally and in CI. Run every command
 in its dev shell, as `nix develop -c just <recipe>`, unless your shell already has it loaded through direnv. Screens live in `src/app/`, registered in one React Navigation native stack declared in `src/app/navigator.tsx`
 (adr-017); other code lives in modules, each a top-level
-directory under `src/` named after its concern. Tests sit beside the code as `*.test.ts`, or under `test/`.
+directory under `src/` named after its concern. The Multica client in `src/client/` imports nothing from another module, React,
+React Native or Expo; its phone adapters live in `src/runtime/` (`docs/code/module-client-boundary.md`). Tests sit beside the code as `*.test.ts`, or under `test/`.
 Biome formats and lints, `tsc` type-checks, and Vitest runs every test from one `vitest.config.ts`: the `logic`
 project runs the TypeScript tests, and the `mobile` project runs the screen integration tests in `test/mobile/`
 as `*.test.tsx` with `vitest-native`. Tests import from `vitest`, never call `jest.*`.

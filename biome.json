@@ -82,6 +82,39 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/client/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../**",
+                      "@/**",
+                      "react",
+                      "react/**",
+                      "react-native",
+                      "react-native/**",
+                      "expo",
+                      "expo/**",
+                      "expo-*",
+                      "expo-*/**",
+                      "@expo/**",
+                      "@react-native/**"
+                    ],
+                    "message": "src/client/ imports nothing from another module of src/, React, React Native or Expo: the app provides the phone's adapters from src/runtime/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "javascript": {

@@ -2,7 +2,6 @@ import { Layer } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
 import { Atom } from 'effect/reactivity';
 import { devServerUrl } from '../client/dev-server';
-import { identityLayer, noRedirectLayer, signalsLayer } from '../client/device';
 import * as LastFailure from '../client/last-failure';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
@@ -13,6 +12,7 @@ import * as Environments from '../environment/environments';
 import type { SecretStore } from '../environment/secrets';
 import * as Session from '../sign-in/session';
 import * as WorkspaceChoice from '../workspace/choice';
+import { identityLayer, noRedirectLayer, signalsLayer } from './device';
 
 /** Everything a screen reaches: the client's services, app storage, the servers kept in it and the session. */
 export type AppServices =
