@@ -12,7 +12,8 @@ status: "proposed"
 [prd-007](prd-007-first-release-agents.md) needs the same reliable behaviour on Cloud and self-hosted
 servers. Use one Effect client with hand-written schemas, a bounded wait, safe retries and one failure
 mapping. Screens show progress, preserve data and input on failure, and offer a useful next step.
-The first release uses refresh only. The live protocol below describes client capability outside that scope.
+In the first release the open Agents screen uses the live connection below, to know when to reload its list.
+Every other screen uses refresh.
 
 For ordinary changes start at [Transport](#transport-and-server-address), [Failures](#failures-in-the-users-terms)
 or [Parameters](#parameters). The numbered decisions remain stable for code and test references.
@@ -315,7 +316,11 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - **A server check** (decision 1): the step it ended at, its duration, and that it passed, was cancelled or why
       it failed. Its own requests are entries too, each ending when the reply's headers arrive: what the body said,
       or that it never came, is told by the check's entry.
-    - **An end of the live connection**, with its reason; a connection the client closed itself says so.
+    - **An end of the live connection**, with its reason; a connection the client closed itself says so. There is
+      one entry per outage: until a dial is accepted, failed redials and the classifying requests of decision 20
+      are counted on it and add none, so a server that stays away does not push out the request that first failed.
+      What stops live updates comes once and has its own entry: the end that says why, or the classifying request.
+      Choosing a workspace starts a new entry.
     - **A phone event**: a network change, with the network's type and whether the phone reported itself online, and
       a move to or from the background.
 
@@ -407,8 +412,9 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - The **connect limit** (PAR-004) bounds the time from the dial to `auth_ack`. Reaching it counts as a drop.
     - The socket sets a **buffer high-water mark** (PAR-011). A runtime without pause buffers without limit unless
       it is set; above it, the socket fails and closes with 1008 (Contract), which counts as a drop.
-    - Frames other than `auth_ack`, `pong` and an error frame go to the consumer of live updates, which belongs to
-      the feature for the data kept on the phone.
+    - Frames other than `auth_ack`, `pong` and an error frame go to the consumer of live updates, one shared service
+      outside the client. It reads a frame's `type` alone and offers any feature the events of a kind and a signal
+      each time the connection is accepted again after a gap, since the server does not replay missed events.
 19. **The connection has four states, and only the server's acceptance makes it running**.
 
     | State | Entered when | Shown as |
@@ -428,12 +434,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 20. **An end is classified by the last error frame received before it**.
     - The socket does not classify closes: any close code fails the reader (Contract). A text frame sent just
       before an abrupt drop reaches the reader before the 1006 failure (Observed, on Node's `WebSocket`).
-      **HYP-004**: the same order holds on React Native's `WebSocket` (DEF-001). Every row of the table below rests
-      on it.
+      **HYP-004**: the same order holds on React Native's `WebSocket`. It held on Android in 5 of 5 drops
+      (Observed, DEF-001); iOS is not checked. Every row of the table below rests on it.
 
     | Last error frame (Reported) | State | Reconnects | Ends on | Requirement |
     |---|---|---|---|---|
-    | `invalid token`, `invalid claims` | Stopped: signed out; the sign-in prompt of decision 13 | No | Signing in again, a change of server | FR-050 |
+    | `invalid token`, `invalid claims`, confirmed by a classifying request | Stopped: signed out; the sign-in prompt of decision 13 | No | Signing in again, a change of server | FR-050 |
     | `not a member of this workspace` | Stopped: "live updates are not available to you in this workspace", in its own wording, no next step | No | App start, choosing a workspace (the same one included), a change of server | FR-066 |
     | `account disabled` | Stopped: the reason of FR-019, no next step | No; a switch of workspace on the same server does not end it | App start, signing in again, a change of server | FR-076 |
     | `code` `account_deleted` (since Multica v0.14.1) | Stopped: the reason of FR-017, no next step | No; a switch of workspace on the same server does not end it | App start, signing in again, a change of server | FR-085 |
@@ -445,6 +451,11 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       `code` beside it (Reported). A frame with a `code` is recognised by its code first, as decision 11 reads a
       reply; a frame whose code the app does not know is recognised by its sentence, and failing that is an
       unrecognised reason.
+    - **A refused token is confirmed before anyone is signed out.** A server whose database is down answers every
+      token with `invalid token`, while the same token on a request gets a 503 (Observed on v0.17.0, in the
+      self-hosted journey; Reported, `server/internal/realtime/hub.go` at that tag). So these two sentences make one
+      classifying request at once: only a refusal there stops live updates and opens the prompt, and anything else
+      leaves them paused and reconnecting. Each further refusal asks again, at most once a dial.
     - **A classifying request catches a lost frame**. After the number of consecutive ends
       before `auth_ack` that PAR-013 sets, and at every such number after that, the client makes one authenticated
       request, the workspace list, and maps its reply with decision 11. Signed out, account deleted and not
@@ -452,8 +463,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       and `access_not_allowed` would. Account disabled does so only once the recorded-reply check
       (DEF-002) records the reply that tells it (HYP-001); until then the request finds "not allowed". Any other
       result, success included, leaves them paused and reconnecting. A lost "not available to you in this workspace" frame cannot be found
-      this way, because the ordinary requests of a guest succeed; that case keeps reconnecting at the back-off cap
-      until DEF-001 shows whether frames are lost at all.
+      this way, because the ordinary requests of a guest succeed; that case would keep reconnecting at the back-off
+      cap. No frame was lost on Android (DEF-001).
     - A first frame over 64 KiB closes with 1009 and no frame (Reported); the app's first frame is far below it.
       The frame `expected auth message as first frame` (Reported) would mean a fault in the app, and is told as an
       unrecognised reason.
@@ -473,9 +484,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       reports `type`, `isConnected` and `isInternetReachable`, which on iOS always equals `isConnected` (Contract);
       `AppState` reports `active`, `background` and, on iOS, `inactive` (Contract). Neither documents firing on a
       switch between Wi-Fi and mobile data, on lock, or on wake. **HYP-005**: the network listener fires on a switch
-      between Wi-Fi and mobile data. With a signal, live updates are expected back within a few seconds; that is an
+      between Wi-Fi and mobile data. It does on Android (Observed, DEF-001). With a signal, live updates are expected back within a few seconds; that is an
       expectation, not a limit. Without one, the silent-connection check and the back-off bring them back within the
       guaranteed bound of PAR-010.
+    - **A repeated state is not a change.** On Android the listener also reports the same state again about every
+      3 s (Observed, DEF-001). The client drops a report equal to the one before it, which would otherwise ping a
+      healthy connection, or dial a server that is down before its back-off ends.
     - `expo-network` is a new dependency.
 22. **A silent connection is noticed by the app's own ping**. App code cannot see protocol pings.
     Every ping interval (PAR-006) while running in the foreground, the client sends `{"type":"ping"}`, which the
@@ -486,9 +500,9 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       `WebSocket` does not answer protocol pings is dropped about 60 s after its last pong, or after the connection
       starts, whatever text frames it sends.
     - **HYP-009**: React Native's `WebSocket` answers the server's protocol pings by itself, so the connection stays
-      up. Until DEF-001 checks it, the design is unchanged: if it does not, the server drops the connection every
-      60 s, and the app reconnects each time, showing paused only when the reconnect takes longer than the pause
-      delay (PAR-008). The device check finds it as repeated reconnects.
+      up. It does on Android: an idle connection held for 5 min with no reconnect (Observed, DEF-001). Where it does
+      not, the server drops the connection every 60 s and the app reconnects each time, showing paused only when the
+      reconnect takes longer than the pause delay (PAR-008).
 23. **The connection follows the app, the workspace and the server**.
     - **Background: close after a grace period.** On `background`, the client records the time, stops its pings and
       starts the grace timer of PAR-012; when it fires, the client closes the connection. `inactive` on iOS does
@@ -509,8 +523,10 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       `/api/config`.
     - **A stop outlives the background.** Returning to the foreground never retries a stopped connection.
     - **The design does not depend on the timer firing.** **HYP-010**: timers run while the app is in the
-      background; no public documentation says so. Because the wall clock decides on return, a timer that does not
-      run affects only battery: the connection stays open longer than PAR-012 while the system lets the app run.
+      background; no public documentation says so. **False on Android** (Observed, DEF-001): the grace timer did not
+      fire until the app returned, and the system closed the connection itself about 5 s after the app left. Because
+      the wall clock decides on return, a timer that does not run affects only battery: the connection stays open
+      for as long as the system leaves it.
     - A switch of workspace closes the connection and dials for the new identifier; frames from the old connection
       are dropped. It clears a workspace restriction. Account restrictions remain.
     - A change of server closes it, ends every stop, and dials once a credential and a workspace for the new server
@@ -521,7 +537,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 24. **Screens reach the client through `@effect/atom-react@4.2.1`**. It is the published React binding for Effect's Atom modules, at the version of `effect`; its peers
     are `react >=19 <20`, `effect ^4.2.1` and `scheduler >=0.25 <0.29`, which the app's React Native release
     meets through its own `scheduler` dependency, and it imports no `react-dom` (Reported from published
-    metadata). Whether it runs on that React Native release is DEF-001.
+    metadata). It runs on that React Native release on Android (Observed, DEF-001).
     - One `Atom.runtime` is built from the app's layer, once. A `RegistryProvider` holds the atoms.
     - A screen reads data with `useAtomValue` on an atom whose value is an `AsyncResult`: `Initial` is loading
      ; `Success` is content or, for an empty list, the empty state; `Failure` without a previous
@@ -532,8 +548,9 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - **HYP-006**: when a screen leaves, its read atoms are disposed and disposal interrupts their requests, so no
       result or failure appears afterwards. Interruption aborts a request in flight (Contract); whether
       React Native's `fetch` honours the abort is DEF-001. If it does not, the reply is still discarded.
-    - The package is `@stability unstable`, as are the `http`, `socket` and `AsyncResult` modules. Running it on
-      React Native is DEF-001; if it fails there, hooks written over `ManagedRuntime` replace it.
+    - The package is `@stability unstable`, as are the `http`, `socket` and `AsyncResult` modules. It
+      runs on React Native on Android (Observed, DEF-001); if it fails on iOS, hooks written over `ManagedRuntime`
+      replace it.
     - It is a new dependency, and it shapes how the feature for the data kept on the phone holds data.
 25. **An action outlives the screen that started it**.
     - An action is an `Atom.fn` atom run with `useAtomSet`; its `waiting` state shows it running and blocks a
@@ -1109,7 +1126,7 @@ is a starting value, to be tuned on a device.
 | PAR-008 | Pause delay before "paused" shows | 2 s | Long enough for one reconnect on a network switch | FR-068, FR-043 |
 | PAR-009 | Loading text delay: before a loading state or a refresh shows its text | 1 s | Independent of the live pause delay in PAR-008 | prd-007 Refresh and recover |
 | PAR-010 | Live updates resume, from a working connection: the guaranteed bound, with no device signal | 30 s | Counted, as SC-005 counts, from the moment the phone has a working connection again, and holding when the first dial succeeds: 15 + 5 to notice the drop, 1.2 s of back-off with jitter, then up to 8 s to connect, 29.2 s. A return after a minute in the background, SC-005's second case, takes the wall-clock path of decision 23: the client dials at once and shows running within 8 s (PAR-004) once the dial succeeds. A return within PAR-012 through the immediate ping that gets no `pong`: 5 + 1.2 + 8 = 14.2 s. A first dial that fails means the server did not accept the connection in time; the back-off continues, and no limit bounds that. With a signal, a few seconds are expected; that is not a second limit | SC-005 |
-| PAR-011 | Live buffer high-water mark | **Pending** (DEF-006): set by the first build that adds the live connection, from the size of the frames it records | No source states the frame sizes | FR-045 |
+| PAR-011 | Live buffer high-water mark | 1 MiB | About ten times the largest frame a v0.17.0 server sent the device: 101,062 bytes, for an agent created with 100,000 characters of instructions. An `agent:status` frame was about 1 KB or less (Observed) | FR-045 |
 | PAR-012 | Grace period in the background before the connection closes | 30 s | A picker, a share sheet or a browser sign-in costs one ping, not a redial; a longer stay costs what closing costs | FR-042, FR-048 |
 | PAR-013 | Consecutive ends before `auth_ack` that trigger a classifying request | 3, then at every third after | At the back-off cap, one extra request about every 90 s, and only while the connection keeps failing | FR-050, FR-076, SC-009 |
 
@@ -1137,11 +1154,11 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
 - **Live updates come back within 30 s with no signal at all, once the first dial succeeds.** After a running connection drops, the first delay
   is PAR-005's 1 s, since the back-off resets on `auth_ack`. The cost is an app ping every 15 s while in the
   foreground.
-- **Known limit until the device check: a lost "not available in this workspace" frame.** If such frames are
-  lost on React Native, a guest's live updates reconnect at the 30 s cap instead of stopping, until DEF-001 runs.
-- **Known limit until the device check or the recorded-reply check: a lost "account disabled" frame.** If such
-  frames are lost on React Native, a disabled account's live updates reconnect at the 30 s cap instead of
-  stopping, until DEF-001 shows that frames are not lost or DEF-002 records the disabled-account reply. A received
+- **Known limit: a lost "not available in this workspace" frame.** If such a frame is lost, a guest's live updates
+  reconnect at the 30 s cap instead of stopping. None was lost on Android; iOS is not checked (DEF-001).
+- **Known limit until the recorded-reply check: a lost "account disabled" frame.** If such a frame is lost, a
+  disabled account's live updates reconnect at the 30 s cap instead of stopping, until DEF-002 records the
+  disabled-account reply. A received
   frame stops them through decision 20's table, so the limit holds only when both the frame is lost and the reply
   is not yet recorded.
 - **Every return from the background shows connecting, then running.** A short trip costs one ping; after more
@@ -1326,13 +1343,26 @@ decision, and is open.
 
 | ID | What is open | Check | Requirements | Behaviour until the check runs |
 |---|---|---|---|---|
-| DEF-001 | On React Native: `fetch` honouring an abort; the frame-then-drop order on `WebSocket` (HYP-004); its answer to the server's protocol pings (HYP-009); timers in the background (HYP-010); what the app receives on wake; `@effect/atom-react` running | On a device, in the first build: repeat the abort, frame-then-drop and binding experiments; hold a connection idle for more than 60 s and count reconnects; background the app past PAR-012 and watch for the close, which only battery depends on; measure SC-005 after a network switch and a minute in the background | FR-004, FR-006, FR-008, FR-045, FR-048, FR-050, FR-051, FR-059 to FR-062, FR-065, FR-066, FR-076, FR-077, FR-078 to FR-080, SC-005, SC-009, SC-010 | An unaborted reply is discarded. A lost error frame is caught by the classifying request of decision 20, except two, which reconnect at the back-off cap: a lost FR-066 frame, and a lost FR-076 frame until DEF-002 records the disabled-account reply. Unanswered protocol pings show as repeated reconnects. A timer that does not run costs battery only, since the wall clock decides on return. After a wake with the app in the foreground, a dead connection is found by decision 22's ping within PAR-006 plus PAR-007; a wake that returns the app through `AppState` follows decision 23. A failed binding is replaced by hooks over `ManagedRuntime` |
+| DEF-001 | On React Native, after the Android run below: `fetch` honouring an abort, and every item on iOS | On a device: repeat the abort experiment; on iOS also repeat each row of the [Android run](#device-run-of-def-001) | FR-004, FR-006, FR-008, FR-045, FR-048, FR-050, FR-051, FR-059 to FR-062, FR-065, FR-066, FR-076, FR-077, FR-078 to FR-080, SC-005, SC-009, SC-010 | An unaborted reply is discarded. On iOS, a lost error frame is caught by the classifying request of decision 20, except two, which reconnect at the back-off cap: a lost FR-066 frame, and a lost FR-076 frame until DEF-002 records the disabled-account reply. Unanswered protocol pings show as repeated reconnects. A timer that does not run costs battery only, since the wall clock decides on return. After a wake with the app in the foreground, a dead connection is found by decision 22's ping within PAR-006 plus PAR-007; a wake that returns the app through `AppState` follows decision 23. A failed binding is replaced by hooks over `ManagedRuntime` |
 | DEF-002 | Replies to a signed-in user, the 403 discriminators of HYP-001, other 401 sentences, a 4xx after an applied change (HYP-008), whether the server answers 408 (HYP-011), and Cloud's rate-limit headers, recorded live | The recorded-reply check of the build, read as decision 30 proposes (Proposed): a one-off observation from any server that can reach the state, Multica Cloud included, kept as a fixture under adr-006 decision 4; it stands for no bound and is no part of adr-006's recorded-exchange check | FR-010, FR-016 to FR-025, FR-033, FR-034, FR-057, FR-058, FR-076, SC-003, SC-012 | Unknown properties are dropped; a 403 with an unrecognised `code`, or with none, that matches no row is "not allowed"; any other 401 is signed out; any 4xx other than a keyed 409 or a 408 is a known refusal; a 408 on a change is an unknown outcome; a 429 without `Retry-After` gives no time |
 | DEF-003 | `GET /api/config` from a default self-hosted build, live | The same check against a self-hosted server | FR-003, FR-029, NFR-006, SC-002 | Every absent flag is unsupported |
 | DEF-004 | The frame for a malformed workspace identifier after a valid token | The recorded-reply check of the build (DEF-002) dials once with a malformed identifier and records the frame. Until then it is an accepted assumption: the app dials only with an identifier from the workspace list, so the case should not arise | FR-077 | An unrecognised reason pauses and reconnects |
 | DEF-005 | The comment lookup by key, `GET /api/issues/{id}/comments/idempotent`: whether it exists, its replies, and whether it applies the same issue, parent and type fingerprint as the key check | A read of the server's contract by the Researcher, before the feature for comments is built | FR-057, FR-058 | Comment creation counts as offering no lookup; an edit after an unknown outcome gets the check-first warning |
-| DEF-006 | The live buffer high-water mark (PAR-011) | The first build's device run, which records the size of the frames it receives and sets the value from them | FR-045 | With no value, the socket buffers without limit on a runtime that cannot pause it; the build must not ship with no value |
 | DEF-007 | Whether a recorded release (decision 29) is shown to the user, as in "needs Multica v0.13.0 or later" where the app says a server is too old | The owner's decision; revisit if the release brief calls for it | None; FR-031 stands | No screen shows a recorded release |
+
+### Device run of DEF-001
+
+Run on 2026-12-22 on an Android emulator (API 37) with a debug build, against a self-hosted v0.17.0 server
+behind a proxy that counted connections and requests (Observed). No phone and no iOS device was used.
+
+| Check | Seen |
+|---|---|
+| Last frame before a drop (HYP-004) | An error frame followed at once by a TCP reset arrived in 5 of 5 drops |
+| Network switch (HYP-005) | Wi-Fi to mobile data: redialled in about 0.5 s |
+| Protocol pings (HYP-009) | All 6 answered over 5 min idle; one connection held, no reconnect, no list request |
+| Timers in the background (HYP-010) | Do not run: the 30 s grace timer fired only on return, after 50 s away |
+| Return after 50 s in the background | Live again in about 1 s. The paused back-off timer fired first, so one extra dial was opened and dropped |
+| `@effect/atom-react` | Runs |
 
 ## Open Points of Decision 30
 
@@ -1414,13 +1444,13 @@ Each is a design point that rests on an inference. A review may challenge any of
 | HYP-001 | The 403s for a disabled account, an app-uncovered credential and a role refusal can be told apart by `code` or sentence | Decision 11, FR-019 | The recorded-reply check (DEF-002), read as decision 30 proposes (Proposed) |
 | HYP-002 | `effect@4.2.1`'s `Schema` has no built-in tolerant array decode, so per-item decoding is the project's | Decision 16 | The builder of the first resource, the workspace list: a read of `Schema`'s declarations or a small probe, before its schema lands |
 | HYP-003 | `Stream.paginate` cannot hold list state across a failed part | Decision 17 | The builder of the first paged list: a probe of a failing page, before its adapter lands |
-| HYP-004 | React Native's `WebSocket` delivers the last frame before reporting an abrupt drop | Decision 20; FR-050, FR-051, FR-065, FR-066, FR-076 | DEF-001 |
-| HYP-005 | `expo-network`'s listener fires on a switch between Wi-Fi and mobile data | Decision 21; the expected time of SC-005, not its bound | DEF-001 |
+| HYP-004 | React Native's `WebSocket` delivers the last frame before reporting an abrupt drop | Decision 20; FR-050, FR-051, FR-065, FR-066, FR-076 | Holds on Android; iOS in DEF-001 |
+| HYP-005 | `expo-network`'s listener fires on a switch between Wi-Fi and mobile data | Decision 21; the expected time of SC-005, not its bound | Holds on Android; iOS in DEF-001 |
 | HYP-006 | Disposing a read atom when its screen leaves interrupts its request | Decision 24, FR-008 | The first build: a read of `@effect/atom-react`'s declarations before the first screen lands, then DEF-001. If false, the screen interrupts its reads itself when it leaves, through the same hooks; failing that, hooks over `ManagedRuntime` replace the binding (decision 24) |
 | HYP-007 | A kept-alive action atom, or an action forked into an app scope, runs to its end after its screen leaves | Decision 25, FR-060 | The build that adds the first action: a read of `@effect/atom-react`'s declarations and a test, before that action lands. If false, the action service of decision 25 |
 | HYP-008 | No route answers a 4xx after applying a change, other than a 409 to a keyed request and a 408 | Decision 9, FR-010 | The recorded-reply check (DEF-002) |
-| HYP-009 | React Native's `WebSocket` answers the server's protocol pings by itself | Decision 22, FR-045 | DEF-001 |
-| HYP-010 | Timers run while the app is in the background, so the grace period closes the connection; only battery depends on it | Decision 23 | DEF-001 |
+| HYP-009 | React Native's `WebSocket` answers the server's protocol pings by itself | Decision 22, FR-045 | Holds on Android; iOS in DEF-001 |
+| HYP-010 | Timers run while the app is in the background, so the grace period closes the connection; only battery depends on it | Decision 23 | False on Android; iOS in DEF-001 |
 | HYP-011 | A proxy may answer 408 after passing a request on, so a 408 on a change leaves its outcome unknown; whether the Multica server answers 408 is not checked | Decisions 9 and 11, FR-010 | The recorded-reply check (DEF-002), read as decision 30 proposes (Proposed), for the server; for proxies, an accepted assumption with no check |
 
 ## Checklist

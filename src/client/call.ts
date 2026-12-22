@@ -1,11 +1,11 @@
-import { Duration, Effect, Option, Random, type Redacted, Schedule, Schema } from 'effect';
+import { Context, Duration, Effect, Option, Random, type Redacted, Schedule, Schema } from 'effect';
 import {
   HttpClient,
   type HttpClientError,
   HttpClientRequest,
   type HttpClientResponse,
 } from 'effect/http';
-import type { RequestName } from './activity';
+import type { Activity, RequestName } from './activity';
 import { Credential, type IssuedCredential, RefusedCredential } from './credential';
 import { recordRejection } from './evidence';
 import {
@@ -38,6 +38,15 @@ const repeatSchedule = Schedule.exponential(
       Duration.times(duration, factor),
     ),
   ),
+);
+
+/**
+ * Where a call adds its one entry: the record of the server it is sent to. A caller that tells of the request in
+ * another way provides its own, as the live connection does to count a request on an outage (decision 14).
+ */
+export const CallRecord = Context.Reference<(session: ServerSession) => Pick<Activity, 'add'>>(
+  'selectrica/client/CallRecord',
+  { defaultValue: () => (session) => session.activity },
 );
 
 /** How a call runs: whether a failed attempt may be repeated, and whether the user entered what it sends. */
@@ -73,8 +82,8 @@ const decoded =
  *
  * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt of a repeat-safe
  * request is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure`, and the call adds
- * one entry to the server's record under `name`. The call runs in the scope of `session`, not of the server
- * current by then: when the server changes, it is interrupted and yields no result.
+ * one entry under `name` to its `CallRecord`. The call runs in the scope of `session`, not of the server current by
+ * then: when the server changes, it is interrupted and yields no result.
  */
 const run = <A, E>(
   session: ServerSession,
@@ -84,6 +93,7 @@ const run = <A, E>(
   options: CallOptions,
 ) =>
   Effect.gen(function* () {
+    const record = (yield* CallRecord)(session);
     const http = yield* HttpClient.HttpClient;
     const context: RequestContext = { userEntered: options.userEntered };
     const clientWith = (noteTries: NoteTries) => {
@@ -105,7 +115,7 @@ const run = <A, E>(
       ).pipe(HttpClient.withScope);
     };
 
-    const call = recordRequest(session.activity, name, context, (noteTries) =>
+    const call = recordRequest(record, name, context, (noteTries) =>
       Effect.gen(function* () {
         const response = yield* clientWith(noteTries).execute(
           HttpClientRequest.prependUrl(request, session.url),

@@ -96,6 +96,17 @@ export const waitForText = (text: string, timeoutMs = 60_000) =>
     throw new Error(`"${text}" did not appear within ${timeoutMs / 1000}s`);
   });
 
+/** Waits until the screen's view tree no longer holds `text`. */
+export const waitForNoText = (text: string, timeoutMs = 60_000) =>
+  timed(`no text "${text}"`, async () => {
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      if (!(await readTree()).includes(`text="${xmlEscape(text)}"`)) return;
+      await sleep(500);
+    }
+    throw new Error(`"${text}" did not go within ${timeoutMs / 1000}s`);
+  });
+
 const xmlEscape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 

@@ -27,10 +27,7 @@ export const parameters = {
   liveResumeBound: Duration.seconds(30),
   /** PAR-008: how long a drop waits for `auth_ack` before "paused" shows. */
   pauseDelay: Duration.seconds(2),
-  /**
-   * PAR-011: the live socket's buffer high-water mark, in bytes. **Provisional** (DEF-006): the ADR leaves it
-   * pending until the device run records the frame sizes (SEL-117); this value only bounds the buffer until then.
-   */
+  /** PAR-011: the live socket's buffer high-water mark, in bytes: about ten times the largest frame a device received. */
   liveHighWaterMark: 1024 * 1024,
   /** PAR-013: every this many consecutive ends before `auth_ack`, one classifying request is made. */
   classifyEvery: 3,

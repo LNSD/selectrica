@@ -1,6 +1,8 @@
 // Every text of the agent list, in one place so a later change can revise the wording at once.
 
 export const loadingAgentsText = 'Loading agents…';
+/** The refresh control beside the date, and its name, which contains the label. */
+export const refreshLabel = 'Refresh';
 export const refreshAgentsName = 'Refresh agents';
 
 /** No copy, nothing loading and no failure: the sign-in cannot send requests yet. */
@@ -11,9 +13,6 @@ export const noAgents = {
   title: 'No agents in this workspace',
   body: 'Agents created in this workspace in Multica will appear here.',
 } as const;
-
-/** A refresh failed over a dated copy: the copy stays and is marked as possibly out of date. */
-export const staleTitle = 'These agents may be out of date.';
 
 /** How many agents, then how many show each status word that any shows: "5 agents · 2 working · 1 offline". */
 export const summaryText = (

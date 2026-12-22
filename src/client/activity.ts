@@ -79,6 +79,10 @@ export type Entry =
       readonly _tag: 'LiveConnectionEnded';
       readonly at: DateTime.Utc;
       readonly reason: LiveEndReason;
+      /** How many dials failed after it, before one was accepted. */
+      readonly redials: number;
+      /** How many requests asked the server why, with no answer that stopped live updates. */
+      readonly checks: number;
     }
   | {
       readonly _tag: 'NetworkChanged';
@@ -107,23 +111,51 @@ export interface Activity {
   /** When a request to this server last succeeded, kept after its entry has left the list. */
   readonly lastSuccess: Effect.Effect<Option.Option<DateTime.Utc>>;
   readonly add: (entry: Entry) => Effect.Effect<void>;
+  /** Counts a failed redial on the last live connection that ended, which adds no entry. */
+  readonly countRedial: Effect.Effect<void>;
+  /** Counts a request that asked why on that same entry. It can still be the last success. */
+  readonly countCheck: (request: Entry) => Effect.Effect<void>;
 }
 
+interface Kept {
+  readonly entries: ReadonlyArray<Entry>;
+  readonly lastSuccess: Option.Option<DateTime.Utc>;
+}
+
+/** When a request to this server last succeeded, now that `entry` ended. */
+const successAfter = ({ lastSuccess }: Kept, entry: Entry) =>
+  entry._tag === 'Request' && entry.end === 'succeeded' && !setupRequests.has(entry.name)
+    ? Option.some(DateTime.addDuration(entry.at, entry.duration))
+    : lastSuccess;
+
+/** Adds one to a count of the newest live connection's end; nothing when it has left the list. */
+const counted = (entries: ReadonlyArray<Entry>, count: 'redials' | 'checks') => {
+  const newest = entries.findIndex((entry) => entry._tag === 'LiveConnectionEnded');
+  return entries.map((entry, index) =>
+    index === newest && entry._tag === 'LiveConnectionEnded'
+      ? { ...entry, [count]: entry[count] + 1 }
+      : entry,
+  );
+};
+
 export const makeActivity: Effect.Effect<Activity> = Effect.map(
-  Ref.make({
-    entries: [] as ReadonlyArray<Entry>,
-    lastSuccess: Option.none<DateTime.Utc>(),
-  }),
+  Ref.make<Kept>({ entries: [], lastSuccess: Option.none() }),
   (ref) => ({
     entries: Effect.map(Ref.get(ref), ({ entries }) => entries),
     lastSuccess: Effect.map(Ref.get(ref), ({ lastSuccess }) => lastSuccess),
     add: (entry) =>
-      Ref.update(ref, ({ entries, lastSuccess }) => ({
-        entries: [entry, ...entries].slice(0, activityLimit),
-        lastSuccess:
-          entry._tag === 'Request' && entry.end === 'succeeded' && !setupRequests.has(entry.name)
-            ? Option.some(DateTime.addDuration(entry.at, entry.duration))
-            : lastSuccess,
+      Ref.update(ref, (kept) => ({
+        entries: [entry, ...kept.entries].slice(0, activityLimit),
+        lastSuccess: successAfter(kept, entry),
+      })),
+    countRedial: Ref.update(ref, (kept) => ({
+      ...kept,
+      entries: counted(kept.entries, 'redials'),
+    })),
+    countCheck: (request) =>
+      Ref.update(ref, (kept) => ({
+        entries: counted(kept.entries, 'checks'),
+        lastSuccess: successAfter(kept, request),
       })),
   }),
 );

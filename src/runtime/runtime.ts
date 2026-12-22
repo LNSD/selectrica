@@ -1,7 +1,9 @@
 import { Layer } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
 import { Atom } from 'effect/reactivity';
+import { Socket } from 'effect/socket';
 import { devServerUrl } from '../client/dev-server';
+import type { LiveConnection } from '../client/live';
 import * as PhoneEvents from '../client/phone-events';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
@@ -10,6 +12,8 @@ import * as AgentList from '../services/agents';
 import * as Environments from '../services/environment/environments';
 import type { StorageFailure } from '../services/environment/record';
 import type { SecretStore } from '../services/environment/secrets';
+import * as LiveEvents from '../services/live-events';
+import * as LiveWorkspace from '../services/live-workspace';
 import * as Session from '../services/session';
 import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
@@ -25,6 +29,8 @@ export type AppServices =
   | Environments.Environments
   | Session.Session
   | WorkspaceChoice.WorkspaceChoice
+  | LiveConnection
+  | LiveEvents.LiveEvents
   | AgentList.AgentList;
 
 /** The client's services over `fetch`, as the app runs them. */
@@ -34,11 +40,14 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
   Server.layer(devServerUrl),
   noRedirectLayer,
   signalsLayer,
+  identityLayer,
+  Socket.layerWebSocketConstructorGlobal,
 );
 
 /**
  * The app's services from the client's, app storage and the protected store: the servers kept on the phone, the
- * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen and its agents.
+ * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
+ * live connection held open for it, and its agents.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -47,10 +56,12 @@ export const appServices = (
 ): Layer.Layer<AppServices> => {
   // The type names the one failure a start can have, which `StartupGate` tells the person: another must not join it
   // unseen.
-  const services: Layer.Layer<AppServices, StorageFailure> = Layer.merge(
+  const services: Layer.Layer<AppServices, StorageFailure> = Layer.mergeAll(
     AgentList.layer,
+    LiveWorkspace.layer,
     PhoneEvents.layer,
   ).pipe(
+    Layer.provideMerge(LiveEvents.layer),
     Layer.provideMerge(WorkspaceChoice.layer),
     Layer.provideMerge(Session.layer),
     Layer.provideMerge(Environments.layer),

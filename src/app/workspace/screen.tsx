@@ -63,7 +63,8 @@ export default function Workspace() {
   if (view === undefined || view.status === 'none') return null;
 
   const onRefresh = () => refresh();
-  // The screen's one refresh, by pulling or its control: the agents and the workspace list behind the switcher.
+  // The screen's one refresh, by pulling or by the control beside a saved copy's date: the agents and the workspace
+  // list behind the switcher.
   const onPull = () => {
     refresh();
     reloadAgents();
@@ -119,8 +120,12 @@ export default function Workspace() {
               shared={sharedNames(copy.workspaces).has(workspace.id)}
               onPress={() => navigation.navigate('SwitchWorkspace')}
             />
-            {/* The agents' line, control and notice are the screen's only ones; the list's own are on the switcher. */}
-            <AgentsSection onRefresh={onPull} onSignInAgain={() => prompt()} />
+            {/* The agents' date and control are the screen's only ones; the list's own are on the switcher. */}
+            <AgentsSection
+              signedIn={signedIn.status === 'signed-in'}
+              onRefresh={onPull}
+              onSignInAgain={() => prompt()}
+            />
             {/* Set apart, so Account never reads as the last agent. */}
             <View style={styles.apart}>{accountRow}</View>
           </>

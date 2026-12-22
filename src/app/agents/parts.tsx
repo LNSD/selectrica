@@ -2,25 +2,25 @@ import { useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { StyleSheet, View } from 'react-native';
+import { Control } from '../../design/control';
 import { DatedLine } from '../../design/dated-line';
-import { RefreshButton } from '../../design/icon-button';
-import { space } from '../../design/space';
+import { radius, space } from '../../design/space';
 import { type AgentStatus, agentStatus, StatusLabel } from '../../design/status';
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import type { Kept } from '../../services/agents';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
-import { FailureNotice, NotLoaded } from '../request-state/request-view';
+import { NotLoaded } from '../request-state/request-view';
 import { loadedText } from '../workspace/messages';
 import {
   loadingAgentsText,
   noAgents,
   notLoadedText,
   refreshAgentsName,
-  staleTitle,
+  refreshLabel,
   summaryText,
 } from './messages';
-import { agentsView } from './view';
+import { agentsView, useSavedCopy } from './view';
 import { agentWord } from './word';
 
 /** The summary line: the count of each status word the rows show, in the design system's order. */
@@ -49,15 +49,54 @@ const AgentRow = ({ agent }: { readonly agent: Kept }) => {
 };
 
 /**
+ * When the saved copy loaded, with "Refresh" at the end of the line as the one visible way to try again. Signed out, a
+ * refresh would send nothing and the screen's own notice offers the way back, so the date stands alone.
+ */
+const SavedCopyLine = ({
+  loadedAt,
+  refreshing,
+  onRefresh,
+}: {
+  readonly loadedAt: number;
+  readonly refreshing: boolean;
+  readonly onRefresh: (() => void) | undefined;
+}) => (
+  <View style={styles.dated}>
+    <View style={styles.grow}>
+      <DatedLine
+        loadTime={loadedText(loadedAt, Date.now())}
+        refreshing={refreshing}
+        taskText={refreshingText}
+      />
+    </View>
+    {onRefresh === undefined ? null : (
+      <Control
+        role="button"
+        name={refreshAgentsName}
+        onPress={onRefresh}
+        busy={refreshing}
+        radius={radius.control}
+        style={styles.refresh}
+      >
+        <Text variant="label">{refreshLabel}</Text>
+      </Control>
+    )}
+  </View>
+);
+
+/**
  * The chosen workspace's agents (prd-007, "Choose a workspace and read its agents" and "Refresh and recover"): the
- * dated copy at once, with the refresh control beside its load time as the visible alternative to pulling. Without a
- * copy, loading, nothing loaded yet, a failed load and an empty list each look different. A failed refresh keeps the
- * rows and marks them as possibly out of date.
+ * saved copy at once, then the list as live updates keep it, a change arriving in its row with nothing else moving.
+ * The date shows only once the list has stopped being current. Without a copy, loading, nothing loaded yet, a failed
+ * load and an empty list each look different.
  */
 export const AgentsSection = ({
+  signedIn,
   onRefresh,
   onSignInAgain,
 }: {
+  /** Whether a refresh can send anything. */
+  readonly signedIn: boolean;
   /** The screen's one refresh, which decides what it reloads besides the agents. */
   readonly onRefresh: () => void;
   readonly onSignInAgain: () => void;
@@ -65,6 +104,7 @@ export const AgentsSection = ({
   const result = useAtomValue(agentsView);
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
   const ready = view?.status === 'ready' ? view : undefined;
+  const savedCopy = useSavedCopy(ready);
   if (ready === undefined) return null;
 
   const body = Option.match(ready.copy, {
@@ -83,27 +123,13 @@ export const AgentsSection = ({
         {copy.agents.length === 0 ? null : (
           <Text variant="subhead">{summary(copy.agents.map(agentWord))}</Text>
         )}
-        <View style={styles.dated}>
-          <View style={styles.grow}>
-            <DatedLine
-              loadTime={loadedText(copy.loadedAt, Date.now())}
-              refreshing={ready.refreshing}
-              taskText={refreshingText}
-            />
-          </View>
-          <RefreshButton name={refreshAgentsName} onPress={onRefresh} busy={ready.refreshing} />
-        </View>
-        {Option.match(ready.failure, {
-          onNone: () => null,
-          onSome: (failure) => (
-            <FailureNotice
-              failure={failure}
-              onTryAgain={onRefresh}
-              onSignInAgain={onSignInAgain}
-              staleTitle={staleTitle}
-            />
-          ),
-        })}
+        {savedCopy ? (
+          <SavedCopyLine
+            loadedAt={copy.loadedAt}
+            refreshing={ready.refreshing}
+            onRefresh={signedIn ? onRefresh : undefined}
+          />
+        ) : null}
         {copy.agents.length === 0 && copy.unreadable === 0 ? (
           <View style={styles.empty}>
             <Text variant="headline">{noAgents.title}</Text>
@@ -133,6 +159,7 @@ const styles = StyleSheet.create({
   section: { gap: space[3] },
   dated: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   grow: { flex: 1 },
+  refresh: { alignItems: 'flex-end' },
   row: { paddingVertical: space[3], borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { gap: space[1] },
   unreadable: { paddingVertical: space[3] },

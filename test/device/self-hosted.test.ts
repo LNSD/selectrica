@@ -15,9 +15,9 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, expect, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 
-import { noAgents, refreshAgentsName, staleTitle } from '../../src/app/agents/messages';
+import { noAgents, refreshAgentsName, refreshLabel } from '../../src/app/agents/messages';
 
-import { failureMessage, refreshingText } from '../../src/app/request-state/messages';
+import { failureMessage } from '../../src/app/request-state/messages';
 import { notAToken, promptIntro } from '../../src/app/sign-in/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 
@@ -35,6 +35,7 @@ import {
   shell,
   tap,
   typeText,
+  waitForNoText,
   waitForText,
 } from './screen';
 import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
@@ -168,15 +169,18 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    "shows the chosen workspace's agents, here none, with their own refresh (prd-007)",
+    "shows the chosen workspace's agents, here none, live with no date, and the date with its refresh once the server is silent (prd-007)",
     step(async ({ whilePaused }) => {
       await waitForText(noAgents.title);
+      expect(await readTree()).not.toContain(`content-desc="${refreshAgentsName}"`);
       keep('agents-empty');
       await whilePaused(async () => {
-        await tap(refreshAgentsName);
-        await waitForText(refreshingText);
-        keep('agents-refreshing');
+        pullToRefresh();
+        await waitForText(refreshLabel);
+        keep('agents-saved-copy');
       });
+      // Nothing is tapped: the connection comes back by itself, reloads the list and takes the date away.
+      await waitForNoText(refreshLabel);
       await waitForText(noAgents.title);
     }),
     setupTimeout,
@@ -260,16 +264,17 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'reports a failed refresh of both lists once, keeping the agents (SC-007)',
+    'shows the date with one refresh after a failed refresh, keeping the agents (SC-007)',
     step(async ({ server }) => {
       await server.stopDatabase();
       pullToRefresh();
-      // One notice and one try again on the workspace screen; the list's own failure is on the switcher.
-      await waitForText(staleTitle);
+      // One date and one refresh on the workspace screen; the list's own failure is on the switcher.
+      await waitForText(refreshLabel);
       await waitForText(workspaceName);
       const tree = await readTree();
       // The button carries its name once; its label inside is a text node of the same control.
-      expect(tree.match(/content-desc="Try again"/g) ?? []).toHaveLength(1);
+      expect(tree.match(new RegExp(`content-desc="${refreshAgentsName}"`, 'g'))).toHaveLength(1);
+      expect(tree).not.toContain('content-desc="Try again"');
       keep('agents-stale');
       await tap(switchText);
       await waitForText(serverProblem.what);

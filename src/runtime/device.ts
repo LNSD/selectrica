@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Queue, Stream } from 'effect';
+import { Effect, Equal, Layer, Option, Queue, Stream } from 'effect';
 import { fetch as expoFetch } from 'expo/fetch';
 import Constants from 'expo-constants';
 import { addNetworkStateListener, type NetworkState as ExpoNetworkState } from 'expo-network';
@@ -32,7 +32,11 @@ export const signalsLayer = Layer.succeed(DeviceSignals, {
     return Effect.acquireRelease(listen, (subscription) =>
       Effect.sync(() => subscription.remove()),
     );
-  }),
+  }).pipe(
+    // Android reports the same state again every few seconds, as the signal strength moves. Each would ping the
+    // server, or dial one that is down before its back-off ends, and take a place in the record.
+    Stream.changesWith((a, b) => a.type === b.type && Equal.equals(a.online, b.online)),
+  ),
   appPhases: Stream.callback<AppPhase>((queue) => {
     const listen = Effect.sync(() =>
       AppState.addEventListener('change', (state) => {

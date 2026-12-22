@@ -17,11 +17,14 @@ import { AccountId } from '../client/account';
 import { parameters } from '../client/parameters';
 import type { DeviceSignals } from '../client/signals';
 import { fakeSignals } from '../client/test-signals';
+import { fakeSockets } from '../client/test-socket';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
 import * as Environments from './environment/environments';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { layer as liveEventsLayer } from './live-events';
+import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
@@ -49,11 +52,12 @@ const server = (
 };
 
 /** Starts the session, the workspace choice and the agent list over the phone's stores, signed in as Alice. */
-const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>) =>
+const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>, sockets = fakeSockets()) =>
   Effect.gen(function* () {
-    const client = appClientLayer(answer);
+    const client = appClientLayer(answer, { sockets: sockets.layer });
     const services = yield* Layer.build(
-      agentsLayer.pipe(
+      Layer.merge(agentsLayer, liveWorkspaceLayer).pipe(
+        Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(choiceLayer),
         Layer.provideMerge(sessionLayer),
         Layer.provideMerge(Environments.layer),
@@ -376,45 +380,6 @@ describe('the agent list', () => {
     ),
   );
 
-  it.live('sends one request for a workspace chosen again while its first load still runs', () =>
-    run(
-      Effect.gen(function* () {
-        //* Given
-        const release = yield* Deferred.make<void>();
-        const askedA = yield* Ref.make(0);
-        const answer = server([workspace('a'), workspace('b')], (id) =>
-          id === 'a'
-            ? Effect.andThen(
-                Ref.update(askedA, (n) => n + 1),
-                () => Effect.as(Deferred.await(release), json(200, [agent('a-1')])),
-              )
-            : json(200, [agent('b-1')]),
-        );
-        const app = yield* start(answer);
-        yield* Stream.runHead(
-          Stream.filter(
-            app.choice.view,
-            (view) => view.status === 'ready' && Option.isSome(view.snapshot),
-          ),
-        );
-        yield* app.choice.choose(WorkspaceId.make('a'));
-        yield* until(app.agents, (view) => view.status === 'ready' && view.workspace === 'a');
-        yield* settle;
-
-        //* When
-        yield* app.choice.choose(WorkspaceId.make('b'));
-        yield* until(app.agents, (view) => view.status === 'ready' && view.workspace === 'b');
-        yield* app.choice.choose(WorkspaceId.make('a'));
-        yield* settle;
-        yield* Deferred.succeed(release, undefined);
-        yield* settle;
-
-        //* Then
-        expect(yield* Ref.get(askedA)).toBe(1);
-      }),
-    ),
-  );
-
   it.live('sends one request however often a refresh is asked for while one runs', () =>
     run(
       Effect.gen(function* () {
@@ -529,13 +494,382 @@ describe('the agent list', () => {
         yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
         yield* until(app.agents, (view) => view.status === 'ready');
         yield* settle;
+        const askedBeforeLate = asked;
         yield* Deferred.succeed(late, undefined);
         yield* settle;
 
         //* Then
+        expect(askedBeforeLate).toBe(2);
         expect(asked).toBe(2);
         expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['after']));
       }),
     ),
+  );
+
+  /** The app with one workspace, its first load done and its live connection accepted; answers count the requests. */
+  const live = (agents?: Parameters<typeof server>[1]) =>
+    Effect.gen(function* () {
+      const signals = yield* fakeSignals;
+      const sockets = fakeSockets();
+      const asked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const answer = server([workspace('a'), workspace('b')], (id, request) =>
+        Effect.gen(function* () {
+          const n = (yield* Ref.updateAndGet(asked, (all) => [...all, id])).length;
+          const reply = agents?.(id, request) ?? json(200, [agent(`list-${n}`)]);
+          return Effect.isEffect(reply) ? yield* reply : reply;
+        }),
+      );
+      const app = yield* start(answer, signals.layer, sockets);
+      yield* Stream.runHead(
+        Stream.filter(
+          app.choice.view,
+          (view) => view.status === 'ready' && Option.isSome(view.snapshot),
+        ),
+      );
+      yield* app.choice.choose(WorkspaceId.make('a'));
+      yield* until(app.agents, loaded);
+      const accept = Effect.gen(function* () {
+        yield* settle;
+        sockets.last().open();
+        yield* settle;
+        sockets.last().receive({ type: 'auth_ack' });
+        yield* settle;
+      });
+      yield* accept;
+      const advance = (duration: Duration.Duration) =>
+        Effect.andThen(TestClock.adjust(duration), settle);
+      return { ...app, signals, sockets, asked: Ref.get(asked), accept, advance };
+    });
+
+  it.effect.each(['agent:status', 'daemon:register'])('loads the list again on %s', (type) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live();
+
+        //* When
+        app.sockets.last().receive({ type, payload: { agent: agent('never-shown') } });
+        yield* settle;
+
+        //* Then
+        expect(yield* app.asked).toEqual(['a', 'a']);
+        expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['list-2']));
+      }),
+    ),
+  );
+
+  it.effect('leaves the list alone on an event about something else', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live();
+
+        //* When
+        app.sockets.last().receive({ type: 'issue:updated' });
+        yield* app.advance(Duration.minutes(5));
+
+        //* Then
+        expect(yield* app.asked).toEqual(['a']);
+      }),
+    ),
+  );
+
+  it.effect('answers fifty events in a burst with two requests', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live();
+
+        //* When
+        for (let n = 0; n < 50; n++) {
+          app.sockets.last().receive({ type: 'agent:status' });
+          yield* TestClock.adjust(Duration.millis(10));
+        }
+        yield* settle;
+        yield* app.advance(Duration.times(loadPolicy.reloadSpacing, 5));
+
+        //* Then
+        expect(yield* app.asked).toEqual(['a', 'a', 'a']);
+      }),
+    ),
+  );
+
+  it.effect('loads again after a load that an event found running, and never beside it', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const release = yield* Deferred.make<void>();
+        let sent = 0;
+        const app = yield* live(() => {
+          sent += 1;
+          const reply = json(200, [agent(`list-${sent}`)]);
+          return sent === 2 ? Effect.as(Deferred.await(release), reply) : reply;
+        });
+        yield* Effect.forkChild(app.agents.refresh);
+        yield* settle;
+
+        //* When
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* settle;
+        const whileRunning = yield* app.asked;
+        yield* Deferred.succeed(release, undefined);
+        yield* settle;
+
+        //* Then
+        expect(whileRunning).toHaveLength(2);
+        expect(yield* app.asked).toHaveLength(3);
+        const shown = yield* until(app.agents, () => true);
+        expect(names(shown)).toEqual(Option.some(['list-3']));
+        expect(shown.status === 'ready' && shown.behind).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('counts a list as out of date while the reload for an event during its load runs', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const release = yield* Deferred.make<void>();
+        let sent = 0;
+        const app = yield* live(() => {
+          sent += 1;
+          const reply = json(200, [agent(`list-${sent}`)]);
+          if (sent === 3) return Effect.never;
+          return sent === 2 ? Effect.as(Deferred.await(release), reply) : reply;
+        });
+        yield* Effect.forkChild(app.agents.refresh);
+        yield* settle;
+
+        //* When
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* settle;
+        yield* Deferred.succeed(release, undefined);
+        yield* settle;
+
+        //* Then
+        expect(yield* app.asked).toHaveLength(3);
+        const shown = yield* until(app.agents, () => true);
+        expect(names(shown)).toEqual(Option.some(['list-2']));
+        expect(shown.status === 'ready' && shown.behind).toBe(true);
+      }),
+    ),
+  );
+
+  it.effect('loads once when the connection is accepted again after a drop', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live();
+
+        //* When
+        app.sockets.last().drop();
+        yield* settle;
+        yield* app.advance(Duration.seconds(2));
+        const whileDown = yield* app.asked;
+        yield* app.accept;
+        yield* app.advance(Duration.minutes(1));
+
+        //* Then
+        expect(whileDown).toHaveLength(1);
+        expect(yield* app.asked).toHaveLength(2);
+      }),
+    ),
+  );
+
+  it.effect('sends no reload by itself after one that failed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let sent = 0;
+        const app = yield* live(() => {
+          sent += 1;
+          return sent === 1 ? json(200, [agent('one')]) : json(404, {});
+        });
+
+        //* When
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* settle;
+        yield* app.advance(Duration.minutes(5));
+
+        //* Then
+        expect(yield* app.asked).toHaveLength(2);
+        const shown = yield* until(app.agents, () => true);
+        expect(shown.status === 'ready' && [Option.isSome(shown.failure), shown.behind]).toEqual([
+          true,
+          true,
+        ]);
+      }),
+    ),
+  );
+
+  it.effect('sends no reload before the time a refusal for too many requests states', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let sent = 0;
+        const app = yield* live(() => {
+          sent += 1;
+          return sent === 2 ? json(429, {}, { 'retry-after': '60' }) : json(200, [agent('one')]);
+        });
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* settle;
+
+        //* When
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* app.advance(Duration.seconds(50));
+        const early = yield* app.asked;
+        yield* app.advance(Duration.seconds(11));
+
+        //* Then
+        expect(early).toHaveLength(2);
+        expect(yield* app.asked).toHaveLength(3);
+      }),
+    ),
+  );
+
+  it.effect('drops a reload, and the connection, of a workspace no longer chosen', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const late = yield* Deferred.make<void>();
+        let sentToA = 0;
+        const app = yield* live((id) => {
+          if (id === 'b') return json(200, [agent('b-1')]);
+          sentToA += 1;
+          const reply = json(200, [agent(`a-${sentToA}`)]);
+          // Nothing after the late reply is answered, so the agents of `a` shown at the end are the stored ones.
+          if (sentToA > 2) return Effect.never;
+          return sentToA === 2 ? Effect.as(Deferred.await(late), reply) : reply;
+        });
+        const old = app.sockets.last();
+        old.receive({ type: 'agent:status' });
+        yield* settle;
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* settle;
+        old.receive({ type: 'agent:status' });
+        yield* Deferred.succeed(late, undefined);
+        yield* app.advance(Duration.seconds(5));
+
+        //* Then
+        expect(old.isOpen).toBe(false);
+        expect(new URL(app.sockets.last().url).searchParams.get('workspace_id')).toBe('b');
+        expect(yield* app.asked).toEqual(['a', 'a', 'b']);
+        expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['b-1']));
+        yield* app.choice.choose(WorkspaceId.make('a'));
+        const onA = yield* until(
+          app.agents,
+          (view) => view.status === 'ready' && view.workspace === 'a',
+        );
+        expect(names(onA)).toEqual(Option.some(['a-1']));
+      }),
+    ),
+  );
+
+  it.effect('loads again after a load left running by an earlier visit to the workspace', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const late = yield* Deferred.make<void>();
+        let sentToB = 0;
+        const app = yield* live((id) => {
+          if (id === 'a') return json(200, [agent('a-1')]);
+          sentToB += 1;
+          // Prepared when asked for, so a change made while it is on its way is not in it.
+          const reply = json(200, [agent(`b-${sentToB}`)]);
+          return sentToB === 1 ? Effect.as(Deferred.await(late), reply) : reply;
+        });
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* app.accept;
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('a'));
+        yield* app.accept;
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* app.accept;
+        const waiting = yield* until(app.agents, () => true);
+        const whileRunning = yield* app.asked;
+        yield* Deferred.succeed(late, undefined);
+        yield* app.advance(loadPolicy.reloadSpacing);
+
+        //* Then
+        expect(waiting.status === 'ready' && waiting.behind).toBe(true);
+        expect(whileRunning).toEqual(['a', 'b', 'a']);
+        expect(yield* app.asked).toEqual(['a', 'b', 'a', 'b']);
+        const shown = yield* until(app.agents, () => true);
+        expect(names(shown)).toEqual(Option.some(['b-2']));
+        expect(shown.status === 'ready' && shown.behind).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('closes the connection on sign-out and dials no more', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live();
+        const dialled = app.sockets.all.length;
+
+        //* When
+        yield* Effect.forkChild(app.session.signOut);
+        yield* settle;
+        // Before the clock moves: later, a server that answers no ping would have ended the connection anyway.
+        const openAfterSignOut = app.sockets.last().isOpen;
+        yield* app.advance(Duration.minutes(2));
+
+        //* Then
+        expect(openAfterSignOut).toBe(false);
+        expect(app.sockets.all).toHaveLength(dialled);
+      }),
+    ),
+  );
+
+  it.effect(
+    'asks for live updates and the list again when a guest chooses the same workspace',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* live();
+          app.sockets.last().receive({ error: 'not a member of this workspace' });
+          app.sockets.last().drop();
+          yield* settle;
+          yield* app.advance(Duration.minutes(5));
+          const afterStop = app.sockets.all.length;
+
+          //* When
+          yield* app.choice.choose(WorkspaceId.make('a'));
+          yield* app.accept;
+          yield* app.advance(loadPolicy.reloadSpacing);
+
+          //* Then
+          expect(afterStop).toBe(1);
+          expect(app.sockets.all).toHaveLength(2);
+          expect(yield* app.asked).toHaveLength(2);
+        }),
+      ),
+  );
+
+  it.effect(
+    'loads again when the same workspace is chosen before a dropped connection is back',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* live();
+          app.sockets.last().drop();
+          yield* settle;
+
+          //* When
+          yield* app.choice.choose(WorkspaceId.make('a'));
+          yield* app.accept;
+          yield* app.advance(loadPolicy.reloadSpacing);
+
+          //* Then
+          expect(app.sockets.all).toHaveLength(2);
+          expect(yield* app.asked).toHaveLength(2);
+        }),
+      ),
   );
 });
