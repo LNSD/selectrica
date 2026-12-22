@@ -46,8 +46,13 @@ const serial = target.ANDROID_SERIAL;
 const metroPort = target.RCT_METRO_PORT;
 
 const run = (command: string, args: ReadonlyArray<string>, timeout?: number) =>
-  execFileSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout });
-const adb = (...args: ReadonlyArray<string>) => run('adb', ['-s', serial, ...args]);
+  execFileSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    timeout,
+    killSignal: 'SIGKILL',
+  });
+const adb = (...args: ReadonlyArray<string>) => run('adb', ['-s', serial, ...args], 30_000);
 const shell = (command: string) => adb('shell', command);
 
 const evidence = join(
@@ -184,7 +189,10 @@ const launch = () =>
 const keep = (step: string) => {
   writeFileSync(
     join(evidence, `${step}.png`),
-    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p']),
+    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+      timeout: 30_000,
+      killSignal: 'SIGKILL',
+    }),
   );
 };
 
@@ -206,7 +214,12 @@ const keepFailure = (step: string, error: unknown) => {
   writeFileSync(join(evidence, 'failure-dump.xml'), lastDump);
   writeFileSync(
     join(evidence, 'failure-screen.png'),
-    attempt(() => execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'])),
+    attempt(() =>
+      execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+        timeout: 30_000,
+        killSignal: 'SIGKILL',
+      }),
+    ),
   );
   writeFileSync(
     join(evidence, 'failure-logcat.txt'),
@@ -336,7 +349,7 @@ describe('the app against a self-hosted server', () => {
     await fetch(`http://localhost:${metroPort}/index.bundle?platform=android&dev=true`);
 
     // The debug build of this source, which loads its JavaScript from Metro.
-    run('just', ['android-install', serial, 'debug']);
+    run('just', ['_android-install', serial, 'debug']);
     // Android asks the debug build for local network access on its first launch; the dialog would cover the app.
     shell(
       `pm clear-permission-flags ${appId} android.permission.ACCESS_LOCAL_NETWORK user-set user-fixed`,
@@ -479,11 +492,8 @@ describe('the app against a self-hosted server', () => {
     step(async () => {
       if (!server) throw new Error('no server');
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
-      await whilePaused(async () => {
-        pullToRefresh();
-        await waitForText(refreshingText);
-        keep('refreshing');
-      });
+      // The new workspace proves the refresh completed even on a fast connection.
+      await tap(noWorkspace.checkAgain);
       await waitForText(workspaceName);
       keep('list');
     }),

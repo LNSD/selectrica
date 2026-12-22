@@ -1,18 +1,6 @@
-// What mobile-loop and android-loop share: the gates every pass starts with, and the driver that
-// runs a pass once, or again on every save to a file the gates read.
-import { watch } from 'node:fs';
+import { watchSources } from '@selectrica/android-runner/watch';
 
-export const GATES = ['fmt-check', 'check', 'lint', 'test', 'test-mobile'];
-
-const WATCHED_DIRECTORIES = ['src', 'test', 'assets'];
-const WATCHED_FILES = new Set([
-  'app.json',
-  'package.json',
-  'tsconfig.json',
-  'vitest.config.ts',
-  'biome.json',
-  'justfile',
-]);
+export { GATES } from '@selectrica/android-runner/watch';
 
 let pending = false;
 
@@ -50,13 +38,6 @@ export function watchAndRun(
     timer = setTimeout(run, 250);
   }
 
-  if (!once) {
-    for (const directory of WATCHED_DIRECTORIES) {
-      watch(directory, { recursive: true }, schedule);
-    }
-    watch('.', (_, name) => {
-      if (name && WATCHED_FILES.has(name)) schedule();
-    });
-  }
+  if (!once) watchSources(schedule);
   run();
 }

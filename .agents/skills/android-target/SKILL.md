@@ -36,7 +36,9 @@ nix develop .#android -c just android-stop            # stop the emulator, or re
 ```
 
 - The emulator needs KVM; a physical device does not. `ANDROID_BOOT_TIMEOUT` (seconds, default 300) bounds the
-  wait for boot.
+  wait per attempt. A failed boot is retried once. Both attempts count as one infrastructure retry.
+- Two emulators can run across worktrees sharing the same runtime directory. A third start fails immediately
+  when both slots are occupied. Leave other worktrees' targets running.
 - Select a physical device only when it is a test device you are authorized to use; never a user's own phone.
 - Stop the target when the task is done. Stopping never stops the shared ADB server, never wipes a physical device
   and never touches another worktree's emulator.

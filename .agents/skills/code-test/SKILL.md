@@ -52,7 +52,7 @@ selection runs both suites in full. Already committed changes are outside the se
 Run `just mobile-loop --once` before handoff for a full pass. For continuous full passes on save, run
 `just mobile-loop`. Both modes run the gates and both suites;
 see `just --list` and [`scripts/mobile-loop.ts`](scripts/mobile-loop.ts) for what it runs and reports. Both
-loops share their gates and rerun-on-save driver in [`scripts/loop.ts`](scripts/loop.ts); `just android-loop`
+loops share their gates and watched inputs in `packages/android-runner`. The command `just android-loop`
 runs [`scripts/android-loop.ts`](scripts/android-loop.ts) (see `/android-loop`). `mobile-loop` results come from the test
 renderer only: report device behavior as unverified, or verify it with `/android-test`.
 
