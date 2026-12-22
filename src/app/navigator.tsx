@@ -116,7 +116,7 @@ const screens = {
     options: {
       title: 'Workspaces',
       presentation: 'modal' as const,
-      headerRight: () => <CloseButton />,
+      headerLeft: () => <CloseButton />,
     },
     linking: 'workspace/switch',
   },

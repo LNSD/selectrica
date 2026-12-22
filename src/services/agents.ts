@@ -101,6 +101,11 @@ export class AgentList extends Context.Service<
      * leaves.
      */
     readonly refresh: Effect.Effect<void>;
+    /** Which of an account's workspaces have a copy of their agents on this phone. */
+    readonly kept: (
+      owner: Owner,
+      workspaces: ReadonlyArray<WorkspaceId>,
+    ) => Effect.Effect<ReadonlySet<WorkspaceId>>;
   }
 >()('agents/AgentList') {}
 
@@ -156,10 +161,10 @@ export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt:
 /**
  * The agents of the chosen workspace (prd-007, "Choose a workspace and read its agents" and "Refresh and recover";
  * adr-014 decisions 14 and 15). A workspace's copy shows at once, before anything is sent, and never another's. The
- * list loads when a workspace is chosen with a sign-in that can send requests, by hand, on a return after the away
- * limit, and after a live event about agents or their machines or a new connection. A live event never edits the list,
- * since it carries the agent as the server stores it and not as this person may see it. A reply for a workspace no
- * longer shown changes nothing, not even its stored copy.
+ * list loads when a workspace is chosen with a sign-in that can send requests, once a switch has settled, by hand, on a
+ * return after the away limit, and after a live event about agents or their machines or a new connection. A live event
+ * never edits the list, since it carries the agent as the server stores it and not as this person may see it. A reply
+ * for a workspace no longer shown changes nothing, not even its stored copy.
  */
 export const layer = Layer.effect(
   AgentList,
@@ -201,18 +206,22 @@ export const layer = Layer.effect(
         Option.map((generation): Place => ({ owner, workspace, generation })),
       );
 
+    const readCopy = (of: Place) =>
+      stored(of)
+        .get(copyKey)
+        .pipe(Effect.orElseSucceed(() => Option.none<Copy>()));
+
     /** Shows a place's copy from the phone, before anything is sent, unless its data was cleared meanwhile. */
     const show = (of: Place) =>
       Effect.gen(function* () {
-        const copy = yield* stored(of)
-          .get(copyKey)
-          .pipe(Effect.orElseSucceed(() => Option.none<Copy>()));
+        const copy = yield* readCopy(of);
         if (!samePlace(yield* placeOf(of.owner, of.workspace), Option.some(of))) return;
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           ...of,
           copy,
-          // A load follows at once when the sign-in can send requests, so the first frame shows it loading.
+          // A load follows when the sign-in can send requests, at once or after the settle delay, so the first frame
+          // already shows it loading.
           refreshing: of.owner.signedIn,
           failure: Option.none(),
           behind: false,
@@ -294,15 +303,18 @@ export const layer = Layer.effect(
 
     const follower = yield* FiberHandle.make<void, never>();
     /**
-     * Reloads `of`'s list for each ask, spaced; following another place stops this one. `outdated` asks for the first
-     * reload at once.
+     * Loads `of`'s list, after the settle delay when it `settles`, then reloads it for each ask, spaced. Following
+     * another place stops this one, so a workspace only passed through never loads, not even for a live event.
      */
-    const follow = (of: Place, outdated: boolean) =>
+    const follow = (of: Place, settles: boolean) =>
       FiberHandle.run(
         follower,
         Effect.gen(function* () {
+          if (settles) yield* Effect.sleep(loadPolicy.settleDelay);
           yield* Queue.clear(asks);
-          if (outdated) yield* ask(of);
+          // A load left running by an earlier visit may lack what changed since, and its events went unheard.
+          if (Option.isSome(yield* runningLoad(placeKey(of)))) yield* ask(of);
+          yield* startLoad;
           while (true) {
             yield* Queue.take(asks);
             const started = yield* Clock.currentTimeMillis;
@@ -348,7 +360,13 @@ export const layer = Layer.effect(
             }
             if (Option.isNone(next)) return;
             if (changed) yield* show(next.value);
-            else yield* update(next.value, (ready) => ({ ...ready, owner: next.value.owner }));
+            else
+              yield* update(next.value, (ready) => ({
+                ...ready,
+                owner: next.value.owner,
+                // Signed out while a switch settled, no load follows to end this.
+                refreshing: ready.refreshing && next.value.owner.signedIn,
+              }));
             const wasSignedIn = Option.exists(previous, ({ owner }) => owner.signedIn);
             const { signedIn: isSignedIn } = next.value.owner;
             if (!isSignedIn) yield* FiberHandle.clear(follower);
@@ -358,10 +376,8 @@ export const layer = Layer.effect(
               Option.isNone(yield* current)
             )
               return;
-            // A load left running by an earlier visit may lack what changed since, and its events went unheard.
-            const outdated = Option.isSome(yield* runningLoad(placeKey(next.value)));
-            yield* follow(next.value, outdated);
-            yield* startLoad;
+            // A start loads at once; a switch from another workspace waits until the person stops on this one.
+            yield* follow(next.value, changed && Option.isSome(previous));
           }),
         ),
       ),
@@ -381,6 +397,19 @@ export const layer = Layer.effect(
     return AgentList.of({
       view: SubscriptionRef.changes(view),
       refresh: joinLoad(startLoad),
+      kept: (owner, workspaces) =>
+        Effect.map(
+          Effect.filter(workspaces, (workspace) =>
+            Effect.flatMap(
+              placeOf(owner, workspace),
+              Option.match({
+                onNone: () => Effect.succeed(false),
+                onSome: (of) => Effect.map(readCopy(of), Option.isSome),
+              }),
+            ),
+          ),
+          (ids) => new Set(ids),
+        ),
     });
   }),
 );

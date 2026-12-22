@@ -27,8 +27,16 @@ const agentReply = (fields: Partial<typeof agent> = {}) =>
 
 const row = async (name: string) => within(await screen.findByTestId(`agent ${name}`));
 const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
-const choose = async (name: string) =>
-  userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
+/** Switches to the workspace `name` in the open picker, and lets the switch settle. */
+const choose = async (name: string) => {
+  await userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
+  await press(`Switch to ${name}`);
+  await phone.pass('1 second');
+};
+const switchWorkspace = async (from: string, to: string) => {
+  await press(`Workspace: ${from}. Switch workspace`);
+  await choose(to);
+};
 
 /** Refreshes by the control that shows once live updates, which never connect here, have been away for a while. */
 const refreshAgents = async () => {
@@ -36,13 +44,15 @@ const refreshAgents = async () => {
   await press('Refresh agents');
 };
 
-/** A signed-in phone showing the recorded agent. */
-const showingAgents = async (...others: ReadonlyArray<typeof home>) => {
+/** A signed-in phone showing the recorded agent, in the recorded workspace the person chose over `other`. */
+const showingAgents = async (other?: typeof home) => {
   await signedIn();
-  phone.answer(workspaces, () => json(workspacesReply.response.status, [home, ...others]));
+  phone.answer(workspaces, () =>
+    json(workspacesReply.response.status, other === undefined ? [home] : [other, home]),
+  );
   phone.answer(agents, () => agentReply());
   await phone.start();
-  if (others.length > 0) await choose(home.name);
+  if (other !== undefined) await switchWorkspace(other.name, home.name);
   await row(agent.name);
 };
 
@@ -72,8 +82,7 @@ describe('the agents', () => {
     await refreshAgents();
     await act(() => late.asked);
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
-    await press(`Workspace: ${home.name}. Switch workspace`);
-    await choose(other.name);
+    await switchWorkspace(home.name, other.name);
     await row('Other agent');
     expect(phone.waiting()).toBe(1);
 
@@ -146,8 +155,7 @@ describe('two workspaces through an outage', () => {
   const losingConnection = async () => {
     await showingAgents(other);
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
-    await press(`Workspace: ${home.name}. Switch workspace`);
-    await choose(other.name);
+    await switchWorkspace(home.name, other.name);
     await row('Other agent');
     phone.disconnect();
   };
@@ -164,7 +172,9 @@ describe('two workspaces through an outage', () => {
     expect((await row('Other agent')).getByText('Idle')).toBeOnTheScreen();
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
     await press(`Workspace: ${other.name}. Switch workspace`);
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(
+      await screen.findByText(/^You’re offline, or the server can’t be reached/),
+    ).toBeOnTheScreen();
     await choose(home.name);
     await phone.pass('5 seconds');
     expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
@@ -174,8 +184,7 @@ describe('two workspaces through an outage', () => {
   test('refresh only the one shown once connected, not the one loaded last', async () => {
     //* Given
     await losingConnection();
-    await press(`Workspace: ${other.name}. Switch workspace`);
-    await choose(home.name);
+    await switchWorkspace(other.name, home.name);
     await phone.pass('5 seconds');
     const asked: Array<string | undefined> = [];
     phone.answer(agents, (request) => {

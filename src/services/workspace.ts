@@ -122,6 +122,9 @@ const showsOwner = (shown: WorkspaceView, of: Owner): shown is Ready =>
 const find = (workspaces: ReadonlyArray<Listed>, wanted: WorkspaceId) =>
   Option.fromNullishOr(workspaces.find(({ id }) => id === wanted));
 
+/** The workspace that opens when none is chosen. */
+const firstOf = (workspaces: ReadonlyArray<Listed>) => Option.fromNullishOr(workspaces[0]);
+
 /** What a successful list changes: the workspaces kept, the choice and a workspace lost. */
 export interface Decision {
   readonly workspaces: ReadonlyArray<Listed>;
@@ -147,8 +150,8 @@ const lostName = ({ id, name, slug }: Listed, previous: ReadonlyArray<Listed>) =
 
 /**
  * The rules a successful list applies (prd-007, "Refresh and recover"). Only a complete list establishes a loss: the
- * chosen workspace is then named as lost, and a single workspace left is chosen. An incomplete list keeps the choice,
- * since it may be the entry that could not be read.
+ * chosen workspace is then named as lost. An incomplete list keeps the choice, since it may be the entry that could not
+ * be read. With nothing chosen, or the choice lost, the first readable workspace is chosen, in the server's order.
  */
 export const decide = (
   snapshot: Option.Option<Snapshot>,
@@ -166,7 +169,10 @@ export const decide = (
     return {
       workspaces: kept,
       unreadable,
-      chosen: Option.orElse(still, () => chosen),
+      chosen: still.pipe(
+        Option.orElse(() => chosen),
+        Option.orElse(() => firstOf(readable)),
+      ),
       lost: Option.none(),
     };
   }
@@ -174,15 +180,10 @@ export const decide = (
     onNone: () => [],
     onSome: ({ copy }) => copy.workspaces,
   });
-  const [only] = readable;
   return {
     workspaces: readable,
     unreadable,
-    chosen: Option.isSome(still)
-      ? still
-      : readable.length === 1 && only !== undefined
-        ? Option.some(only)
-        : Option.none(),
+    chosen: Option.orElse(still, () => firstOf(readable)),
     lost:
       Option.isSome(chosen) && Option.isNone(still)
         ? Option.some(lostName(chosen.value, previous))
@@ -196,7 +197,7 @@ export const decide = (
  * and account, so another account never sees them, and a reply for an account or server no longer shown is dropped.
  * The view is the one place that says whose they are and what is chosen: every change is one step from what it shows
  * then, and the phone's copy follows it.
- * Only a complete list removes a choice; then one workspace left is chosen at once.
+ * Only a complete list removes a choice; the first workspace left is then chosen at once.
  */
 export const layer = Layer.effect(
   WorkspaceChoice,
@@ -239,9 +240,13 @@ export const layer = Layer.effect(
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           owner: of,
+          // A list kept with no choice in it opens on its first workspace, as a loaded one does.
           snapshot: Option.map(copy, (copy) => ({
             copy,
-            chosen: Option.flatMap(choice, ({ id }) => find(copy.workspaces, id)),
+            chosen: Option.orElse(
+              Option.flatMap(choice, ({ id }) => find(copy.workspaces, id)),
+              () => firstOf(copy.workspaces),
+            ),
           })),
           lost: Option.none(),
           // A load follows at once when the sign-in can send requests, so the first frame shows it loading.

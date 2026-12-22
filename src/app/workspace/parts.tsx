@@ -1,63 +1,27 @@
 import { useAtomSet } from '@effect/atom-react';
 import { StyleSheet, View } from 'react-native';
+import type { Failure } from '../../client/failure';
 import type { WorkspaceId } from '../../client/workspaces';
-import { Control } from '../../design/control';
+import { InitialAvatar } from '../../design/avatar';
 import { DatedLine } from '../../design/dated-line';
-import { Icon } from '../../design/icon';
 import { RefreshButton } from '../../design/icon-button';
-import { ChevronRight } from '../../design/icons';
 import { Message } from '../../design/message';
 import { SelectableRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { type Copy, type Listed, sharedNames } from '../../services/workspace';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
+import { FailureNotice } from '../request-state/request-view';
 import {
-  barName,
   loadedText,
   lostText,
+  notLoadedYetText,
+  offlineList,
   refreshWorkspacesName,
   shownNowText,
-  switchText,
+  staleListTitle,
 } from './messages';
 import { dismissLost } from './view';
-
-/**
- * The chosen workspace, named in full above its content, and one tap from the list to switch (prd-007). The slug
- * shows when another workspace shares its name.
- */
-export const WorkspaceBar = ({
-  workspace,
-  shared,
-  onPress,
-}: {
-  readonly workspace: Listed;
-  readonly shared: boolean;
-  readonly onPress: () => void;
-}) => (
-  <Control
-    role="button"
-    name={barName(workspace.name, shared ? workspace.slug : undefined)}
-    onPress={onPress}
-    radius={0}
-    style={styles.bar}
-  >
-    <View style={styles.line}>
-      <View style={styles.text}>
-        <Text variant="heading" role="none">
-          {workspace.name}
-        </Text>
-        {shared ? (
-          <Text variant="subhead" color="textSecondary">
-            {workspace.slug}
-          </Text>
-        ) : null}
-      </View>
-      <Text variant="label">{switchText}</Text>
-      <Icon icon={ChevronRight} size={20} color="textSecondary" />
-    </View>
-  </Control>
-);
 
 /** When the list loaded, with the refresh control beside it as the visible alternative to pulling. */
 export const DatedRow = ({
@@ -81,34 +45,43 @@ export const DatedRow = ({
   </View>
 );
 
-/** The listed workspaces, the chosen one marked in words as well as by its check; one tap chooses. */
+/**
+ * The listed workspaces, one of them selected; a tap only moves the selection. The workspace on screen says so in
+ * words, and while the list may be out of reach, one whose agents were never loaded says that.
+ */
 export const WorkspaceRows = ({
   workspaces,
   unreadable,
-  chosen,
-  onChoose,
+  shownNow,
+  selected,
+  notLoaded,
+  onSelect,
 }: {
   readonly workspaces: ReadonlyArray<Listed>;
   /** How many entries could not be read; each shows as a placeholder after the rows. */
   readonly unreadable: number;
-  readonly chosen: WorkspaceId | undefined;
-  readonly onChoose: (id: WorkspaceId) => void;
+  readonly shownNow: WorkspaceId | undefined;
+  readonly selected: WorkspaceId | undefined;
+  readonly notLoaded: ReadonlySet<WorkspaceId>;
+  readonly onSelect: (id: WorkspaceId) => void;
 }) => {
   const shared = sharedNames(workspaces);
   return (
     <View>
-      {workspaces.map((workspace) => {
+      {workspaces.map(({ id, name, slug }) => {
         const lines = [
-          ...(shared.has(workspace.id) ? [workspace.slug] : []),
-          ...(workspace.id === chosen ? [shownNowText] : []),
+          ...(shared.has(id) ? [slug] : []),
+          ...(id === shownNow ? [shownNowText] : []),
+          ...(notLoaded.has(id) ? [notLoadedYetText] : []),
         ];
         return (
           <SelectableRow
-            key={workspace.id}
-            title={workspace.name}
+            key={id}
+            title={name}
             subtitle={lines.length === 0 ? undefined : lines.join('\n')}
-            selected={workspace.id === chosen}
-            onPress={() => onChoose(workspace.id)}
+            leading={<InitialAvatar name={name} />}
+            selected={id === selected}
+            onPress={() => onSelect(id)}
           />
         );
       })}
@@ -122,6 +95,36 @@ export const WorkspaceRows = ({
   );
 };
 
+/**
+ * Why the shown list may be out of date, once for the whole list: every workspace is on the one server (adr-014
+ * decision 6). Out of reach, it says when the list is from; the refresh control above it is the way to try again.
+ */
+export const StaleListNotice = ({
+  failure,
+  copy,
+  onTryAgain,
+  onSignInAgain,
+}: {
+  readonly failure: Failure;
+  readonly copy: Copy;
+  readonly onTryAgain: () => void;
+  readonly onSignInAgain: () => void;
+}) =>
+  failure.kind === 'unreachable' ? (
+    <Message
+      kind="warning"
+      title={offlineList.title}
+      body={offlineList.body(copy.loadedAt, Date.now())}
+    />
+  ) : (
+    <FailureNotice
+      failure={failure}
+      onTryAgain={onTryAgain}
+      onSignInAgain={onSignInAgain}
+      staleTitle={staleListTitle}
+    />
+  );
+
 /** A workspace the account lost, named once until dismissed. */
 export const LostNotice = ({ name }: { readonly name: string }) => {
   const dismiss = useAtomSet(dismissLost);
@@ -129,8 +132,6 @@ export const LostNotice = ({ name }: { readonly name: string }) => {
 };
 
 const styles = StyleSheet.create({
-  bar: { paddingVertical: space[3], marginHorizontal: -space[4], paddingHorizontal: space[4] },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   text: { flex: 1 },
   unreadable: { paddingVertical: space[3], paddingHorizontal: space[4] },
   dated: { flexDirection: 'row', alignItems: 'center', gap: space[2] },

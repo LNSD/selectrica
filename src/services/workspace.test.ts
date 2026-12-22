@@ -109,7 +109,7 @@ describe('the workspace choice', () => {
         //* Then
         const shown = yield* until(app.choice, () => true);
         expect(shown).toEqual(bobs);
-        expect(chosenIn(shown)).toEqual(Option.none());
+        expect(chosenIn(shown)).toEqual(Option.some(workspace('shared')));
         const keys = yield* (yield* KeyValueStore.KeyValueStore).keys;
         expect(keys.filter((key) => key.includes(alice.id))).toEqual([]);
       }),
@@ -338,6 +338,28 @@ describe('the workspace choice', () => {
           '{"version":1,"value":{"id":"w-1"}}',
         );
         expect(yield* store.get(`${prefix}workspaces`)).toBe(list);
+      }),
+    ),
+  );
+
+  it.live('opens a list stored with no choice on its first workspace', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const app = yield* start(() => Effect.never);
+        const { key } = Option.getOrThrow(yield* app.environments.active);
+        yield* store.set(
+          `environment/${key}/account/account-alice/workspaces`,
+          '{"version":1,"value":{"workspaces":[{"id":"w-1","name":"One","slug":"one"},{"id":"w-2","name":"Two","slug":"two"}],"unreadable":0,"loadedAt":1000}}',
+        );
+
+        //* When
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        const shown = yield* until(app.choice, (view) => view.status === 'ready');
+
+        //* Then
+        expect(chosenIn(shown)).toEqual(Option.some({ id: 'w-1', name: 'One', slug: 'one' }));
       }),
     ),
   );

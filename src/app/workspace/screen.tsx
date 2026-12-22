@@ -2,13 +2,13 @@ import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
-import { sharedNames } from '../../services/workspace';
 import { useSignOut } from '../account/sign-out';
 import { SigningOutOrGone } from '../account/signing-out';
 import { AgentsSection } from '../agents/parts';
@@ -25,21 +25,22 @@ import {
   signOutNotStarted,
   unreadableNotice,
 } from '../sign-in/messages';
+import { WorkspaceBar } from './bar';
 import {
   accountLabel,
-  chooseHeading,
   loadingWorkspacesText,
   notLoadedText,
   noWorkspace,
+  unreadableWorkspaces,
 } from './messages';
-import { DatedRow, LostNotice, WorkspaceBar, WorkspaceRows } from './parts';
+import { DatedRow, LostNotice } from './parts';
 import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
 
 /**
  * Where a signed-in start opens (prd-007, "Choose a workspace and read its agents"): the chosen workspace named above
- * its content with the switcher one tap away; the list to choose from when several are listed and none is chosen;
- * and, for an account with none, how to get access with refresh, sign-out and a change of server. The dated copy
- * shows at once, online or offline, and refreshes in the background.
+ * its agents, pinned while they scroll, with the others one tap or one swipe away; and, for an account with none, how
+ * to get access with refresh, sign-out and a change of server. The dated copy shows at once, online or offline, and
+ * refreshes in the background. The workspace list's own date, refresh and failure are the picker's.
  */
 export default function Workspace() {
   const navigation = useNavigation();
@@ -52,7 +53,34 @@ export default function Workspace() {
   const prompt = useAtomSet(openPrompt);
   const { signingOut, notStarted, onSignOut } = useSignOut();
 
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const snapshot = view?.status === 'ready' ? Option.getOrUndefined(view.snapshot) : undefined;
+  const chosen = snapshot === undefined ? undefined : Option.getOrUndefined(snapshot.chosen);
+  const refreshing = view?.status === 'ready' && snapshot !== undefined && view.refreshing;
+
+  const shownAgents =
+    AsyncResult.isSuccess(agents) && agents.value.status === 'ready' ? agents.value : undefined;
+  const busy =
+    chosen === undefined
+      ? refreshing
+      : shownAgents?.refreshing === true && Option.isSome(shownAgents.copy);
+  // The pull's own indicator answers a pull only: over a refresh the app starts, it would cover the workspace's name.
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    if (!busy) setPulled(false);
+  }, [busy]);
+
+  // Another workspace's agents start from the top.
+  const shownId = chosen?.id;
+  const scrolledFor = useRef(shownId);
+  useEffect(() => {
+    if (scrolledFor.current === shownId) return;
+    scrolledFor.current = shownId;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [shownId]);
+
   if (!AsyncResult.isSuccess(session)) return null;
   const signedIn = session.value;
   if (signedIn.status === 'none') return <Replace to="Setup" />;
@@ -65,16 +93,14 @@ export default function Workspace() {
   const onRefresh = () => refresh();
   // The screen's one refresh, by pulling or by the control beside a saved copy's date: the agents and the workspace
   // list behind the switcher.
-  const onPull = () => {
+  const onRefreshAll = () => {
     refresh();
     reloadAgents();
   };
-  const failure = Option.match(view.failure, {
-    onNone: () => null,
-    onSome: (failure) => (
-      <FailureNotice failure={failure} onTryAgain={onRefresh} onSignInAgain={() => prompt()} />
-    ),
-  });
+  const onPull = () => {
+    setPulled(true);
+    onRefreshAll();
+  };
   const sessionNotice =
     signedIn.status === 'signed-out' ? (
       <Message
@@ -94,6 +120,53 @@ export default function Workspace() {
     <NavigationRow title={accountLabel} onPress={() => navigation.navigate('Account')} />
   );
 
+  const notices =
+    sessionNotice === null && lost === null ? null : (
+      <View key="notices" style={styles.notices}>
+        {sessionNotice}
+        {lost}
+      </View>
+    );
+  const refreshControl = <RefreshControl refreshing={pulled && busy} onRefresh={onPull} />;
+
+  if (snapshot !== undefined && chosen !== undefined)
+    return (
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.chosen}
+        // The bar is inside the list, so a vertical drag that starts on it scrolls or pulls as anywhere else.
+        stickyHeaderIndices={[notices === null ? 0 : 1]}
+        refreshControl={refreshControl}
+      >
+        {notices}
+        <WorkspaceBar
+          key="bar"
+          workspaces={snapshot.copy.workspaces}
+          workspace={chosen}
+          onPress={() => navigation.navigate('SwitchWorkspace')}
+          onShow={(id) => choose(id)}
+        />
+        <View key="agents" style={styles.agents}>
+          {/* The agents' date and control are the screen's only ones; the list's own are on the picker. */}
+          <AgentsSection
+            workspace={chosen.id}
+            signedIn={signedIn.status === 'signed-in'}
+            onRefresh={onRefreshAll}
+            onSignInAgain={() => prompt()}
+          />
+          {/* Set apart, so Account never reads as the last agent. */}
+          <View style={styles.apart}>{accountRow}</View>
+        </View>
+      </ScrollView>
+    );
+
+  const failure = Option.match(view.failure, {
+    onNone: () => null,
+    onSome: (failure) => (
+      <FailureNotice failure={failure} onTryAgain={onRefresh} onSignInAgain={() => prompt()} />
+    ),
+  });
+  // No workspace to show: none kept yet, none on the server, or none this app could read.
   const content = Option.match(view.snapshot, {
     // Nothing kept yet: loading, the failure in its place or not loaded yet, never "no workspace".
     onNone: () => (
@@ -109,28 +182,8 @@ export default function Workspace() {
         {accountRow}
       </>
     ),
-    onSome: ({ copy, chosen }) => {
+    onSome: ({ copy }) => {
       const dated = <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={onRefresh} />;
-      if (Option.isSome(chosen)) {
-        const workspace = chosen.value;
-        return (
-          <>
-            <WorkspaceBar
-              workspace={workspace}
-              shared={sharedNames(copy.workspaces).has(workspace.id)}
-              onPress={() => navigation.navigate('SwitchWorkspace')}
-            />
-            {/* The agents' date and control are the screen's only ones; the list's own are on the switcher. */}
-            <AgentsSection
-              signedIn={signedIn.status === 'signed-in'}
-              onRefresh={onPull}
-              onSignInAgain={() => prompt()}
-            />
-            {/* Set apart, so Account never reads as the last agent. */}
-            <View style={styles.apart}>{accountRow}</View>
-          </>
-        );
-      }
       if (copy.workspaces.length === 0 && copy.unreadable === 0)
         return (
           <>
@@ -165,33 +218,18 @@ export default function Workspace() {
         );
       return (
         <>
-          <Text variant="heading">{chooseHeading}</Text>
+          <Text variant="heading">{unreadableWorkspaces.title}</Text>
+          <Text>{unreadableWorkspaces.body}</Text>
           {dated}
           {failure}
-          <WorkspaceRows
-            workspaces={copy.workspaces}
-            unreadable={copy.unreadable}
-            chosen={undefined}
-            onChoose={(id) => choose(id)}
-          />
           {accountRow}
         </>
       );
     },
   });
 
-  // With a workspace chosen, pulling refreshes its agents as well as the workspace list.
-  const shownAgents =
-    AsyncResult.isSuccess(agents) && agents.value.status === 'ready' ? agents.value : undefined;
-  const pulling =
-    (view.refreshing && Option.isSome(view.snapshot)) ||
-    (shownAgents?.refreshing === true && Option.isSome(shownAgents.copy));
-
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
-    >
+    <ScrollView contentContainerStyle={styles.content} refreshControl={refreshControl}>
       {sessionNotice}
       {lost}
       {content}
@@ -201,6 +239,9 @@ export default function Workspace() {
 
 const styles = StyleSheet.create({
   content: { padding: space[4], gap: space[4] },
+  chosen: { paddingBottom: space[4] },
+  notices: { padding: space[4], gap: space[4] },
+  agents: { padding: space[4], gap: space[4] },
   actions: { gap: space[3] },
   // space-8 in all: this margin over the content's space-4 gap.
   apart: { marginTop: space[8] - space[4] },

@@ -17,9 +17,9 @@ import {
   sentTo,
   signOutLabel,
 } from '../../src/app/sign-in/messages';
-import { accountLabel, chooseHeading } from '../../src/app/workspace/messages';
+import { accountLabel, barName, switchText, switchToText } from '../../src/app/workspace/messages';
 import { fresh, makeWorkspace, post, signInAs } from '../bounds/server';
-import { evidence, keep, readTree, shell, tap, typeText, waitForText } from './screen';
+import { evidence, keep, placeOf, readTree, shell, tap, typeText, waitForText } from './screen';
 import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
 
 const notACode = "That isn't a 6-digit code.";
@@ -162,7 +162,7 @@ describe('native input', () => {
       await openCodeEntry(`${server.code.slice(0, 3)} ${server.code.slice(3)}`, email);
       paste();
       shell('input keyevent KEYCODE_ENTER');
-      await waitForText(chooseHeading);
+      await placeOf(barName('Alpha'));
       keep('signed-in-by-paste');
     }),
     stepTimeout,
@@ -172,8 +172,10 @@ describe('native input', () => {
     'keeps two quick taps on one spot of Try again on that button, away from Account',
     step(async ({ whilePaused }) => {
       await whilePaused(async () => {
-        await tap('Alpha');
-        // The first load has to run out of time, as nothing answers it.
+        // Alpha opened by itself with the sign-in. Beta's first load has to run out of time, as nothing answers it.
+        await tap(switchText);
+        await tap('Beta');
+        await tap(switchToText('Beta'));
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();
         const button = boundsOf(before, tryAgainLabel);

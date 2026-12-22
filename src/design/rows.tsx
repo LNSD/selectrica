@@ -27,11 +27,14 @@ const RowText = ({ title, below }: { readonly title: string; readonly below?: Re
 export const SelectableRow = ({
   title,
   subtitle,
+  leading,
   selected,
   onPress,
 }: {
   readonly title: string;
   readonly subtitle?: string;
+  /** A decorative mark before the title, such as an avatar. */
+  readonly leading?: ReactNode;
   readonly selected: boolean;
   readonly onPress: () => void;
 }) => {
@@ -45,6 +48,7 @@ export const SelectableRow = ({
       style={[styles.row, selected ? { backgroundColor: colors.selected } : undefined]}
     >
       <View style={styles.line}>
+        {leading}
         <RowText title={title} below={subtitle} />
         {selected ? <Icon icon={Check} size={20} color="accent" /> : null}
       </View>

@@ -2,6 +2,7 @@ import { useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { StyleSheet, View } from 'react-native';
+import type { WorkspaceId } from '../../client/workspaces';
 import { Control } from '../../design/control';
 import { DatedLine } from '../../design/dated-line';
 import { radius, space } from '../../design/space';
@@ -91,10 +92,13 @@ const SavedCopyLine = ({
  * load and an empty list each look different.
  */
 export const AgentsSection = ({
+  workspace,
   signedIn,
   onRefresh,
   onSignInAgain,
 }: {
+  /** The workspace the screen names; another's agents are never shown under it, not even while a switch lands. */
+  readonly workspace: WorkspaceId;
   /** Whether a refresh can send anything. */
   readonly signedIn: boolean;
   /** The screen's one refresh, which decides what it reloads besides the agents. */
@@ -103,7 +107,7 @@ export const AgentsSection = ({
 }) => {
   const result = useAtomValue(agentsView);
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const ready = view?.status === 'ready' ? view : undefined;
+  const ready = view?.status === 'ready' && view.workspace === workspace ? view : undefined;
   const savedCopy = useSavedCopy(ready);
   if (ready === undefined) return null;
 

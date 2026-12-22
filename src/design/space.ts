@@ -10,8 +10,8 @@ export const space = {
   12: 48,
 } as const;
 
-/** Corner radii: buttons, fields and messages, then the prompt sheet. Rows have none. */
-export const radius = { control: 12, sheet: 16 } as const;
+/** Corner radii: an avatar's tile, then buttons, fields and messages, then the prompt sheet. Rows have none. */
+export const radius = { tile: 8, control: 12, sheet: 16 } as const;
 
 /** The smallest touch target on both platforms, beyond iOS's 44 and meeting Android's 48 (adr-016 decision 5). */
 export const minimumTarget = 48;
