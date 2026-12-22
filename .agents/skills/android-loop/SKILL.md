@@ -113,8 +113,9 @@ worktree has its own emulator, ports and summaries, so two can run at once. With
 
 ## Android loop in CI
 
-The `ci` workflow runs on every pull request with no Android SDK or device: the gates, both test suites and
-the bundle; the `docs` workflow checks the documents. The `android` workflow runs `android-loop --once` and is
+Every pull request is checked with no Android SDK or device: the `check` workflow runs the gates, the `test`
+workflow runs both test suites and the bundle, and the `docs` workflow checks the documents. The `ci` workflow
+only installs the dependencies, so its pass says nothing about the code. The `android` workflow runs `android-loop --once` and is
 opt-in: a maintainer starts it from the Actions tab (`workflow_dispatch`), and it never runs on a pull request, so code from a fork never
 reaches the host. It needs a self-hosted runner labelled `self-hosted, linux, x64, kvm`, on a host the
 maintainer trusts with the repository's code, with Nix, `/dev/kvm` access for the runner's user and 20 GB
