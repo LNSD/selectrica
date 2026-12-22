@@ -1,5 +1,5 @@
-import { Cause, Clock, Data, Effect, Exit, Queue, Schema } from 'effect';
-import { runJourney } from './android-journey.ts';
+import { Cause, Clock, Data, Effect, Exit, Option, Queue, Schema } from 'effect';
+import { buildApk, runJourney } from './android-journey.ts';
 import {
   just,
   type StepRunner,
@@ -9,7 +9,7 @@ import {
   timed,
 } from './android-pass.ts';
 import { runCommand } from './android-process.ts';
-import { makeTarget, type Target } from './android-target.ts';
+import { makeTarget, readTarget, type Target } from './android-target.ts';
 import { GATES, watchSources } from './watch.ts';
 
 const Options = Schema.Struct({
@@ -94,14 +94,31 @@ function pass(options: Options, target: Target, saves: Queue.Queue<void>) {
 
     const steps = Effect.gen(function* () {
       for (const gate of GATES) yield* step(gate, just([gate], 600_000).pipe(Effect.map(timed)));
+      // An unselected worktree boots x86_64. Resolve explicit or existing targets first
+      // so a physical device still gets its arm64 build.
+      const buildFirst =
+        !options.serial &&
+        !summary.firstFailure &&
+        (yield* readTarget.pipe(
+          Effect.map(Option.isNone),
+          Effect.catch(() => Effect.succeed(false)),
+        ));
+      if (buildFirst) yield* step('android-build', buildApk(summary, options.mode));
       yield* step(
         'android-target',
         Effect.gen(function* () {
           const result = yield* target.acquire;
           if (result.target) summary.target = result.target;
+          if (buildFirst && result.target?.kind === 'device') {
+            return {
+              exitCode: 3,
+              detail: 'A physical target was selected during the emulator build. Run again.',
+            };
+          }
           return result;
         }),
       );
+      if (!buildFirst) yield* step('android-build', buildApk(summary, options.mode));
       yield* runJourney(summary, options, step);
       return summary.firstFailure?.exitCode ?? 0;
     });

@@ -19,8 +19,9 @@ interface Options {
 
 const BuildRecord = Schema.Struct({
   fingerprint: Schema.NonEmptyString,
+  builtFrom: Schema.NonEmptyString,
+  origin: Schema.Literals(['built', 'reused']),
   abi: Schema.Literals(['x86_64', 'arm64-v8a']),
-  revision: Schema.NonEmptyString,
   apk: Schema.NonEmptyString,
   catalogue: Schema.Boolean,
   trace: Schema.Boolean,
@@ -79,7 +80,7 @@ function recordFailure(failure: RecordFailure): StepResult {
   return { exitCode: 8, detail: `Cannot read ${failure.path}: ${String(failure.cause)}` };
 }
 
-function build(summary: Summary, mode: string): Effect.Effect<StepResult> {
+export function buildApk(summary: Summary, mode: string): Effect.Effect<StepResult> {
   return Effect.gen(function* () {
     const abi = summary.target?.kind === 'device' ? 'arm64-v8a' : 'x86_64';
     const recordPath = `dist/android/selectrica-${mode}.json`;
@@ -105,7 +106,7 @@ function build(summary: Summary, mode: string): Effect.Effect<StepResult> {
     ) {
       summary.artifacts.apk = record.apk;
       summary.artifacts.buildRecord = recordPath;
-      return { exitCode: 0, outcome: 'reused' as const, detail: `built from ${record.revision}` };
+      return { exitCode: 0, outcome: 'reused' as const, detail: `built from ${record.builtFrom}` };
     }
 
     const result = yield* just(['android-build', mode, abi], BUILD_TIMEOUT, {
@@ -120,6 +121,13 @@ function build(summary: Summary, mode: string): Effect.Effect<StepResult> {
     }
     summary.artifacts.apk = built.value.apk;
     summary.artifacts.buildRecord = recordPath;
+    if (built.value.origin === 'reused') {
+      return {
+        exitCode: 0,
+        outcome: 'reused' as const,
+        detail: `built from ${built.value.builtFrom}`,
+      };
+    }
     return timed(result);
   }).pipe(Effect.catch((failure) => Effect.succeed(recordFailure(failure))));
 }
@@ -210,7 +218,6 @@ function catalogue(summary: Summary, options: Options, step: StepRunner) {
 
 export function runJourney(summary: Summary, options: Options, step: StepRunner) {
   return Effect.gen(function* () {
-    yield* step('android-build', build(summary, options.mode));
     if (options.flow === 'catalogue') {
       yield* catalogue(summary, options, step);
     } else {
