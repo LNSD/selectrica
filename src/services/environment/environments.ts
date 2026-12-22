@@ -1,4 +1,5 @@
 import {
+  Cause,
   Context,
   Data,
   Effect,
@@ -74,11 +75,20 @@ export class Environments extends Context.Service<
     readonly pending: Effect.Effect<Option.Option<Environment>>;
     /** Stages a replacement under a new key; an earlier staged one is discarded. The active server is untouched. */
     readonly stage: (url: string) => Effect.Effect<Environment, StorageFailure>;
-    /** Cancel or failure: removes only the staged replacement and its data. */
+    /**
+     * Cancel or failure: removes only the staged replacement and its data. It fails while data is left to remove; asked
+     * again, it goes on.
+     */
     readonly discard: Effect.Effect<void, StorageFailure>;
-    /** Makes the staged replacement active in one write, stops the old server's requests and removes its data. */
+    /**
+     * Makes the staged replacement active in one write and stops the old server's requests. It fails only when nothing
+     * changed: removing the old server's data follows, and what that leaves is removed by the next change or start.
+     */
     readonly commit: Effect.Effect<Environment, StorageFailure | NothingStaged>;
-    /** Removes the active server and everything stored under it, and stops its requests. */
+    /**
+     * Removes the active server and everything stored under it, and stops its requests. It fails while data is left to
+     * remove; asked again, it goes on.
+     */
     readonly forget: Effect.Effect<void, StorageFailure>;
     /**
      * Saves a new sign-in on a server: the secret first, then its reference; the previous secret is then removed
@@ -162,7 +172,8 @@ const retiringWith = (current: Index, environment: Option.Option<Environment>) =
 /**
  * Reads the stored index, finishes any cleanup a restart interrupted, discards orphaned secrets (decisions 1 and 9)
  * and points `Server` at the active server. A staged replacement survives the restart so its sign-in can resume
- * (decision 8).
+ * (decision 8). Only an index that cannot be read fails the start: nothing is then known of the servers, and starting
+ * with none would replace them. Cleanup that fails waits for the next change or start.
  */
 export const layer = Layer.effect(
   Environments,
@@ -176,8 +187,21 @@ export const layer = Layer.effect(
       Option.getOrElse(yield* indexRecord.get(indexKey), () => emptyIndex),
     );
 
+    // The stored index and the one in memory change together: an interruption waits until both have.
     const save = (next: Index) =>
-      Effect.andThen(indexRecord.set(indexKey, next), Ref.set(index, next));
+      Effect.uninterruptible(Effect.andThen(indexRecord.set(indexKey, next), Ref.set(index, next)));
+
+    // Moves the client with the index, so an interruption never leaves it on a server that is no longer active.
+    // The move closes the previous server's scope, which interrupts its requests (adr-004 decision 6).
+    const saveAndMove = (next: Index, url: string) =>
+      Effect.uninterruptible(Effect.andThen(save(next), server.change(url)));
+
+    // Cleanup that a change already made, or a start, does not depend on. Its failure is recorded and fails neither;
+    // what is left is still listed, or is still an orphan, so the next change or start tries again.
+    const orPostpone = (cleanup: Effect.Effect<void, StorageFailure | SecretFailure>) =>
+      cleanup.pipe(
+        Effect.catch((failure) => Effect.logWarning('cleanup postponed', Cause.fail(failure))),
+      );
 
     const clear = (stamp: Stamp) => {
       const prefix = stampPrefix(stamp);
@@ -186,8 +210,7 @@ export const layer = Layer.effect(
         .pipe(Effect.mapError(storageFailure), storageSpan('storage.clear', prefix));
     };
 
-    // Removes every secret no active or staged sign-in refers to. A protected store that fails is left alone; the
-    // next start tries again.
+    // Removes every secret no active or staged sign-in refers to.
     const discardOrphans = Effect.gen(function* () {
       const current = yield* Ref.get(index);
       const kept: Array<SecretName> = [];
@@ -198,20 +221,21 @@ export const layer = Layer.effect(
         if (Option.isSome(reference)) kept.push({ environment: key, signIn: reference.value.id });
       }
       yield* credentials.removeSecretsExcept(kept);
-    }).pipe(Effect.catchTag('SecretFailure', () => Effect.void));
+    });
 
-    // Removes retired keys' data, then drops them from the index. The index is written last, so an interruption
-    // leaves them listed and the next start finishes the job. Their secrets are orphans by then.
+    // Removes retired keys' secrets, which are orphans by now, then their data, then drops them from the index. The
+    // index is written last, so an interruption leaves them listed and the next start finishes the job. It fails
+    // while a retired key still holds data.
     const cleanUp = Effect.gen(function* () {
+      yield* orPostpone(discardOrphans);
       const current = yield* Ref.get(index);
       if (current.retiring.length > 0) {
         for (const key of current.retiring) yield* clearEnvironment(store, key);
         yield* save({ ...current, retiring: [] });
       }
-      yield* discardOrphans;
     });
 
-    yield* cleanUp;
+    yield* orPostpone(cleanUp);
     const startedOn = (yield* Ref.get(index)).active;
     if (Option.isSome(startedOn)) yield* server.change(startedOn.value.url);
 
@@ -232,19 +256,19 @@ export const layer = Layer.effect(
               pending: Option.some(environment),
               retiring: retiringWith(current, current.pending),
             });
-            yield* cleanUp;
+            yield* orPostpone(cleanUp);
             return environment;
           }),
         ),
       discard: lock.withPermits(1)(
         Effect.gen(function* () {
           const current = yield* Ref.get(index);
-          if (Option.isNone(current.pending)) return;
-          yield* save({
-            ...current,
-            pending: Option.none(),
-            retiring: retiringWith(current, current.pending),
-          });
+          if (Option.isSome(current.pending))
+            yield* save({
+              ...current,
+              pending: Option.none(),
+              retiring: retiringWith(current, current.pending),
+            });
           yield* cleanUp;
         }),
       ),
@@ -254,28 +278,31 @@ export const layer = Layer.effect(
           if (Option.isNone(current.pending)) return yield* new NothingStaged();
           const next = current.pending.value;
           // The one write that switches servers: the replacement becomes active and the old key is retired.
-          yield* save({
-            active: Option.some(next),
-            pending: Option.none(),
-            retiring: retiringWith(current, current.active),
-          });
-          // Closes the old server's scope, which interrupts its requests (adr-004 decision 6).
-          yield* server.change(next.url);
-          yield* cleanUp;
+          yield* saveAndMove(
+            {
+              active: Option.some(next),
+              pending: Option.none(),
+              retiring: retiringWith(current, current.active),
+            },
+            next.url,
+          );
+          yield* orPostpone(cleanUp);
           return next;
         }),
       ),
       forget: lock.withPermits(1)(
         Effect.gen(function* () {
           const current = yield* Ref.get(index);
-          if (Option.isNone(current.active)) return;
-          yield* save({
-            ...current,
-            active: Option.none(),
-            retiring: retiringWith(current, current.active),
-          });
-          // Closes the forgotten server's scope and points the client where a fresh start would.
-          yield* server.change(cloudUrl);
+          // The client then points where a fresh start would.
+          if (Option.isSome(current.active))
+            yield* saveAndMove(
+              {
+                ...current,
+                active: Option.none(),
+                retiring: retiringWith(current, current.active),
+              },
+              cloudUrl,
+            );
           yield* cleanUp;
         }),
       ),
@@ -286,7 +313,7 @@ export const layer = Layer.effect(
             const id = yield* randomHex;
             yield* credentials.setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
-            yield* discardOrphans;
+            yield* orPostpone(discardOrphans);
             return Option.some(id);
           }),
         ),

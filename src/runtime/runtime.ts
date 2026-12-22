@@ -8,6 +8,7 @@ import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
 import * as Environments from '../services/environment/environments';
+import type { StorageFailure } from '../services/environment/record';
 import type { SecretStore } from '../services/environment/secrets';
 import * as Session from '../services/session';
 import * as WorkspaceChoice from '../services/workspace';
@@ -43,14 +44,22 @@ export const appServices = (
   client: Layer.Layer<AppClient>,
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
-): Layer.Layer<AppServices> =>
-  Layer.merge(AgentList.layer, PhoneEvents.layer).pipe(
+): Layer.Layer<AppServices> => {
+  // The type names the one failure a start can have, which `StartupGate` tells the person: another must not join it
+  // unseen.
+  const services: Layer.Layer<AppServices, StorageFailure> = Layer.merge(
+    AgentList.layer,
+    PhoneEvents.layer,
+  ).pipe(
     Layer.provideMerge(WorkspaceChoice.layer),
     Layer.provideMerge(Session.layer),
     Layer.provideMerge(Environments.layer),
     Layer.provideMerge(Layer.mergeAll(client, store, secrets, Trace.layer)),
-    Layer.orDie,
   );
+  // `StartupGate` alone answers it, by starting again. The screens below it run once this has started, so none of
+  // their atoms carries the failure in its type.
+  return Layer.orDie(services);
+};
 
 /**
  * The one runtime every screen's client call runs on, built once per atom registry (adr-004 decision 24). It is

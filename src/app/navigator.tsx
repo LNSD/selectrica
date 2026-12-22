@@ -35,6 +35,7 @@ import { WelcomeScreen as Setup } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
 import SignIn from './sign-in/screen';
+import { StartupGate } from './startup-gate';
 import { ScreenEdgesReport, Toasts } from './toasts';
 import Workspace from './workspace/screen';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
@@ -179,7 +180,9 @@ export const NavigationRoot = ({
     <ThemeProvider>
       <ClientProvider>
         <Toasts>
-          <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
+          <StartupGate>
+            <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
+          </StartupGate>
         </Toasts>
       </ClientProvider>
     </ThemeProvider>
