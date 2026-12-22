@@ -75,6 +75,7 @@ function pass(options: Options, target: Target, saves: Queue.Queue<void>) {
           );
           return;
         }
+        // android-trial reads the start of the android-target step from this line.
         console.log(`android-loop: ${name}`);
         const before = yield* Clock.currentTimeMillis;
         const result = yield* run;
@@ -119,6 +120,7 @@ function pass(options: Options, target: Target, saves: Queue.Queue<void>) {
           const where = failed
             ? ` at ${failed.step} (${failed.detail ?? `exit ${failed.exitCode}`})`
             : '';
+          // android-trial reads the end of the pass from this line.
           console.log(
             `android-loop: ${summary.status}${where} in ${summary.durationMs} ms; summary: ${file}`,
           );
