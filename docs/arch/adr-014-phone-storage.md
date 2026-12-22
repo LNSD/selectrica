@@ -1,6 +1,6 @@
 ---
 name: "adr-014-phone-storage"
-description: "Protect credentials and isolate offline copies through sign-in, server changes and upgrades. Load when storing or clearing phone data."
+description: "Protect credentials and isolate offline copies through sign-in, server changes and upgrades. Load when storing or clearing phone data, or relying on the single active server."
 type: "adr"
 status: "proposed"
 ---
@@ -35,7 +35,29 @@ The implementation and server evidence remain open.
 
 ### Server and account changes
 
-6. Keep one active server. Separate app settings and the first-connection flag from server data.
+6. Keep at most one server active at any moment, with one connection to it and at most one sign-in.
+   An active server may have no sign-in, as after signing out. This is an invariant of the whole
+   app, and other decisions and screens may rely on it. Separate app settings and the
+   first-connection flag from server data.
+
+   - Connection here means the link to the server, not the live connection of adr-004 decision 18,
+     which is opened for one workspace. Losing that one does not make a workspace unreachable.
+   - Every workspace the app lists belongs to the active server. The list, its order and the chosen
+     workspace belong to that server and one account on it, as decision 10 stores them. Another
+     account never inherits them.
+   - Being reachable or not is a state of the server, never of one workspace. As far as the
+     connection goes, workspaces differ only in what the phone holds of them. Losing access to a
+     workspace is a change in what the sign-in can access, not in the connection.
+   - A replacement server stays pending through its checks and sign-in until decision 8 commits it.
+     A failed check of a pending server says nothing about whether the active one is reachable.
+     Withdrawing a token from a server being forgotten or retired does not keep that server active.
+   - Loading an image from another host without the credential is not a second server connection.
+     Whether the app does so is not decided here.
+   - The workspace switching design relies on this for a single offline message covering the whole
+     list, and for one order to step through, wrap around and take the first workspace from. The
+     designs of the app-wide connection status and of the screen that explains it rely on it to
+     describe one server.
+   - Allowing several active servers would reopen those designs as well as storage.
 7. Send a credential only to its issuer. Server checks are anonymous.
 8. Stage a replacement under a separate key. Resume its sign-in after interruption. Cancel or
    failure discards only pending data. On success atomically commit the sign-in, switch the active
