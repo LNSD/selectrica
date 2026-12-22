@@ -122,6 +122,8 @@ const UNLEASED: Unleased = { type: 'unleased', protocol: PROTOCOL_VERSION };
 export const makeDeviceRuns = (poke: Effect.Effect<unknown>) => {
   const waiting: WaitingRun[] = [];
   const active = new Map<string, ActiveRun>();
+  /** The worktrees of runs whose own emulator is ready and that have yet to ask for their turn, by request ID. */
+  const expected = new Map<string, string>();
 
   const reservation = () => [...active.values()].find(({ record }) => record.exclusive)?.record;
 
@@ -228,7 +230,8 @@ export const makeDeviceRuns = (poke: Effect.Effect<unknown>) => {
     Effect.gen(function* () {
       for (const next of [...waiting]) {
         if (reservation()) return;
-        if (next.exclusive && (active.size > 0 || host.booting.length > 0)) return;
+        const busy = active.size + host.booting.length + expected.size > 0;
+        if (next.exclusive && busy) return;
         const { worktree } = next.request;
         const leaseId = host.leaseOf(worktree, next.serial);
         if (leaseId || !isEmulator(next.serial)) {
@@ -249,7 +252,10 @@ export const makeDeviceRuns = (poke: Effect.Effect<unknown>) => {
         command,
         worktree,
       }));
-      const boots = host.booting.map((worktree) => ({ command: 'start' as const, worktree }));
+      const boots = [...host.booting, ...expected.values()].map((worktree) => ({
+        command: 'start' as const,
+        worktree,
+      }));
       const timings: WaitingNews['behind'][number][] = [];
       for (const caller of waiting) {
         const { command, worktree } = caller.request;
@@ -307,9 +313,16 @@ export const makeDeviceRuns = (poke: Effect.Effect<unknown>) => {
         yield* Metric.update(runsActive, active.size);
       }),
 
+    /** Keeps the place of a run while it goes from its own emulator to `ask`. A later timing would slip in between. */
+    expect: ({ requestId, worktree }: Request) =>
+      Effect.sync(() => {
+        expected.set(requestId, worktree);
+      }),
+
     /** Puts a run in line, or gives it back the turn it has. False when its processes are not what it says. */
     ask: (request: Request, asked: Use, tell: Tell) =>
       Effect.gen(function* () {
+        expected.delete(request.requestId);
         const own = active.get(request.requestId);
         if (own) {
           own.tell = tell;
@@ -358,6 +371,7 @@ export const makeDeviceRuns = (poke: Effect.Effect<unknown>) => {
 
     disconnected: (request: Request) =>
       Effect.gen(function* () {
+        expected.delete(request.requestId);
         if (leave(request.requestId)) yield* Effect.logInfo('run left the queue');
         yield* poke;
       }),

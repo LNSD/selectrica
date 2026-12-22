@@ -688,10 +688,16 @@ adb := "timeout --foreground -k 2 30 adb"
 adb_probe := "timeout --foreground -k 2 10 adb"
 adb_transfer := "timeout --foreground -k 2 120 adb"
 
+# Every adb call runs through `timeout`. The one that finds no ADB server starts it, and that server outlives the
+# recipe with all it inherits: a serial lock it kept would refuse that serial to every worktree.
+adb_inherits_nothing := '''
+timeout() { command timeout "$@" 3>&- 7>&-; }
+'''
+
 # Hold the serial lock through the entire journey, including evidence collection.
 # Journey recipes call _android-install while they already hold this lock.
 # `lockSerial` in packages/android-runner/src/provide-device.ts takes the same lock for the self-hosted suite: change both.
-android_lock := '''
+android_lock := adb_inherits_nothing + '''
 lock_root="${XDG_RUNTIME_DIR:-/tmp}/selectrica-android-ports"
 mkdir -p "$lock_root" || exit 8
 key=$(printf '%s' "$serial" | sha256sum | cut -d ' ' -f 1)
@@ -725,6 +731,7 @@ _android-install SERIAL MODE:
     # Refuses, and changes nothing on the device, when the target is not one ready device,
     # when the APK is missing, altered or built from other source, or when installing would
     # need the app's data erased. It never uninstalls or clears data.
+    {{adb_inherits_nothing}}
     serial="{{SERIAL}}"
     out={{ANDROID_ARTIFACTS}}
     apk="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.apk"

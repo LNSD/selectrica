@@ -114,7 +114,7 @@ therefore fails when it cannot reach the daemon or speaks another protocol versi
 Every other command, one on a physical device included, says so on stderr and runs without it. A lease ends:
 
 - with `android-stop`, or when the emulator exits;
-- when the start that asked for it fails or is killed before the emulator is ready;
+- when the start that asked for it, or the command that ran the start, fails or is killed before the emulator is ready;
 - when the `android-loop` that started the emulator is gone, unless it ran with `--keep-target`;
 - when the journey, suite or profile that leased the emulator for itself ends or is killed;
 - when its worktree is deleted.
