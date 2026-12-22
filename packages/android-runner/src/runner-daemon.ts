@@ -103,9 +103,16 @@ const makeHandler = (
           case 'booting':
             yield* confirm(yield* scheduler.booting(opening, message));
             break;
-          case 'ready':
+          case 'ready': {
+            // A loop asks for a turn with each journey, at its own time. Any other run boots an emulator to use it now.
+            const run = [...running.values()].find(
+              ({ runId, command }) =>
+                runId === opening.runId && command !== 'start' && command !== 'loop',
+            );
+            if (run) yield* scheduler.runs.expect(run);
             yield* confirm(yield* scheduler.ready(opening));
             break;
+          }
           case 'use': {
             const known = yield* scheduler.runs.ask(opening, message, lines.send);
             if (known) break;

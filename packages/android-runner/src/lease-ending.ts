@@ -106,6 +106,12 @@ const flag = (stop: NonNullable<Lease['stop']>, waitsFor: string) =>
     );
   });
 
+/** Signals a process that still runs. Checked right before: a PID alone could name another process by now. */
+const signal = (target: ProcessId, name: NodeJS.Signals) =>
+  Effect.try(() => {
+    if (isRunning(target)) process.kill(target.pid, name);
+  }).pipe(Effect.ignore);
+
 /** Stops the emulator of a lease that is ending, one signal at a time with growing pauses. */
 const stopEmulator = (stop: NonNullable<Lease['stop']>, emulator: ProcessId) =>
   Effect.gen(function* () {
@@ -113,7 +119,7 @@ const stopEmulator = (stop: NonNullable<Lease['stop']>, emulator: ProcessId) =>
     if (stop.attempts >= STOP_ATTEMPTS) return yield* flag(stop, 'emulator');
     stop.attempts += 1;
     stop.nextAttemptAt = Date.now() + 1000 * 2 ** (stop.attempts - 1);
-    const signal = stop.attempts <= 2 ? 'SIGTERM' : 'SIGKILL';
+    const name = stop.attempts <= 2 ? 'SIGTERM' : 'SIGKILL';
     if (stop.attempts > 1) {
       yield* Metric.update(stopRetries, 1);
       yield* Effect.logWarning('retry').pipe(
@@ -121,14 +127,11 @@ const stopEmulator = (stop: NonNullable<Lease['stop']>, emulator: ProcessId) =>
           step: 'stop',
           attempt: stop.attempts,
           reason: 'emulator still running',
-          signal,
+          signal: name,
         }),
       );
     }
-    // Checked again right before the signal: a PID alone could name another process by now.
-    yield* Effect.try(() => {
-      if (isRunning(emulator)) process.kill(emulator.pid, signal);
-    }).pipe(Effect.ignore);
+    yield* signal(emulator, name);
   });
 
 /** Compares a lease with the host and takes the next step towards its end, if it has to end. */
@@ -137,9 +140,14 @@ export const observe = (lease: Lease, stopRequested: boolean, keeper: Keeper) =>
     const { stage, worktree, launcher, emulator } = lease.record;
     if (emulator && isLive(lease)) lease.usage = usageOf(emulator) ?? lease.usage;
     switch (stage.name) {
-      case 'starting':
-        if (!isRunning(stage.client)) yield* release(lease, 'client lost');
+      case 'starting': {
+        const ownerLost = stage.owner && !isRunning(stage.owner);
+        if (isRunning(stage.client) && !ownerLost) break;
+        yield* release(lease, ownerLost ? 'owner lost' : 'client lost');
+        // Without this it would boot a second time, or go on waiting for another worktree's baseline.
+        yield* signal(launcher, 'SIGTERM');
         break;
+      }
       case 'held':
         if (!isLive(lease)) {
           // The runs end first here too: the emulator's port may go to nobody else while they live.

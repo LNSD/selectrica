@@ -207,11 +207,13 @@ ensure_baseline() {
 
   if ! flock -x -n 7; then
     say "waiting for another worktree that builds or copies the baseline"
-    if ((SECONDS >= limit)) || ! flock -x -w $((limit - SECONDS)) 7; then
+    # In short waits: bash acts on a signal only between two commands.
+    until flock -x -w 1 7; do
+      ((SECONDS < limit)) && continue
       say "the baseline is still locked; this start goes on without it"
       exec 7>&-
       return 1
-    fi
+    done
   fi
   if baseline_is_current; then
     exec 7>&-
