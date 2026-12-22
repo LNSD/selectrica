@@ -3,6 +3,7 @@ import { Effect, Option } from 'effect';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { type Capabilities, capabilityNames, readCapabilities } from '../../client/capabilities';
 import { Server } from '../../client/server';
+import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { appRuntime } from '../../runtime/runtime';
 import { capabilityLabels, supportedText, tooOldText } from '../request-state/messages';
@@ -26,7 +27,7 @@ const Content = ({
   readonly url: string;
   readonly capabilities: Capabilities;
 }) => (
-  <View style={{ gap: 12 }}>
+  <View style={{ gap: space[3] }}>
     <Text>Server: {url}</Text>
     <Text>Version: {Option.getOrElse(capabilities.serverVersion, () => 'not reported')}</Text>
     {capabilityNames.map((name) => (
@@ -44,7 +45,7 @@ const ServerCheck = () => {
   const gate = useRefreshGate(result, refresh);
   return (
     <ScrollView
-      contentContainerStyle={{ padding: 16 }}
+      contentContainerStyle={{ padding: space[4] }}
       refreshControl={
         <RefreshControl refreshing={isRefreshing(result)} onRefresh={gate.refreshUnlessWaiting} />
       }
