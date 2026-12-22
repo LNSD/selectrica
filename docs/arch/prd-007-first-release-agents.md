@@ -77,6 +77,13 @@ Ship compatible updates without reinstalling. When a new build is necessary, lin
 Keep the session, workspace, copies and unfinished address or email across restarts and both upgrade
 paths. Never save a sign-in code.
 
+### Speed and size
+
+Open fast enough for a check-in of a few seconds, and stay light to download and update. Hold both to
+committed budgets, the launch time and the size of the app's JavaScript, kept in `perf-budgets.json`
+at the repository root. A change that breaks one is refused until it is fixed or the budget is raised
+with a stated reason.
+
 ### What can wait
 
 This release is read-only. Manual and foreground refresh cover the check-in, so leave live connections,
@@ -97,6 +104,8 @@ live indicators, editing agents and managing multiple active servers for later.
   icons, neutral surfaces and sparse selectrica red (`#f43c29`) accents. Colour alone never carries meaning.
 - **Upgrade.** Test both upgrade paths over an existing installation, including an interrupted sign-in.
   Verify the retained state and the notice for an incompatible build.
+- **Stay fast and light.** Make a change that slows the cold launch past its budget, or grows the
+  JavaScript past its budget, and run the launch profile and the bundle size check. Each fails its command.
 - **Release.** Rehearse a revision without publishing. Publish updates only from stable semantic-version
   tags on main. Upload the first build automatically to internal testing only. Stop dependent steps on
   check, version or upload failure. Report the revision, tag, delivery outcomes and recovery step.

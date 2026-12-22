@@ -1,13 +1,14 @@
 // The app against a disposable self-hosted Multica server, on this worktree's Android emulator: setup and sign-in with
 // a pasted token at the largest text size, the sign-in prompt after a refused credential, the workspace list end to
-// end (prd-003 SC-002, the self-hosted half), `GET /api/config` from a default build (adr-004 DEF-003) and the request
-// states, each read from the screen. Started by hand with `just android-self-hosted`; it needs the Android shell, a
-// booted emulator (`just android-start`), a debug build of this source (`just android-build debug`) and Podman. With
+// end (prd-003 SC-002, the self-hosted half), `GET /api/config` from a default build (adr-004 DEF-003), the request
+// states, each read from the screen, and the frame timing of a scroll through a long workspace list, report-only.
+// Started by hand with `just android-self-hosted`; it needs the Android shell, a booted emulator
+// (`just android-start`), a debug build of this source (`just android-build debug`) and Podman. With
 // SELECTRICA_SPOKEN=1, which `just android-self-hosted-spoken` sets, it also turns TalkBack on after sign-in and checks
 // what it speaks for the request states (SC-007, NFR-003). Each check leaves its evidence in a new directory under
-// .android-target/run/self-hosted/: the screen, the server's config reply, and in a spoken run what TalkBack spoke.
-// The first step that fails also leaves failure-* files there, the steps after it are skipped, and a screen
-// UIAutomator cannot read is reported as a device failure, never as text that did not appear.
+// .android-target/run/self-hosted/: the screen, the server's config reply, the scroll's frames.json, and in a spoken
+// run what TalkBack spoke. The first step that fails also leaves failure-* files there, the steps after it are
+// skipped, and a screen UIAutomator cannot read is reported as a device failure, never as text that did not appear.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -639,6 +640,62 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
       keep('switched-largest');
       shell('settings put system font_scale 1.0');
       if (spokenChecks) await startTalkBack();
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'reports the frame timing of a scripted scroll through a long workspace list, report-only',
+    step(async () => {
+      if (!server) throw new Error('no server');
+      // The scroll is plain touches; a spoken run leaves it out rather than turn TalkBack off again.
+      if (spokenChecks) return;
+      for (let index = 1; index <= 40; index++)
+        await makeWorkspace(server.url, `Scroll workspace ${index}`, 'scroll', signIn);
+      pullToRefresh();
+      await waitForText(workspaceName);
+      await tap(switchText);
+      await waitForText(closeLabel);
+      const [width, height] = (/(\d+)x(\d+)/.exec(shell('wm size')) ?? []).slice(1).map(Number);
+      const [top, bottom] = [Math.round(height * 0.3), Math.round(height * 0.8)];
+      // Counts only the frames of the scroll: five flings down the list, then five back up.
+      shell(`dumpsys gfxinfo ${appId} reset`);
+      for (const [from, to] of [...Array(5).fill([bottom, top]), ...Array(5).fill([top, bottom])]) {
+        shell(`input swipe ${width / 2} ${from} ${width / 2} ${to} 250`);
+        await sleep(700);
+      }
+      const stats = shell(`dumpsys gfxinfo ${appId}`);
+      const count = (label: string) => {
+        const match = new RegExp(`${label}: (\\d+)`).exec(stats);
+        return match ? Number(match[1]) : null;
+      };
+      // Frozen as Android vitals counts it: a frame that took 700 ms or more, from the frame-time histogram.
+      const frozen = () => {
+        const histogram = /^HISTOGRAM: (.*)$/m.exec(stats);
+        if (!histogram) return null;
+        return [...histogram[1].matchAll(/(\d+)ms=(\d+)/g)]
+          .filter(([, ms]) => Number(ms) >= 700)
+          .reduce((sum, [, , frames]) => sum + Number(frames), 0);
+      };
+      // A debug build on the emulator, bundled by Metro: a diagnostic, never a measurement of the app's speed.
+      const frames = {
+        workload:
+          'workspace list in the switcher, 40 more workspaces than earlier steps made, 5 flings down and 5 up (input swipe, 250 ms)',
+        kind: 'diagnostic',
+        target: target.ANDROID_TARGET_KIND,
+        mode: 'debug',
+        totalFrames: count('Total frames rendered'),
+        slowFrames: count('Janky frames'),
+        frozenFrames: frozen(),
+      };
+      writeFileSync(join(evidence, 'frames.json'), `${JSON.stringify(frames, null, 2)}\n`);
+      writeFileSync(join(evidence, 'frames-gfxinfo.txt'), stats);
+      console.log(
+        `frames (diagnostic): ${frames.totalFrames} rendered, ${frames.slowFrames} slow, ${frames.frozenFrames} frozen`,
+      );
+      keep('scrolled');
+      await tap(closeLabel);
+      await waitForText(workspaceName);
     }),
     setupTimeout,
   );
