@@ -24,21 +24,24 @@ export const paths = {
   /** What Node prints when the daemon cannot start or crashes. */
   crashes: join(stateDir, 'daemon-stderr.log'),
   events: join(stateDir, 'events.jsonl'),
+  leases: join(stateDir, 'leases'),
 } as const;
 
 export const MAX_LOG_BYTES = 2 * 1024 * 1024;
 export const ROTATED_LOGS = 5;
 const STALE_ROTATION_MS = 10_000;
 
-/** Creates the state directory, and refuses one that another user could reach. Throws. */
-export function ensureStateDir() {
-  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
-  const found = lstatSync(stateDir);
+/** Creates a directory for this user alone, and refuses one that another user could reach. Throws. */
+export function ensurePrivateDir(path: string) {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const found = lstatSync(path);
   if (!found.isDirectory() || found.uid !== userInfo().uid) {
-    throw new Error(`${stateDir} is not a directory of this user`);
+    throw new Error(`${path} is not a directory of this user`);
   }
-  if ((found.mode & 0o077) !== 0) chmodSync(stateDir, 0o700);
+  if ((found.mode & 0o077) !== 0) chmodSync(path, 0o700);
 }
+
+export const ensureStateDir = () => ensurePrivateDir(stateDir);
 
 function sizeOf(path: string) {
   return statSync(path, { throwIfNoEntry: false })?.size ?? 0;

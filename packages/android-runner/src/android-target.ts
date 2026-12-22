@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { Data, Effect, Option, Schema } from 'effect';
+import { Data, Deferred, Effect, Option, Schema } from 'effect';
 import { runCommand } from './android-process.ts';
+import {
+  EXIT_WAIT_LIMIT,
+  GRANTED_LINE,
+  LEASE_OWNER_PID,
+  WAITING_LINE,
+  waitLimitMs,
+} from './launcher-channel.ts';
 
 const targetFile = '.android-target/target.env';
 // Older targets omit the owner. Bash printf %q writes an empty owner as two quotes.
@@ -83,6 +90,31 @@ function problem(error: TargetReadFailed | InvalidTarget) {
   return `invalid ${targetFile}; inspect this worktree's target before restarting it`;
 }
 
+/** A minute more than the wait limit, so that android-start reports that limit itself. */
+const WAIT_MARGIN_MS = 60_000;
+
+/** Times a start without its wait in line, which has a limit of its own. The time starts anew at the grant. */
+const makeStartDeadline = (bootMs: number) =>
+  Effect.gen(function* () {
+    const queued = yield* Deferred.make<void>();
+    const granted = yield* Deferred.make<void>();
+    let output = '';
+    return {
+      onOutput: (chunk: string) => {
+        output += chunk;
+        if (output.includes(WAITING_LINE)) Deferred.doneUnsafe(queued, Effect.void);
+        if (output.includes(GRANTED_LINE)) Deferred.doneUnsafe(granted, Effect.void);
+      },
+      deadline: Effect.gen(function* () {
+        const inLine = yield* Effect.timeoutOption(Deferred.await(queued), bootMs);
+        if (Option.isNone(inLine)) return;
+        const waitMs = (waitLimitMs() ?? 0) + WAIT_MARGIN_MS;
+        const served = yield* Effect.timeoutOption(Deferred.await(granted), waitMs);
+        if (Option.isSome(served)) yield* Effect.sleep(bootMs);
+      }),
+    };
+  });
+
 // One scope covers the entire watch session. Register cleanup before starting, since
 // android-start publishes the target before boot completes and can be interrupted there.
 export const makeTarget = (wanted: string, keep: boolean) =>
@@ -137,10 +169,15 @@ export const makeTarget = (wanted: string, keep: boolean) =>
       }
       ready = false;
       const args = wanted ? ['android-start', wanted] : ['android-start'];
+      const limit = yield* makeStartDeadline(wanted ? 45_000 : 3 * seconds * 1000 + 330_000);
       const start = yield* runCommand('just', args, {
-        timeoutMs: wanted ? 45_000 : 3 * seconds * 1000 + 330_000,
-        env,
+        ...limit,
+        // An emulator to keep belongs to the worktree. Any other goes back if this loop is killed.
+        env: keep ? env : { ...env, [LEASE_OWNER_PID]: String(process.pid) },
       });
+      if (start.exitCode === EXIT_WAIT_LIMIT) {
+        return unavailable('no emulator capacity within the wait limit; see above');
+      }
       if (start.exitCode !== 0) {
         return unavailable(
           start.timedOut ? 'android-start timed out' : 'android-start failed; see above',

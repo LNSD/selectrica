@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Runs one Android command and records it with the shared daemon. This file imports nothing outside
-// Node but types: when the client cannot even load, the command still runs on the launcher.
+// Node but types: when the client cannot even load, the launcher still runs. It can do everything but start an
+// emulator, which takes a lease.
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
+import type { Duplex } from 'node:stream';
 import type { Command } from './runner-protocol.ts';
 
 const LAUNCHERS = {
@@ -24,12 +26,17 @@ const [program, ...fixed] = LAUNCHERS[name];
 let launched: Promise<number> | undefined;
 
 // At most one launch, whatever the client does before or after it.
-const launch = (env: Record<string, string>) => {
+const run = (env: Record<string, string>, serve?: (channel: Duplex) => void) => {
   launched ??= new Promise((resolve) => {
+    // Only a target's launcher talks to its client. The loop runs commands that each have their own.
+    const talks = serve !== undefined && name !== 'loop';
     const child = spawn(program, [...fixed, ...args], {
-      stdio: 'inherit',
-      env: { ...process.env, ...env },
+      stdio: ['inherit', 'inherit', 'inherit', ...(talks ? (['pipe'] as const) : [])],
+      env: { ...process.env, ...env, ANDROID_LEASE_CHANNEL: talks ? '3' : '' },
     });
+    const channel = child.stdio[3];
+    // The channel is a socket, which Node types as either of its directions.
+    if (channel && 'write' in channel && 'read' in channel) serve?.(channel as Duplex);
     // A terminal signals the whole group, so the launcher already has these: wait for its cleanup.
     for (const signal of ['SIGINT', 'SIGQUIT', 'SIGHUP'] as const) process.on(signal, () => {});
     // This one is usually sent to a single process.
@@ -47,8 +54,8 @@ const launch = (env: Record<string, string>) => {
 
 try {
   const { recordRequest } = await import('./android-request.ts');
-  await recordRequest(name, launch);
+  await recordRequest(name, { run, needsLease: name === 'start' && args.join('') === '' });
 } catch (error) {
   console.error(`android-runner: this run is not recorded: ${String(error)}`);
 }
-process.exit(await launch({}));
+process.exit(await run({}));

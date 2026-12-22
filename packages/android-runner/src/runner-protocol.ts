@@ -3,13 +3,14 @@ import { Cause, Data, Effect, Queue, Schema } from 'effect';
 import type { PHASES } from './android-phases.ts';
 
 /** Raise it when a message changes shape. A daemon and a client of two versions never cooperate. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 const MAX_LINE_BYTES = 64 * 1024;
 
 const protocol = Schema.Literal(PROTOCOL_VERSION);
-const Uuid = Schema.String.check(Schema.isUUID(4));
-const Milliseconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const Uuid = Schema.String.check(Schema.isUUID(4));
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Milliseconds = Count;
 const shortText = (pattern: RegExp) => Schema.String.check(Schema.isPattern(pattern));
 
 export const COMMANDS = ['start', 'status', 'stop', 'loop'] as const;
@@ -25,6 +26,14 @@ export const Correlation = Schema.Struct({
   revision: shortText(/^([0-9a-f]{40}|unknown)$/),
 });
 export type Correlation = typeof Correlation.Type;
+/** Only the fields of the correlation, out of a value that holds more. */
+export const correlationOf = ({ runId, requestId, host, worktree, revision }: Correlation) => ({
+  runId,
+  requestId,
+  host,
+  worktree,
+  revision,
+});
 
 const Target = shortText(/^[\w.:-]{1,128}$/);
 
@@ -34,6 +43,13 @@ export const PhaseTotals = Schema.Struct({
   execution: Milliseconds,
   cleanup: Milliseconds,
 } satisfies Record<(typeof PHASES)[number], typeof Milliseconds>);
+
+/** The steps the runner repeats on its own. A client reports how often it did, by step. */
+export const RETRIED = ['daemon', 'port', 'boot', 'stop'] as const;
+export const Retried = Schema.Literals(RETRIED);
+export type Retried = typeof Retried.Type;
+const RetryCounts = Schema.Record(Retried, Count);
+export type RetryCounts = typeof RetryCounts.Type;
 
 const Hello = Schema.Struct({
   type: Schema.Literal('hello'),
@@ -48,12 +64,43 @@ export const Finish = Schema.Struct({
   protocol,
   exitCode: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
   phases: PhaseTotals,
+  retries: RetryCounts,
   target: Schema.optionalKey(Target),
+  /** An `android-stop` that ended this worktree's own target. */
+  released: Schema.Boolean,
 });
+const Pid = Schema.Int.check(Schema.isGreaterThan(1));
+/**
+ * Asks for an emulator. The same request ID is the same request: sent again after a lost connection, it keeps the
+ * lease it had or its place by `waitedMs`, the time it has waited so far.
+ */
+const Acquire = Schema.Struct({
+  type: Schema.Literal('acquire'),
+  protocol,
+  waitedMs: Milliseconds,
+  clientPid: Pid,
+  launcherPid: Pid,
+  /** The process the emulator belongs to once it is ready. Without one it belongs to the worktree. */
+  ownerPid: Schema.optionalKey(Pid),
+});
+export type Acquire = typeof Acquire.Type;
+const Booting = Schema.Struct({
+  type: Schema.Literal('booting'),
+  protocol,
+  pid: Pid,
+  serial: Target,
+  attempt: Schema.Int,
+});
+export type Booting = typeof Booting.Type;
+/** The emulator has booted. Once this is recorded, the lease outlives the command that asked for it. */
+const Ready = Schema.Struct({ type: Schema.Literal('ready'), protocol });
+export type Finish = typeof Finish.Type;
 const StatusQuery = Schema.Struct({ type: Schema.Literal('status'), protocol });
 
-/** What a connection may open with. A `finish` is only valid after a `hello`. */
+/** What a connection may open with. */
 export const Opening = Schema.Union([Hello, StatusQuery]);
+/** What may follow a `hello`. */
+export const Following = Schema.Union([Acquire, Booting, Ready, Finish]);
 
 /** The part of a first message that every version keeps, so two versions can name each other. */
 export const Envelope = Schema.Struct({ type: Schema.String, protocol: Schema.Int });
@@ -69,7 +116,57 @@ const Welcome = Schema.Struct({
   daemonId: Uuid,
   daemonPid: Schema.Int,
 });
+/** Answers every message of a request that asks for nothing. */
 const Recorded = Schema.Struct({ type: Schema.Literal('recorded'), protocol });
+
+/** What takes up one place of the limit. */
+const Holder = Schema.Struct({
+  worktree: Schema.String,
+  managed: Schema.Boolean,
+  pid: Schema.optionalKey(Schema.Int),
+  target: Schema.optionalKey(Schema.String),
+});
+export type Holder = typeof Holder.Type;
+const Queued = Schema.Struct({
+  type: Schema.Literal('queued'),
+  protocol,
+  place: Schema.Int,
+  limit: Schema.Int,
+  holders: Schema.Array(Holder),
+});
+export type Queued = typeof Queued.Type;
+const Granted = Schema.Struct({
+  type: Schema.Literal('granted'),
+  protocol,
+  leaseId: Uuid,
+  slot: Schema.Int,
+});
+export type Granted = typeof Granted.Type;
+/** The worktree already has an emulator, so it gets no second one. */
+const Occupied = Schema.Struct({
+  type: Schema.Literal('occupied'),
+  protocol,
+  pid: Schema.optionalKey(Schema.Int),
+});
+export type Occupied = typeof Occupied.Type;
+
+const LeaseState = Schema.Struct({
+  ...Correlation.fields,
+  leaseId: Uuid,
+  stage: Schema.String,
+  grantedAt: Schema.String,
+  target: Schema.optionalKey(Schema.String),
+  emulatorPid: Schema.optionalKey(Schema.Int),
+  ownerPid: Schema.optionalKey(Schema.Int),
+  emulatorLog: Schema.String,
+  evidence: Schema.String,
+  bootMs: Schema.optionalKey(Schema.Number),
+  cpuMs: Schema.optionalKey(Schema.Number),
+  peakMemoryBytes: Schema.optionalKey(Schema.Number),
+  /** Set when stopping could not be confirmed. The capacity stays counted as used. */
+  unconfirmed: Schema.Boolean,
+});
+export type LeaseState = typeof LeaseState.Type;
 
 const MetricValue = Schema.Struct({
   name: Schema.String,
@@ -89,13 +186,28 @@ export const DaemonState = Schema.Struct({
   active: Schema.Array(
     Schema.Struct({ command: Command, startedAt: Schema.String, ...Correlation.fields }),
   ),
+  emulatorLimit: Schema.Int,
+  staggerBoots: Schema.Boolean,
+  queue: Schema.Array(Schema.Struct({ ...Correlation.fields, waitedMs: Schema.Number })),
+  leases: Schema.Array(LeaseState),
+  /** What counts against the limit without a lease, such as the emulator of an older worktree. */
+  unmanaged: Schema.Array(Holder),
   metrics: Schema.Array(MetricValue),
 });
 export type DaemonState = typeof DaemonState.Type;
 
-export const Reply = Schema.Union([Welcome, Recorded, DaemonState, Rejected, Incompatible]);
+export const Reply = Schema.Union([
+  Welcome,
+  Queued,
+  Granted,
+  Occupied,
+  Recorded,
+  DaemonState,
+  Rejected,
+  Incompatible,
+]);
 export type Reply = typeof Reply.Type;
-type Message = typeof Opening.Type | typeof Finish.Type | Reply;
+type Message = typeof Opening.Type | typeof Following.Type | Reply;
 
 export class ConnectionClosed extends Data.TaggedError('ConnectionClosed') {}
 export class InvalidMessage extends Data.TaggedError('InvalidMessage')<{
