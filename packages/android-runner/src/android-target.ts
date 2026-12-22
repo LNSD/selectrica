@@ -26,7 +26,7 @@ const decodeTarget = Schema.decodeUnknownEffect(TargetEnv, { errors: 'all' });
 class TargetReadFailed extends Data.TaggedError('TargetReadFailed')<{ readonly cause: unknown }> {}
 class InvalidTarget extends Data.TaggedError('InvalidTarget')<{ readonly cause: unknown }> {}
 
-const readTarget = Effect.gen(function* () {
+export const readTarget = Effect.gen(function* () {
   const contents = yield* Effect.tryPromise({
     try: (signal) => readFile(targetFile, { encoding: 'utf8', signal }),
     catch: (cause) => new TargetReadFailed({ cause }),

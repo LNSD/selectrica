@@ -35,7 +35,13 @@ function stopGroup(pid: number) {
 export function runCommand(
   command: string,
   args: readonly string[],
-  options: { timeoutMs: number; env?: Record<string, string>; quiet?: boolean },
+  options: {
+    timeoutMs: number;
+    env?: Record<string, string>;
+    quiet?: boolean;
+    cwd?: string;
+    onOutput?: (chunk: string) => void;
+  },
 ): Effect.Effect<Run> {
   return Effect.suspend(() => {
     let stdout = '';
@@ -46,6 +52,7 @@ export function runCommand(
       };
       try {
         const child = spawn(command, args, {
+          cwd: options.cwd,
           detached: true,
           stdio: ['ignore', 'pipe', 'inherit'],
           env: { ...process.env, ...options.env },
@@ -53,6 +60,7 @@ export function runCommand(
         child.stdout.setEncoding('utf8');
         child.stdout.on('data', (chunk: string) => {
           stdout += chunk;
+          options.onOutput?.(chunk);
           if (!options.quiet) process.stdout.write(chunk);
         });
         child.once('error', failedToStart);

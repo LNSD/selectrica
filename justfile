@@ -1125,25 +1125,39 @@ _android-profile-target MODE CALLER:
     echo "$env_file"
 
 
+# Runs an Android command through the client of the shared android-runner-daemon, which records it
+ANDROID_COMMAND := "packages/android-runner/src/android-command.ts"
+
 # Run the gates, then the journey on this worktree's target; on every save, or once with --once (Android shell)
 [group: 'android']
 android-loop *FLAGS:
-    node .agents/skills/code-test/scripts/android-loop.ts {{FLAGS}}
+    node {{ANDROID_COMMAND}} loop {{FLAGS}}
 
 # Boot this worktree's headless emulator, or select the physical device SERIAL (Android shell)
 [group: 'android']
 android-start SERIAL="":
-    @just _android-target start {{SERIAL}}
+    @node {{ANDROID_COMMAND}} start {{SERIAL}}
 
 # Report this worktree's target, its ADB state and boot readiness (Android shell)
 [group: 'android']
 android-status:
-    @just _android-target status
+    @node {{ANDROID_COMMAND}} status
 
 # Stop this worktree's emulator, or release its physical device, and free its ports (Android shell)
 [group: 'android']
 android-stop:
-    @just _android-target stop
+    @node {{ANDROID_COMMAND}} stop
+
+# Report the android-runner-daemon's state and its last EVENTS events, without starting one
+[group: 'android']
+android-diagnostics EVENTS="20":
+    @node packages/android-runner/src/android-diagnostics.ts {{EVENTS}}
+
+# Launch one Android job per worktree at once and record time, pressure and leftovers: --job <worktree>=<scenario> (Android shell)
+[group: 'android']
+[positional-arguments]
+android-trial *FLAGS:
+    @node packages/android-runner/src/android-trial.ts "$@"
 
 # The target lifecycle behind android-start, android-status and android-stop.
 [private]
@@ -1191,6 +1205,12 @@ _android-target ACTION SERIAL="":
     # The ADB state of one serial: device, unauthorized, offline, or absent.
     adb_state() {
       {{adb_probe}} devices | awk -v s="$1" '$1 == s { print $2; found = 1 } END { if (!found) print "absent" }'
+    }
+
+    # Tells the client that runs this launcher which phase the command enters. Never fails the command.
+    phase() {
+      [[ -n "${ANDROID_PHASE_FILE:-}" ]] || return 0
+      { printf '%s %s %s\n' "${EPOCHREALTIME/[.,]/}" "$1" "${2:-}" >>"$ANDROID_PHASE_FILE"; } 2>/dev/null || true
     }
 
     is_alive() { [[ -n "$1" ]] && kill -0 "$1" 2>/dev/null; }
@@ -1342,6 +1362,7 @@ _android-target ACTION SERIAL="":
       esac
       metro=$(reserve_free_port 8090 8189 1) || die "no free Metro port in 8090-8189"
       write_target "$serial" device "" "" "$metro"
+      phase execution
       echo "selected device $serial (metro port $metro); it is not wiped and android-stop leaves it running"
     }
 
@@ -1383,7 +1404,11 @@ _android-target ACTION SERIAL="":
         owner=$(cat "$slot" 2>/dev/null || true)
         if ! is_alive "$owner"; then break; fi
       done
-      if is_alive "$owner"; then die "both emulator slots are busy" "retry when a journey finishes"; fi
+      if is_alive "$owner"; then
+        phase waiting "slots held by pids $(cat "$LOCK_ROOT/slot-1") and $(cat "$LOCK_ROOT/slot-2")"
+        # android-trial counts a refused caller by this text.
+        die "both emulator slots are busy" "retry when a journey finishes"
+      fi
 
       for attempt in 1 2; do
         ANDROID_AVD_HOME="$AVD_HOME" setsid emulator -avd "$AVD_NAME" -port "$port" 6>&- 8>&- \
@@ -1393,8 +1418,11 @@ _android-target ACTION SERIAL="":
         write_target "emulator-$port" emulator "$port" "$pid" "$metro"
         echo "$pid" >"$slot"
         flock -u 8
+        phase boot "attempt $attempt"
+        # android-trial reads when a boot starts and ends from this line and "is booted" below.
         echo "booting emulator-$port (attempt $attempt, pid $pid, up to ${BOOT_TIMEOUT}s)"
         if wait_for_boot "emulator-$port" "$pid"; then
+          phase execution
           echo "emulator-$port is booted"
           return 0
         fi
@@ -1416,6 +1444,7 @@ _android-target ACTION SERIAL="":
       local exit_status=$?
       trap - EXIT INT TERM
       if [[ $exit_status != 0 ]]; then
+        phase cleanup
         stop_target >/dev/null 2>&1
       fi
       exit "$exit_status"

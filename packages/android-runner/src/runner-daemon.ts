@@ -1,0 +1,239 @@
+// The daemon's entry point. Only runner-client starts it, under flock: holding the lock is what makes it the
+// one daemon of this user, and what lets it treat a socket file it finds as left behind.
+import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
+import { createServer, type Server, type Socket } from 'node:net';
+import { hostname } from 'node:os';
+import { Data, Effect, Exit, FiberSet, Metric, Option, Queue, Tracer } from 'effect';
+import { PHASES } from './android-phases.ts';
+import { DAEMON_STARTED, DAEMON_STOPPED, eventLog } from './runner-log.ts';
+import {
+  type Command,
+  type Correlation,
+  decodeLine,
+  Envelope,
+  Finish,
+  type MetricValue,
+  Opening,
+  openLines,
+  PROTOCOL_VERSION,
+} from './runner-protocol.ts';
+import { ensureStateDir, paths } from './runner-state.ts';
+
+const IDLE_LIMIT = '10 minutes';
+
+class ListenFailed extends Data.TaggedError('ListenFailed')<{ readonly cause: unknown }> {}
+
+const requests = Metric.counter('android_requests_total', { incremental: true });
+const active = Metric.gauge('android_requests_active');
+const phases = Metric.histogram('android_phase_seconds', {
+  boundaries: [1, 5, 15, 30, 60, 120, 300, 600],
+});
+const refused = Metric.counter('android_connections_refused_total', { incremental: true });
+
+const metricValues = Effect.map(Metric.snapshot, (snapshots) =>
+  snapshots.flatMap((metric): MetricValue[] => {
+    const { id: name, attributes: labels = {} } = metric;
+    switch (metric.type) {
+      case 'Counter':
+        return [{ name, labels, values: { count: Number(metric.state.count) } }];
+      case 'Gauge':
+        return [{ name, labels, values: { value: Number(metric.state.value) } }];
+      case 'Histogram': {
+        const { count, min, max, sum } = metric.state;
+        return [{ name, labels, values: { count, min, max, sum } }];
+      }
+      default:
+        return [];
+    }
+  }),
+);
+
+interface Active extends Correlation {
+  readonly command: Command;
+  readonly startedAt: string;
+}
+
+const [worktree = 'unknown', revision = 'unknown'] = process.argv.slice(2);
+const daemonId = randomUUID();
+const startedAt = new Date().toISOString();
+
+type Lines = Effect.Success<ReturnType<typeof openLines>>;
+
+const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) => {
+  const serve = (lines: Lines, opening: Active) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.gen(function* () {
+          running.set(opening.requestId, opening);
+          yield* Metric.update(active, running.size);
+        }),
+        () =>
+          Effect.gen(function* () {
+            running.delete(opening.requestId);
+            yield* Metric.update(active, running.size);
+            yield* Queue.offer(settled, undefined);
+          }),
+      );
+      yield* Effect.logInfo('request accepted');
+      yield* lines.send({
+        type: 'welcome',
+        protocol: PROTOCOL_VERSION,
+        daemonId,
+        daemonPid: process.pid,
+      });
+      const finish = yield* Effect.flatMap(lines.next, (line) => decodeLine(Finish, line)).pipe(
+        Effect.map(Option.some),
+        Effect.catchTag('ConnectionClosed', () => Effect.succeed(Option.none())),
+      );
+      const outcome = Option.match(finish, {
+        onNone: () => 'lost',
+        onSome: ({ exitCode }) => (exitCode === 0 ? 'passed' : 'failed'),
+      });
+      yield* Metric.update(
+        Metric.withAttributes(requests, { command: opening.command, outcome }),
+        1,
+      );
+      yield* Effect.annotateCurrentSpan('outcome', outcome);
+      if (Option.isNone(finish)) {
+        yield* Effect.logWarning('client lost before its request ended');
+        return;
+      }
+      const { exitCode, phases: spent, target } = finish.value;
+      for (const phase of PHASES) {
+        if (spent[phase] === 0) continue;
+        yield* Metric.update(Metric.withAttributes(phases, { phase }), spent[phase] / 1000);
+      }
+      yield* Effect.logInfo('request ended').pipe(
+        Effect.annotateLogs({
+          outcome,
+          exitCode,
+          ...Object.fromEntries(PHASES.map((phase) => [`${phase}Ms`, spent[phase]])),
+          ...(target ? { target } : {}),
+        }),
+      );
+      yield* lines.send({ type: 'recorded', protocol: PROTOCOL_VERSION });
+    }).pipe(Effect.scoped);
+
+  const answer = (lines: Lines) =>
+    Effect.gen(function* () {
+      const line = yield* lines.next;
+      const envelope = yield* decodeLine(Envelope, line);
+      if (envelope.protocol !== PROTOCOL_VERSION) {
+        yield* Metric.update(Metric.withAttributes(refused, { reason: 'incompatible' }), 1);
+        yield* Effect.logWarning('incompatible client refused').pipe(
+          Effect.annotateLogs({ protocol: PROTOCOL_VERSION, clientProtocol: envelope.protocol }),
+        );
+        yield* lines.send({ type: 'incompatible', protocol: PROTOCOL_VERSION });
+        return;
+      }
+      const opening = yield* decodeLine(Opening, line);
+      if (opening.type === 'status') {
+        yield* lines.send({
+          type: 'state',
+          protocol: PROTOCOL_VERSION,
+          daemonId,
+          daemonPid: process.pid,
+          worktree,
+          revision,
+          startedAt,
+          active: [...running.values()],
+          metrics: yield* metricValues,
+        });
+        return;
+      }
+      const { type: _type, protocol: _protocol, trace, span, ...request } = opening;
+      const fields = { ...request, daemonId };
+      yield* serve(lines, { ...request, startedAt: new Date().toISOString() }).pipe(
+        Effect.withSpan('request', {
+          attributes: fields,
+          parent: Tracer.externalSpan({ traceId: trace, spanId: span }),
+        }),
+        Effect.annotateLogs(fields),
+      );
+    });
+
+  return (socket: Socket) =>
+    Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Effect.sync(() => socket.destroySoon()));
+      const lines = yield* openLines(socket);
+      yield* answer(lines).pipe(
+        Effect.catchTag('InvalidMessage', () =>
+          Effect.gen(function* () {
+            yield* Metric.update(Metric.withAttributes(refused, { reason: 'invalid' }), 1);
+            yield* Effect.logWarning('invalid message refused');
+            yield* lines.send({ type: 'rejected', protocol: PROTOCOL_VERSION });
+          }),
+        ),
+        Effect.catchTag('ConnectionClosed', () => Effect.void),
+      );
+    }).pipe(Effect.scoped);
+};
+
+const listen = Effect.acquireRelease(
+  Effect.callback<Server, ListenFailed>((resume) => {
+    const server = createServer();
+    server.once('error', (cause) => resume(Effect.fail(new ListenFailed({ cause }))));
+    server.listen(paths.socket, () => resume(Effect.succeed(server)));
+  }),
+  // Closing also removes the socket file.
+  (server) => Effect.sync(() => server.close()),
+);
+
+const stopSignal = Effect.callback<string>((resume) => {
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+    process.once(signal, () => resume(Effect.succeed(`signal ${signal}`)));
+  }
+});
+
+const main = Effect.gen(function* () {
+  ensureStateDir();
+  if (existsSync(paths.socket)) {
+    rmSync(paths.socket);
+    yield* Effect.logWarning('stale socket replaced: the previous daemon did not shut down');
+  }
+  const running = new Map<string, Active>();
+  const settled = yield* Queue.sliding<void>(1);
+  const reason = yield* Effect.gen(function* () {
+    const server = yield* listen;
+    const run = yield* FiberSet.makeRuntime();
+    const handle = makeHandler(running, settled);
+    server.on('connection', (socket) => run(handle(socket)));
+    yield* Effect.logInfo(DAEMON_STARTED);
+
+    // Only a request that ends restarts the idle time. Refused clients and diagnostics do not, so an
+    // outdated daemon cannot be kept alive by the clients it turns away.
+    const idle = Effect.gen(function* () {
+      while (true) {
+        const ended = yield* Queue.take(settled).pipe(Effect.timeoutOption(IDLE_LIMIT));
+        if (Option.isNone(ended) && running.size === 0) return `idle for ${IDLE_LIMIT}`;
+      }
+    });
+    return yield* Effect.raceFirst(idle, stopSignal);
+  }).pipe(
+    Effect.scoped,
+    Effect.onError(() =>
+      Effect.logError(DAEMON_STOPPED).pipe(Effect.annotateLogs({ reason: 'failure' })),
+    ),
+  );
+  yield* Effect.logInfo(DAEMON_STOPPED).pipe(
+    Effect.annotateLogs({ reason, metrics: JSON.stringify(yield* metricValues) }),
+  );
+});
+
+// Files and the socket are created for this user alone.
+process.umask(0o077);
+const exit = await Effect.runPromiseExit(
+  main.pipe(
+    Effect.annotateLogs({
+      host: hostname(),
+      worktree,
+      revision,
+      daemonId,
+      protocol: PROTOCOL_VERSION,
+    }),
+    Effect.provide(eventLog('daemon')),
+  ),
+);
+if (Exit.isFailure(exit)) console.error(exit.cause);
+process.exit(Exit.isSuccess(exit) ? 0 : 1);
