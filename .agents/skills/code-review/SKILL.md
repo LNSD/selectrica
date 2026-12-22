@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Deep review of the working branch — rule compliance, bugs, regressions, security, soundness. Use before opening a PR, or when a change needs scrutiny beyond /code-rules-check.
+description: Review a change for design and type safety across callers, rule compliance, bugs, regressions and security. Use before opening a PR or when a change needs scrutiny beyond /code-rules-check.
 ---
 
 # Code Review
@@ -31,14 +31,26 @@ Review for security vulnerabilities:
 - A type escape (`any`, `as`, `@ts-expect-error`, a non-null `!`) that hides an unchecked value
 - For code on a trust boundary (an HTTP response, a deep link, persisted state), check it against the boundary rules that `/code-rules` selects
 
-### 2. Principles Violations
+### 2. Design and Type Safety
 
-The `principle-*` documents are the design rules, and the `/code-rules` catalog states each one in full — work
-from the catalog rather than a list here, which would cover a subset and go stale on the next edit.
+Start the compliance pass in §6 once. Independently challenge the design across the boundaries between
+review groups. Pick a changed contract and trace a real caller through its success and failure paths.
+What does that caller assume, where is the assumption established, and can it expire before use?
 
-Judge the change against all of them. Read a full principle document when you need to *argue* a finding: the
-examples and the Pragmatism Caveat are what separate a violation from a deliberate, documented exception, and
-a principle finding that ignores the caveat will be rejected.
+- For changed types, compare what a caller can construct with what the implementation handles. Follow
+  inferred types through wrappers and defaults. Look for an illegal call that passes today's signature
+  and a legal call that a proposed fix would accidentally exclude. For a negative type test, verify
+  the adjacent valid call and check that the expected error comes from the intended argument. A
+  misspelled name can also satisfy an error expectation.
+- For stateful work, trace an interruption, late result or failed refresh where relevant. Check the
+  lifetime of the owner, what remains visible offline and what happens to pending input.
+- For an extension, challenge the peer comparison from §6. Would the same caller need a different
+  setup, cleanup or recovery path? Trace the difference to a requirement or show the extra work it
+  imposes. Check that the proposed alignment preserves genuine differences in ownership or behavior.
+
+Use the evidence to challenge the compliance results, including passes. Report a design risk outside
+the written rules only with a concrete failure or maintenance consequence. A hypothetical feature
+alone is insufficient.
 
 ### 3. Potential Bugs
 
@@ -67,13 +79,13 @@ Verify backwards compatibility is maintained:
 
 ### 6. Code Rules Compliance
 
-Run `/code-rules-check`, forcing its fan-out path regardless of diff size: one agent per rule group, spawned
-in a single message, each applying its documents' `## Checklist` items to the diff. That skill owns the
-procedure — which documents govern a change, how groups are derived, and the report format. Do not restate
-its rules here; they change when `docs/code/` changes.
+Run `/code-rules-check` at review depth. Request one reviewer per group in parallel regardless of diff
+size when available. Apply the same procedure inline for any remaining groups. That skill owns selection,
+checklists, exceptions and coverage reporting.
 
-A finding in this dimension is a rule violation with a document behind it. Anything a reviewer notices that no
-document states belongs in the dimensions above and below, not here.
+Reconcile the group reports with the caller traces from §2. Resolve disagreements against the actual
+declaration, caller and governing rule. Report unresolved evidence gaps explicitly. Present each defect
+once, with its supporting rules, and include the consolidated coverage in the final review.
 
 ### 7. Testing
 
@@ -159,7 +171,7 @@ Always run the pattern violation review (section 6) as part of every code review
 
 Sections are ordered by priority — review from top to bottom:
 1. **Security concerns** (§1, highest priority)
-2. **Principles violations** (§2)
+2. **Design and type safety** (§2)
 3. **Potential bugs** and **unchecked failures** (§3–4)
 4. **Backwards compatibility** (§5)
 5. **Code rule violations** (§6)

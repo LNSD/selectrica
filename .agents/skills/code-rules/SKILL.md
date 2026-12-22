@@ -44,7 +44,7 @@ Match the task against the trigger clauses, then:
   match to `ts-effect-schema-decode` loads `ts-effect-schema` first. Skip missing ancestors such as
   `ts` and `ts-effect`. The matched document and its base chain count as one selection.
 - **Expect two to four selections.** One is common. A selection includes its matched document and its base
-  chain. More than four means the task is unscoped, or you are matching topics instead of triggers.
+  chain. If more match, check the scope again. Keep every independently applicable rule.
 - **Break ties by specificity**: a document scoped to the package or directory being changed over a global
   one, where the frontmatter says which is which.
 - **Read nothing adjacent.** If no trigger matches, say so: a gap in the code rules is worth reporting.
@@ -54,10 +54,13 @@ already in context.
 
 ## 3. Code rules that apply to all design work
 
-The `principle-*` code rules govern every change, even when no trigger matches.
-Treat their catalog `description`s as the principles themselves and design against every one. Read
-a full principle document only to argue one: to justify a decision, settle a disagreement, or cite it in a
-review. Asked for the principles, read them all and summarise.
+The `principle-*` code rules govern every change, even when no trigger matches. They are outside the
+selection count above. Use every catalog description during design. Read the full document for a
+decision it governs, including its checklist and Pragmatism Caveat, before choosing a representation
+or justifying an exception. Asked for the principles, read them all and summarise.
+
+For review, follow `/code-rules-check`. Its mandatory checklist pass applies even when the catalog
+suggests no problem.
 
 ## 4. Applying
 

@@ -1,6 +1,6 @@
 ---
 name: "principle-single-responsibility"
-description: "Single Responsibility — one module or service, one reason to change; split it when it touches several external systems, when its functions partition into groups over disjoint state, or when it mixes effects with pure computation, and extract the pure part. Load when designing services or modules, splitting a module, or reviewing a unit that both performs I/O and transforms data"
+description: "Single Responsibility — give each unit one reason to change. Separate independently changing boundaries, disjoint state and pure decisions from effects. Keep ordering and recovery for one invariant under one owner. Load when designing services or modules, splitting a module, or reviewing code that mixes policy and I/O"
 type: "principle"
 scope: "global"
 ---
@@ -9,18 +9,38 @@ scope: "global"
 
 ## Rule
 
-A module or service owns one responsibility. Split when any of these observable signals is present:
+A module, service, hook or component owns one responsibility. Look for independent changes using
+these signals.
 
 1. **Multiple external systems**: the functions touch several distinct outside worlds (the network, the
-   phone's storage, the clock, the navigation stack). Each boundary is its own concern. Three is a strong
-   signal; two warrants a split when they change independently.
+   phone's storage, the clock, the navigation stack). Ask which policy would have to be rewritten
+   if just one adapter changed. Separate that policy from the adapter.
 2. **Disjoint state access**: the functions partition into groups that touch non-overlapping sets of state.
-   The groups are separate services sharing a constructor by coincidence.
-3. **Mixed effects and transformation**: the same unit both performs effects (send a request, read storage)
-   and does pure computation (decoding, grouping, formatting). Extract the pure part — it is the part worth
-   unit testing, and effects make that harder.
+   List the state each operation reads and writes. Groups that share only a constructor and have
+   independent lifetimes can move apart. Check for shared ordering constraints first.
+3. **Mixed effects and transformation.** If testing a grouping rule or a retry deadline requires a
+   server or clock, extract the decision as a plain function. Calling a decoder at the boundary or
+   forwarding its result can stay with the read. The signal is an independently changing policy.
 
-When a signal fires, split into focused units and compose them.
+Name the decision each unit owns. Ask which code would change if the retry policy changed, then ask
+the same question about the clock, the rendering and the transport. If those answers point to the
+same function for independent reasons, separate the decisions. Start with a private function that
+takes values and returns a decision. A new service needs a responsibility of its own.
+
+A coordinator owns sequencing, cancellation and publication of a consistent result. Keep the lock,
+commit order and recovery for one invariant under that owner. Delegate independent calculations and
+operations without handing each collaborator a copy of the sequencing rules.
+
+Use the smallest split that isolates the decision.
+
+| Signal | First extraction | What stays together |
+|---|---|---|
+| Changing a deadline comparison requires rendering a screen | A pure decision taking the deadline and current time | The hook reads the clock on tap and updates the notice |
+| Changing one input method requires editing another method's validation | The method's fields and submission logic | The parent selects the method and handles successful completion |
+| Changing a storage key requires changing replacement policy | A private key or record operation | The coordinator orders writes, handles failure and publishes the result |
+
+Check the result by tracing a failure at the boundary. If callers now have to remember which writes
+to undo or in what order to call the extracted operations, return that sequence to a single owner.
 
 ## Examples
 
@@ -102,6 +122,20 @@ const loadThread = (api: CommentsApi, issue: IssueId): Effect.Effect<ReadonlyArr
   api.list(issue).pipe(Effect.map(groupThreads))
 ```
 
+3. **Separate time from the decision**
+
+A retry becomes available at its deadline. The caller reads the clock when the person taps.
+
+```ts
+// ❌ Bad — checking equality at the deadline requires controlling the global clock.
+const retryAllowed = (deadline: number) => Date.now() >= deadline;
+```
+
+```ts
+// ✅ Good — the caller supplies the time and a plain test can exercise the exact boundary.
+const retryAllowed = (deadline: number, now: number) => now >= deadline;
+```
+
 ## Why It Matters
 
 A unit with one responsibility has one reason to change. A storage layer changing its format cannot break the
@@ -127,10 +161,11 @@ wrong.
 
 Before committing code, verify:
 
-- [ ] Each module or service can be described in one sentence without "and"
+- [ ] Two independent changes can be traced to separate decisions, even if they live in one file
 - [ ] No unit both performs effects and holds a non-trivial pure algorithm — the algorithm is a plain function
-- [ ] A service's operations share one cohesive set of state, not two groups over disjoint state
-- [ ] A change to one concern (requests, storage, presentation) touches one module
+- [ ] Operations over disjoint state have separate owners or share a named lifetime or invariant
+- [ ] A policy change leaves unrelated adapters and presentation logic unchanged
+- [ ] A failure between steps leaves one coordinator responsible for ordering, recovery and publication
 - [ ] Deliberate co-location of concerns is explained in a comment at the declaration
 
 ## References
