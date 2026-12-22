@@ -14,6 +14,7 @@ import type { Failure } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
+import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
 import { awayLimit, type Owner, WorkspaceChoice } from './workspace';
 
@@ -46,7 +47,7 @@ const copyKey = 'agents';
 /** Whose agents are shown: an account on a server, and the workspace chosen there. */
 interface Place {
   readonly owner: Owner;
-  readonly workspace: string;
+  readonly workspace: WorkspaceId;
 }
 
 /** A place's identity: its server, account and workspace. */
@@ -67,7 +68,7 @@ export type AgentsView =
   | { readonly status: 'none' }
   | {
       readonly status: 'ready';
-      readonly workspace: string;
+      readonly workspace: WorkspaceId;
       readonly copy: Option.Option<Copy>;
       readonly refreshing: boolean;
       readonly failure: Option.Option<Failure>;

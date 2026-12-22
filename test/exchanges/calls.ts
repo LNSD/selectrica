@@ -7,7 +7,7 @@ import { Credential } from '../../src/client/credential';
 import { Server } from '../../src/client/server';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
 import { deleteToken, listTokens } from '../../src/client/tokens';
-import { readWorkspaces } from '../../src/client/workspaces';
+import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
 import type { RouteCalls } from './check';
 
 /** The email and code the sign-in calls are built with; the stored exchange keeps neither. */
@@ -39,5 +39,5 @@ export const calls: RouteCalls = {
   tokens: underCredential(listTokens),
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
   // The workspace the exchange was recorded in, as the app names the chosen one.
-  agents: (exchange) => readAgents(exchange.inputs.workspace ?? ''),
+  agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
 };

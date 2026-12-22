@@ -10,17 +10,17 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
+import type { AccountId } from '../client/account';
 import type { Failure } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
-import { readWorkspaces, type Workspace } from '../client/workspaces';
-import { Environments } from './environment/environments';
-import type { EnvironmentKey } from './environment/record';
+import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
+import { type AccountOwner, Environments } from './environment/environments';
 import { Session } from './session';
 
 /** A workspace as the phone keeps it: its server-issued ID, and the name and slug that tell it apart. */
-const Listed = Schema.Struct({ id: Schema.String, name: Schema.String, slug: Schema.String });
+const Listed = Schema.Struct({ id: WorkspaceId, name: Schema.String, slug: Schema.String });
 export type Listed = typeof Listed.Type;
 
 /**
@@ -36,7 +36,7 @@ const Copy = Schema.Struct({
 export type Copy = typeof Copy.Type;
 
 /** The workspace chosen on this phone, by ID, since names can change or coincide (adr-014 decision 10). */
-const Choice = Schema.Struct({ id: Schema.String });
+const Choice = Schema.Struct({ id: WorkspaceId });
 
 const copyKey = 'workspaces';
 const choiceKey = 'workspace/chosen';
@@ -71,16 +71,14 @@ export class WorkspaceChoice extends Context.Service<
     /** Loads the list again; while one load runs, asking again starts no other. */
     readonly refresh: Effect.Effect<void>;
     /** Chooses a workspace of the shown list and remembers it on this phone, online or offline. */
-    readonly choose: (id: string) => Effect.Effect<void>;
+    readonly choose: (id: WorkspaceId) => Effect.Effect<void>;
     /** The person dismissed the notice of a lost workspace; it is named once. */
     readonly dismissLost: Effect.Effect<void>;
   }
 >()('workspace/WorkspaceChoice') {}
 
 /** Whose workspaces are shown: an account on a server, and whether its sign-in can send requests. */
-export interface Owner {
-  readonly environment: EnvironmentKey;
-  readonly account: string;
+export interface Owner extends AccountOwner {
   readonly signedIn: boolean;
 }
 
@@ -89,7 +87,7 @@ const sameOwner = (a: Option.Option<Owner>, b: Option.Option<Owner>) =>
     ? a.value.environment === b.value.environment && a.value.account === b.value.account
     : Option.isNone(a) && Option.isNone(b);
 
-const find = (copy: Option.Option<Copy>, id: Option.Option<string>) =>
+const find = (copy: Option.Option<Copy>, id: Option.Option<WorkspaceId>) =>
   Option.flatMap(id, (wanted) =>
     Option.flatMap(copy, ({ workspaces }) =>
       Option.fromNullishOr(workspaces.find(({ id }) => id === wanted)),
@@ -103,7 +101,7 @@ export interface Decision {
   readonly chosen: Option.Option<Listed>;
   /** The lost workspace as the notice names it. */
   readonly lost: Option.Option<string>;
-  readonly cleared: ReadonlyArray<string>;
+  readonly cleared: ReadonlyArray<WorkspaceId>;
 }
 
 /** The IDs of the workspaces whose name another listed one shares, which their slug then tells apart. */
@@ -134,7 +132,8 @@ export const decide = (
     isUnreadable(entry) ? [] : [{ id: entry.id, name: entry.name, slug: entry.slug }],
   );
   const unreadable = entries.length - readable.length;
-  const find = (id: string) => Option.fromNullishOr(readable.find((listed) => listed.id === id));
+  const find = (id: WorkspaceId) =>
+    Option.fromNullishOr(readable.find((listed) => listed.id === id));
   const still = Option.flatMap(chosen, ({ id }) => find(id));
   if (unreadable > 0) {
     const kept =
@@ -211,7 +210,7 @@ export const layer = Layer.effect(
           .pipe(Effect.orElseSucceed(() => Option.none<Copy>()));
         const choice = yield* records.choice
           .get(choiceKey)
-          .pipe(Effect.orElseSucceed(() => Option.none<{ id: string }>()));
+          .pipe(Effect.orElseSucceed(() => Option.none<typeof Choice.Type>()));
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           owner: of,
@@ -233,8 +232,12 @@ export const layer = Layer.effect(
         if (shown.status !== 'ready' || !sameOwner(yield* Ref.get(owner), Option.some(of))) return;
         const records = stored(of);
         const next = decide(shown.copy, shown.chosen, entries);
-        for (const id of next.cleared)
-          yield* environments.clearWorkspace(of.environment, of.account, id);
+        for (const workspace of next.cleared)
+          yield* environments.clearWorkspace({
+            environment: of.environment,
+            account: of.account,
+            workspace,
+          });
         yield* Option.match(next.chosen, {
           onNone: () => records.choice.remove(choiceKey),
           onSome: ({ id }) => records.choice.set(choiceKey, { id }),
@@ -311,7 +314,7 @@ export const layer = Layer.effect(
                 ? Option.some(session.account.id)
                 : session.status === 'signed-out'
                   ? Option.map(session.account, ({ id }) => id)
-                  : Option.none<string>();
+                  : Option.none<AccountId>();
             const next: Option.Option<Owner> =
               Option.isSome(active) && Option.isSome(account)
                 ? Option.some({

@@ -7,7 +7,7 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { readSignedIn } from '../../src/client/call';
 import { tolerantArray } from '../../src/client/tolerant';
 import { inWorkspace } from '../../src/client/workspace';
-import { Workspace } from '../../src/client/workspaces';
+import { Workspace, WorkspaceId } from '../../src/client/workspaces';
 import { calls } from './calls';
 import { check, type Recorded } from './check';
 import type { Exchange } from './exchange';
@@ -195,7 +195,7 @@ describe('the recorded exchanges at both bounds', () => {
     Effect.gen(function* () {
       const inside = readSignedIn(
         'load workspaces',
-        inWorkspace('a-workspace')(HttpClientRequest.get('/api/workspaces')),
+        inWorkspace(WorkspaceId.make('a-workspace'))(HttpClientRequest.get('/api/workspaces')),
         tolerantArray(Workspace),
       );
       const report = yield* check(releases, outcomes, recorded, { ...calls, workspaces: inside });

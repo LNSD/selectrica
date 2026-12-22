@@ -13,7 +13,7 @@ import {
 } from 'effect';
 import type { HttpClient } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
-import { type Account, readAccountWith, renewSession } from '../client/account';
+import { type Account, AccountId, readAccountWith, renewSession } from '../client/account';
 import { Credential, CredentialUnavailable, RefusedCredential } from '../client/credential';
 import type { ClientFailure } from '../client/failure';
 import { parameters } from '../client/parameters';
@@ -29,14 +29,14 @@ import { type EnvironmentKey, records } from './environment/record';
 
 /** The account last signed in on a server, kept until sign-out so its copy can be restored (adr-014 decision 13). */
 const AccountRecord = Schema.Struct({
-  id: Schema.String,
+  id: AccountId,
   name: Schema.String,
   email: Schema.String,
 });
 export type AccountRecord = typeof AccountRecord.Type;
 
 /** A sign-out that has started and not finished; persisted first and cleared last (adr-014 decision 11). */
-const SignOutMarker = Schema.Struct({ account: Schema.String });
+const SignOutMarker = Schema.Struct({ account: AccountId });
 
 /** The email and when a code was last asked for, kept per server until sign-in succeeds (adr-014 decision 16). */
 const Draft = Schema.Struct({
@@ -274,7 +274,7 @@ export const layer = Layer.effectContext(
       Effect.gen(function* () {
         const marker = yield* markerOf(environment).get(signOutKey);
         if (Option.isNone(marker)) return 'not-needed' as const;
-        yield* environments.clearAccount(environment, marker.value.account);
+        yield* environments.clearAccount({ environment, account: marker.value.account });
         yield* accountOf(environment).remove(accountKey);
         yield* draftOf(environment).remove(draftKey);
         const signIn = yield* environments
@@ -362,7 +362,7 @@ export const layer = Layer.effectContext(
               const previous = yield* accountOf(environment).get(accountKey);
               // A different account sees nothing of the previous one (adr-014 decision 13).
               if (Option.isSome(previous) && previous.value.id !== account.id)
-                yield* environments.clearAccount(environment, previous.value.id);
+                yield* environments.clearAccount({ environment, account: previous.value.id });
               const saved = yield* environments.signIn(environment, secret, {
                 kind,
                 account: account.id,

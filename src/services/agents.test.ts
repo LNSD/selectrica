@@ -14,17 +14,19 @@ import {
 import type { HttpClientRequest } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
+import { AccountId } from '../client/account';
 import { parameters } from '../client/parameters';
 import type { DeviceSignals } from '../client/signals';
 import { fakeSignals } from '../client/test-signals';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
+import { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
 import * as Environments from './environment/environments';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
 import { awayLimit, layer as choiceLayer, WorkspaceChoice } from './workspace';
 
-const alice = { id: 'account-alice', name: 'Alice', email: 'alice@example.test' };
+const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
 const workspace = (id: string) => ({ id, name: id, slug: id });
 const agent = (id: string, status = 'idle') => ({
   id,
@@ -108,19 +110,19 @@ describe('the agent list', () => {
             (view) => view.status === 'ready' && Option.isSome(view.copy),
           ),
         );
-        yield* app.choice.choose('a');
+        yield* app.choice.choose(WorkspaceId.make('a'));
         yield* until(app.agents, (view) => view.status === 'ready' && view.workspace === 'a');
         yield* settle;
 
         //* When
-        yield* app.choice.choose('b');
+        yield* app.choice.choose(WorkspaceId.make('b'));
         const onB = yield* until(
           app.agents,
           (view) => view.status === 'ready' && view.workspace === 'b' && loaded(view),
         );
         yield* Deferred.succeed(late, undefined);
         yield* settle;
-        yield* app.choice.choose('a');
+        yield* app.choice.choose(WorkspaceId.make('a'));
 
         //* Then
         expect(names(onB)).toEqual(Option.some(['b-1']));
@@ -159,12 +161,12 @@ describe('the agent list', () => {
             (view) => view.status === 'ready' && Option.isSome(view.copy),
           ),
         );
-        yield* app.choice.choose('a');
+        yield* app.choice.choose(WorkspaceId.make('a'));
         yield* until(app.agents, (view) => view.status === 'ready' && view.workspace === 'a');
         yield* settle;
 
         //* When
-        yield* app.choice.choose('b');
+        yield* app.choice.choose(WorkspaceId.make('b'));
         yield* until(
           app.agents,
           (view) => view.status === 'ready' && view.workspace === 'b' && loaded(view),
@@ -234,14 +236,14 @@ describe('the agent list', () => {
             (view) => view.status === 'ready' && Option.isSome(view.copy),
           ),
         );
-        yield* app.choice.choose('a');
+        yield* app.choice.choose(WorkspaceId.make('a'));
         yield* until(app.agents, (view) => view.status === 'ready' && view.workspace === 'a');
         yield* settle;
 
         //* When
-        yield* app.choice.choose('b');
+        yield* app.choice.choose(WorkspaceId.make('b'));
         yield* until(app.agents, (view) => view.status === 'ready' && view.workspace === 'b');
-        yield* app.choice.choose('a');
+        yield* app.choice.choose(WorkspaceId.make('a'));
         yield* settle;
         yield* Deferred.succeed(release, undefined);
         yield* settle;

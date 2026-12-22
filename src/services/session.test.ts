@@ -13,6 +13,7 @@ import {
 import type { HttpClientRequest } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
+import { AccountId } from '../client/account';
 import { Credential, RefusedCredential } from '../client/credential';
 import { parameters } from '../client/parameters';
 import { Server } from '../client/server';
@@ -34,8 +35,8 @@ import {
 } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
 
-const alice = { id: 'account-alice', name: 'Alice', email: 'alice@example.test' };
-const bob = { id: 'account-bob', name: 'Bob', email: 'bob@example.test' };
+const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
+const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
 const pasted = 'mul_0123456789abcdef';
 
 type Route = (request: HttpClientRequest.HttpClientRequest) => ReturnType<Answer>;
@@ -98,7 +99,7 @@ const currentSecret = (app: App) =>
   );
 
 /** A copy stored for the account, as a screen would keep one (adr-014 decision 10). */
-const copyOf = (app: App, account: string) =>
+const copyOf = (app: App, account: AccountId) =>
   Effect.gen(function* () {
     const environment = Option.getOrThrow(yield* app.environments.active).key;
     return app.environments.records({ environment, account: { id: account } }, Schema.String);

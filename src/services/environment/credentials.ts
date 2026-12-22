@@ -1,5 +1,6 @@
 import { Effect, type Option, type Redacted, Schema } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
+import { AccountId } from '../../client/account';
 import { type EnvironmentKey, environmentPrefix, records, type StorageFailure } from './record';
 import { type SecretFailure, type SecretStore, tracedSecrets } from './secrets';
 
@@ -13,7 +14,7 @@ export type SignInKind = typeof SignInKind.Type;
 /** What is known of a sign-in besides its secret: how it was made and the server-issued account it signs in. */
 export interface SignInDetails {
   readonly kind: SignInKind;
-  readonly account: string;
+  readonly account: AccountId;
 }
 
 // `kind` and `account` arrived after the first format, which only setup could write and never did; a reference
@@ -21,7 +22,7 @@ export interface SignInDetails {
 const SignInReference = Schema.Struct({
   id: Schema.String,
   kind: Schema.optionalKey(SignInKind),
-  account: Schema.optionalKey(Schema.String),
+  account: Schema.optionalKey(AccountId),
 });
 type SignInReference = typeof SignInReference.Type;
 

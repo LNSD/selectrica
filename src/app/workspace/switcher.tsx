@@ -4,6 +4,7 @@ import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import type { WorkspaceId } from '../../client/workspaces';
 import { Control } from '../../design/control';
 import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
@@ -46,7 +47,7 @@ export default function SwitchWorkspace() {
   const view = result.value;
   if (view.status === 'none' || Option.isNone(view.copy)) return null;
   const copy = view.copy.value;
-  const onChoose = (id: string) => {
+  const onChoose = (id: WorkspaceId) => {
     if (chose.current) return;
     chose.current = true;
     choose(id);

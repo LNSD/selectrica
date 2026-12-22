@@ -10,8 +10,10 @@ import {
   Semaphore,
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
+import type { AccountId } from '../../client/account';
 import { cloudUrl, Server } from '../../client/server';
 import { randomHex } from '../../client/transport';
+import type { WorkspaceId } from '../../client/workspaces';
 import { credentialsIn, type SecretName, type SignInDetails } from './credentials';
 import {
   clearEnvironment,
@@ -33,7 +35,18 @@ export type { SignInDetails, SignInKind } from './credentials';
  */
 export interface Stamp {
   readonly environment: EnvironmentKey;
-  readonly account?: { readonly id: string; readonly workspace?: string };
+  readonly account?: { readonly id: AccountId; readonly workspace?: WorkspaceId };
+}
+
+/** An account on a server, which owns what is stored for it. */
+export interface AccountOwner {
+  readonly environment: EnvironmentKey;
+  readonly account: AccountId;
+}
+
+/** A workspace of an account on a server. The same workspace ID under another account or server is another owner. */
+export interface WorkspaceOwner extends AccountOwner {
+  readonly workspace: WorkspaceId;
 }
 
 /** A sign-in on a server and its credential, read from the protected store. */
@@ -95,16 +108,9 @@ export class Environments extends Context.Service<
       signIn: string,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /** Removes everything stored for an account on a server (adr-014 decisions 11 and 13). */
-    readonly clearAccount: (
-      environment: EnvironmentKey,
-      account: string,
-    ) => Effect.Effect<void, StorageFailure>;
+    readonly clearAccount: (owner: AccountOwner) => Effect.Effect<void, StorageFailure>;
     /** Removes everything stored for one workspace of an account, once it is no longer listed (adr-014 decision 10). */
-    readonly clearWorkspace: (
-      environment: EnvironmentKey,
-      account: string,
-      workspace: string,
-    ) => Effect.Effect<void, StorageFailure>;
+    readonly clearWorkspace: (owner: WorkspaceOwner) => Effect.Effect<void, StorageFailure>;
     /**
      * The server's sign-in: none when signed out or when its secret is missing, which opens signed-out recovery. A
      * failed read of the protected store fails and leaves the sign-in saved; the caller shows dated data, withholds
@@ -304,8 +310,8 @@ export const layer = Layer.effect(
             return true;
           }),
         ),
-      clearAccount: (environment, account) => clear({ environment, account: { id: account } }),
-      clearWorkspace: (environment, account, workspace) =>
+      clearAccount: ({ environment, account }) => clear({ environment, account: { id: account } }),
+      clearWorkspace: ({ environment, account, workspace }) =>
         clear({ environment, account: { id: account, workspace } }),
       signedIn: (environment) =>
         Effect.gen(function* () {

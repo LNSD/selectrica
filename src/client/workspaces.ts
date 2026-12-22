@@ -4,13 +4,21 @@ import { readSignedIn } from './call';
 import { tolerantArray } from './tolerant';
 
 /**
+ * The server-issued ID of a workspace. Only a decoder makes one, so it is never taken for an account's.
+ *
+ * @server since Multica v0.1.8
+ */
+export const WorkspaceId = Schema.String.pipe(Schema.brand('WorkspaceId'));
+export type WorkspaceId = typeof WorkspaceId.Type;
+
+/**
  * One entry of `GET /api/workspaces`, for a member or a guest alike (adr-004 decisions 4 and 16): only what the
  * app reads. A guest's narrowed `context`, `repos` and `settings` are not read. Each field arrived with the shape.
  *
  * @server since Multica v0.1.8
  */
 export const Workspace = Schema.Struct({
-  id: Schema.String,
+  id: WorkspaceId,
   name: Schema.String,
   slug: Schema.String,
   description: Schema.optionalKey(Schema.NullOr(Schema.String)),

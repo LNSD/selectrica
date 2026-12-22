@@ -10,6 +10,7 @@ import {
   type StartedTestContainer,
   Wait,
 } from 'testcontainers';
+import { WorkspaceId } from '../../src/client/workspaces';
 
 /**
  * A container whose published ports are bound to 127.0.0.1 only, so nothing outside the machine reaches the server
@@ -178,8 +179,10 @@ export const makeWorkspace = async (
   slugPrefix: string,
   signIn: string,
 ) =>
-  String(
-    (await post(url, '/api/workspaces', { name, slug: `${slugPrefix}-${fresh()}` }, signIn)).id,
+  WorkspaceId.make(
+    String(
+      (await post(url, '/api/workspaces', { name, slug: `${slugPrefix}-${fresh()}` }, signIn)).id,
+    ),
   );
 
 /** Step 4 of adr-006 decision 23, with any extra fields such as `workspace_id` or `scopes`. */
