@@ -401,6 +401,16 @@ android-doctor:
       ok "/dev/kvm is usable"
     fi
 
+    # --- Emulator graphics ------------------------------------------------------------------
+
+    section "Emulator graphics (ANDROID_GPU=software or host overrides this choice)"
+    graphics=$(just _android-gpu detect)
+    if [[ "$graphics" == hardware\ * ]]; then
+      ok "an emulator uses the host's GPU: ${graphics#hardware }"
+    else
+      info "an emulator renders in software: ${graphics#none }"
+    fi
+
     # --- Devices ----------------------------------------------------------------------------
 
     section "Devices (needed to install or test, not to build)"
@@ -998,6 +1008,14 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
       median=$(awk -v n="$count" '{ v[NR] = $1 } END { print (n % 2) ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2 }' <<<"$timed")
     fi
 
+    # A physical device has a renderer of its own. An emulator without renderer.env renders in software.
+    renderer=device
+    if [[ "$ANDROID_TARGET_KIND" == emulator ]]; then
+      ANDROID_GPU_ACTUAL=software
+      if [[ -f .android-target/renderer.env ]]; then source .android-target/renderer.env; fi
+      renderer=$ANDROID_GPU_ACTUAL
+    fi
+
     report="$profile_dir/launch-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
     raw=$(IFS=,; echo "${samples[*]}")
     cat >"$report" <<JSON
@@ -1005,6 +1023,7 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
       "workload": "cold launch of $app_id/.MainActivity to initial display (am start -W -S, TotalTime)",
       "kind": "$kind",
       "target": "$ANDROID_TARGET_KIND",
+      "renderer": "$renderer",
       "device": "$model",
       "os": "$os",
       "mode": "{{MODE}}",
@@ -1024,11 +1043,11 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
       echo "android-profile: $missing of $runs launches gave no time; the result is inconclusive" >&2
       exit 1
     fi
-    # The launch budget in perf-budgets.json holds only on its own target class and build mode;
+    # The launch budget in perf-budgets.json holds only on its own target class, renderer and build mode;
     # anywhere else the median is reported and nothing fails.
     budget() { node -p "require('./perf-budgets.json').launch.$1"; }
-    if [[ "$ANDROID_TARGET_KIND" != "$(budget target)" || "{{MODE}}" != "$(budget mode)" ]]; then
-      echo "budget: not checked; it holds for mode $(budget mode) on target $(budget target), this run is {{MODE}} on $ANDROID_TARGET_KIND"
+    if [[ "$ANDROID_TARGET_KIND" != "$(budget target)" || "$renderer" != "$(budget renderer)" || "{{MODE}}" != "$(budget mode)" ]]; then
+      echo "budget: not checked; it holds for mode $(budget mode) on target $(budget target) with renderer $(budget renderer), this run is {{MODE}} on $ANDROID_TARGET_KIND with renderer $renderer"
       exit 0
     fi
     limit=$(budget medianMs)
@@ -1159,6 +1178,94 @@ android-diagnostics EVENTS="20":
 android-trial *FLAGS:
     @node packages/android-runner/src/android-trial.ts "$@"
 
+# Which renderer this host offers an emulator, and which one an emulator log says it got.
+[private]
+_android-gpu ACTION LOG="":
+    #!/usr/bin/env bash
+    # The answers are one line each, the first word being the verdict:
+    #
+    #   env         NAME=value lines that let `-gpu host` find a GL driver
+    #   detect      hardware <adapter>, or none <reason>
+    #   read LOG    host <adapter>, software <adapter>, failed <reason> when the emulator says that
+    #               its graphics failed, unfinished <reason> when it began to start its renderer and
+    #               never named an adapter, or unknown. A running emulator can still finish; once it
+    #               is gone or out of time, unfinished is a graphics failure too.
+    set -euo pipefail
+
+    ACTION={{quote(ACTION)}}
+    LOG={{quote(LOG)}}
+
+    # A software renderer names itself. Anything else is hardware, whoever made it.
+    SOFTWARE='swiftshader|llvmpipe|lavapipe|softpipe|swrast|software rasterizer'
+
+    # The emulator comes from Nix, whose loader does not look in /usr/lib, so it cannot load the
+    # host's own GL drivers. NixOS puts loadable ones in /run/opengl-driver; elsewhere the Android
+    # shell brings Mesa's. A driver the caller has already chosen wins.
+    driver_env() {
+      # The emulator reaches the driver through GLX. EGL would do without an X display, but emulator
+      # 37.3.10 then gives ANGLE desktop shaders it cannot compile, and every frame is black.
+      echo ANDROID_EGL_ON_EGL=0
+      if [[ -d /run/opengl-driver || -n "${__GLX_VENDOR_LIBRARY_NAME:-}" ]]; then return; fi
+      echo "LD_LIBRARY_PATH=$ANDROID_GPU_DRIVERS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      echo "VK_ADD_DRIVER_FILES=${VK_ADD_DRIVER_FILES:-$ANDROID_GPU_DRIVERS/share/vulkan/icd.d}"
+    }
+
+    detect() {
+      local settings adapter
+      mapfile -t settings < <(driver_env)
+      adapter=$(env "${settings[@]}" timeout -k 2 10 glxinfo -B 2>/dev/null |
+        sed -n 's/^OpenGL renderer string: //p' | head -n 1) || true
+      if [[ -z "${DISPLAY:-}" ]]; then
+        echo "none DISPLAY is unset, and the emulator reaches the GPU only through an X display"
+      elif [[ -z "$adapter" ]]; then
+        echo "none no GLX driver starts on display $DISPLAY"
+      elif grep -qiE "$SOFTWARE" <<<"$adapter"; then
+        echo "none the only GLX driver is software: $adapter"
+      else
+        echo "hardware $adapter"
+      fi
+    }
+
+    read_log() {
+      local log adapter version vulkan problem graphics_error starting
+      log=$(sed -E 's/^[A-Z_]+ +\| //' "$LOG")
+      line_after() { sed -n "s/^$1//p" <<<"$log" | head -n 1; }
+      adapter=$(sed -n '/^Graphics Adapter Vendor /d; s/^Graphics Adapter //p' <<<"$log" | head -n 1)
+      version=$(line_after 'Graphics API Version ')
+      vulkan=$(line_after 'Selecting Vulkan device: ')
+      problem=$(grep -m 1 -E 'Could not initialize Opengl|android_startOpenglesRenderer failed|Could not start renderer|[Gg]fxstream backend.*(failed|could not|[Mm]ismatch)|Could not load gfxstream|androidEmuglConfigInit failed|Failed to initialize GL' <<<"$log" || true)
+
+      # The emulator warns that way about some GPUs and then uses them all the same.
+      graphics_error=$(sed -nE 's/^(ERROR|FATAL) +\| //p' "$LOG" | grep -v '^Your GPU cannot be used' |
+        grep -m 1 -iE 'renderer|graphics|gpu|vulkan|gfxstream|opengl|\b(gl|egl|glx|gles)' || true)
+      # What the emulator said from the start of its renderer on.
+      starting=$(sed -n '/| Initializing gfxstream backend/,$p' "$LOG")
+
+      # An explicit failure counts even after the adapter was named.
+      if [[ -n "$problem" ]]; then
+        echo "failed $problem"
+      elif [[ -n "$adapter" && -n "$version" ]]; then
+        # The emulator wraps the real name: "Android Emulator OpenGL ES Translator (<adapter>)".
+        adapter=${adapter#Android Emulator OpenGL ES Translator (}
+        if grep -qiE "$SOFTWARE" <<<"$adapter"; then printf 'software '; else printf 'host '; fi
+        echo "${adapter%)}; $version; Vulkan ${vulkan:-none}"
+      elif [[ -n "$graphics_error" ]]; then
+        echo "unfinished $graphics_error"
+      elif [[ -n "$starting" ]] && ! grep -v 'Your GPU cannot be used' <<<"$starting" | grep -qE '^(ERROR|FATAL) '; then
+        # A driver that crashes leaves no message, only a log that stops here.
+        echo "unfinished the emulator never named its graphics adapter"
+      else
+        echo unknown
+      fi
+    }
+
+    case "$ACTION" in
+    env) driver_env ;;
+    detect) detect ;;
+    read) read_log ;;
+    *) echo "_android-gpu: unknown action '$ACTION'" >&2; exit 2 ;;
+    esac
+
 # The target lifecycle behind android-start, android-status and android-stop.
 [private]
 _android-target ACTION SERIAL="":
@@ -1175,6 +1282,15 @@ _android-target ACTION SERIAL="":
     #   ANDROID_AVD_HOME       this worktree's writable AVD data (emulator only)
     #   ANDROID_TARGET_DIR, ANDROID_LOG_DIR, ANDROID_RUN_DIR  state, logs, per-run scratch
     #
+    # ANDROID_GPU asks for a renderer: software, host, or auto (the default), which takes host when
+    # `_android-gpu detect` finds hardware. renderer.env, next to target.env, says what a booted
+    # emulator got. A snapshot fits only the renderer that made it, so key one on these values:
+    #
+    #   ANDROID_GPU_REQUESTED  software, host or auto
+    #   ANDROID_GPU_ACTUAL     software or host, as the emulator's log says, or unknown
+    #   ANDROID_GPU_ADAPTER    the GL adapter with its driver version, and the Vulkan device
+    #   ANDROID_GPU_FALLBACK   why a host or auto request got software; empty otherwise
+    #
     # Ports are reserved across worktrees by atomic mkdir under a lock directory shared by
     # every worktree of this user. The shared ADB server is never stopped, a physical
     # device is never wiped, and stop only kills the emulator whose PID this worktree recorded.
@@ -1184,12 +1300,14 @@ _android-target ACTION SERIAL="":
     SERIAL={{quote(SERIAL)}}
     TARGET_DIR="$PWD/.android-target"
     TARGET_ENV="$TARGET_DIR/target.env"
+    RENDERER_ENV="$TARGET_DIR/renderer.env"
     LOG_DIR="$TARGET_DIR/logs"
     RUN_DIR="$TARGET_DIR/run"
     AVD_HOME="$TARGET_DIR/avd"
     AVD_NAME=selectrica
     LOCK_ROOT="${XDG_RUNTIME_DIR:-/tmp}/selectrica-android-ports"
     BOOT_TIMEOUT=${ANDROID_BOOT_TIMEOUT:-300}
+    GPU_REQUESTED=${ANDROID_GPU:-auto}
 
     die() {
       printf 'android-%s: %s\n' "$ACTION" "$1" >&2
@@ -1298,7 +1416,7 @@ _android-target ACTION SERIAL="":
         echo "released device $ANDROID_SERIAL; it keeps running and keeps its data"
       fi
       release_ports
-      rm -f "$TARGET_ENV"
+      rm -f "$TARGET_ENV" "$RENDERER_ENV"
     }
 
     write_target() {
@@ -1318,6 +1436,54 @@ _android-target ACTION SERIAL="":
       mv "$TARGET_ENV.tmp" "$TARGET_ENV"
     }
 
+    # Sets gpu_mode, the renderer to launch with, and gpu_fallback, why it is not what was asked for.
+    choose_renderer() {
+      local found
+      gpu_mode=software
+      gpu_fallback=""
+      case "$GPU_REQUESTED" in
+      software) ;;
+      host) gpu_mode=host ;;
+      auto)
+        found=$(just _android-gpu detect)
+        if [[ "$found" == hardware\ * ]]; then gpu_mode=host; else gpu_fallback=${found#none }; fi
+        ;;
+      esac
+      echo "renderer: $GPU_REQUESTED requested, launching with $gpu_mode${gpu_fallback:+ ($gpu_fallback)}"
+    }
+
+    # A phase detail holds only these characters, and at most 200 of them.
+    phase_text() { printf '%s' "$1" | LC_ALL=C tr -cs '[:alnum:]_.,:-' ' ' | cut -c 1-190; }
+
+    # Publishes the renderer a booted emulator reports in its log.
+    write_renderer() {
+      local verdict actual adapter=""
+      verdict=$(just _android-gpu read "$LOG_DIR/emulator.log")
+      case "$verdict" in
+      host\ * | software\ *)
+        actual=${verdict%% *}
+        adapter=${verdict#* }
+        ;;
+      *) actual=unknown ;;
+      esac
+      {
+        printf 'export ANDROID_GPU_REQUESTED=%q\n' "$GPU_REQUESTED"
+        printf 'export ANDROID_GPU_ACTUAL=%q\n' "$actual"
+        printf 'export ANDROID_GPU_ADAPTER=%q\n' "$adapter"
+        printf 'export ANDROID_GPU_FALLBACK=%q\n' "$gpu_fallback"
+      } >"$RENDERER_ENV.tmp"
+      mv "$RENDERER_ENV.tmp" "$RENDERER_ENV"
+    }
+
+    # One line about the renderer of this worktree's emulator. One started before renderer.env
+    # existed renders in software.
+    describe_renderer() {
+      local ANDROID_GPU_REQUESTED=software ANDROID_GPU_ACTUAL=software ANDROID_GPU_ADAPTER="" ANDROID_GPU_FALLBACK=""
+      # shellcheck disable=SC1090
+      if [[ -f "$RENDERER_ENV" ]]; then source "$RENDERER_ENV"; fi
+      echo "renderer requested $ANDROID_GPU_REQUESTED, actual $ANDROID_GPU_ACTUAL${ANDROID_GPU_FALLBACK:+, fallback: $ANDROID_GPU_FALLBACK}, adapter: ${ANDROID_GPU_ADAPTER:-unknown}"
+    }
+
     # An unresponsive adb must not outlive the remaining boot budget.
     boot_probe() {
       local remaining=$((deadline - SECONDS))
@@ -1334,6 +1500,16 @@ _android-target ACTION SERIAL="":
           echo "the emulator exited during boot" >&2
           return 1
         fi
+        # The host's driver can turn out to be a software one. And an emulator whose graphics failed
+        # says so within seconds, but then hangs instead of exiting. Do not wait for the whole boot.
+        if [[ "$gpu_mode" == host ]]; then
+          case "$(just _android-gpu read "$LOG_DIR/emulator.log")" in
+          software\ * | failed\ *)
+            echo "the emulator cannot use the host's GPU" >&2
+            return 1
+            ;;
+          esac
+        fi
         state=$(boot_probe -s "$serial" get-state 2>/dev/null) || state=unavailable
         if [[ "$state" == device ]]; then
           booted=$(boot_probe -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') || booted=""
@@ -1342,6 +1518,19 @@ _android-target ACTION SERIAL="":
         if ((SECONDS < deadline)); then sleep 1; fi
       done
       echo "$serial was not booted after ${BOOT_TIMEOUT}s (last ADB state: $state)" >&2
+      return 1
+    }
+
+    # Android can boot, and the log can name the GPU, while every frame comes out black. So look at
+    # the screen itself: a raw screenshot of a black one is zeros, and full bytes for the alpha.
+    # The first frames after a boot can be black too, hence the tries.
+    shows_something() {
+      local serial=$1 deadline=$((SECONDS + 20)) lit
+      while ((SECONDS < deadline)); do
+        lit=$(boot_probe -s "$serial" exec-out screencap 2>/dev/null | tail -c +17 | LC_ALL=C tr -d '\000\377' | wc -c) || lit=0
+        if ((lit > 0)); then return 0; fi
+        sleep 1
+      done
       return 1
     }
 
@@ -1368,6 +1557,11 @@ _android-target ACTION SERIAL="":
 
     start_emulator() {
       local port metro images image relative package pid
+      local gpu_mode gpu_fallback gpu_flag gpu_env verdict renderer boot_failed black_screen
+      case "$GPU_REQUESTED" in
+      software | host | auto) ;;
+      *) die "ANDROID_GPU must be software, host or auto, not '$GPU_REQUESTED'" ;;
+      esac
       if [[ ! -e /dev/kvm ]]; then
         die "the emulator needs KVM, and /dev/kvm does not exist" \
           "load the KVM module as root (modprobe kvm_intel or kvm_amd)" "or attach a test device: just android-start <serial>"
@@ -1390,6 +1584,8 @@ _android-target ACTION SERIAL="":
           die "could not create the AVD" "read $LOG_DIR/avdmanager.log"
       fi
 
+      choose_renderer
+
       # Even console ports from 5554; ADB takes the odd port above. adb only scans to 5585
       # by default, so the range stays inside it and ADB finds the emulator on its own.
       port=$(reserve_free_port 5554 5584 2) || die "no free emulator port pair in 5554-5585"
@@ -1411,20 +1607,47 @@ _android-target ACTION SERIAL="":
       fi
 
       for attempt in 1 2; do
-        ANDROID_AVD_HOME="$AVD_HOME" setsid emulator -avd "$AVD_NAME" -port "$port" 6>&- 8>&- \
-          -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect \
+        gpu_flag=swiftshader_indirect
+        gpu_env=()
+        if [[ "$gpu_mode" == host ]]; then
+          gpu_flag=host
+          mapfile -t gpu_env < <(just _android-gpu env)
+        fi
+        env ANDROID_AVD_HOME="$AVD_HOME" "${gpu_env[@]}" setsid emulator -avd "$AVD_NAME" -port "$port" 6>&- 8>&- \
+          -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu "$gpu_flag" \
           >"$LOG_DIR/emulator.log" 2>&1 </dev/null &
         pid=$!
         write_target "emulator-$port" emulator "$port" "$pid" "$metro"
         echo "$pid" >"$slot"
         flock -u 8
-        phase boot "attempt $attempt"
+        phase boot "$(phase_text "attempt $attempt, renderer $gpu_mode${gpu_fallback:+, fallback: $gpu_fallback}")"
         # android-trial reads when a boot starts and ends from this line and "is booted" below.
         echo "booting emulator-$port (attempt $attempt, pid $pid, up to ${BOOT_TIMEOUT}s)"
+        boot_failed=""
+        black_screen=""
         if wait_for_boot "emulator-$port" "$pid"; then
-          phase execution
+          if [[ "$gpu_mode" == host ]] && ! shows_something "emulator-$port"; then black_screen=1; fi
+        else
+          boot_failed=1
+        fi
+        if [[ -z "$boot_failed$black_screen" ]]; then
+          write_renderer
+          renderer=$(describe_renderer)
+          phase execution "$(phase_text "$renderer")"
+          echo "$renderer"
           echo "emulator-$port is booted"
           return 0
+        fi
+        # Only a failure of the graphics moves the second attempt to software. Any other one is
+        # retried as it was, so that a fallback never hides it.
+        if [[ "$gpu_mode" == host ]]; then
+          verdict=$(just _android-gpu read "$LOG_DIR/emulator.log")
+          case "$verdict" in
+          software\ *) gpu_fallback="the host's GL driver is software: ${verdict#software }" ;;
+          failed\ * | unfinished\ *) gpu_fallback="host graphics failed: ${verdict#* }" ;;
+          esac
+          if [[ -n "$black_screen" ]]; then gpu_fallback="the host's GPU draws a black screen: ${verdict#host }"; fi
+          [[ -z "$gpu_fallback" ]] || echo "$gpu_fallback" >&2
         fi
         if [[ "$attempt" == 2 ]]; then die "emulator boot failed twice" "read $LOG_DIR/emulator.log"; fi
         flock -w 5 8 || die "emulator slot allocation is busy"
@@ -1437,6 +1660,10 @@ _android-target ACTION SERIAL="":
           if is_alive "$pid"; then die "previous emulator is still running"; fi
         fi
         mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-first.log"
+        if [[ "$gpu_mode" == host && -n "$gpu_fallback" ]]; then
+          gpu_mode=software
+          echo "trying once more with software rendering; the first log is $LOG_DIR/emulator-first.log" >&2
+        fi
       done
     }
 
@@ -1478,6 +1705,20 @@ _android-target ACTION SERIAL="":
     status)
       load_target || die "this worktree has no target" "run: just android-start [serial]"
       cat "$TARGET_ENV"
+      if [[ "$ANDROID_TARGET_KIND" == emulator ]]; then
+        if [[ -f "$RENDERER_ENV" ]]; then
+          cat "$RENDERER_ENV"
+          # shellcheck disable=SC1090
+          source "$RENDERER_ENV"
+        fi
+        # android-loop sets ANDROID_REUSE before it reuses a target: that must be one it would have
+        # started itself, so there the default counts as a request. A plain status only holds an
+        # explicit ANDROID_GPU against the target.
+        if [[ -n "${ANDROID_GPU:-}${ANDROID_REUSE:-}" && "$GPU_REQUESTED" != "${ANDROID_GPU_REQUESTED:-software}" ]]; then
+          die "$ANDROID_SERIAL was started with ANDROID_GPU=${ANDROID_GPU_REQUESTED:-software}, not $GPU_REQUESTED" \
+            "run: just android-stop, then start again"
+        fi
+      fi
       state=$(adb_state "$ANDROID_SERIAL")
       if [[ "$ANDROID_TARGET_KIND" == emulator && -z "$(owned_emulator_pid || true)" ]]; then
         die "the emulator of $ANDROID_SERIAL is not running" "run: just android-start, which cleans up first"
@@ -1485,6 +1726,8 @@ _android-target ACTION SERIAL="":
       [[ "$state" == device ]] || die "$ANDROID_SERIAL is $state" "run: just android-doctor"
       booted=$({{adb_probe}} -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
       [[ "$booted" == 1 ]] || die "$ANDROID_SERIAL is attached but not booted"
+      # A run that reuses this emulator did not boot it, so its events learn the renderer here.
+      if [[ "$ANDROID_TARGET_KIND" == emulator ]]; then phase execution "$(phase_text "$(describe_renderer)")"; fi
       echo "ready: $ANDROID_SERIAL"
       ;;
     stop)

@@ -121,7 +121,11 @@ export const makeTarget = (wanted: string, keep: boolean) =>
         const serial = current.value.ANDROID_SERIAL;
         if (wanted && serial !== wanted)
           return unavailable(`this worktree has ${serial}; run: just android-stop`);
-        const status = yield* runCommand('just', ['android-status'], { timeoutMs: 30_000 });
+        // The launcher then refuses a target with another renderer than a start would give it now.
+        const status = yield* runCommand('just', ['android-status'], {
+          timeoutMs: 30_000,
+          env: { ANDROID_REUSE: '1' },
+        });
         if (status.exitCode === 0) return acquired(current.value, true);
       }
 

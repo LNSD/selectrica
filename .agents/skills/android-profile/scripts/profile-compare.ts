@@ -8,6 +8,8 @@ type Report = {
   workload: string;
   kind: string;
   target: string;
+  /** Reports from before the emulator could use the host's GPU have none. */
+  renderer?: string;
   device: string;
   os: string;
   mode: string;
@@ -27,7 +29,9 @@ const fail = (message: string): never => {
 
 const read = (path: string): Report => {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as Report;
+    const report = JSON.parse(readFileSync(path, 'utf8')) as Report;
+    const renderer = report.renderer ?? (report.target === 'emulator' ? 'software' : 'device');
+    return { ...report, renderer };
   } catch (error) {
     return fail(`${path}: ${(error as Error).message}`);
   }
@@ -61,7 +65,7 @@ for (const report of [base, candidate]) {
     fail(`the report of ${report.revision} has a missing sample; the comparison is inconclusive`);
 }
 
-const keys = ['target', 'device', 'os', 'mode', 'runs', 'warmup', 'workload'] as const;
+const keys = ['target', 'renderer', 'device', 'os', 'mode', 'runs', 'warmup', 'workload'] as const;
 const differ = keys.filter((key) => base[key] !== candidate[key]);
 if (differ.length > 0) {
   const listed = differ.map((key) => `${key} (${base[key]} / ${candidate[key]})`).join(', ');

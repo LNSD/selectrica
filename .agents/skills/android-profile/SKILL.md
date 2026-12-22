@@ -21,8 +21,8 @@ nix develop -c just check-bundle-size                       # the Android bundle
 
 `android-profile` cold-launches the app RUNS times and records the time to initial display that the activity
 manager reports. It refuses when the installed APK is not the build of this source: rebuild and install. Its report,
-in `.android-target/profile/`, names the device, OS, build mode, revision, workload, warmup, every raw sample and the
-median. A launch that reports no time is a `null` sample, and makes the run fail as inconclusive.
+in `.android-target/profile/`, names the device, renderer, OS, build mode, revision, workload, warmup,
+every raw sample and the median. A launch that reports no time is a `null` sample, and makes the run fail as inconclusive.
 
 - A report is a `measurement` only for a release build on a physical device; on an emulator or a debug build it is a
   `diagnostic`. Say which in any claim.
@@ -45,12 +45,13 @@ needs no rebuild.
 
 | Budget | Key | Checked by | Fails when |
 |---|---|---|---|
-| Cold launch | `launch.medianMs`, for `launch.target` and `launch.mode` | `android-profile` | the median of a conclusive run is over it |
+| Cold launch | `launch.medianMs`, for `launch.target`, `launch.renderer` and `launch.mode` | `android-profile` | the median of a conclusive run is over it |
 | Android bundle | `androidBundleBytes` | `check-bundle-size`, in CI on every pull request (`test` workflow, `bundle` job) | the Hermes bundle `expo export` writes for Android is larger |
 
-- The launch budget holds for a **release build on an emulator** (`launch.target` `emulator`, `launch.mode`
-  `release`): no physical device runs in this loop. On any other target or mode `android-profile` prints that the
-  budget was not checked and fails only for a missing sample. The value sits above the spread of medians measured on
+- The launch budget holds for a **release build on an emulator** that renders in software (`launch.target` `emulator`,
+  `launch.renderer` `software`, `launch.mode` `release`): no physical device runs in this loop. On any other target,
+  renderer or mode `android-profile` prints that the budget was not checked and fails only for a missing sample. Start
+  the target with `ANDROID_GPU=software` to have it checked on a host with a GPU. The value sits above the spread of medians measured on
   the worktree emulator: on a shared host, eight reports of one build had medians from 578 to 664.5 ms. A slower host
   can need a new measurement before it holds.
 - A missing sample still fails the run as inconclusive, before the budget is read.
@@ -64,8 +65,8 @@ no value.
 
 ## Compare two revisions
 
-Profile each revision with the same target, mode, runs and warmup, each from its own build, then pass both reports
-to `android-profile-compare`. It refuses reports that differ in any of those or in the device, and fails as
+Profile each revision with the same target, renderer, mode, runs and warmup, each from its own build, then pass both
+reports to `android-profile-compare`. It refuses reports that differ in any of those or in the device, and fails as
 inconclusive when either has a missing sample. It prints each median, its interquartile range and range, and the
 difference beside the noise between runs, the larger interquartile range. It names no winner: the medians of one
 build vary between reports by more than that range (see [Budgets](#budgets)), so a difference of that size needs

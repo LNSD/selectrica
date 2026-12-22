@@ -1,6 +1,7 @@
 {
   "launch": {
     "target": "emulator",
+    "renderer": "software",
     "mode": "release",
     "medianMs": 800
   },

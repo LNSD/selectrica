@@ -37,11 +37,41 @@ nix develop .#android -c just android-stop            # stop the emulator, or re
 
 - The emulator needs KVM; a physical device does not. `ANDROID_BOOT_TIMEOUT` (seconds, default 300) bounds the
   wait per attempt. A failed boot is retried once. Both attempts count as one infrastructure retry.
+- `ANDROID_GPU` picks the renderer; see [Choose the renderer](#choose-the-renderer).
 - Two emulators can run across worktrees sharing the same runtime directory. A third start fails immediately
   when both slots are occupied. Leave other worktrees' targets running.
 - Select a physical device only when it is a test device you are authorized to use; never a user's own phone.
 - Stop the target when the task is done. Stopping never stops the shared ADB server, never wipes a physical device
   and never touches another worktree's emulator.
+
+## Choose the renderer
+
+An emulator renders on the host's GPU where it can, and in software (SwiftShader) where it cannot. `ANDROID_GPU`
+overrides that. A value not listed here is refused before the boot. A physical device ignores it.
+
+| `ANDROID_GPU` | What the emulator gets |
+|---|---|
+| unset or `auto` | The host's GPU when a hardware GLX driver starts here, SwiftShader when none does |
+| `host` | The host's GPU, tried without asking first |
+| `software` | SwiftShader |
+
+```bash
+ANDROID_GPU=software nix develop .#android -c just android-start
+```
+
+- When the host's graphics fail, turn out to be software or leave the screen black, the second boot attempt uses
+  SwiftShader. Any other boot failure is retried with the same renderer and reported as before. An emulator that dies
+  silently while it starts its renderer counts as a graphics failure.
+- `android-start` prints the requested and the actual renderer, the adapter and the reason for a fallback.
+  `android-status` repeats them from `.android-target/renderer.env`, and they are the `detail` of the `boot` and
+  `execution` spans. The log of a failed first attempt stays in `.android-target/logs/emulator-first.log`.
+- `android-doctor` says which one an emulator gets by default. The GPU needs an X display: with
+  `DISPLAY` unset an emulator renders in software. Outside NixOS only Mesa's drivers are found. For another vendor's,
+  set `__GLX_VENDOR_LIBRARY_NAME` and put its libraries on `LD_LIBRARY_PATH`; the check and the emulator then use them.
+- A target keeps the renderer it started with. `android-loop` refuses one started with another `ANDROID_GPU`, an
+  unset one counting as the default, and `android-status` does when `ANDROID_GPU` is set: stop it first.
+- A launch time holds only for its renderer. `/android-profile` skips the launch budget, which belongs to software
+  rendering, on any other one, and refuses to compare reports across renderers.
 
 ## The target contract
 
