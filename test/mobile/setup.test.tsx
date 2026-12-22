@@ -120,6 +120,21 @@ describe('first-run setup', () => {
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
   });
 
+  test('shows each step of a check once, in the order it runs', async () => {
+    multicaAt('https://multica.example.com');
+    await openSetup();
+
+    await typeAddress('multica.example.com');
+    await pause(typingPause);
+    await screen.findByRole('button', { name: 'Continue' });
+
+    const steps = screen.getAllByTestId(/^step \d+$/);
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toHaveTextContent('Step 1 of 3ReachabilityPassed');
+    expect(steps[1]).toHaveTextContent('Step 2 of 3Connection securityPassed');
+    expect(steps[2]).toHaveTextContent('Step 3 of 3Multica identityPassed');
+  });
+
   test('remembers a checked server only on Continue', async () => {
     multicaAt('https://multica.example.com');
     await openSetup();

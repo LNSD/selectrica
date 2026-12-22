@@ -4,8 +4,8 @@ import { capabilityNames, ServerConfig } from '../../client/capabilities';
 import { type ApiRoot, httpAllowedAt, parseUrl, rootText } from './address';
 
 /** The steps a check shows, in order (prd-007, "Connect and sign in"). */
-export type StepId = 'reach' | 'secure' | 'identify';
-export const stepIds: ReadonlyArray<StepId> = ['reach', 'secure', 'identify'];
+export const stepIds = ['reach', 'secure', 'identify'] as const;
+export type StepId = (typeof stepIds)[number];
 
 /** Why a check failed, by the step that failed. */
 export type Problem =
