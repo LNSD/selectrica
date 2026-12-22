@@ -2,6 +2,7 @@ import {
   Clock,
   Context,
   Data,
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -38,6 +39,19 @@ export type StopReason =
 export type LiveState =
   | { readonly state: 'connecting' | 'running' | 'paused' }
   | { readonly state: 'stopped'; readonly reason: StopReason };
+
+/**
+ * Why a connection ended, for its span and the record (decision 14): a reason that stops live updates, how the
+ * connection was lost, or `closed-by-app` when the client closed it itself.
+ */
+export type LiveEndReason =
+  | StopReason
+  | 'error-frame'
+  | 'took-too-long'
+  | 'no-pong'
+  | 'closed'
+  | 'unreachable'
+  | 'closed-by-app';
 
 /** An event that can end a stop (decision 20, "Ends on"). App start ends every stop by building a new client. */
 type StopEnd = 'sign-in' | 'workspace-chosen' | 'server-change';
@@ -181,6 +195,7 @@ class Dropped extends Data.TaggedError('Dropped')<{
 interface End {
   readonly acked: boolean;
   readonly lastError: Option.Option<Frame>;
+  readonly reason: LiveEndReason;
   /** The ping on a return got no `pong`: dial at once and stay connecting (decision 23). */
   readonly redialAtOnce: boolean;
 }
@@ -189,10 +204,13 @@ interface End {
 class ConnectionEnded extends Data.TaggedError('ConnectionEnded')<{ readonly end: End }> {}
 
 /**
- * Why a connection ended, for its span only; decision 20 classifies by the error frame alone. The server's sentence
- * is never recorded: a frame the app does not know is `error-frame`.
+ * Why a connection ended, for its span and the record; decision 20 classifies by the error frame alone. The server's
+ * sentence is never recorded: a frame the app does not know is `error-frame`.
  */
-const endReason = (error: Dropped | Socket.SocketError, lastError: Option.Option<Frame>) => {
+const endReason = (
+  error: Dropped | Socket.SocketError,
+  lastError: Option.Option<Frame>,
+): LiveEndReason => {
   if (Option.isSome(lastError))
     return Option.getOrElse(classifyEnd(lastError), () => 'error-frame' as const);
   if (error._tag === 'Dropped') return error.why;
@@ -348,14 +366,16 @@ const connectOnce = (options: {
     const error = yield* Effect.flip(run).pipe(
       Effect.ensuring(Ref.set(options.link, Option.none())),
     );
+    const lastFrame = yield* Ref.get(lastError);
     const end: End = {
       acked: yield* Ref.get(acked),
-      lastError: yield* Ref.get(lastError),
+      lastError: lastFrame,
+      reason: endReason(error, lastFrame),
       redialAtOnce: yield* Ref.get(missedOnReturn),
     };
     yield* Effect.annotateCurrentSpan({
       'live.accepted': end.acked,
-      'live.end': endReason(error, end.lastError),
+      'live.end': end.reason,
       'live.missed-pong-on-return': end.redialAtOnce,
     });
     return end;
@@ -453,6 +473,10 @@ export const layer = Layer.effect(
             return yield* stop('signed-out');
           }
           const session = yield* server.current;
+          const ended = (reason: LiveEndReason) =>
+            Effect.flatMap(DateTime.now, (at) =>
+              session.activity.add({ _tag: 'LiveConnectionEnded', at, reason }),
+            );
           const end = yield* connectOnce({
             url: dialUrl(session.url, workspaceId, identity),
             token: sentUnder.value,
@@ -460,7 +484,11 @@ export const layer = Layer.effect(
             onAccepted: accepted,
             link,
             inForeground: Ref.get(foreground),
-          }).pipe(Effect.provideService(Socket.WebSocketConstructor, makeSocket));
+          }).pipe(
+            Effect.provideService(Socket.WebSocketConstructor, makeSocket),
+            Effect.onInterrupt(() => ended('closed-by-app')),
+          );
+          yield* ended(end.reason);
           if (end.acked) {
             attempt = 0;
             endsBeforeAck = 0;

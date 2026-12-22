@@ -2,7 +2,7 @@ import { Layer } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
 import { Atom } from 'effect/reactivity';
 import { devServerUrl } from '../client/dev-server';
-import * as LastFailure from '../client/last-failure';
+import * as PhoneEvents from '../client/phone-events';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
@@ -31,7 +31,6 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
   Transport.layer.pipe(Layer.provide(identityLayer)),
   // Multica Cloud in a release build, until a stored server is read; see devServerUrl.
   Server.layer(devServerUrl),
-  LastFailure.layer,
   noRedirectLayer,
   signalsLayer,
 );
@@ -45,7 +44,7 @@ export const appServices = (
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
 ): Layer.Layer<AppServices> =>
-  AgentList.layer.pipe(
+  Layer.merge(AgentList.layer, PhoneEvents.layer).pipe(
     Layer.provideMerge(WorkspaceChoice.layer),
     Layer.provideMerge(Session.layer),
     Layer.provideMerge(Environments.layer),

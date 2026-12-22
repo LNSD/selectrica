@@ -59,7 +59,8 @@ If an action may have succeeded, explain how to check before trying again.
 A network failure or the phone's clock cannot end a session. On credential refusal offer sign-in
 once, keeping the dated copy readable. Restore the same account's place and input. Clear the old
 account's data before displaying another account. Explain deleted or disabled accounts directly.
-Never expose secrets, raw replies or status codes in errors or diagnostics.
+Never expose secrets or raw replies in errors or diagnostics. Show a status code and a request ID only in
+the diagnostics detail and its copied text, so the person who runs the server can find the request in its log.
 
 ### Settings and updates
 

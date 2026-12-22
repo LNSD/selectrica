@@ -1,32 +1,22 @@
-import {
-  DateTime,
-  Duration,
-  Effect,
-  Fiber,
-  Option,
-  Random,
-  type Redacted,
-  Schedule,
-  Schema,
-} from 'effect';
+import { Duration, Effect, Fiber, Option, Random, type Redacted, Schedule, Schema } from 'effect';
 import {
   HttpClient,
   type HttpClientError,
   HttpClientRequest,
   type HttpClientResponse,
 } from 'effect/http';
+import type { RequestName } from './activity';
 import { Credential, RefusedCredential } from './credential';
 import {
   ClientFailure,
   classify,
-  type Failure,
   type RequestContext,
   signedOut,
   signInUnreadable,
   tookTooLong,
 } from './failure';
-import { LastFailure } from './last-failure';
 import { parameters } from './parameters';
+import { type NoteTries, recordRequest } from './record-request';
 import { Server } from './server';
 
 // Decision 8: a repeat-safe request is repeated only after these replies; never after a 429.
@@ -64,53 +54,58 @@ const decoded =
  * Runs a request and yields what `readReply` makes of its successful reply (adr-004 decisions 6 to 8 and 11).
  *
  * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt of a repeat-safe
- * request is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure` and is kept as the last failure.
- * The call runs in the current server's scope: when the server changes, it is interrupted and yields no result.
- * Interrupting the caller interrupts the call.
+ * request is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure`, and the call adds
+ * one entry to the server's record under `name`. The call runs in the current server's scope: when the server changes,
+ * it is interrupted and yields no result. Interrupting the caller interrupts the call.
  */
 const run = <A, E>(
+  name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
   options: CallOptions,
 ) =>
   Effect.gen(function* () {
     const session = yield* (yield* Server).current;
-    const lastFailure = yield* LastFailure;
-    const base = (yield* HttpClient.HttpClient).pipe(
-      HttpClient.filterStatusOk,
-      HttpClient.timeout(parameters.attemptLimit),
-    );
-    const client = (
-      options.repeat
-        ? base.pipe(
-            HttpClient.retry({
-              schedule: repeatSchedule,
-              times: parameters.repeats.times,
-              while: isRepeatable,
-            }),
-          )
-        : base
-    ).pipe(HttpClient.withScope);
+    const http = yield* HttpClient.HttpClient;
     const context: RequestContext = { userEntered: options.userEntered };
+    const clientWith = (noteTries: NoteTries) => {
+      const once = http.pipe(
+        HttpClient.filterStatusOk,
+        HttpClient.timeout(parameters.attemptLimit),
+        noteTries,
+      );
+      return (
+        options.repeat
+          ? once.pipe(
+              HttpClient.retry({
+                schedule: repeatSchedule,
+                times: parameters.repeats.times,
+                while: isRepeatable,
+              }),
+            )
+          : once
+      ).pipe(HttpClient.withScope);
+    };
 
-    const fail = (failure: Failure, status: Option.Option<number>) =>
+    const call = recordRequest(session.activity, name, context, (noteTries) =>
       Effect.gen(function* () {
-        const at = yield* DateTime.now;
-        yield* lastFailure.record({ kind: failure.kind, at, server: session.url, status });
-        return yield* Effect.fail(new ClientFailure({ failure }));
-      });
-
-    const call = Effect.gen(function* () {
-      const response = yield* client.execute(HttpClientRequest.prependUrl(request, session.url));
-      return yield* readReply(response);
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.flatMap(classify(error, context), ({ failure, status }) => fail(failure, status)),
+        const response = yield* clientWith(noteTries).execute(
+          HttpClientRequest.prependUrl(request, session.url),
+        );
+        return yield* readReply(response);
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.flatMap(classify(error, context), (failure) =>
+            Effect.fail(new ClientFailure({ failure })),
+          ),
+        ),
+        Effect.timeout(parameters.waitLimit),
+        Effect.catchTag('TimeoutError', () =>
+          Effect.fail(new ClientFailure({ failure: tookTooLong })),
+        ),
+        // Each call has its own scope, so withScope's abort finalizers do not pile up on the server's scope.
+        Effect.scoped,
       ),
-      Effect.timeout(parameters.waitLimit),
-      Effect.catchTag('TimeoutError', () => fail(tookTooLong, Option.none())),
-      // Each call has its own scope, so withScope's abort finalizers do not pile up on the server's scope.
-      Effect.scoped,
     );
 
     // Forked into the server's scope so a change of server interrupts the whole call, delays and decode included,
@@ -123,29 +118,34 @@ const run = <A, E>(
     // One span per call, named by what it asks for; a failed call's span carries its failure kind. The request's
     // body and headers are never recorded.
     Effect.withSpan(`client ${request.method} ${request.url}`, {
-      attributes: { 'client.repeat': options.repeat },
+      attributes: { 'client.name': name, 'client.repeat': options.repeat },
     }),
   );
 
 /** Runs a request that only reads data, repeating a failed attempt (decision 8). */
-export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
-  run(request, decoded(schema), { repeat: true, userEntered: false });
+export const read = <A>(
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A>,
+) => run(name, request, decoded(schema), { repeat: true, userEntered: false });
 
 /**
  * Sends a request that is not repeat-safe, once, within the same wait limit. `userEntered` says whether the user
  * typed what it sends, so a refusal offers to change it and try again (decision 11).
  */
 export const send = <A>(
+  name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
   { userEntered }: { readonly userEntered: boolean },
-) => run(request, decoded(schema), { repeat: false, userEntered });
+) => run(name, request, decoded(schema), { repeat: false, userEntered });
 
 /** `send` for a request whose successful reply carries nothing to read: its body is ignored, whatever it holds. */
 export const sendIgnoringBody = (
+  name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   { userEntered }: { readonly userEntered: boolean },
-) => run(request, () => Effect.void, { repeat: false, userEntered });
+) => run(name, request, () => Effect.void, { repeat: false, userEntered });
 
 /**
  * Sends the credential as `Authorization: Bearer`, kept redacted.
@@ -164,6 +164,7 @@ export const authorizationHeader = (
  * nothing: the sign-in is kept (adr-014 decision 1).
  */
 export const readSignedIn = <A>(
+  name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
 ) =>
@@ -178,7 +179,7 @@ export const readSignedIn = <A>(
       yield* refused.signal(sentUnder);
       return yield* Effect.fail(new ClientFailure({ failure: signedOut }));
     }
-    return yield* read(authorizationHeader(request, sentUnder.value), schema).pipe(
+    return yield* read(name, authorizationHeader(request, sentUnder.value), schema).pipe(
       Effect.tapError((error) =>
         error.failure.kind === 'signed-out' ? refused.signal(sentUnder) : Effect.void,
       ),

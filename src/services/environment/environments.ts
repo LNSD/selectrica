@@ -4,7 +4,6 @@ import {
   Effect,
   Layer,
   Option,
-  Random,
   type Redacted,
   Ref,
   Schema,
@@ -12,6 +11,7 @@ import {
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import { cloudUrl, Server } from '../../client/server';
+import { randomHex } from '../../client/transport';
 import {
   clearEnvironment,
   Environment,
@@ -157,12 +157,6 @@ const signInKey = (environment: EnvironmentKey) => `${environmentPrefix(environm
 /** Binds a secret to its server and sign-in (decision 1). */
 const secretId = (environment: EnvironmentKey, signIn: string) => `${environment}/${signIn}`;
 
-// 128 random bits as hex: an opaque name that says nothing about what it names.
-const randomName = Effect.map(
-  Effect.all(Array.from({ length: 4 }, () => Random.nextIntBetween(0, 0xffffffff))),
-  (parts) => parts.map((part) => part.toString(16).padStart(8, '0')).join(''),
-);
-
 const stampPrefix = ({ environment, account }: Stamp) =>
   environmentPrefix(environment) +
   (account === undefined ? '' : `account/${account.id}/`) +
@@ -246,7 +240,7 @@ export const layer = Layer.effect(
         lock.withPermits(1)(
           Effect.gen(function* () {
             const current = yield* Ref.get(index);
-            const environment: Environment = { key: EnvironmentKey.make(yield* randomName), url };
+            const environment: Environment = { key: EnvironmentKey.make(yield* randomHex), url };
             yield* save({
               ...current,
               pending: Option.some(environment),
@@ -303,7 +297,7 @@ export const layer = Layer.effect(
         lock.withPermits(1)(
           Effect.gen(function* () {
             if (!isActiveOrStaged(environment, yield* Ref.get(index))) return Option.none();
-            const id = yield* randomName;
+            const id = yield* randomHex;
             yield* secrets.set(secretId(environment, id), secret);
             yield* signIns.set(signInKey(environment), { id, ...details });
             yield* discardOrphans;

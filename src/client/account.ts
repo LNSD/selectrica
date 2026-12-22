@@ -3,6 +3,7 @@ import { HttpClient, HttpClientRequest } from 'effect/http';
 import { authorizationHeader, read } from './call';
 import { ClientFailure, classify, tookTooLong } from './failure';
 import { parameters } from './parameters';
+import { type NoteTries, recordRequest } from './record-request';
 import { Server } from './server';
 
 /**
@@ -29,7 +30,11 @@ const accountPath = '/api/me';
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const readAccountWith = (credential: Redacted.Redacted<string>) =>
-  read(authorizationHeader(HttpClientRequest.get(accountPath), credential), Account);
+  read(
+    'check account',
+    authorizationHeader(HttpClientRequest.get(accountPath), credential),
+    Account,
+  );
 
 /**
  * The session cookie renewal reads and sends (adr-014 decision 3).
@@ -51,21 +56,18 @@ const renewedFrom = (setCookie: string | undefined) =>
       ?.trim(),
   ).pipe(Option.filter((value) => value !== ''));
 
+const renewal = { userEntered: false };
+
 /**
- * Asks the server to renew a session (adr-014 decision 3, adr-004 decision 5): the session goes as the
- * `multica_auth` cookie on `GET /api/me` only, to the server that issued it, which `issuer` names. A renewed session
- * comes back as a `Set-Cookie`. Every failure, a refusal included, is none: renewal never ends a session, and the next
- * ordinary request checks it. It is one attempt within the wait limit, never repeated, and is not kept as the last
- * failure; only its span says how it failed.
+ * The one request of a renewal, and the session its reply renews.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
-export const renewSession = (issuer: string, session: Redacted.Redacted<string>) =>
+const renewOn = (issuer: string, session: Redacted.Redacted<string>, noteTries: NoteTries) =>
   Effect.gen(function* () {
-    const server = yield* (yield* Server).current;
-    if (server.url !== issuer) return Option.none<Redacted.Redacted<string>>();
     const client = (yield* HttpClient.HttpClient).pipe(
       HttpClient.filterStatusOk,
+      noteTries,
       HttpClient.withScope,
     );
     const request = HttpClientRequest.get(`${issuer}${accountPath}`).pipe(
@@ -81,7 +83,7 @@ export const renewSession = (issuer: string, session: Redacted.Redacted<string>)
     );
   }).pipe(
     Effect.catch((error) =>
-      Effect.flatMap(classify(error, { userEntered: false }), ({ failure }) =>
+      Effect.flatMap(classify(error, renewal), (failure) =>
         Effect.fail(new ClientFailure({ failure })),
       ),
     ),
@@ -89,7 +91,28 @@ export const renewSession = (issuer: string, session: Redacted.Redacted<string>)
     Effect.scoped,
     Effect.timeout(parameters.waitLimit),
     Effect.catchTag('TimeoutError', () => Effect.fail(new ClientFailure({ failure: tookTooLong }))),
-    // Named as the other client calls are; the span fails with the kind before the failure becomes none.
-    Effect.withSpan(`client GET ${accountPath}`, { attributes: { 'client.repeat': false } }),
-    Effect.orElseSucceed(() => Option.none<Redacted.Redacted<string>>()),
   );
+
+/**
+ * Asks the server to renew a session (adr-014 decision 3, adr-004 decision 5): the session goes as the
+ * `multica_auth` cookie on `GET /api/me` only, to the server that issued it, which `issuer` names. A renewed session
+ * comes back as a `Set-Cookie`. Every failure, a refusal included, is none: renewal never ends a session, and the next
+ * ordinary request checks it. It is one attempt within the wait limit, never repeated; only its span and its
+ * entry in the record say how it failed.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const renewSession = (issuer: string, session: Redacted.Redacted<string>) =>
+  Effect.gen(function* () {
+    const server = yield* (yield* Server).current;
+    if (server.url !== issuer) return Option.none<Redacted.Redacted<string>>();
+    return yield* recordRequest(server.activity, 'renew session', renewal, (noteTries) =>
+      renewOn(issuer, session, noteTries),
+    ).pipe(
+      // Named as the other client calls are; the span fails with the kind before the failure becomes none.
+      Effect.withSpan(`client GET ${accountPath}`, {
+        attributes: { 'client.name': 'renew session', 'client.repeat': false },
+      }),
+      Effect.orElseSucceed(() => Option.none<Redacted.Redacted<string>>()),
+    );
+  });

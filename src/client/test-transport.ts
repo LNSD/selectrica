@@ -6,7 +6,6 @@ import {
   HttpClientResponse,
 } from 'effect/http';
 import { Credential, RefusedCredential } from './credential';
-import * as LastFailure from './last-failure';
 import * as NoRedirect from './no-redirect';
 import * as Server from './server';
 import { noSignals } from './test-signals';
@@ -84,8 +83,7 @@ export interface ClientLayerOptions {
 }
 
 /**
- * The client's services over the given `HttpClient`: the real transport, server, last-failure record and
- * with a fixed credential and a refused-credential signal that does nothing, unless the caller supplies its own. Only the `HttpClient` differs between a test and a recording against a real server.
+ * The client's services over the given `HttpClient`: the real transport and server, with a fixed credential and a refused-credential signal that does nothing, unless the caller supplies its own. Only the `HttpClient` differs between a test and a recording against a real server.
  */
 export const clientServices = (
   http: Layer.Layer<HttpClient.HttpClient>,
@@ -105,7 +103,6 @@ export const clientServices = (
     // The no-redirect client runs over the same answers; a test answer follows no redirect by itself.
     NoRedirect.over(wired),
     Server.layer(url),
-    LastFailure.layer,
     credential,
     refused,
     recording,
@@ -113,8 +110,8 @@ export const clientServices = (
 };
 
 /**
- * What the app's runtime is built over, as `appServices` takes it, over the given answer: the real transport, server,
- * last-failure record and no-redirect client, and device signals that never fire. The credential comes from the
+ * What the app's runtime is built over, as `appServices` takes it, over the given answer: the real transport, server
+ * and no-redirect client, and device signals that never fire. The credential comes from the
  * app's own session, as in the app.
  */
 export const appClientLayer = (
@@ -125,14 +122,7 @@ export const appClientLayer = (
     Layer.provide(answering(answer)),
     Layer.provide(Layer.succeed(ClientIdentity, { version: '1.2.3', os })),
   );
-  return Layer.mergeAll(
-    wired,
-    NoRedirect.over(wired),
-    Server.layer(url),
-    LastFailure.layer,
-    noSignals,
-    recording,
-  );
+  return Layer.mergeAll(wired, NoRedirect.over(wired), Server.layer(url), noSignals, recording);
 };
 
 /** The client's services over the given answer, with no network. */

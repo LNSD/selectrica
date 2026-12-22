@@ -15,6 +15,7 @@ import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
 import { Credential, RefusedCredential } from '../client/credential';
 import { parameters } from '../client/parameters';
+import { Server } from '../client/server';
 import type { DeviceSignals } from '../client/signals';
 import { fakeSignals } from '../client/test-signals';
 import {
@@ -474,6 +475,31 @@ describe('signing out', () => {
         expect(Option.map(yield* app.environments.active, ({ url }) => url)).toEqual(
           Option.some(testServerUrl),
         );
+      }),
+    ),
+  );
+
+  it.effect('keeps the record of what the client did, which forgetting the server empties', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* signedIn(serverWith({}).answer, 'token');
+        const entries = Effect.flatMap(
+          Context.get(app.services, Server).current,
+          ({ activity }) => activity.entries,
+        );
+        const signingOut = yield* Effect.forkChild(app.session.signOut);
+        yield* TestClock.adjust(parameters.waitLimit);
+        yield* Fiber.join(signingOut);
+
+        //* When
+        const afterSignOut = yield* entries;
+        yield* app.environments.forget;
+        const afterForget = yield* entries;
+
+        //* Then
+        expect(afterSignOut.length).toBeGreaterThan(0);
+        expect(afterForget).toEqual([]);
       }),
     ),
   );

@@ -1,12 +1,17 @@
 import { Context, Effect, Exit, Layer, Scope, type Stream, SubscriptionRef } from 'effect';
+import { type Activity, makeActivity } from './activity';
 
 /** Multica Cloud, the server the app talks to until the user names another (FR-001). */
 export const cloudUrl = 'https://api.multica.ai';
 
-/** The current server and the scope that owns the client's work against it (adr-004 decisions 1 and 6). */
+/**
+ * The current server, the scope that owns the client's work against it (adr-004 decisions 1 and 6) and the record of
+ * that work (decision 14).
+ */
 export interface ServerSession {
   readonly url: string;
   readonly scope: Scope.Scope;
+  readonly activity: Activity;
 }
 
 export class Server extends Context.Service<
@@ -15,12 +20,13 @@ export class Server extends Context.Service<
     readonly current: Effect.Effect<ServerSession>;
     /** The current session, then every session after a change of server. */
     readonly sessions: Stream.Stream<ServerSession>;
-    /** Points the client at another server and closes the previous session's scope (FR-071). */
+    /** Points the client at another server, with an empty record, and closes the previous session's scope (FR-071). */
     readonly change: (url: string) => Effect.Effect<void>;
   }
 >()('client/Server') {}
 
-const open = (url: string) => Effect.map(Scope.make(), (scope) => ({ url, scope }));
+const open = (url: string) =>
+  Effect.all({ url: Effect.succeed(url), scope: Scope.make(), activity: makeActivity });
 
 export const layer = (url: string = cloudUrl) =>
   Layer.effect(

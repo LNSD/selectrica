@@ -127,6 +127,7 @@ describe('the recorded exchanges at both bounds', () => {
   it.effect("fail when the client's request adds a query", () =>
     Effect.gen(function* () {
       const queried = readSignedIn(
+        'load workspaces',
         HttpClientRequest.get('/api/workspaces', { urlParams: { x: '1' } }),
         tolerantArray(Workspace),
       );
@@ -179,6 +180,7 @@ describe('the recorded exchanges at both bounds', () => {
   it.effect("fail when the client's request changes its path", () =>
     Effect.gen(function* () {
       const moved = readSignedIn(
+        'load workspaces',
         HttpClientRequest.get('/api/workspaces/'),
         tolerantArray(Workspace),
       );
@@ -192,6 +194,7 @@ describe('the recorded exchanges at both bounds', () => {
   it.effect("fail when the client's request carries a header the list says is absent", () =>
     Effect.gen(function* () {
       const inside = readSignedIn(
+        'load workspaces',
         inWorkspace('a-workspace')(HttpClientRequest.get('/api/workspaces')),
         tolerantArray(Workspace),
       );

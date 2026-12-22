@@ -11,6 +11,7 @@ import { send, sendIgnoringBody } from './call';
  */
 export const sendCode = (email: string) =>
   sendIgnoringBody(
+    'send sign-in code',
     HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/send-code'), { email }),
     { userEntered: true },
   );
@@ -30,6 +31,7 @@ const SignedIn = Schema.Struct({ token: Schema.String, user: Account });
  */
 export const verifyCode = (email: string, code: string) =>
   send(
+    'check sign-in code',
     HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/verify-code'), { email, code }),
     SignedIn,
     { userEntered: true },

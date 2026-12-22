@@ -1,6 +1,22 @@
-import { Clock, Data, Duration, Effect, Option, Queue, Ref, Result, Schema, Stream } from 'effect';
+import {
+  Cause,
+  Clock,
+  Data,
+  Duration,
+  Effect,
+  Exit,
+  Option,
+  Queue,
+  Ref,
+  Result,
+  Schema,
+  Stream,
+} from 'effect';
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
+import { type RequestName, timed } from '../../client/activity';
 import { capabilityNames, ServerConfig } from '../../client/capabilities';
+import { recordRequest } from '../../client/record-request';
+import { Server } from '../../client/server';
 import { type ApiRoot, httpAllowedAt, parseUrl, rootText } from './address';
 
 /** The steps a check shows, in order (prd-007, "Connect and sign in"). */
@@ -75,31 +91,56 @@ export const redirectTarget = (
 };
 
 /**
+ * Sends one `GET` of the check and adds its entry to the record. A reply of any status is the check's to judge, so the
+ * entry ends at the reply's headers and nothing here waits for its body.
+ */
+const get = (name: RequestName, url: string) =>
+  Effect.gen(function* () {
+    const { activity } = yield* (yield* Server).current;
+    const client = yield* HttpClient.HttpClient;
+    return yield* recordRequest(
+      activity,
+      name,
+      { userEntered: true, statusOnly: true },
+      (noteTries) =>
+        client
+          .pipe(
+            HttpClient.filterStatus((status) => status < 400),
+            noteTries,
+          )
+          .execute(HttpClientRequest.get(url)),
+    ).pipe(
+      Effect.catch((error) =>
+        error.reason._tag === 'StatusCodeError'
+          ? Effect.succeed(error.reason.response)
+          : Effect.fail(error),
+      ),
+    );
+  });
+
+/**
  * Sends `GET path` to the root, following each redirect in this code after checking where it leads, so nothing is
  * sent to a refused target. The client given must not follow redirects itself.
  */
 const follow = (root: ApiRoot, path: string, onResponse: Effect.Effect<void>) =>
   Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
     let current = root;
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
-      const response = yield* client
-        .execute(HttpClientRequest.get(`${rootText(current)}${path}`))
-        .pipe(
-          Effect.mapError(
-            () =>
-              new SetupFailed({
-                problem:
-                  current.scheme === 'http'
-                    ? { step: 'reach', reason: 'unreachable' }
-                    : {
-                        step: 'reach',
-                        reason: 'unreachable',
-                        https: httpAllowedAt(current) ? 'certificate-or-http' : 'certificate',
-                      },
-              }),
-          ),
-        );
+      const response = yield* get('check server address', `${rootText(current)}${path}`).pipe(
+        Effect.mapError(
+          () =>
+            new SetupFailed({
+              problem:
+                current.scheme === 'http'
+                  ? { step: 'reach', reason: 'unreachable' }
+                  : {
+                      step: 'reach',
+                      reason: 'unreachable',
+                      https: httpAllowedAt(current) ? 'certificate-or-http' : 'certificate',
+                    },
+            }),
+        ),
+      );
       yield* onResponse;
       const location = response.headers.location;
       if (!redirectStatuses.has(response.status) || location === undefined)
@@ -151,10 +192,9 @@ export type Readiness = 'ready' | 'not-ready' | 'unknown';
  */
 export const readReadiness = (
   root: string,
-): Effect.Effect<Readiness, never, HttpClient.HttpClient> =>
+): Effect.Effect<Readiness, never, HttpClient.HttpClient | Server> =>
   Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client.execute(HttpClientRequest.get(`${root}/readyz`));
+    const response = yield* get('check server readiness', `${root}/readyz`);
     const { status } = yield* Effect.flatMap(response.json, decodeReadiness);
     if (response.status === 200 && status === 'ok') return 'ready';
     if (response.status === 503 && status !== 'ok') return 'not-ready';
@@ -167,12 +207,15 @@ export const readReadiness = (
 /**
  * Checks a server before anything else is sent to it: reachability, connection security, then Multica identity
  * and readiness, all within `setupLimit` (adr-004 decision 1). It sends no credential. Each step is emitted as it
- * starts, then the outcome; interrupting the stream, as an edit or a cancel does, stops the request in flight.
+ * starts, then the outcome, and the record gets one entry for it. Interrupting the stream, as an edit or a cancel
+ * does, stops the request in flight.
  *
  * @server `GET /api/config` since Multica v0.2.0
  */
-export const check = (root: ApiRoot): Stream.Stream<Progress, never, HttpClient.HttpClient> =>
-  Stream.callback<Progress, never, HttpClient.HttpClient>((queue) =>
+export const check = (
+  root: ApiRoot,
+): Stream.Stream<Progress, never, HttpClient.HttpClient | Server> =>
+  Stream.callback<Progress, never, HttpClient.HttpClient | Server>((queue) =>
     Effect.gen(function* () {
       const step = yield* Ref.make<StepId>('reach');
       const enter = (next: StepId) =>
@@ -207,6 +250,23 @@ export const check = (root: ApiRoot): Stream.Stream<Progress, never, HttpClient.
           Effect.annotateCurrentSpan({
             'setup.step': problem.step,
             'setup.reason': problem.reason,
+          }),
+        ),
+        timed((exit, times) =>
+          Effect.gen(function* () {
+            const { activity } = yield* (yield* Server).current;
+            const problem = Exit.isSuccess(exit)
+              ? Option.none<Problem>()
+              : Option.map(Cause.findErrorOption(exit.cause), (failed) => failed.problem);
+            yield* activity.add({
+              _tag: 'ServerCheck',
+              ...times,
+              step: Option.isSome(problem) ? problem.value.step : yield* Ref.get(step),
+              end: Option.match(problem, {
+                onNone: () => (Exit.isSuccess(exit) ? 'passed' : 'cancelled'),
+                onSome: ({ reason }) => reason,
+              }),
+            });
           }),
         ),
         Effect.withSpan('setup.check'),

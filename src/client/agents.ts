@@ -46,6 +46,7 @@ export type Agent = typeof Agent.Type;
  */
 export const readAgents = (workspaceId: string) =>
   readSignedIn(
+    'load agents',
     HttpClientRequest.get('/api/agents').pipe(inWorkspace(workspaceId)),
     tolerantArray(Agent),
   );
