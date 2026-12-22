@@ -1,4 +1,4 @@
-// The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz`,
+// The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz`, `GET /api/agents`,
 // the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
 // follows a change there.
 
@@ -13,7 +13,8 @@ export type RouteId =
   | 'send-code'
   | 'verify-code'
   | 'tokens'
-  | 'delete-token';
+  | 'delete-token'
+  | 'agents';
 
 /** Each route's method and path; `{id}` stands for one path segment the request fills in. */
 export const routes: Readonly<Record<RouteId, { readonly method: string; readonly path: string }>> =
@@ -26,6 +27,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'verify-code': { method: 'POST', path: '/auth/verify-code' },
     tokens: { method: 'GET', path: '/api/tokens' },
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
+    agents: { method: 'GET', path: '/api/agents' },
   };
 
 /** Whether a request path is the route's path, `{id}` matching any one segment. */
@@ -192,6 +194,14 @@ export const outcomes: ReadonlyArray<Outcome> = [
       'a renewed session comes only past half its lifetime, which needs AUTH_TOKEN_TTL, a setting the test server lacks by choice',
     ),
   },
+  // The agent list (decision 31). OUT-035, OUT-037 and OUT-038 rest on setup requests decision 30 names as unknown,
+  // so they stay owed with no method; OUT-039 also stands for OUT-015.
+  { id: 'OUT-035', route: 'agents', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-036', route: 'agents', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-037', route: 'agents', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-038', route: 'agents', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-039', route: 'agents', expected: { kind: 'not-found' }, lower: owed, upper: owed },
+  { id: 'OUT-040', route: 'agents', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
   {
     // Never owed; stored at a bound only if OUT-008's run there gets this 500 instead.
     id: 'OUT-022',
@@ -208,9 +218,13 @@ export const outcomes: ReadonlyArray<Outcome> = [
   },
 ];
 
-/** How the check compares one header: with the value stored with the exchange, as absent, or with a fixed value. */
+/**
+ * How the check compares one header: with the value stored with the exchange, as absent, or with a fixed value.
+ * `storedOn` compares with the stored value on the routes it names, and as absent on every other.
+ */
 export type ComparedHeader = { readonly name: string } & (
   | { readonly expect: 'stored' }
+  | { readonly expect: 'storedOn'; readonly routes: ReadonlyArray<RouteId> }
   | { readonly expect: 'absent' }
   | { readonly expect: 'equals'; readonly value: string }
 );
@@ -221,7 +235,8 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
   { name: 'x-client-os', expect: 'stored' },
   // HDR-003: absent while the client's list of reply forms is empty, then the value built from it, in full.
   { name: 'x-client-capabilities', expect: 'stored' },
-  { name: 'x-workspace-id', expect: 'absent' },
+  // HDR-004: the stored workspace on `GET /api/agents`, absent on every other route.
+  { name: 'x-workspace-id', expect: 'storedOn', routes: ['agents'] },
   { name: 'x-workspace-slug', expect: 'absent' },
   { name: 'idempotency-key', expect: 'absent' },
   { name: 'traceparent', expect: 'absent' },

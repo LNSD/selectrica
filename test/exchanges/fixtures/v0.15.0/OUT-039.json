@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-039",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-22T00:55:50.231Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "a second account, not a member, names the first account's workspace",
+    "workspace": "38d25772-a243-43dc-8b80-4b910127b29f"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agents",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "38d25772-a243-43dc-8b80-4b910127b29f"
+    }
+  },
+  "response": {
+    "status": 404,
+    "contentType": "application/json",
+    "body": {
+      "error": "workspace not found"
+    }
+  }
+}

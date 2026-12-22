@@ -1,6 +1,7 @@
 import { Effect, Option } from 'effect';
 import { readReadiness } from '../../src/app/setup/check';
 import { readAccountWith } from '../../src/client/account';
+import { readAgents } from '../../src/client/agents';
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { Server } from '../../src/client/server';
@@ -37,4 +38,6 @@ export const calls: RouteCalls = {
   'verify-code': verifyCode(recordedEmail, recordedCode),
   tokens: underCredential(listTokens),
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
+  // The workspace the exchange was recorded in, as the app names the chosen one.
+  agents: (exchange) => readAgents(exchange.inputs.workspace ?? ''),
 };
