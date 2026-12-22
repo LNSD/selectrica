@@ -134,7 +134,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 18. **Sources and what was not adopted.** Colour values were recorded from the two stylesheets that
     multica.ai links, read on 2026-12-20 and matched on 2026-12-21. Only colour values were taken, as
-    [adr-006](adr-006-clean-room-compatibility.md) decision 5 allows. The typeface is Inter 4.1 and the icons
+    [adr-006](adr-006-multica-compatibility.md) decision 5 allows. The typeface is Inter 4.1 and the icons
     are Lucide 1.94.0. The red is the logo's own. Not adopted, each with the condition that would reopen it:
     - A styling library: reopened when the app needs a style system that `StyleSheet` cannot express.
     - Design-token JSON with a build tool: reopened when a second tool must read the tokens.
@@ -159,5 +159,5 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 - [prd-007](prd-007-first-release-agents.md) - Source: the "Use one hand or a screen reader" acceptance check
 - [adr-004](adr-004-multica-client.md) - Source: the one-second delay before a loading state is announced
-- [adr-006](adr-006-clean-room-compatibility.md) - Source: colour values may follow Multica's, under its decision 5
+- [adr-006](adr-006-multica-compatibility.md) - Source: colour values may follow Multica's, under its decision 5
 - [adr-014](adr-014-phone-storage.md) - Leads to: the phone's stored data, which the design system displays without storing

@@ -45,7 +45,7 @@ Before committing code, verify:
 
 ## References
 
-- [adr-006-clean-room-compatibility](../arch/adr-006-clean-room-compatibility.md) - Foundation: decisions 19
+- [adr-006-multica-compatibility](../arch/adr-006-multica-compatibility.md) - Foundation: decisions 19
   and 20
 - [module-client-server-release](module-client-server-release.md) - Related: a recorded release is
   documentation, and no code reads it either
