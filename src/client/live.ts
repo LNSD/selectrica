@@ -12,7 +12,6 @@ import {
   Random,
   Redacted,
   Ref,
-  Schema,
   Semaphore,
   Stream,
   SubscriptionRef,
@@ -20,6 +19,7 @@ import {
 import { Socket } from 'effect/socket';
 import { Credential, RefusedCredential } from './credential';
 import { accessNotAllowedCode, accountDeletedCode, type Failure } from './failure';
+import { decideFrame, type Frame, type FrameDecision } from './live-frame';
 import { parameters } from './parameters';
 import { Server } from './server';
 import type { ClientServices } from './services';
@@ -87,27 +87,6 @@ interface Link {
   readonly probe: (onReturn: boolean) => Effect.Effect<boolean>;
 }
 
-/**
- * Every frame of the live connection, read only as far as the app needs: its `type`, and the `error` sentence and
- * `code` of an error frame.
- *
- * @server since Multica v0.1.28
- */
-const Frame = Schema.Struct({
-  type: Schema.optionalKey(Schema.String),
-  error: Schema.optionalKey(Schema.String),
-  /** @server since Multica v0.14.0 */
-  code: Schema.optionalKey(Schema.String),
-});
-type Frame = typeof Frame.Type;
-
-// Decoded synchronously: a frame that does not decode goes to the consumer as it came, whatever the reason.
-const decodeFrame = Schema.decodeUnknownOption(Frame, { errors: 'all' });
-
-/** @server since Multica v0.1.28 */
-const authAckType = 'auth_ack';
-/** @server since Multica v0.2.16 */
-const pongType = 'pong';
 /** @server since Multica v0.1.28 */
 const invalidTokenFrame = 'invalid token';
 /** @server since Multica v0.1.28 */
@@ -247,14 +226,6 @@ const authFrame = (token: Redacted.Redacted<string>) =>
 /** @server since Multica v0.2.16 */
 const pingFrame = JSON.stringify({ type: 'ping' });
 
-const parse = (text: string): Option.Option<unknown> => {
-  try {
-    return Option.some(JSON.parse(text) as unknown);
-  } catch {
-    return Option.none();
-  }
-};
-
 /** One dial, to its end: whether the server accepted it, and the last error frame received before the end. */
 const connectOnce = (options: {
   readonly url: string;
@@ -277,21 +248,27 @@ const connectOnce = (options: {
     const lastError = yield* Ref.make(Option.none<Frame>());
     const pong = yield* Ref.make(Option.none<Deferred.Deferred<void>>());
 
+    const apply = (decision: FrameDecision): Effect.Effect<void> => {
+      switch (decision._tag) {
+        case 'Accepted':
+          return Ref.set(acked, true);
+        case 'Pong':
+          return Effect.flatMap(Ref.getAndSet(pong, Option.none()), (waiting) =>
+            Option.isSome(waiting)
+              ? Effect.asVoid(Deferred.succeed(waiting.value, undefined))
+              : Effect.void,
+          );
+        case 'Error':
+          return Ref.set(lastError, Option.some(decision.frame));
+        case 'Forward':
+          return options.consumer.receive(decision.value);
+        case 'Ignore':
+          return Effect.void;
+      }
+    };
     // Every frame of a batch, in order.
     const handle = (texts: ReadonlyArray<string>) =>
-      Effect.forEach(texts, (text) => {
-        const value = parse(text);
-        const frame = Option.flatMap(value, decodeFrame);
-        const type = Option.flatMap(frame, (f) => Option.fromUndefinedOr(f.type));
-        if (Option.contains(type, authAckType)) return Ref.set(acked, true);
-        if (Option.contains(type, pongType))
-          return Effect.flatMap(Ref.getAndSet(pong, Option.none()), (waiting) =>
-            Option.isSome(waiting) ? Deferred.succeed(waiting.value, undefined) : Effect.void,
-          );
-        if (Option.isSome(frame) && frame.value.error !== undefined)
-          return Ref.set(lastError, frame);
-        return Option.isSome(value) ? options.consumer.receive(value.value) : Effect.void;
-      });
+      Effect.forEach(texts, (text) => apply(decideFrame(text)));
 
     const handshake = Effect.gen(function* () {
       const pull = yield* Socket.readerString(socket);
