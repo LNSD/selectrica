@@ -65,6 +65,24 @@ describe('the server capabilities', () => {
     }),
   );
 
+  it.effect('read an explicitly false flag as unsupported and the others as supported', () =>
+    Effect.gen(function* () {
+      //* Given
+      const { services } = yield* withConfig({ ...cloudConfig, issue_blockers_supported: false });
+
+      //* When
+      const capabilities = yield* ServerCapabilities.use((s) => s.current).pipe(
+        Effect.provide(services),
+      );
+
+      //* Then
+      expect(capabilities.supports).toStrictEqual({
+        ...allSupported,
+        issue_blockers_supported: false,
+      });
+    }),
+  );
+
   it.effect('decode a reply with an added property as they would without it', () =>
     Effect.gen(function* () {
       //* Given

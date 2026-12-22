@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Ref, Schema, Stream } from 'effect';
+import { Context, Effect, Layer, Option, Record, Ref, Schema, Stream, Struct } from 'effect';
 import { type HttpClient, HttpClientRequest } from 'effect/http';
 import { read } from './call';
 import type { ClientFailure } from './failure';
@@ -6,37 +6,15 @@ import type { LastFailure } from './last-failure';
 import { Server, type ServerSession } from './server';
 import { appMoves, DeviceSignals } from './signals';
 
-/** The capabilities a Multica server declares in `GET /api/config` as `*_supported` flags (adr-004 decision 15). */
-export const capabilityNames = [
-  'local_worktree_supported',
-  'agent_conversation_starters_supported',
-  'webhook_payload_conditions_supported',
-  'issue_create_properties_supported',
-  'issue_blockers_supported',
-  'comment_delete_keep_replies_supported',
-  'issue_batch_ops_supported',
-] as const;
-
-export type Capability = (typeof capabilityNames)[number];
-
-export interface Capabilities {
-  /** Whether the server declares each capability. An absent flag is unsupported (FR-029). */
-  readonly supports: { readonly [C in Capability]: boolean };
-  /** The version the server reports, for diagnostics only; support is never decided from it (FR-031). */
-  readonly serverVersion: Option.Option<string>;
-}
-
 const flag = Schema.optionalKey(Schema.Boolean);
 
 /**
- * The reply of `GET /api/config`. Unknown properties, `feature_flags` among them, are dropped by the decode
- * (decision 16, FR-033).
+ * The capabilities a Multica server declares in `GET /api/config` as `*_supported` flags (adr-004 decision 15). The
+ * one place a flag is added: its decoding, the support reported for it and setup's identity check follow from here.
  *
- * @server since Multica v0.2.0
+ * @server since Multica v0.4.30
  */
-export const ServerConfig = Schema.Struct({
-  /** @server since Multica v0.4.2 */
-  server_version: Schema.optionalKey(Schema.String),
+const CapabilityFlags = Schema.Struct({
   /** @server since Multica v0.4.30 */
   local_worktree_supported: flag,
   /** @server since Multica v0.4.35 */
@@ -53,10 +31,32 @@ export const ServerConfig = Schema.Struct({
   issue_batch_ops_supported: flag,
 });
 
+/** The name of every declared flag, in the order declared. */
+export const capabilityNames = Struct.keys(CapabilityFlags.fields);
+
+export type Capability = (typeof capabilityNames)[number];
+
+export interface Capabilities {
+  /** Whether the server declares each capability. An absent flag is unsupported (FR-029). */
+  readonly supports: { readonly [C in Capability]: boolean };
+  /** The version the server reports, for diagnostics only; support is never decided from it (FR-031). */
+  readonly serverVersion: Option.Option<string>;
+}
+
+/**
+ * The reply of `GET /api/config`. Unknown properties, `feature_flags` among them, are dropped by the decode
+ * (decision 16, FR-033).
+ *
+ * @server since Multica v0.2.0
+ */
+export const ServerConfig = Schema.Struct({
+  /** @server since Multica v0.4.2 */
+  server_version: Schema.optionalKey(Schema.String),
+  ...CapabilityFlags.fields,
+});
+
 const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
-  supports: Object.fromEntries(
-    capabilityNames.map((name) => [name, config[name] === true]),
-  ) as Capabilities['supports'],
+  supports: Record.map(CapabilityFlags.fields, (_field, name) => config[name] === true),
   serverVersion: Option.fromUndefinedOr(config.server_version),
 });
 
