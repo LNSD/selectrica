@@ -8,7 +8,7 @@ import { Text } from './text';
 import { useTheme } from './theme';
 
 /**
- * A message (adr-016 decision 14): a raised surface with a 1-unit separator outline and, for an error or a warning, a
+ * A message (adr-016 decision 14): a raised surface with a 1-unit separator outline and, for every kind but a notice, a
  * 4-unit leading bar in its status colour. Its icon and its words tell its kind, never colour alone. It stays until
  * dismissed or resolved; only a dismissable one has a "Dismiss" control. With no title and no actions it is the
  * compact result notice.
@@ -16,14 +16,17 @@ import { useTheme } from './theme';
 export const Message = ({
   kind,
   title,
+  children,
   body,
   actions,
   onDismiss,
 }: {
   readonly kind: MessageKind;
   readonly title?: string;
-  readonly body: string;
-  /** Secondary buttons, `space-3` below the body. */
+  /** What the message is about, between its title and its body, such as a server's address. */
+  readonly children?: ReactNode;
+  readonly body?: string;
+  /** Buttons, `space-3` below the body. */
   readonly actions?: ReactNode;
   readonly onDismiss?: () => void;
 }) => {
@@ -50,7 +53,8 @@ export const Message = ({
       />
       <View style={styles.content}>
         {title === undefined ? null : <Text variant="headline">{title}</Text>}
-        <Text variant={compact ? 'subhead' : 'body'}>{body}</Text>
+        {children}
+        {body === undefined ? null : <Text variant={compact ? 'subhead' : 'body'}>{body}</Text>}
         {actions === undefined ? null : <View style={styles.actions}>{actions}</View>}
       </View>
       {onDismiss === undefined ? null : (

@@ -29,7 +29,8 @@ import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Start from './index';
 import { promptOpen } from './session';
-import { SetupScreen as Setup } from './setup/screen';
+import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
+import { WelcomeScreen as Setup } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
 import SignIn from './sign-in/screen';
@@ -78,6 +79,11 @@ const inDevelopment = () => __DEV__;
 const screens = {
   Home: { screen: Start, options: { title: 'Selectrica' }, linking: '' },
   Setup: { screen: Setup, options: { title: 'Selectrica' }, linking: 'setup' },
+  SelfHosted: {
+    screen: SelfHosted,
+    options: { title: 'Self-hosted' },
+    linking: 'setup/self-hosted',
+  },
   SignIn: { screen: SignIn, options: { title: 'Sign in' }, linking: 'sign-in' },
   SignInAgain: {
     screen: SignInAgain,

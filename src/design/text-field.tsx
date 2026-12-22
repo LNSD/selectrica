@@ -33,7 +33,10 @@ export const TextField = ({
   readonly error?: string;
   readonly disabled?: boolean;
   readonly kind?: FieldKind;
-} & Pick<TextInputProps, 'onSubmitEditing' | 'returnKeyType' | 'multiline' | 'placeholder'>) => {
+} & Pick<
+  TextInputProps,
+  'onSubmitEditing' | 'returnKeyType' | 'multiline' | 'placeholder' | 'autoFocus'
+>) => {
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
   const failed = error !== undefined;

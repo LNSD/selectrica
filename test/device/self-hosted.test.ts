@@ -378,9 +378,10 @@ describe('the app against a self-hosted server', () => {
     'connects in setup and refuses a token without its prefix',
     step(async () => {
       launch();
+      await tap('Self-hosted, A server you or your team run');
       await tap('Server address');
       await typeText(serverAddress);
-      await tap('Continue');
+      await tap('Continue without encryption');
       await waitForText(`Sign in to ${serverAddress}`);
       keep('sign-in');
       await tap('Use a personal access token instead');

@@ -2,7 +2,7 @@ import { Text as NativeText, type TextProps } from 'react-native';
 import type { TextColor } from './palette';
 import { useTheme } from './theme';
 
-// Inter in nine named styles (adr-016 decision 5). The font files are bundled at build time by the expo-font plugin, so no screen is ever drawn in another face first.
+// Inter in ten named styles (adr-016 decision 5). The font files are bundled at build time by the expo-font plugin, so no screen is ever drawn in another face first.
 
 const family = {
   regular: 'Inter-Regular',
@@ -20,6 +20,7 @@ export const textStyles = {
   label: { fontFamily: family.semibold, fontSize: 17, lineHeight: 24 },
   subhead: { fontFamily: family.medium, fontSize: 15, lineHeight: 20 },
   footnote: { fontFamily: family.regular, fontSize: 13, lineHeight: 18 },
+  footnoteStrong: { fontFamily: family.bold, fontSize: 13, lineHeight: 18 },
   caption: { fontFamily: family.medium, fontSize: 12, lineHeight: 16 },
 } as const;
 

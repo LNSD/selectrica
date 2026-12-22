@@ -53,7 +53,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 4. **The red accent beside the failure red.** The brand red is an accent and never marks a failure, a
    status, a step or a message. Failure is told apart from the accent by its word, and by the octagon symbol
    that only failure uses. The accent member appears only on the check of a selected row. The logo is artwork
-   drawn as an asset, outside the palette; no rule measures it.
+   drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the welcome page only.
    The primary button is neutral, not red, so the field error's octagon and outline are the only red near a field.
 
 5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come
@@ -74,7 +74,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 8b. **Display elements.** Each display element kind has its own form. A dated line gives the load time, and
    the task text, when present, joins that line only after the short delay. The load time is never moved or
-   hidden.
+   hidden. A step line says where the person is in a flow of a few pages: the steps by name and the count, on one
+   line of small text under the app bar. The active step is bold, a finished one has a tick before it, and one to
+   come has neither. It is an indicator, not navigation: nothing in it can be tapped. A flow's first question, asked
+   before the steps are known, has no step line.
 
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.

@@ -25,6 +25,7 @@ const routes = () => navigation.getRootState()?.routes.map((route) => route.name
 describe('a selectrica:// link', () => {
   test.each([
     ['/', 'Home', 'Selectrica'],
+    ['/setup/self-hosted', 'SelfHosted', 'Self-hosted'],
     ['/sign-in', 'SignIn', 'Sign in'],
     ['/about', 'About', 'About'],
     ['/dev/server', 'ServerCheck', 'Server check'],

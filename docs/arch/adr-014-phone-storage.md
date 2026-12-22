@@ -48,6 +48,8 @@ The implementation and server evidence remain open.
    - Being reachable or not is a state of the server, never of one workspace. As far as the
      connection goes, workspaces differ only in what the phone holds of them. Losing access to a
      workspace is a change in what the sign-in can access, not in the connection.
+   - Multica Cloud is not checked, so choosing it on a first run makes it the active server at the tap. A self-hosted
+     server becomes active on **Continue**, after its checks. Both write the same record.
    - A replacement server stays pending through its checks and sign-in until decision 8 commits it.
      A failed check of a pending server says nothing about whether the active one is reachable.
      Withdrawing a token from a server being forgotten or retired does not keep that server active.

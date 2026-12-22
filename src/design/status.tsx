@@ -17,8 +17,9 @@ import {
   OctagonX,
 } from './icons';
 import type { Member } from './palette';
-import { space } from './space';
-import { Text } from './text';
+import { radius, space } from './space';
+import { Text, textStyles } from './text';
+import { useTheme } from './theme';
 
 // Every status, step state and message kind takes a symbol and a word as well as a colour, so none relies on colour
 // alone, and failure always carries the octagon, which the accent never uses (adr-016 decision 4).
@@ -57,13 +58,14 @@ export const stepState: {
   'not-encrypted': { icon: LockOpen, color: 'warning', word: 'Not encrypted' },
 };
 
-export type MessageKind = 'error' | 'warning' | 'notice';
+export type MessageKind = 'error' | 'warning' | 'success' | 'notice';
 
 export const messageKind: {
   readonly [K in MessageKind]: { readonly icon: LucideIcon; readonly color: Member };
 } = {
   error: { icon: OctagonX, color: 'failed' },
   warning: { icon: ClockExclamationPoint, color: 'warning' },
+  success: { icon: CircleCheck, color: 'idle' },
   notice: { icon: Info, color: 'textSecondary' },
 };
 
@@ -77,34 +79,87 @@ export const StatusLabel = ({ status }: { readonly status: AgentStatus }) => (
   </View>
 );
 
-/** One step of a step indicator: "Step n of N", its name and its state (adr-016 decision 8b). */
-export const Step = ({
-  index,
-  count,
-  name,
-  state,
-}: {
-  readonly index: number;
-  readonly count: number;
+/** One step of a check, as `Checks` draws it. */
+export interface CheckStep {
   readonly name: string;
   readonly state: StepState;
-}) => (
-  <View testID={`step ${index}`} style={styles.step}>
-    {state === 'running' ? (
-      <BusyIndicator size={20} color="working" />
-    ) : (
-      <Icon icon={stepState[state].icon} size={20} color={stepState[state].color} />
-    )}
-    <View style={styles.word}>
-      <Text variant="caption" color="textSecondary">{`Step ${index} of ${count}`}</Text>
-      <Text variant="headline">{name}</Text>
-      <Text variant="subhead">{stepState[state].word}</Text>
+  /** One thing the step found, after its state, such as "Encrypted with HTTPS". */
+  readonly fact?: string;
+}
+
+/** Whether a step has been reached, which draws the line to it solid. */
+const reached = (state: StepState) => state !== 'waiting' && state !== 'not-run';
+
+/**
+ * The steps of a check in order, on a raised surface under their title (adr-016 decision 8b): each step's symbol, name
+ * and state in words. A solid line leads to a step that ran and a dotted one to a step that did not.
+ */
+export const Checks = ({
+  title,
+  steps,
+}: {
+  readonly title: string;
+  readonly steps: ReadonlyArray<CheckStep>;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[styles.checks, { backgroundColor: colors.raised, borderColor: colors.separator }]}
+    >
+      <Text variant="subhead" color="textSecondary" style={styles.title}>
+        {title}
+      </Text>
+      {steps.map(({ name, state, fact }, index) => {
+        const next = steps[index + 1];
+        return (
+          <View key={name} testID={`step ${index + 1}`} style={styles.step}>
+            <View style={styles.mark}>
+              <View style={styles.symbol}>
+                {state === 'running' ? (
+                  <BusyIndicator size={20} color="working" />
+                ) : (
+                  <Icon icon={stepState[state].icon} size={20} color={stepState[state].color} />
+                )}
+              </View>
+              {next === undefined ? null : reached(next.state) ? (
+                <View style={[styles.solid, { backgroundColor: colors.controlOutline }]} />
+              ) : (
+                <View style={styles.dotted}>
+                  {dots.map((dot) => (
+                    <View
+                      key={dot}
+                      style={[styles.dot, { backgroundColor: colors.controlOutline }]}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+            <View style={[styles.word, next === undefined ? undefined : styles.above]}>
+              <Text variant="headline">{name}</Text>
+              <Text variant="subhead" color="textSecondary">
+                {fact === undefined ? stepState[state].word : `${stepState[state].word}. ${fact}`}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
     </View>
-  </View>
-);
+  );
+};
+
+const dots = ['first', 'second', 'third', 'fourth'] as const;
 
 const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: space[1], marginTop: space[1] },
-  step: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
+  checks: { padding: space[3], borderRadius: radius.control, borderWidth: 1 },
+  title: { marginBottom: space[2] },
+  step: { flexDirection: 'row', gap: space[3] },
+  // The symbol is centred on the name's line; the line to the next symbol fills the height the words take.
+  mark: { alignItems: 'center' },
+  symbol: { height: textStyles.headline.lineHeight, justifyContent: 'center' },
+  solid: { flex: 1, width: 1 },
+  dotted: { flex: 1, justifyContent: 'space-evenly' },
+  dot: { width: 2, height: 2, borderRadius: 1 },
+  above: { paddingBottom: space[3] },
   word: { flexShrink: 1 },
 });
