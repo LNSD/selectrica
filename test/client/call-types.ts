@@ -1,0 +1,22 @@
+import { type Effect, Schema } from 'effect';
+import { HttpClientRequest } from 'effect/http';
+import { expectTypeOf } from 'vitest';
+import { send, sendIgnoringBody } from '../../src/client/call';
+
+const request = HttpClientRequest.post('/api/thing');
+const options = { userEntered: false };
+
+// Checked by `just check`, never run: what a send yields comes from its decoder, or is nothing. If a payload can be
+// asked for without a decoder, an expectation below goes unused and tsc fails.
+export const sendResults = () => {
+  const decoded = send(request, Schema.Struct({ name: Schema.String }), options);
+  expectTypeOf<Effect.Success<typeof decoded>>().toEqualTypeOf<{ readonly name: string }>();
+
+  const ignored = sendIgnoringBody(request, options);
+  expectTypeOf<Effect.Success<typeof ignored>>().toEqualTypeOf<void>();
+
+  // @ts-expect-error: a payload needs a decoder.
+  send<{ readonly name: string }>(request, 'none', options);
+  // @ts-expect-error: a send that ignores the body has no payload to ask for.
+  sendIgnoringBody<{ readonly name: string }>(request, options);
+};

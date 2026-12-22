@@ -2,13 +2,14 @@ import { describe, expect, it } from '@effect/vitest';
 import { Duration, Effect, Exit, Fiber, Ref, Schema } from 'effect';
 import { HttpClientRequest, type HttpClientRequest as Request } from 'effect/http';
 import { TestClock } from 'effect/testing';
-import { read } from './call';
+import { read, send, sendIgnoringBody } from './call';
 import { parameters } from './parameters';
 import { Server } from './server';
 import { type Answer, clientLayer, json, transportFailure } from './test-transport';
 
 const Reply = Schema.Struct({ name: Schema.String });
 const getThing = read(HttpClientRequest.get('/api/thing'), Reply);
+const sendThing = sendIgnoringBody(HttpClientRequest.post('/api/thing'), { userEntered: false });
 
 // Counts the requests the stub receives, answering each by its number.
 const counting = (
@@ -152,6 +153,58 @@ describe('the repeats of a read', () => {
 
       //* Then
       expect(exit).toStrictEqual(Exit.succeed({ name: 'Ada' }));
+    }),
+  );
+});
+
+describe('a send that decodes its reply', () => {
+  it.effect('is sent once when the server fails', () =>
+    Effect.gen(function* () {
+      //* Given
+      const stub = yield* counting(() => json(503, {}));
+      const sendDecoded = send(HttpClientRequest.post('/api/thing'), Reply, { userEntered: false });
+
+      //* When
+      const exit = yield* settle(
+        yield* Effect.forkChild(sendDecoded.pipe(Effect.provide(clientLayer(stub.answer)))),
+      );
+
+      //* Then
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect((yield* Ref.get(stub.sent)).length).toBe(1);
+    }),
+  );
+});
+
+describe('a send that ignores the reply body', () => {
+  it.effect('succeeds with nothing when the reply body never finishes', () =>
+    Effect.gen(function* () {
+      //* Given
+      const endless = () => new Response(new ReadableStream({ start: () => {} }), { status: 200 });
+
+      //* When
+      const exit = yield* settle(
+        yield* Effect.forkChild(sendThing.pipe(Effect.provide(clientLayer(endless)))),
+      );
+
+      //* Then
+      expect(exit).toStrictEqual(Exit.void);
+    }),
+  );
+
+  it.effect('is sent once when the server fails', () =>
+    Effect.gen(function* () {
+      //* Given
+      const stub = yield* counting(() => json(503, {}));
+
+      //* When
+      const exit = yield* settle(
+        yield* Effect.forkChild(sendThing.pipe(Effect.provide(clientLayer(stub.answer)))),
+      );
+
+      //* Then
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect((yield* Ref.get(stub.sent)).length).toBe(1);
     }),
   );
 });

@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { Account } from './account';
-import { send } from './call';
+import { send, sendIgnoringBody } from './call';
 
 /**
  * Asks the server to email a sign-in code (adr-014 decision 2). It is sent once: a second request within the server's
@@ -10,12 +10,9 @@ import { send } from './call';
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const sendCode = (email: string) =>
-  send(
+  sendIgnoringBody(
     HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/send-code'), { email }),
-    'none',
-    {
-      userEntered: true,
-    },
+    { userEntered: true },
   );
 
 /**
