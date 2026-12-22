@@ -1,8 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import { describe, expect, test, vi } from 'vitest';
+import { LiveIndication } from '../../src/app/request-state/live-indication';
 import type { LiveState } from '../../src/client/live';
-import { LiveIndication } from '../../src/request-state/live-indication';
 import { renderApp } from './render-app';
 
 const renderLive = (live: LiveState, onReconnectNow = () => {}) =>

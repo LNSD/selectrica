@@ -3,6 +3,8 @@ import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { setupLimit } from '../../src/app/setup/check';
+import { typingPause } from '../../src/app/setup/screen';
 import {
   type Answer,
   appClientLayer,
@@ -10,8 +12,6 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
-import { setupLimit } from '../../src/setup/check';
-import { typingPause } from '../../src/setup/screen';
 import { navigation, renderApp } from './render-app';
 
 // Every request the app sends reaches this stub, by full URL; each test sets its own answers. Only the transport is

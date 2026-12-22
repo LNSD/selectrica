@@ -6,13 +6,13 @@ import * as LastFailure from '../client/last-failure';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
-import * as DeviceSecrets from '../environment/device-secrets';
-import * as DeviceStore from '../environment/device-store';
-import * as Environments from '../environment/environments';
-import type { SecretStore } from '../environment/secrets';
-import * as Session from '../sign-in/session';
-import * as WorkspaceChoice from '../workspace/choice';
+import * as Environments from '../services/environment/environments';
+import type { SecretStore } from '../services/environment/secrets';
+import * as Session from '../services/session';
+import * as WorkspaceChoice from '../services/workspace';
 import { identityLayer, noRedirectLayer, signalsLayer } from './device';
+import * as DeviceSecrets from './device-secrets';
+import * as DeviceStore from './device-store';
 
 /** Everything a screen reaches: the client's services, app storage, the servers kept in it and the session. */
 export type AppServices =

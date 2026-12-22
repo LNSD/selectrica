@@ -3,8 +3,8 @@ import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Text } from 'react-native';
 import { describe, expect, test } from 'vitest';
+import { RequestView } from '../../src/app/request-state/request-view';
 import type { ClientFailure } from '../../src/client/failure';
-import { RequestView } from '../../src/request-state/request-view';
 import { renderApp } from './render-app';
 
 // The shared request states given a result directly, for the empty state, which the server check screen cannot

@@ -1,0 +1,173 @@
+import { Cause, DateTime, Duration, Option } from 'effect';
+import { AsyncResult } from 'effect/reactivity';
+import { type ReactNode, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
+import { parameters } from '../../client/parameters';
+import { useAnnounce } from '../../design/announce';
+import { Waiting } from '../../design/busy';
+import { Button } from '../../design/button';
+import { Message } from '../../design/message';
+import { space } from '../../design/space';
+import { Text } from '../../design/text';
+import { useRetryOnSignIn } from '../session';
+import {
+  emptyText,
+  failureMessage,
+  loadingText,
+  notSentYet,
+  refreshingText,
+  signInAgainLabel,
+  tryAgainLabel,
+} from './messages';
+
+// The shared request states of adr-004 decision 26: loading, empty, failure with its next step, and refreshing,
+// rendered from the client's values, drawn with the design system's content states (adr-016 decision 14).
+
+/** The failure a read ended with, unless it is running again or was only interrupted. */
+const shownFailure = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>
+  result._tag === 'Failure' && !result.waiting && !Cause.hasInterruptsOnly(result.cause)
+    ? failureOf(result.cause)
+    : undefined;
+
+/** Whether a refresh runs over content the screen already shows (FR-079). */
+export const isRefreshing = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>
+  result.waiting && Option.isSome(AsyncResult.value(result));
+
+/**
+ * Whether a stated wait after a refusal for too many requests is still running (FR-083). `retryAt` comes from
+ * Effect's default clock, which reads `Date.now`, so both sides use the same clock.
+ */
+const pendingWait = (failure: Failure | undefined): Option.Option<DateTime.Utc> =>
+  failure?.kind === 'too-many-requests'
+    ? Option.filter(failure.retryAt, (at) =>
+        DateTime.isGreaterThan(at, DateTime.makeUnsafe(Date.now())),
+      )
+    : Option.none();
+
+/** The one way a screen asks for a read again: its refresh action and every try again go through it. */
+export interface RefreshGate {
+  /** Sends the refresh, unless a stated wait is running; then it sends nothing and shows the time again. */
+  readonly refreshUnlessWaiting: () => void;
+  /** The time shown again after a refresh held back by a stated wait. */
+  readonly heldUntil: Option.Option<DateTime.Utc>;
+}
+
+/** Gates a read's refresh by the stated wait of its last failure; it never sends one by itself (FR-069, FR-083). */
+export const useRefreshGate = (
+  result: AsyncResult.AsyncResult<unknown, ClientFailure>,
+  refresh: () => void,
+): RefreshGate => {
+  const [heldUntil, setHeldUntil] = useState<Option.Option<DateTime.Utc>>(Option.none());
+  return {
+    heldUntil,
+    refreshUnlessWaiting: () => {
+      const wait = pendingWait(shownFailure(result));
+      setHeldUntil(wait);
+      if (Option.isNone(wait)) refresh();
+    },
+  };
+};
+
+/** A next step's control: a full-width secondary button. */
+export const Action = ({
+  label,
+  onPress,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+}) => <Button kind="secondary" label={label} onPress={onPress} />;
+
+/** A failure, what failed and its next step, with the control for that step where one applies (FR-014). */
+export const FailureNotice = ({
+  failure,
+  onTryAgain,
+  onSignInAgain,
+}: {
+  readonly failure: Failure;
+  readonly onTryAgain: () => void;
+  readonly onSignInAgain: () => void;
+}) => {
+  const { what, next } = failureMessage(failure);
+  return (
+    <Message
+      kind="error"
+      title={what}
+      body={next}
+      actions={
+        failure.nextStep === 'try-again' || failure.nextStep === 'wait' ? (
+          <Action label={tryAgainLabel} onPress={onTryAgain} />
+        ) : failure.nextStep === 'sign-in-again' ? (
+          <Action label={signInAgainLabel} onPress={onSignInAgain} />
+        ) : undefined
+      }
+    />
+  );
+};
+
+/**
+ * Shows a read's `AsyncResult`: loading, then its content or empty state, a failure in place of loading, a
+ * failure beside content, and refreshing over content (FR-004 to FR-006, FR-062, FR-079, FR-080).
+ *
+ * The screen owns its scroll container and the platform's refresh action, and wires that action to the same
+ * `gate` as this view's try again: a plain screen wraps this view in a `ScrollView` with a `RefreshControl`; a
+ * list screen gives its `FlatList` the refresh control and renders this view as the list's header, with the rows
+ * as the list's data rather than as this view's content.
+ */
+export const RequestView = <A,>({
+  result,
+  gate,
+  onSignInAgain,
+  isEmpty = () => false,
+  children,
+}: {
+  readonly result: AsyncResult.AsyncResult<A, ClientFailure>;
+  readonly gate: RefreshGate;
+  /** The sign-in prompt of adr-004 decision 13, opened by the "sign in again" step. */
+  readonly onSignInAgain: () => void;
+  readonly isEmpty?: (content: A) => boolean;
+  readonly children: (content: A) => ReactNode;
+}) => {
+  const content = AsyncResult.value(result);
+  const failure = shownFailure(result);
+  const loading = Option.isNone(content) && failure === undefined;
+  const refreshing = isRefreshing(result);
+  useRetryOnSignIn(failure?.kind === 'signed-out', gate.refreshUnlessWaiting);
+
+  useAnnounce(
+    loading ? loadingText : refreshing ? refreshingText : undefined,
+    Duration.toMillis(parameters.announceDelay),
+  );
+
+  return (
+    <View style={styles.states}>
+      {loading ? <Waiting mode="area" text={loadingText} /> : null}
+      {refreshing ? <Waiting mode="line" text={refreshingText} /> : null}
+      {failure === undefined ? null : (
+        <FailureNotice
+          failure={failure}
+          onTryAgain={gate.refreshUnlessWaiting}
+          onSignInAgain={onSignInAgain}
+        />
+      )}
+      {Option.match(gate.heldUntil, {
+        onNone: () => null,
+        onSome: (at) => (
+          <View role="alert">
+            <Message kind="warning" body={notSentYet(at)} />
+          </View>
+        ),
+      })}
+      {Option.match(content, {
+        onNone: () => null,
+        onSome: (value) =>
+          isEmpty(value) ? <Text style={styles.away}>{emptyText}</Text> : children(value),
+      })}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  states: { gap: space[3] },
+  away: { marginTop: space[12] },
+});

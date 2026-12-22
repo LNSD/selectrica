@@ -18,12 +18,12 @@ import { FetchHttpClient } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import app from '../../app.json' with { type: 'json' };
 import releases from '../../multica-releases.json' with { type: 'json' };
+import { failureMessage, refreshingText } from '../../src/app/request-state/messages';
+import { notAToken, promptIntro } from '../../src/app/sign-in/messages';
+import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { clientServices } from '../../src/client/test-transport';
-import { failureMessage, refreshingText } from '../../src/request-state/messages';
-import { notAToken, promptIntro } from '../../src/sign-in/messages';
-import { closeLabel, noWorkspace, switchText } from '../../src/workspace/messages';
 import {
   type BoundServer,
   get,

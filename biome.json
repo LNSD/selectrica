@@ -115,6 +115,79 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/services/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-native",
+                      "react-native/**",
+                      "expo",
+                      "expo/**",
+                      "expo-*",
+                      "expo-*/**",
+                      "@expo/**",
+                      "@react-native/**",
+                      "@react-native-*/**",
+                      "**/app/**",
+                      "**/runtime/**",
+                      "**/design/**",
+                      "@/app/**",
+                      "@/runtime/**",
+                      "@/design/**"
+                    ],
+                    "message": "src/services/ imports only src/client/, other services and platform-independent libraries: the phone adapters are wired in from src/runtime/, and screens use the services from src/app/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/runtime/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["react-native"],
+                    "importNamePattern": "Text",
+                    "message": "Draw text with Text from src/design/text: it scales with the phone's text size and takes its colour from the theme."
+                  },
+                  {
+                    "group": ["react-native"],
+                    "importNamePattern": "Pressable|Touchable[A-Za-z]*",
+                    "message": "Use a src/design/ control (Button, Link, IconButton or a row): each requires an accessible name and keeps a 48 target."
+                  },
+                  {
+                    "group": ["react-native"],
+                    "importNamePattern": "TextInput",
+                    "message": "Use TextField from src/design/text-field: it carries its label and error to the screen reader."
+                  },
+                  {
+                    "group": ["**/app/**", "@/app/**"],
+                    "message": "src/runtime/ imports no screen or screen binding from src/app/: the app depends on the runtime, never the reverse."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "javascript": {
