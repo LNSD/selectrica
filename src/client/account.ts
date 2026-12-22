@@ -7,13 +7,21 @@ import { type NoteTries, recordRequest } from './record-request';
 import { Server } from './server';
 
 /**
- * The signed-in account, as `GET /api/me` and the reply to a code check carry it: only what the app reads. Its `id`
- * is the server-issued identity data is kept under (adr-014 decision 13).
+ * The server-issued ID of an account: data is kept under it (adr-014 decision 13). Only a decoder makes one, so it is
+ * never taken for a workspace's.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const AccountId = Schema.String.pipe(Schema.brand('AccountId'));
+export type AccountId = typeof AccountId.Type;
+
+/**
+ * The signed-in account, as `GET /api/me` and the reply to a code check carry it: only what the app reads.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const Account = Schema.Struct({
-  id: Schema.String,
+  id: AccountId,
   name: Schema.String,
   email: Schema.String,
 });

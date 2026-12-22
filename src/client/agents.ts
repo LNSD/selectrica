@@ -3,6 +3,7 @@ import { HttpClientRequest } from 'effect/http';
 import { readSignedIn } from './call';
 import { openLiterals, tolerantArray } from './tolerant';
 import { inWorkspace } from './workspace';
+import type { WorkspaceId } from './workspaces';
 
 /**
  * An agent's stored state (adr-004 decision 31). A guest's entry carries the empty string, kept as an unknown value
@@ -44,7 +45,7 @@ export type Agent = typeof Agent.Type;
  *
  * @server present by Multica v0.1.8, unconfirmed (adr-004 decision 31)
  */
-export const readAgents = (workspaceId: string) =>
+export const readAgents = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load agents',
     HttpClientRequest.get('/api/agents').pipe(inWorkspace(workspaceId)),

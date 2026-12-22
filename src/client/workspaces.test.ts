@@ -8,7 +8,7 @@ import { parameters } from './parameters';
 import { type Answer, clientLayer, json, recordedRefusals, testToken } from './test-transport';
 import { isUnreadable, openLiterals, tolerantArray } from './tolerant';
 import { inWorkspace } from './workspace';
-import { readWorkspaces } from './workspaces';
+import { readWorkspaces, WorkspaceId } from './workspaces';
 
 const entry = (id: string) => ({
   id,
@@ -160,7 +160,7 @@ describe('a refused credential (adr-004 decision 13)', () => {
 
 describe('a request inside a workspace', () => {
   it('names it by X-Workspace-ID and never by X-Workspace-Slug', () => {
-    const request = inWorkspace('ws-id')(HttpClientRequest.get('/api/issues'));
+    const request = inWorkspace(WorkspaceId.make('ws-id'))(HttpClientRequest.get('/api/issues'));
     expect(request.headers['x-workspace-id']).toBe('ws-id');
     expect(request.headers['x-workspace-slug']).toBeUndefined();
   });

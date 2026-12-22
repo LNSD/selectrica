@@ -1,4 +1,5 @@
 import { Effect, Stream } from 'effect';
+import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { WorkspaceChoice } from '../../services/workspace';
 
@@ -15,7 +16,7 @@ export const refreshWorkspaces = appRuntime.fn(() =>
 );
 
 /** Chooses a workspace and remembers it on this phone. */
-export const chooseWorkspace = appRuntime.fn((id: string) =>
+export const chooseWorkspace = appRuntime.fn((id: WorkspaceId) =>
   Effect.flatMap(choice, (service) => service.choose(id)),
 );
 

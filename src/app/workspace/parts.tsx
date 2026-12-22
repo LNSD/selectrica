@@ -1,5 +1,6 @@
 import { useAtomSet } from '@effect/atom-react';
 import { StyleSheet, View } from 'react-native';
+import type { WorkspaceId } from '../../client/workspaces';
 import { Control } from '../../design/control';
 import { DatedLine } from '../../design/dated-line';
 import { Icon } from '../../design/icon';
@@ -90,8 +91,8 @@ export const WorkspaceRows = ({
   readonly workspaces: ReadonlyArray<Listed>;
   /** How many entries could not be read; each shows as a placeholder after the rows. */
   readonly unreadable: number;
-  readonly chosen: string | undefined;
-  readonly onChoose: (id: string) => void;
+  readonly chosen: WorkspaceId | undefined;
+  readonly onChoose: (id: WorkspaceId) => void;
 }) => {
   const shared = sharedNames(workspaces);
   return (

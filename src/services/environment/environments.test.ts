@@ -11,8 +11,10 @@ import {
   type Scope,
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
+import { AccountId } from '../../client/account';
 import * as Server from '../../client/server';
 import { testRecording } from '../../client/test-transport';
+import { WorkspaceId } from '../../client/workspaces';
 import { Environments, layer, type Stamp } from './environments';
 import { EnvironmentKey, environmentPrefix } from './record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './secrets';
@@ -20,9 +22,10 @@ import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './se
 // Two servers whose only workspace has the same ID, as two self-hosted servers set up alike would.
 const serverA = 'https://a.example.test';
 const serverB = 'https://b.example.test';
-const sharedWorkspace = 'workspace-1';
+const sharedWorkspace = WorkspaceId.make('workspace-1');
+const firstUser = AccountId.make('user-1');
 /** How each test sign-in was made: a pasted token for one account. */
-const details = { kind: 'token', account: 'account-a' } as const;
+const details = { kind: 'token', account: AccountId.make('account-a') } as const;
 
 /**
  * Starts the app against the phone's store: a second call on the same store is a restart. Returns the
@@ -47,9 +50,9 @@ const secretOf = (environments: Environments['Service'], environment: Environmen
     Option.getOrUndefined(Option.map(signIn, ({ secret }) => Redacted.value(secret))),
   );
 
-const inSharedWorkspace = (environment: EnvironmentKey): Stamp => ({
+const inSharedWorkspace = (environment: EnvironmentKey, id = firstUser): Stamp => ({
   environment,
-  account: { id: 'user-1', workspace: sharedWorkspace },
+  account: { id, workspace: sharedWorkspace },
 });
 
 /** A started app with A active and a copy of A's shared workspace stored. */
@@ -647,6 +650,32 @@ describe('the stored records', () => {
         //* Then
         expect(JSON.parse(stored ?? 'null')).toEqual({ version: 1, value: 'agents of A' });
         expect(read).toBeUndefined();
+      }),
+    ),
+  );
+
+  it.effect('clears one workspace and keeps the same ID under another account or server', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a, stampA } = yield* withA;
+        const b = yield* environments.stage(serverB);
+        const otherAccount = inSharedWorkspace(a.key, AccountId.make('user-2'));
+        const otherServer = inSharedWorkspace(b.key);
+        yield* saveCopy(environments, otherAccount, 'agents of user-2');
+        yield* saveCopy(environments, otherServer, 'agents of B');
+
+        //* When
+        yield* environments.clearWorkspace({
+          environment: a.key,
+          account: firstUser,
+          workspace: sharedWorkspace,
+        });
+
+        //* Then
+        expect(yield* listCopy(environments, stampA)).toBeUndefined();
+        expect(yield* listCopy(environments, otherAccount)).toBe('agents of user-2');
+        expect(yield* listCopy(environments, otherServer)).toBe('agents of B');
       }),
     ),
   );

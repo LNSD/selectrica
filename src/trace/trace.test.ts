@@ -5,7 +5,7 @@ import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
 import { vi } from 'vitest';
 import { check } from '../app/setup/check';
-import { renewSession } from '../client/account';
+import { AccountId, renewSession } from '../client/account';
 import { read, readSignedIn } from '../client/call';
 import { LiveConnection, layer as liveLayer } from '../client/live';
 import { parameters } from '../client/parameters';
@@ -432,7 +432,7 @@ describe('a write to the protected store', () => {
         const staged = yield* environments.stage(testServerUrl);
         yield* environments.signIn(staged.key, Redacted.make(secret), {
           kind: 'token',
-          account: 'account-1',
+          account: AccountId.make('account-1'),
         });
       }).pipe(
         Effect.scoped,
