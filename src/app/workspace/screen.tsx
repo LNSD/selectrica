@@ -13,7 +13,10 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { sharedNames } from '../../services/workspace';
 import { useSignOut } from '../account/sign-out';
+import { AgentsSection } from '../agents/parts';
+import { agentsView, refreshAgents } from '../agents/view';
 import { Replace } from '../replace';
+
 import { refreshingText, signInAgainLabel } from '../request-state/messages';
 import { FailureNotice } from '../request-state/request-view';
 import { openPrompt, sessionView } from '../session';
@@ -38,6 +41,8 @@ export default function Workspace() {
   const session = useAtomValue(sessionView);
   const result = useAtomValue(workspaceView);
   const refresh = useAtomSet(refreshWorkspaces);
+  const agents = useAtomValue(agentsView);
+  const reloadAgents = useAtomSet(refreshAgents);
   const choose = useAtomSet(chooseWorkspace);
   const prompt = useAtomSet(openPrompt);
   const { signingOut, onSignOut } = useSignOut();
@@ -61,6 +66,11 @@ export default function Workspace() {
   if (view === undefined || view.status === 'none') return null;
 
   const onRefresh = () => refresh();
+  // The screen's one refresh, by pulling or its control: the agents and the workspace list behind the switcher.
+  const onPull = () => {
+    refresh();
+    reloadAgents();
+  };
   const failure = Option.match(view.failure, {
     onNone: () => null,
     onSome: (failure) => (
@@ -109,9 +119,10 @@ export default function Workspace() {
               shared={sharedNames(copy.workspaces).has(workspace.id)}
               onPress={() => navigation.navigate('SwitchWorkspace')}
             />
-            {dated}
-            {failure}
-            {accountRow}
+            {/* The agents' line, control and notice are the screen's only ones; the list's own are on the switcher. */}
+            <AgentsSection onRefresh={onPull} onSignInAgain={() => prompt()} />
+            {/* Set apart, so Account never reads as the last agent. */}
+            <View style={styles.apart}>{accountRow}</View>
           </>
         );
       }
@@ -161,15 +172,17 @@ export default function Workspace() {
     },
   });
 
+  // With a workspace chosen, pulling refreshes its agents as well as the workspace list.
+  const shownAgents =
+    AsyncResult.isSuccess(agents) && agents.value.status === 'ready' ? agents.value : undefined;
+  const pulling =
+    (view.refreshing && Option.isSome(view.copy)) ||
+    (shownAgents?.refreshing === true && Option.isSome(shownAgents.copy));
+
   return (
     <ScrollView
       contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={view.refreshing && Option.isSome(view.copy)}
-          onRefresh={onRefresh}
-        />
-      }
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
     >
       {sessionNotice}
       {lost}
@@ -181,4 +194,6 @@ export default function Workspace() {
 const styles = StyleSheet.create({
   content: { padding: space[4], gap: space[4] },
   actions: { gap: space[3] },
+  // space-8 in all: this margin over the content's space-4 gap.
+  apart: { marginTop: space[8] - space[4] },
 });

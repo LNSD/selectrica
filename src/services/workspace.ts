@@ -12,7 +12,7 @@ import {
 } from 'effect';
 import type { Failure } from '../client/failure';
 import type { ClientServices } from '../client/services';
-import { appMoves, DeviceSignals } from '../client/signals';
+import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace } from '../client/workspaces';
 import { Environments } from './environment/environments';
@@ -54,6 +54,8 @@ export type WorkspaceView =
   | { readonly status: 'none' }
   | {
       readonly status: 'ready';
+      /** Whose workspaces these are. */
+      readonly owner: Owner;
       readonly copy: Option.Option<Copy>;
       readonly chosen: Option.Option<Listed>;
       readonly lost: Option.Option<string>;
@@ -76,7 +78,7 @@ export class WorkspaceChoice extends Context.Service<
 >()('workspace/WorkspaceChoice') {}
 
 /** Whose workspaces are shown: an account on a server, and whether its sign-in can send requests. */
-interface Owner {
+export interface Owner {
   readonly environment: EnvironmentKey;
   readonly account: string;
   readonly signedIn: boolean;
@@ -212,6 +214,7 @@ export const layer = Layer.effect(
           .pipe(Effect.orElseSucceed(() => Option.none<{ id: string }>()));
         yield* SubscriptionRef.set(view, {
           status: 'ready',
+          owner: of,
           copy,
           chosen: find(
             copy,
@@ -242,8 +245,9 @@ export const layer = Layer.effect(
           loadedAt: yield* Clock.currentTimeMillis,
         };
         yield* records.copy.set(copyKey, copy);
-        yield* update(of, () => ({
+        yield* update(of, (ready) => ({
           status: 'ready',
+          owner: ready.owner,
           copy: Option.some(copy),
           chosen: next.chosen,
           lost: Option.orElse(next.lost, () => shown.lost),
@@ -323,6 +327,10 @@ export const layer = Layer.effect(
             }
             const changed = !sameOwner(previous, next);
             if (changed) yield* show(next.value);
+            else
+              yield* SubscriptionRef.update(view, (shown) =>
+                shown.status === 'ready' ? { ...shown, owner: next.value } : shown,
+              );
             const signedInNow =
               next.value.signedIn &&
               (changed || !Option.exists(previous, ({ signedIn }) => signedIn));
@@ -333,19 +341,8 @@ export const layer = Layer.effect(
     );
 
     // A return after the away limit loads the list again.
-    const backgroundAt = yield* Ref.make(Option.none<number>());
     yield* Effect.forkScoped(
-      appMoves(signals.appPhases).pipe(
-        Stream.runForEach((move) =>
-          Effect.gen(function* () {
-            const now = yield* Clock.currentTimeMillis;
-            if (move === 'background') return yield* Ref.set(backgroundAt, Option.some(now));
-            const since = yield* Ref.getAndSet(backgroundAt, Option.none());
-            if (Option.exists(since, (at) => now - at >= Duration.toMillis(awayLimit)))
-              yield* refreshInBackground;
-          }),
-        ),
-      ),
+      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => refreshInBackground),
     );
 
     return WorkspaceChoice.of({

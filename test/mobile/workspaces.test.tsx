@@ -276,7 +276,10 @@ describe('a lost workspace', () => {
     offline();
     await restart();
     await repeatsPass();
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
     expect(await bar('Beta')).toBeOnTheScreen();
+    // The list's failure is told on the switcher, beside the list it concerns.
+    await press('Workspace: Beta. Switch workspace');
+    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
   });
 });

@@ -7,6 +7,7 @@ import { Effect, Exit, Layer, Option, Redacted } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
+import { readAgents } from '../../src/client/agents';
 import { Credential } from '../../src/client/credential';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
@@ -37,8 +38,11 @@ type Captured = Wire & { decoded: boolean };
 type Credentials = typeof CredentialKind.Type;
 
 /** Sends the client's own call for a route with the given credential, and captures the last exchange on the wire. */
-const send = (url: string, route: RouteId, token: string | undefined) =>
-  sendCall(url, calls[route], token);
+const send = (url: string, route: RouteId, token: string | undefined) => {
+  const call = calls[route];
+  if (typeof call === 'function') throw new Error(`${route} is sent inside a workspace`);
+  return sendCall(url, call, token);
+};
 
 /** Sends one of the client's calls with the given credential, and captures the last exchange on the wire. */
 const sendCall = async (
@@ -138,6 +142,7 @@ const toExchange = (
   captured: Captured,
   credential: Credentials,
   action: string | undefined,
+  workspace: string | undefined,
 ): Exchange => {
   const url = new URL(captured.request.url);
   const headers = Object.fromEntries(
@@ -151,7 +156,12 @@ const toExchange = (
     release,
     server: { image: server.digest, settings },
     recordedAt: new Date().toISOString(),
-    inputs: { os, credential, ...(action ? { action } : {}) },
+    inputs: {
+      os,
+      credential,
+      ...(action ? { action } : {}),
+      ...(workspace ? { workspace } : {}),
+    },
     request: {
       method: captured.request.method,
       path: url.pathname,
@@ -197,11 +207,12 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
         captured: Captured,
         credential: Credentials,
         action?: string,
+        workspace?: string,
       ) => {
         stored.add(outcome);
         await writeFile(
           new URL(`${outcome}.json`, directory),
-          `${JSON.stringify(toExchange(outcome, release, server, captured, credential, action), null, 2)}\n`,
+          `${JSON.stringify(toExchange(outcome, release, server, captured, credential, action, workspace), null, 2)}\n`,
         );
       };
       /** Stores the exchange only when the reply shows the outcome, by the row's criterion. */
@@ -211,8 +222,9 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
         credential: Credentials,
         holds: boolean,
         action?: string,
+        workspace?: string,
       ) => {
-        if (holds) await store(outcome, captured, credential, action);
+        if (holds) await store(outcome, captured, credential, action, workspace);
         else held.push(`${outcome}: got ${captured.response.status} ${captured.body}`);
       };
 
@@ -243,7 +255,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
         const list = await send(server.url, 'workspaces', token);
         await record('OUT-002', list, 'mul_ token', ids(list).includes(first));
 
-        await makeWorkspace(server.url, 'Second recording workspace', 'rec', signIn);
+        const second = await makeWorkspace(server.url, 'Second recording workspace', 'rec', signIn);
         const bound = await makeToken(server.url, 'recording', { workspace_id: first }, signIn);
         const narrowed = await send(server.url, 'workspaces', bound);
         await record(
@@ -364,6 +376,38 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'the one token of the list whose prefix the pasted token starts with',
           );
         } else held.push(`OUT-033: ${own.length} tokens match the prefix`);
+
+        // The agent list (adr-004 decision 31), each request through the client's own call.
+        const noAgents = await sendCall(server.url, readAgents(first), signIn);
+        await record(
+          'OUT-036',
+          noAgents,
+          'sign-in token',
+          noAgents.response.status === 200 && ids(noAgents).length === 0,
+          undefined,
+          first,
+        );
+        const outsider = await signInAccount(server, 'outsider');
+        const notMember = await sendCall(server.url, readAgents(first), outsider);
+        await record(
+          'OUT-039',
+          notMember,
+          'sign-in token',
+          notMember.response.status === 404 && notMember.body.includes('workspace not found'),
+          "a second account, not a member, names the first account's workspace",
+          first,
+        );
+        const elsewhere = await sendCall(server.url, readAgents(second), bound);
+        await record(
+          'OUT-040',
+          elsewhere,
+          'mul_ token',
+          elsewhere.response.status === 403 &&
+            elsewhere.body.includes('token is bound to a different workspace') &&
+            !('code' in JSON.parse(elsewhere.body)),
+          "a mul_ token bound to the account's first workspace names its second",
+          second,
+        );
 
         await server.stopDatabase();
         const down = await send(server.url, 'workspaces', token);

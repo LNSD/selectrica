@@ -19,9 +19,9 @@ import {
   routes,
 } from './outcomes';
 
-export type RouteCalls = Readonly<
-  Record<RouteId, Effect.Effect<unknown, ClientFailure, ClientServices>>
->;
+type Call = Effect.Effect<unknown, ClientFailure, ClientServices>;
+/** Each route's call; a route inside a workspace builds it from the workspace stored with the exchange. */
+export type RouteCalls = Readonly<Record<RouteId, Call | ((exchange: Exchange) => Call)>>;
 export type Release = { readonly tag: string; readonly sha: string };
 export type Bounds = { readonly lower: Release; readonly upper: Release };
 /** The stored exchanges, by bound tag, then by outcome ID. */
@@ -41,7 +41,7 @@ const serverUrl = 'https://bound.test';
 const placeholderToken = 'mul_recorded';
 
 /** Runs the client's call for a route over the stored reply, and returns the request it built and its exit. */
-const replay = (exchange: Exchange, call: Effect.Effect<unknown, ClientFailure, ClientServices>) =>
+const replay = (exchange: Exchange, call: Call) =>
   Effect.gen(function* () {
     let sent: HttpClientRequest.HttpClientRequest | undefined;
     const layer = clientLayer(
@@ -71,8 +71,10 @@ const replay = (exchange: Exchange, call: Effect.Effect<unknown, ClientFailure, 
     return { request: sent, exit };
   });
 
-const expectedHeader = (exchange: Exchange, header: ComparedHeader) => {
+const expectedHeader = (exchange: Exchange, route: RouteId, header: ComparedHeader) => {
   switch (header.expect) {
+    case 'storedOn':
+      return header.routes.includes(route) ? exchange.request.headers[header.name] : undefined;
     case 'absent':
       return undefined;
     case 'stored':
@@ -84,6 +86,7 @@ const expectedHeader = (exchange: Exchange, header: ComparedHeader) => {
 
 const compareRequest = (
   exchange: Exchange,
+  route: RouteId,
   template: string,
   request: HttpClientRequest.HttpClientRequest | undefined,
 ) => {
@@ -102,7 +105,7 @@ const compareRequest = (
     problems.push(`query "${query}", recorded "${exchange.request.query}"`);
   for (const header of comparedHeaders) {
     const built = request.headers[header.name];
-    const wanted = expectedHeader(exchange, header);
+    const wanted = expectedHeader(exchange, route, header);
     if (built !== wanted)
       problems.push(
         `header ${header.name} is ${built ?? 'absent'}, expected ${wanted ?? 'absent'}`,
@@ -182,9 +185,13 @@ export const check = (
         const text = JSON.stringify(exchange);
         for (const [what, pattern] of forbidden)
           if (pattern.test(text)) problems.push(`${where}: holds ${what}`);
-        const { request, exit } = yield* replay(exchange, calls[outcome.route]);
+        const call = calls[outcome.route];
+        const { request, exit } = yield* replay(
+          exchange,
+          typeof call === 'function' ? call(exchange) : call,
+        );
         for (const problem of [
-          ...compareRequest(exchange, route.path, request),
+          ...compareRequest(exchange, outcome.route, route.path, request),
           ...compareResult(outcome, exit),
         ])
           problems.push(`${where}: ${problem}`);

@@ -1,4 +1,4 @@
-import { Context, Stream } from 'effect';
+import { Clock, Context, Duration, Effect, Option, Ref, Stream } from 'effect';
 
 /** What React Native's `AppState` reports: `inactive` only on iOS (adr-004 decision 21). */
 export type AppPhase = 'active' | 'background' | 'inactive';
@@ -33,5 +33,30 @@ export const appMoves = (phases: Stream.Stream<AppPhase>): Stream.Stream<AppMove
         if (phase === 'active' && away) return [false, ['return']];
         return [away, []];
       },
+    ),
+  );
+
+/** One element for each return to the foreground after at least `limit` in the background. */
+export const returnsAfter = (
+  phases: Stream.Stream<AppPhase>,
+  limit: Duration.Duration,
+): Stream.Stream<void> =>
+  Stream.unwrap(
+    Effect.map(Ref.make(Option.none<number>()), (since) =>
+      appMoves(phases).pipe(
+        Stream.mapEffect((move) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            if (move === 'background') {
+              yield* Ref.set(since, Option.some(now));
+              return false;
+            }
+            const at = yield* Ref.getAndSet(since, Option.none());
+            return Option.exists(at, (from) => now - from >= Duration.toMillis(limit));
+          }),
+        ),
+        Stream.filter((late) => late),
+        Stream.map((): void => undefined),
+      ),
     ),
   );

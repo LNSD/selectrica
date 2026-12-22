@@ -1,7 +1,8 @@
 import { Cause, DateTime, Duration, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+
+import { Platform, StyleSheet, View } from 'react-native';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
 import { parameters } from '../../client/parameters';
 import { useAnnounce } from '../../design/announce';
@@ -11,6 +12,7 @@ import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useRetryOnSignIn } from '../session';
+
 import {
   emptyText,
   failureMessage,
@@ -78,22 +80,34 @@ export const Action = ({
   readonly onPress: () => void;
 }) => <Button kind="secondary" label={label} onPress={onPress} />;
 
-/** A failure, what failed and its next step, with the control for that step where one applies (FR-014). */
+/**
+ * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given
+ * `staleTitle`, it is a failed refresh over content still shown: a warning under that title, the failure its body.
+ */
 export const FailureNotice = ({
   failure,
   onTryAgain,
   onSignInAgain,
+  staleTitle,
 }: {
   readonly failure: Failure;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
+  readonly staleTitle?: string;
 }) => {
   const { what, next } = failureMessage(failure);
+  // A stale notice appears over content TalkBack already shows, and TalkBack does not speak its live region then, so
+  // Android announces it once, as it reads.
+  useAnnounce(
+    Platform.OS === 'android' && staleTitle !== undefined
+      ? `${staleTitle} ${what} ${next}`
+      : undefined,
+  );
   return (
     <Message
-      kind="error"
-      title={what}
-      body={next}
+      kind={staleTitle === undefined ? 'error' : 'warning'}
+      title={staleTitle ?? what}
+      body={staleTitle === undefined ? next : `${what} ${next}`}
       actions={
         failure.nextStep === 'try-again' || failure.nextStep === 'wait' ? (
           <Action label={tryAgainLabel} onPress={onTryAgain} />

@@ -6,6 +6,7 @@ import * as LastFailure from '../client/last-failure';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
+import * as AgentList from '../services/agents';
 import * as Environments from '../services/environment/environments';
 import type { SecretStore } from '../services/environment/secrets';
 import * as Session from '../services/session';
@@ -22,7 +23,8 @@ export type AppServices =
   | KeyValueStore.KeyValueStore
   | Environments.Environments
   | Session.Session
-  | WorkspaceChoice.WorkspaceChoice;
+  | WorkspaceChoice.WorkspaceChoice
+  | AgentList.AgentList;
 
 /** The client's services over `fetch`, as the app runs them. */
 export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
@@ -36,14 +38,15 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 
 /**
  * The app's services from the client's, app storage and the protected store: the servers kept on the phone, the
- * session on the active one, which supplies the credential (adr-014 decision 1), and the workspace chosen.
+ * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen and its agents.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
 ): Layer.Layer<AppServices> =>
-  WorkspaceChoice.layer.pipe(
+  AgentList.layer.pipe(
+    Layer.provideMerge(WorkspaceChoice.layer),
     Layer.provideMerge(Session.layer),
     Layer.provideMerge(Environments.layer),
     Layer.provideMerge(Layer.mergeAll(client, store, secrets, Trace.layer)),

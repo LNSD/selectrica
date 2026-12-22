@@ -18,9 +18,13 @@ import { FetchHttpClient } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import app from '../../app.json' with { type: 'json' };
 import releases from '../../multica-releases.json' with { type: 'json' };
+
+import { noAgents, refreshAgentsName, staleTitle } from '../../src/app/agents/messages';
+
 import { failureMessage, refreshingText } from '../../src/app/request-state/messages';
 import { notAToken, promptIntro } from '../../src/app/sign-in/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
+
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { clientServices } from '../../src/client/test-transport';
@@ -133,6 +137,17 @@ const waitForSpoken = (text: string, timeoutMs = 60_000) =>
       await sleep(500);
     }
     throw new Error(`TalkBack did not speak "${text}" within ${timeoutMs / 1000}s`);
+  });
+
+/** Waits until TalkBack has spoken an utterance that contains `text`. */
+const waitForSpokenContaining = (text: string, timeoutMs = 60_000) =>
+  timed(`spoken containing "${text}"`, async () => {
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      if (spoken().some((utterance) => utterance.includes(text))) return;
+      await sleep(500);
+    }
+    throw new Error(`TalkBack spoke nothing containing "${text}" within ${timeoutMs / 1000}s`);
   });
 
 /** How long TalkBack takes to speak what a step changed, and to come back after the tree is read; none without it. */
@@ -444,6 +459,7 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
     if (serial) {
       try {
         shell('settings put system font_scale 1.0');
+        shell('wm density reset');
         stopTalkBack();
         if (!spokenChecks) setAnimationScales('1');
         adb('reverse', '--remove-all');
@@ -608,6 +624,37 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
   );
 
   it(
+    "shows the chosen workspace's agents, here none, with their own refresh, at the largest text size (prd-007)",
+    step(async () => {
+      shell('settings put system font_scale 2.0');
+      // A change of text size restarts TalkBack.
+      if (spokenChecks) await sleep(5000 + talkBackSettle);
+      await waitForText(noAgents.title);
+      keep('agents-empty-largest');
+      // The tap is a plain touch, made with TalkBack off; the refresh is then heard with it back on.
+      if (spokenChecks) stopTalkBack();
+      await whilePaused(async () => {
+        await tap(refreshAgentsName);
+        if (spokenChecks) await startTalkBack();
+        if (spokenChecks) await waitForSpoken(refreshingText);
+        else await waitForText(refreshingText);
+        keep('agents-refreshing-largest');
+      });
+      await waitForText(noAgents.title);
+      // A 320-point-wide screen at the largest text size: the narrowest the release supports.
+      const width = Number((/(\d+)x\d+/.exec(shell('wm size')) ?? [])[1]);
+      shell(`wm density ${Math.round((width / 320) * 160)}`);
+      await sleep(2000);
+      await waitForText(noAgents.title);
+      keep('agents-empty-largest-320');
+      shell('wm density reset');
+      shell('settings put system font_scale 1.0');
+      if (spokenChecks) await sleep(5000 + talkBackSettle);
+    }),
+    setupTimeout,
+  );
+
+  it(
     'names the workspace with its slug when another shares its name, and switches in one tap, at the largest text size',
     step(async () => {
       if (!server) throw new Error('no server');
@@ -701,20 +748,41 @@ describe(`the app against a self-hosted server${spokenChecks ? ', with TalkBack 
   );
 
   it(
-    'reports a failed refresh with its next step, keeping the list (SC-007)',
+    'reports a failed refresh of both lists once, keeping the agents (SC-007)',
     step(async () => {
       await server?.stopDatabase();
       pullToRefresh();
+      const failed = `${serverProblem.what} ${serverProblem.next}`;
       if (spokenChecks) {
-        const sentence = `${serverProblem.what} ${serverProblem.next}`;
-        await waitForSpoken(sentence);
+        await waitForSpokenContaining(staleTitle);
         await sleep(talkBackSettle);
         // Spoken once: a second announcement of the same failure would repeat it to the user.
-        expect(keep('failure').filter((utterance) => utterance === sentence)).toHaveLength(1);
+        expect(keep('agents-stale').filter((utterance) => utterance.includes(failed))).toHaveLength(
+          1,
+        );
       }
-      await waitForText(serverProblem.what);
+      // One notice and one try again on the workspace screen; the list's own failure is on the switcher.
+      await waitForText(staleTitle);
       await waitForText(workspaceName);
-      if (!spokenChecks) keep('failure');
+      const tree = adb('exec-out', 'uiautomator', 'dump', '/dev/tty');
+      // The button carries its name once; its label inside is a text node of the same control.
+      expect(tree.match(/content-desc="Try again"/g) ?? []).toHaveLength(1);
+      if (!spokenChecks) keep('agents-stale');
+      shell('settings put system font_scale 2.0');
+      if (spokenChecks) await sleep(5000 + talkBackSettle);
+      await waitForText(staleTitle);
+      keep('agents-stale-largest');
+      const width = Number((/(\d+)x\d+/.exec(shell('wm size')) ?? [])[1]);
+      shell(`wm density ${Math.round((width / 320) * 160)}`);
+      await sleep(2000);
+      await waitForText(staleTitle);
+      keep('agents-stale-largest-320');
+      shell('wm density reset');
+      shell('settings put system font_scale 1.0');
+      if (spokenChecks) stopTalkBack();
+      await tap(switchText);
+      await waitForText(serverProblem.what);
+      keep('switcher-failure');
     }),
     stepTimeout,
   );
