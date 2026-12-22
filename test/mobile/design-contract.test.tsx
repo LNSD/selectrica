@@ -16,6 +16,15 @@ describe('the catalogue', () => {
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 
+  test('keeps a code field one control under its label, enabled or not', async () => {
+    //* When
+    await renderCatalogue();
+
+    //* Then
+    expect(screen.getByLabelText('Being checked')).toBeDisabled();
+    expect(screen.getByLabelText('Complete')).toHaveDisplayValue('418302');
+  });
+
   test('shows every text style and every member with a contrast target', async () => {
     await renderCatalogue();
 

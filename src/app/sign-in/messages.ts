@@ -35,10 +35,6 @@ export const enterEmail: FailureMessage = {
   what: 'Enter your email.',
   next: 'Type the email of your Multica account.',
 };
-export const enterCode: FailureMessage = {
-  what: 'Enter the code.',
-  next: 'Paste or type the code from the email.',
-};
 export const enterToken: FailureMessage = {
   what: 'Paste a token.',
   next: 'Copy a personal access token from your Multica account settings.',
@@ -78,14 +74,8 @@ export const sendFailure = (
   }
 };
 
-/** A failure of checking a code, in sign-in's terms. */
-export const verifyFailure = (failure: Failure): FailureMessage =>
-  failure.kind === 'not-accepted'
-    ? {
-        what: 'This code is wrong or has expired.',
-        next: 'Check the code in the email, or ask for a new one.',
-      }
-    : signInFailure(failure);
+/** A code the server refused, told at the code field; "Send a new code" is below it. */
+export const refusedCode = 'This code is wrong or has expired.';
 
 /** A failure of checking a pasted token, in sign-in's terms (adr-014 decision 4). */
 export const tokenFailure = (failure: Failure): FailureMessage => {
@@ -108,7 +98,7 @@ export const tokenFailure = (failure: Failure): FailureMessage => {
 };
 
 /** Failures sign-in shares: a deleted or disabled account is told directly, with no prompt (adr-014 decision 12). */
-const signInFailure = (failure: Failure): FailureMessage => {
+export const signInFailure = (failure: Failure): FailureMessage => {
   if (failure.kind === 'not-allowed' && failure.reason === 'account-deleted')
     return { what: 'This account has been deleted.', next: 'Sign in with another account.' };
   return failureMessage(failure);

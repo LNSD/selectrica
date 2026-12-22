@@ -3,11 +3,10 @@ import { useNavigation } from '@react-navigation/native';
 import { Effect, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { space } from '../../design/space';
 import { appRuntime } from '../../runtime/runtime';
 import { Environments, type StagedServer } from '../../services/environment/environments';
 import { leaveReplacement } from '../../services/server-choice';
+import { FormPage } from '../form-page';
 import { Replace } from '../replace';
 import { SignInForm } from './form';
 import { ServerHeading } from './heading';
@@ -26,14 +25,14 @@ const Replacement = ({ staged }: { readonly staged: StagedServer }) => {
     [navigation, leaveNow, environment.key],
   );
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <FormPage>
       <ServerHeading url={environment.url} />
       <SignInForm
         on={staged}
         // The old server's data is gone, so no screen before this one is left to go back to.
         onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Workspace' }] })}
       />
-    </ScrollView>
+    </FormPage>
   );
 };
 
@@ -50,5 +49,3 @@ export default function SignInToReplacement() {
   if (Option.isNone(staged.value)) return <Replace to="Home" />;
   return <Replacement staged={staged.value.value} />;
 }
-
-const styles = StyleSheet.create({ content: { padding: space[4], gap: space[4] } });

@@ -1,8 +1,10 @@
 import { useAtomSet } from '@effect/atom-react';
 import { DateTime, Duration, Effect, Exit, Option, Schema } from 'effect';
 import { useEffect, useState } from 'react';
+import { Keyboard } from 'react-native';
 import { sendCode, verifyCode } from '../../client/sign-in';
 import { Button } from '../../design/button';
+import { CodeField } from '../../design/code-field';
 import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { Text } from '../../design/text';
@@ -19,17 +21,17 @@ import {
   codeSentTo,
   emailIntro,
   emailLabel,
-  enterCode,
   enterEmail,
   haveCodeLabel,
+  refusedCode,
   resendAt,
   resendLabel,
   sendCodeLabel,
   sendFailure,
   sendingText,
+  signInFailure,
   signInLabel,
   useTokenLabel,
-  verifyFailure,
 } from './messages';
 
 /**
@@ -37,6 +39,9 @@ import {
  * (adr-014, "Server evidence"), so the app keeps this one.
  */
 export const resendWait = Duration.minutes(1);
+
+/** The digits of an emailed code: always six (upstream `server/internal/handler/auth.go`, `generateCode`, at `fbd8b03`). */
+const codeLength = 6;
 
 /** An email a code can be sent to or checked for: never empty, and trimmed by `emailIn`. The server judges the rest. */
 const EmailAddress = Schema.NonEmptyString.pipe(Schema.brand('EmailAddress'));
@@ -150,12 +155,14 @@ export const EmailCodeMethod = ({
 
   const sendTo = async (email: EmailAddress) => {
     if (busy) return;
-    clear();
+    // A refused code stays refused until its digits change or a new code is sent.
+    setProblem(undefined);
     onBusy(true);
     const exit = await ask({ on, email });
     onBusy(false);
     setNow(DateTime.nowUnsafe());
     if (Exit.isSuccess(exit)) {
+      setFieldError(undefined);
       setRequestedAt(Option.some(exit.value));
       setStep({ at: 'code', email, code: '' });
       return;
@@ -169,16 +176,19 @@ export const EmailCodeMethod = ({
   };
 
   const signIn = async ({ email, code }: Extract<Step, { at: 'code' }>) => {
-    if (busy) return;
+    // Enter reaches here too, while "Sign in" is off.
+    if (busy || code.length < codeLength) return;
     clear();
-    const entered = code.trim();
-    if (entered === '') return setFieldError(enterCode.what);
     onBusy(true);
-    const exit = await check({ on, email, code: entered });
+    const exit = await check({ on, email, code });
     onBusy(false);
     if (Exit.isSuccess(exit)) return onAccepted(exit.value);
     const failure = failureIn(exit);
-    if (Option.isSome(failure)) setProblem(verifyFailure(failure.value));
+    if (Option.isNone(failure)) return;
+    if (failure.value.kind === 'not-accepted') return setFieldError(refusedCode);
+    // Told below the field, where the keyboard would cover it.
+    Keyboard.dismiss();
+    setProblem(signInFailure(failure.value));
   };
 
   /** Goes on with the typed email, or asks for one. */
@@ -206,23 +216,25 @@ export const EmailCodeMethod = ({
     return (
       <>
         <Text>{codeSentTo(step.email)}</Text>
-        <TextField
+        <CodeField
           label={codeLabel}
-          kind="code"
+          length={codeLength}
           value={step.code}
-          onChangeText={(code) => {
+          onChangeCode={(code) => {
             setStep({ ...step, code });
             clear();
           }}
+          onSubmit={() => signIn(step)}
           error={fieldError}
-          returnKeyType="go"
-          onSubmitEditing={() => signIn(step)}
+          disabled={busy}
+          autoFocus
         />
         {problemNotice}
         <Button
           kind="primary"
           label={signInLabel}
           onPress={() => signIn(step)}
+          disabled={step.code.length < codeLength}
           busy={busy}
           taskText={checkingCodeText}
         />

@@ -74,7 +74,7 @@
                   {
                     "group": ["react-native"],
                     "importNamePattern": "TextInput",
-                    "message": "Use TextField from src/design/text-field: it draws its label, helper and error."
+                    "message": "Use TextField from src/design/text-field, or CodeField from src/design/code-field for a sign-in code: each draws its label and error."
                   }
                 ]
               }
@@ -176,7 +176,7 @@
                   {
                     "group": ["react-native"],
                     "importNamePattern": "TextInput",
-                    "message": "Use TextField from src/design/text-field: it draws its label, helper and error."
+                    "message": "Use TextField from src/design/text-field, or CodeField from src/design/code-field for a sign-in code: each draws its label and error."
                   },
                   {
                     "group": ["**/app/**", "@/app/**"],

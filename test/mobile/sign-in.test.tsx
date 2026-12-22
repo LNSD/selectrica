@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { Clock, DateTime, Deferred, Duration, Effect, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
 import type { ReactNode } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Keyboard } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { timeOfDay } from '../../src/app/request-state/messages';
 import { resendWait } from '../../src/app/sign-in/email-code';
@@ -102,6 +102,19 @@ const press = async (name: string) => userEvent.press(await screen.findByRole('b
 
 const type = async (label: string, text: string) =>
   userEvent.type(await screen.findByLabelText(label), text);
+
+/** Opens sign-in where the emailed code is entered, with no code asked for, and gives the code's field. */
+const openCodeEntry = async () => {
+  await remembered();
+  await open('/sign-in');
+  await type('Email', testAccount.email);
+  await press('I already have a code');
+  return screen.findByLabelText('Code from the email');
+};
+
+/** Types and presses the number pad's go key. */
+const typeAndGo = (field: Parameters<typeof userEvent.type>[0], text: string) =>
+  userEvent.type(field, text, { submitEditing: true });
 
 /** No message the person sees carries a status code (prd-007, "Refresh and recover"). */
 const expectNoStatusCode = () =>
@@ -209,6 +222,195 @@ describe('signing in with an emailed code', () => {
     expect(JSON.parse(sentTo('POST', '/auth/send-code')[0]?.body ?? '{}')).toEqual({
       email: testAccount.email,
     });
+  });
+
+  test('turns "Sign in" on only while all six digits are in', async () => {
+    //* Given
+    await remembered();
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+
+    await type('Code from the email', '41830');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+
+    //* When
+    await type('Code from the email', '2');
+
+    //* Then
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  test('keeps a refused code at the boxes until a digit starts a new one', async () => {
+    //* Given
+    await remembered();
+    stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '418302');
+    await press('Sign in');
+    expect(await screen.findByText('This code is wrong or has expired.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('418302');
+
+    //* When
+    await type('Code from the email', '9');
+
+    //* Then
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('9');
+    expect(screen.queryByText('This code is wrong or has expired.')).not.toBeOnTheScreen();
+  });
+
+  test('says when a pasted text holds no code, and keeps the digits', async () => {
+    //* Given
+    await remembered();
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '41');
+
+    //* When
+    await userEvent.paste(screen.getByLabelText('Code from the email'), 'hello there');
+
+    //* Then
+    expect(await screen.findByText("That isn't a 6-digit code.")).toBeOnTheScreen();
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('41');
+  });
+
+  test('takes a whole code pasted after one that missed its last digit', async () => {
+    //* Given
+    await remembered();
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await userEvent.paste(screen.getByLabelText('Code from the email'), '41830');
+    expect(await screen.findByText("That isn't a 6-digit code.")).toBeOnTheScreen();
+
+    //* When
+    await userEvent.paste(screen.getByLabelText('Code from the email'), '418302');
+
+    //* Then
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('418302');
+  });
+
+  test('keeps a refused code refused when a new one could not be sent', async () => {
+    //* Given
+    await remembered();
+    stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
+    stub.answers.set('POST /auth/send-code', () => json(500, { error: 'smtp failed' }));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '418302');
+    await press('Sign in');
+    await screen.findByText('This code is wrong or has expired.');
+
+    //* When
+    await press('Send a new code');
+    await screen.findByText('The code could not be sent. The server had a problem delivering it.');
+
+    //* Then
+    expect(screen.getByText('This code is wrong or has expired.')).toBeOnTheScreen();
+    await type('Code from the email', '7');
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('7');
+  });
+
+  test('clears a refused code and its message once a new one is sent', async () => {
+    //* Given
+    stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
+    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+    const field = await openCodeEntry();
+    await typeAndGo(field, '418302');
+    await screen.findByText('This code is wrong or has expired.');
+
+    //* When
+    await press('Send a new code');
+
+    //* Then
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('');
+    expect(screen.queryByText('This code is wrong or has expired.')).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ['closes the number pad to show why a code could not be checked', 500, 1],
+    ['keeps the number pad open for a refused code', 400, 0],
+  ])('%s', async (_, status, closed) => {
+    //* Given
+    const dismiss = vi.spyOn(Keyboard, 'dismiss');
+    stub.answers.set('POST /auth/verify-code', () => json(status, { error: 'refused' }));
+    const field = await openCodeEntry();
+
+    //* When
+    await typeAndGo(field, '418302');
+
+    //* Then
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+    expect(dismiss).toHaveBeenCalledTimes(closed);
+  });
+
+  test('draws each digit of the code in its own box', async () => {
+    const field = await openCodeEntry();
+
+    await userEvent.type(field, '418302');
+
+    // The input itself is all but invisible, so the boxes are what the person reads. They are hidden from a screen reader.
+    const drawn = screen.getAllByText(/^[0-9]$/, { includeHiddenElements: true });
+    expect(drawn.map((digit) => digit.props.children)).toEqual(['4', '1', '8', '3', '0', '2']);
+  });
+
+  test('sends a whole code from the go key', async () => {
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    const field = await openCodeEntry();
+
+    await typeAndGo(field, '418302');
+
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+  });
+
+  test('sends no partial code from the go key', async () => {
+    const field = await openCodeEntry();
+
+    await typeAndGo(field, '41830');
+
+    expect(sentTo('POST', '/auth/verify-code')).toEqual([]);
+  });
+
+  test('takes a code pasted over the digits it begins with, once they are selected', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await userEvent.type(field, '418');
+
+    //* When
+    // As Android reports it: the selection, its end just before the paste, then the text.
+    await fireEvent(field, 'focus');
+    for (const start of [0, 3])
+      await fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start, end: 3 } } });
+    await fireEvent.changeText(field, '418302');
+
+    //* Then
+    expect(field).toHaveDisplayValue('418302');
+  });
+
+  test('ignores the keys while a code is checked', async () => {
+    //* Given
+    const checking = held();
+    stub.answers.set('POST /auth/verify-code', checking.answer);
+    const field = await openCodeEntry();
+    // Focused throughout, as on the phone, where the number pad stays open during the check.
+    await fireEvent(field, 'focus');
+    await fireEvent.changeText(field, '418302');
+    await fireEvent(field, 'submitEditing');
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+
+    //* When
+    await fireEvent.changeText(field, '41830');
+    await checking.give(json(400, { error: 'invalid code' }));
+
+    //* Then
+    expect(await screen.findByText('This code is wrong or has expired.')).toBeOnTheScreen();
+    expect(field).toHaveDisplayValue('418302');
   });
 
   test('offers a new code only after the wait, and sends it', async () => {

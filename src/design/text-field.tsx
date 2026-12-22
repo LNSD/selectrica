@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import { Icon } from './icon';
 import { OctagonX } from './icons';
 import { minimumTarget, radius, space } from './space';
@@ -7,13 +7,13 @@ import { Text, textStyles } from './text';
 import { useTheme } from './theme';
 
 /** What a field holds, which sets its keyboard and autofill. */
-export type FieldKind = 'text' | 'email' | 'url' | 'code' | 'token';
+export type FieldKind = 'text' | 'email' | 'url' | 'token';
 
 /**
  * A text field (adr-016 decision 6): the label above, a box with a 1-unit control outline that thickens to 2 while
  * editing, then the helper, or in error the octagon and the message in its place with a 2-unit failed outline. The
  * error is the caller's: it clears when the person changes the content, never on focus. A disabled field takes a
- * dashed outline. A `code` field is a one-time-code field that accepts a paste or a suggestion whole.
+ * dashed outline. A sign-in code has a field of its own, `CodeField`.
  */
 export const TextField = ({
   label,
@@ -96,11 +96,6 @@ const kindProps: { readonly [K in FieldKind]: TextInputProps } = {
     autoCorrect: false,
   },
   url: { keyboardType: 'url', autoCapitalize: 'none', autoCorrect: false, autoComplete: 'url' },
-  code: {
-    keyboardType: 'number-pad',
-    autoComplete: Platform.OS === 'android' ? 'sms-otp' : 'one-time-code',
-    textContentType: 'oneTimeCode',
-  },
   token: { autoCapitalize: 'none', autoCorrect: false, secureTextEntry: true },
 };
 

@@ -1,9 +1,8 @@
 import { useAtomSet } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { FormPage } from '../form-page';
 import { closePrompt } from '../session';
 import { SignInForm } from './form';
 import { promptIntro } from './messages';
@@ -18,11 +17,9 @@ export default function SignInAgain() {
   // However it closes, by signing in, Back or a swipe, the prompt is closed.
   useEffect(() => () => close(), [close]);
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <FormPage>
       <Text>{promptIntro}</Text>
       <SignInForm on="active" onSignedIn={() => navigation.goBack()} />
-    </ScrollView>
+    </FormPage>
   );
 }
-
-const styles = StyleSheet.create({ content: { padding: space[4], gap: space[4] } });

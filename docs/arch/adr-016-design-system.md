@@ -66,6 +66,13 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    label is contained in its name. A tap runs only when the finger lifts inside the target. A disabled control
    loses its fill, takes a dashed outline and keeps its label at the normal-text target.
 
+   Text is entered through two input elements: the text field, and the code field for a sign-in code. The code
+   field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
+   first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.
+   It reports what was entered and never submits by itself. While it is disabled by a running check it keeps its
+   focus and the keyboard. Its error is told under the boxes, or beside them where there is room, as in
+   landscape, where the keyboard leaves no height below.
+
 7. **Busy controls.** A control bound to a running action shows its busy state at once. Its label stays and a
    busy indicator appears at its leading edge. From one second, the task text replaces the label.
 
