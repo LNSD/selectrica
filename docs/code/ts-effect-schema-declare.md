@@ -1,6 +1,6 @@
 ---
 name: "ts-effect-schema-declare"
-description: "Declaring an Effect Schema: the type derived from the declaration, only the fields the app reads, Schema.optionalKey against Schema.NullOr and Schema.OptionFromNullOr, Schema.Literals for a closed set, a union on the discriminant the API sends with its members ordered, Schema.StructWithRest for a value sent back whole, encoding through the same Schema, and module-scope declaration. Load when writing or changing a Schema declaration"
+description: "Declaring an Effect Schema: the type derived from the declaration, only the fields the app reads, Schema.optionalKey against Schema.NullOr and Schema.OptionFromNullOr, Schema.Literals for a closed set, a union on the discriminant the API sends with its members ordered, Schema.StructWithRest for a value sent back whole, encoding through the same Schema, and module-scope declaration and redacted secrets. Load when writing or changing a Schema declaration"
 type: "core"
 scope: "pkg:npm/effect"
 ---
@@ -56,7 +56,7 @@ The server is upgraded on its own schedule, and the app on a phone may be months
 an unknown field turns a harmless server release into a broken app. Each declared field is also one more way a
 response can fail to decode, so a field nothing reads is risk with no benefit.
 
-## 3. An Omittable Field Is `Schema.optionalKey`; a Nullable One Says So
+## 3. Distinguish Missing and Nullable Fields
 
 "The key is absent" and "the key holds `null`" are different facts on the wire, and each has its own
 declaration.
@@ -67,8 +67,12 @@ declaration.
 | `Schema.optional(S)`         | `key?: A \| undefined`     | as above, and `undefined` accepted |
 | `Schema.NullOr(S)`           | `key: A \| null`           | key required, `null` kept          |
 | `Schema.OptionFromNullOr(S)` | `key: Option<A>`           | key required, `null` becomes `None` |
+| `Schema.OptionFromOptionalNullOr(S)` | `key: Option<A>` | absent or `null` becomes `None` |
 
-- A field the server may leave out is `Schema.optionalKey`. JSON cannot carry `undefined`, so
+- When omission and `null` mean the same thing, use `Schema.OptionFromOptionalNullOr`. It encodes
+  `None` by omitting the key by default. Choose `onNoneEncoding: null` if the wire requires null.
+  When the two have different meanings, preserve both with `Schema.optionalKey(Schema.NullOr(S))`.
+- A field that can be absent but never null uses `Schema.optionalKey`. JSON cannot carry `undefined`, so
   `Schema.optional` admits a present-but-undefined value that cannot arrive and that every reader must then
   handle.
 - A field that is always sent and may be `null` is `Schema.OptionFromNullOr`, so the code past the edge reads
@@ -206,14 +210,26 @@ const InboxPage = Schema.Array(InboxItem);
 const decodeInbox = Schema.decodeUnknownEffect(InboxPage);
 ```
 
+## 9. Decode Secrets Directly Into `Redacted`
+
+Use `Schema.RedactedFromValue` for a credential received as plain data. A plain string returned to
+the caller can appear in diagnostics before a later wrapper runs. Keep the decoded value redacted
+until the authorized transport or protected store needs its contents. Encoding can expose the value.
+
+```ts
+// ✅ Good — a caller can pass the grant along without handling the clear text.
+import { Schema } from 'effect';
+
+export const Grant = Schema.Struct({ secret: Schema.RedactedFromValue(Schema.String) });
+```
+
 ## Checklist
 
 Before committing code, verify:
 
 - [ ] Each type is `type X = typeof X.Type`; no interface is written beside its `Schema`
 - [ ] A response `Schema` declares only fields the app reads, and never sets `onExcessProperty: 'error'`
-- [ ] An omittable field is `Schema.optionalKey`, not `Schema.optional`; an always-sent nullable field is
-      `Schema.OptionFromNullOr`, or `Schema.NullOr` where it is only passed along
+- [ ] Missing and null values collapse only when equivalent, and encoding preserves the wire contract
 - [ ] A closed set of values is `Schema.Literals`, not `Schema.String` plus a later check
 - [ ] A union discriminates on the field the API sends, with no `Schema.TaggedStruct` in a wire type and no
       member that also matches a later member's values
@@ -223,6 +239,7 @@ Before committing code, verify:
       `JSON.stringify` over a domain value, and a round-trip property test covers a `Schema` whose two sides
       differ
 - [ ] Every `Schema` is a module-level constant
+- [ ] A decoded credential is already redacted when it reaches its first caller
 
 ## References
 

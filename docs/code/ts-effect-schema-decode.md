@@ -33,13 +33,17 @@ const fetchInbox = (http: Http) =>
 
 ```ts
 // ✅ Good — the client reports its own failure. The screen matches the tag and says the inbox
-// could not be read; the issue text travels in the error for the log.
+// could not be read. The boundary records safe evidence before translating the error.
 const decodeInboxPage = Schema.decodeUnknownEffect(InboxPage, { errors: 'all' });
 
 const fetchInbox = (http: Http) =>
   http.getJson('/api/inbox').pipe(
-    Effect.flatMap(decodeInboxPage),
-    Effect.mapError((cause) => new UnexpectedResponse({ path: '/api/inbox', cause })),
+    Effect.flatMap((body) =>
+      decodeInboxPage(body).pipe(
+        Effect.tapError(recordSafeIssues),
+        Effect.mapError(() => new UnexpectedResponse({ path: '/api/inbox' })),
+      ),
+    ),
   );
 ```
 
@@ -69,7 +73,7 @@ const readSettings = (raw: string) => Schema.decodeUnknownSync(StoredSettings)(r
 ```ts
 // 🔶 Acceptable — a component reads a route parameter synchronously, and a link that does not
 // decode has one outcome whatever the reason: the "not found" screen.
-const issueId = Schema.decodeUnknownOption(IssueId)(params.id);
+const issueId = Schema.decodeUnknownOption(IssueId, { errors: 'all' })(params.id);
 ```
 
 ## 3. Decode With `errors: 'all'`
@@ -78,8 +82,10 @@ Every boundary decoder is built with `{ errors: 'all' }`.
 
 By default a decode stops at the first issue. A response that changed in three places then takes three
 reports and three releases to fix, each one found only after the previous fix ships. Collecting every issue
-puts the whole mismatch in one log line. The option is passed where the decoder is built, as in
+lets the boundary summarize the mismatch. The option is passed where the decoder is built, as in
 [§1](#1-schemaerror-never-leaves-the-module-that-decodes), so no call site can forget it.
+
+Safe diagnostic fields are owned by [ts-effect-observability](ts-effect-observability.md).
 
 ## 4. A Schema Does No Asynchronous Work
 
@@ -92,11 +98,14 @@ A check that needs the network or the store is not a shape check in the first pl
 
 ## 5. Decode a List Item by Item When Items Fail Independently
 
-Where one malformed item must not cost the user the rest of a list, the envelope is decoded with its items as
-`Schema.Unknown`, and each item is decoded on its own.
+Where one malformed item must not cost the user the rest of a list, decode each item independently.
+When positions matter, use an ordered union with the item schema first and a final fallback that
+transforms unknown input into a tagged unreadable placeholder. Keep that placeholder in the original
+slot. When positions do not matter, decode the envelope with `Schema.Unknown` entries and partition
+the results. Both forms expose how many entries failed.
 
-Decoded as one `Schema.Array`, a list is all or nothing: a single item the app cannot read fails the whole
-response, and the user sees an error instead of the forty-nine items that were fine.
+A strict item decoder in `Schema.Array` rejects the entire list on the first invalid item by default.
+One malformed entry can hide forty-nine readable ones.
 
 ```ts
 // ❌ Bad — one run with a status this build does not know failed the page, and the runs screen
@@ -159,8 +168,7 @@ Before committing code, verify:
       appear only in synchronous code, and `decodeUnknownSync` and `decodeUnknownPromise` not at all
 - [ ] Every boundary decoder is built with `{ errors: 'all' }`
 - [ ] No `Schema` sleeps, fetches or reads storage
-- [ ] A list whose items fail independently is decoded item by item, and the screen is told how many were left
-      out
+- [ ] A list whose items fail independently is decoded item by item, with a count and positions where needed
 - [ ] Each boundary `Schema` has an accept test and a reject test, and the reject test asserts on the issue
       path
 
@@ -169,6 +177,7 @@ Before committing code, verify:
 - [ts-effect-schema](ts-effect-schema.md) - Extends: Which values get a `Schema`, and which keep a plain predicate
 - [ts-effect-schema-declare](ts-effect-schema-declare.md) - Related: Owns the declaration a decoder runs, and encoding
   through it
+- [ts-effect-observability](ts-effect-observability.md) - Related: Owns safe evidence for rejected data
 - [principle-validate-at-edge](principle-validate-at-edge.md) - Foundation: Malformed input becomes a tagged
   error at the edge, once
 - [principle-least-surprise](principle-least-surprise.md) - Foundation: A function that can fail says so in

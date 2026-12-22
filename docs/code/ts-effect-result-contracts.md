@@ -1,6 +1,6 @@
 ---
 name: "ts-effect-result-contracts"
-description: "Tie the success channel of Effect.Effect to the decoder or operation that supplies it. Distinguish empty success, a missing value and failure. Load when reviewing Effect signatures, bodyless replies, Schema.Decoder parameters, fallbacks or error recovery"
+description: "Tie the success channel of Effect.Effect to the decoder or operation that supplies it. Distinguish empty success, a missing value and failure. Load when reviewing Effect signatures, bodyless replies, Schema.Decoder parameters, fallbacks, Exit handling or error recovery"
 type: "core"
 scope: "pkg:npm/effect"
 ---
@@ -68,15 +68,28 @@ If it recovers with a value, check what the caller infers from it. Returning `Op
 caller believe no draft exists. Only recover as absent when the contract explicitly equates that
 failure with absence. Exercise a missing record and an unavailable store separately.
 
+## 3. Check What a Completed Exit Proves
+
+Use `Exit.isSuccess` to establish that the operation completed before reporting its result. A failed
+`Exit` alone cannot tell the caller which steps finished. If a local change and remote confirmation
+can succeed independently, represent that distinction in the result. A failed local write cannot
+justify telling the user that only confirmation remains.
+
+Use `Effect.option` only when every typed failure means absence. For example, a missing index can
+start empty, while an unreadable index must prevent a replacement that would orphan existing entries.
+Failure classification is owned by [ts-effect-error-handling](ts-effect-error-handling.md).
+
 ## Checklist
 
 Before committing code, verify:
 
 - [ ] A payload requires its decoder. A bodyless call submits, skips decoding, succeeds with void and preserves submission errors
 - [ ] Each handler preserves a typed failure or returns a justified success, including any mapping to absence
+- [ ] Each outcome derived from an `Exit` has evidence for every step it claims completed
 
 ## References
 
+- [ts-effect-error-handling](ts-effect-error-handling.md) - Related: Owns typed recovery and interruption
 - [ts-generics](ts-generics.md) - Related: Owns generic return paths, defaults and overloads
 - [ts-effect-schema-decode](ts-effect-schema-decode.md) - Related: Owns decoding and mapping schema failures
 - [principle-representable-states](principle-representable-states.md) - Foundation: Keeps valid outcomes distinct

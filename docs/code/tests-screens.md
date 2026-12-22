@@ -1,6 +1,6 @@
 ---
 name: "tests-screens"
-description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and name, acting with userEvent, state matchers and a stub layer through wrapper. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
+description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and name, acting with userEvent, state matchers and a stub layer through wrapper and failure recovery. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
 type: "core"
 scope: "global"
 ---
@@ -90,6 +90,18 @@ const withRuns =
 await renderApp({ initialUrl: '/runs', wrapper: withRuns([queuedRun]) });
 ```
 
+## Exercise failure and late completion through the screen
+
+For a screen that depends on phone storage, fail the relevant read or write through
+its supplied layer. Check what remains visible, what action is available and what
+happens when the user retries. A successful response from the server alone cannot
+prove that the phone saved the result.
+
+For an action that can overlap another interaction, hold the reply while the user
+acts again. Check the visible progress and request count on a repeated tap, the
+field value after delayed restoration or the active route after leaving the screen.
+Release the reply before making the final assertion so a stale update has a chance to run.
+
 ## Checklist
 
 - [ ] The test renders through the shared render helper with an initial URL, never a screen alone or a navigator of its own.
@@ -98,6 +110,8 @@ await renderApp({ initialUrl: '/runs', wrapper: withRuns([queuedRun]) });
 - [ ] The test acts with `userEvent` and asserts state with the testing library's matchers.
 - [ ] A service reaches the screen as a stub layer through the helper's `wrapper` option.
 - [ ] No screen test touches the network.
+- [ ] A storage-dependent screen covers a failed operation and the recovery offered to the user.
+- [ ] A late reply settles before the test checks the effect of the intervening interaction.
 
 ## References
 
