@@ -1,6 +1,6 @@
 ---
 name: "adr-016-design-system"
-description: "Rules the shared design system holds every screen to: colour roles and modes, contrast, type, space, controls and their states, and what it may import. Values live in the code. Load when changing the design system, its palette, text or controls."
+description: "Rules the shared design system holds every screen to: colour roles and modes, contrast, type, space, controls and their states, toasts, and what it may import. Values live in the code. Load when changing the design system, its palette, text, controls or toasts."
 type: "adr"
 status: "proposed"
 ---
@@ -121,6 +121,39 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - A Storybook-style tool: reopened when a screen is reviewed outside the app and the catalogue cannot serve.
     - Component-tier tokens: reopened when a second brand or theme needs them.
     - An in-app theme choice: reopened when a requirement in a later PRD asks for one.
+
+19. **Toasts.** A toast is a short notice drawn over the screen that confirms something the person just did. A
+    message of decision 14 is laid out in the screen, moves what is under it, and holds what a person must read
+    before acting. A toast moves nothing, takes no focus, leaves by itself unless told to stay, and says only what a
+    person can miss without loss. A failure tied to a field is told at the field, and a lost connection is never
+    told in a toast.
+    - **Options.** The words, then a value for each option that is not the default. The defaults are set in one place.
+
+      | Option | Values, default first |
+      |---|---|
+      | Kind | done, notice, warning, error |
+      | Tone | contrast, surface |
+      | Place | bottom, top |
+      | Size | regular, compact |
+      | Width | its words, full |
+      | Symbol | shown, hidden |
+      | Stays | 4 seconds, 8 seconds, until closed |
+      | Close mark | off, on |
+      | Time line | off, on |
+
+    - **Colour comes from the kind and the tone.** The contrast tone is the primary fill with everything on it in the
+      primary label, because the status colours miss their target there in dark mode. The surface tone is the raised
+      surface, with the symbol in its status colour and a leading bar on a warning or an error. The symbol and the
+      words tell the kind in both.
+    - **What cannot be written.** The types refuse a warning or an error that leaves by itself or lacks its symbol or
+      close mark, a toast that stays with no close mark or with a time line, and a colour given by the screen.
+    - **One host, above the navigator.** It shows at most one timed toast and one that stays. A new one replaces the
+      one of its sort, and the timed one sits beyond the one that stays. A toast outlives the screen that raised it.
+      The host is told where the title bar ends and how high whatever holds the bottom edge reaches, as one
+      value each. With no toast it lays nothing over the screen.
+    - **Leaving.** The time counts from the end of the entrance and stops while a finger holds the toast. A tap
+      dismisses a timed toast, the close mark any that has one, and a slide toward its edge any toast. A timed toast
+      is dropped when the app goes to the background, so none comes back after its time.
 
 ## Consequences
 

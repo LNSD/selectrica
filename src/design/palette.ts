@@ -67,7 +67,7 @@ export const shownOn = [
   { member: 'controlOutline', use: 'non-text', on: surfaceNames },
   { member: 'primaryFill', use: 'non-text', on: ['background', 'raised'] },
   { member: 'primaryPressed', use: 'non-text', on: ['background', 'raised'] },
-  { member: 'primaryLabel', use: 'large-text', on: ['primaryFill', 'primaryPressed'] },
+  { member: 'primaryLabel', use: 'text', on: ['primaryFill', 'primaryPressed'] },
   { member: 'accent', use: 'non-text', on: ['selected', 'pressed'] },
   { member: 'working', use: 'non-text', on: surfaceNames },
   { member: 'idle', use: 'non-text', on: surfaceNames },
