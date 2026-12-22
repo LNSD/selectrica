@@ -215,7 +215,11 @@ test-mutation *EXTRA_FLAGS:
 test-mutation-survivors *FILES:
     @node -e 'const r = require("./.expo/mutation/report.json"); const only = process.argv.slice(1); for (const [f, { mutants }] of Object.entries(r.files)) if (only.length === 0 || only.includes(f)) for (const m of mutants) if (m.status === "Survived") console.log(`${f}:${m.location.start.line} ${m.mutatorName} ${m.replacement ?? ""}`)' -- "$@"
 
-# Run the gates and both suites on every save, or once with --once
+# List affected offline tests without loading the test cases.
+_list-changed-tests:
+    @pnpm exec vitest list --project logic --project mobile --changed --filesOnly --json
+
+# Run all gates on save, once in full (--once), or once with affected tests (--changed)
 [group: 'test']
 mobile-loop *FLAGS:
     node .agents/skills/code-test/scripts/mobile-loop.ts {{FLAGS}}
