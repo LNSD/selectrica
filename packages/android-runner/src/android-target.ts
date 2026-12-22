@@ -129,7 +129,8 @@ export const makeTarget = (wanted: string, keep: boolean) =>
         if (status.exitCode === 0) return acquired(current.value, true);
       }
 
-      // The launcher retries one boot. Leave time for AVD creation and failed-start cleanup.
+      // The launcher may boot once to build the baseline AVD, then boots a copy and retries that
+      // boot once. Leave time for saving and copying the AVD and for failed-start cleanup.
       const seconds = Number(process.env.ANDROID_BOOT_TIMEOUT ?? 300);
       if (!Number.isSafeInteger(seconds) || seconds < 1) {
         return unavailable('ANDROID_BOOT_TIMEOUT must be positive whole seconds');
@@ -137,7 +138,7 @@ export const makeTarget = (wanted: string, keep: boolean) =>
       ready = false;
       const args = wanted ? ['android-start', wanted] : ['android-start'];
       const start = yield* runCommand('just', args, {
-        timeoutMs: wanted ? 45_000 : 2 * seconds * 1000 + 90_000,
+        timeoutMs: wanted ? 45_000 : 3 * seconds * 1000 + 330_000,
         env,
       });
       if (start.exitCode !== 0) {
