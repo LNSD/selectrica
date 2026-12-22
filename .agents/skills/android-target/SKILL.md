@@ -1,7 +1,7 @@
 ---
 name: android-target
 description: Enter the Android shell, diagnose the Android toolchain, and start, inspect or stop this worktree's Android target (headless emulator or physical device). Use before any Android build, install, journey or profile, when an Android command fails with a missing tool, SDK, KVM or ADB problem, or when asked which device or emulator a worktree uses. Building and installing are in android-build; journeys in android-test; launch timing in android-profile
-allowed-tools: Bash(nix develop .#android -c just android-doctor) Bash(nix develop .#android -c just android-start*) Bash(nix develop .#android -c just android-status) Bash(nix develop .#android -c just android-stop) Bash(nix develop -c just android-diagnostics*) Bash(nix develop .#android -c just android-trial*)
+allowed-tools: Bash(nix develop .#android -c just android-doctor) Bash(nix develop .#android -c just android-start*) Bash(nix develop .#android -c just android-status) Bash(nix develop .#android -c just android-stop) Bash(nix develop -c just android-diagnostics*) Bash(nix develop -c just android-logs*) Bash(nix develop .#android -c just android-trial*)
 ---
 
 # Android Target
@@ -139,15 +139,41 @@ nix develop -c just android-diagnostics 100  # more events
 Events are JSON lines in `~/.local/state/selectrica/android-runner/events.jsonl`, outside every worktree. The file
 rotates at 2 MiB and five older ones are kept. Each event names its `runId`, `requestId`, `host`, `worktree` and
 `revision`, its `leaseId` in the daemon's events about a lease, and its `target` once there is one. A command that `android-loop` starts shares the loop's `runId`.
-The spans `waiting`, `boot`, `execution` and `cleanup` say where a request spent its time:
+The spans `waiting`, `boot`, `execution` and `cleanup` say where a request spent its time.
+
+## Read what a run logged
+
+Ask the runner for a log instead of looking for its file. The answer is the same while the run is live, after it
+ended and with no daemon running. Reading starts no daemon and does not keep one alive.
 
 ```bash
-jq -c 'select(.runId == "<id>")' ~/.local/state/selectrica/android-runner/events.jsonl
+nix develop -c just android-logs events --worktree "$PWD" --since 10m  # find the IDs of a run
+nix develop -c just android-logs events --request <id>                 # one request from start to end
+nix develop -c just android-logs device --lease <id> --follow          # the app's lines until the emulator is gone
+nix develop -c just android-logs emulator --run <id>
+nix develop -c just android-logs metrics                               # queue depth, places in use, each lease
 ```
 
+Each line is one JSON object, and the last one is `{"end":{"reason":…,"omitted":…}}`. `--plain` prints text and puts
+the reason on stderr. Only the latest 500 lines are sent unless `--lines` asks for more, and `omitted` counts the
+rest. A script calls `readLogs` from `@selectrica/android-runner/logs`.
+
+A request and its run stay live until their lease ends, so following an `android-start` goes on through the journeys
+after it, up to `android-stop`. With no daemon running, `metrics` gives the figures the last one stopped with, and `at`
+says when.
+
+| Exit | Reason |
+|---|---|
+| 0 | `complete`; `ended`, what was followed is over; `time-limit`, `--seconds` has passed |
+| 2 | Wrong options |
+| 3 | `not-found`, no event names the ID; `not-kept`, the log was never written or a later boot replaced it; `no-device`, there is none to read yet, so ask again; `app-not-installed` |
+| 4 | `daemon-exited` before the answer was complete |
+| 5 | `dropped`, the reader took nothing for 5 seconds; `too-many-readers`; `device-lost`; `adb-unavailable` |
+| 6 | The daemon speaks another protocol version, refused the question or did not answer in time |
+
 For each lease, diagnostics and the `lease released` event name the emulator's log, the worktree's evidence directory,
-the boot time, CPU time and peak memory, and the event says how the emulator ended. Device output is never copied
-there: open the files in the worktree.
+the boot time, CPU time and peak memory, and the event says how the emulator ended. `android-logs metrics` has the same
+figures for the leases held now. Device output is never copied there: read it with `android-logs`.
 
 A run and its lease name each other. Its `summary.json` or profile report holds `requestId` and `leaseId`. The lease, in
 diagnostics and in `lease released`, lists the evidence of its latest 100 runs. The event holds that list as JSON text

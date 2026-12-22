@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Data, Deferred, Effect, Option, Schema } from 'effect';
 import { runCommand } from './android-process.ts';
 import {
@@ -36,32 +37,35 @@ const decodeTarget = Schema.decodeUnknownEffect(TargetEnv, { errors: 'all' });
 class TargetReadFailed extends Data.TaggedError('TargetReadFailed')<{ readonly cause: unknown }> {}
 class InvalidTarget extends Data.TaggedError('InvalidTarget')<{ readonly cause: unknown }> {}
 
-export const readTarget = Effect.gen(function* () {
-  const contents = yield* Effect.tryPromise({
-    try: (signal) => readFile(targetFile, { encoding: 'utf8', signal }),
-    catch: (cause) => new TargetReadFailed({ cause }),
-  });
-  const values: Record<string, string> = {};
-  for (const line of contents.split('\n')) {
-    const match =
-      /^export (ANDROID_SERIAL|ANDROID_TARGET_KIND|ANDROID_TARGET_OWNER|RCT_METRO_PORT)=(.*)$/.exec(
-        line,
-      );
-    if (match) values[match[1]] = match[2];
-  }
-  const target = yield* decodeTarget(values).pipe(
-    Effect.mapError((cause) => new InvalidTarget({ cause })),
-  );
-  return Option.some(target);
-}).pipe(
-  Effect.catchTag('TargetReadFailed', (failure) => {
-    const cause = failure.cause;
-    if (cause instanceof Error && 'code' in cause && cause.code === 'ENOENT') {
-      return Effect.succeed(Option.none<TargetEnv>());
+/** The target of a worktree, by default the one this process runs in. */
+export const readTargetOf = (worktree = '.') =>
+  Effect.gen(function* () {
+    const contents = yield* Effect.tryPromise({
+      try: (signal) => readFile(join(worktree, targetFile), { encoding: 'utf8', signal }),
+      catch: (cause) => new TargetReadFailed({ cause }),
+    });
+    const values: Record<string, string> = {};
+    for (const line of contents.split('\n')) {
+      const match =
+        /^export (ANDROID_SERIAL|ANDROID_TARGET_KIND|ANDROID_TARGET_OWNER|RCT_METRO_PORT)=(.*)$/.exec(
+          line,
+        );
+      if (match) values[match[1]] = match[2];
     }
-    return Effect.fail(failure);
-  }),
-);
+    const target = yield* decodeTarget(values).pipe(
+      Effect.mapError((cause) => new InvalidTarget({ cause })),
+    );
+    return Option.some(target);
+  }).pipe(
+    Effect.catchTag('TargetReadFailed', (failure) => {
+      const cause = failure.cause;
+      if (cause instanceof Error && 'code' in cause && cause.code === 'ENOENT') {
+        return Effect.succeed(Option.none<TargetEnv>());
+      }
+      return Effect.fail(failure);
+    }),
+  );
+export const readTarget = readTargetOf();
 
 type Acquisition =
   | {

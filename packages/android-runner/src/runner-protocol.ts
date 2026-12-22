@@ -130,8 +130,45 @@ const Evidence = Schema.Struct({ type: Schema.Literal('evidence'), protocol, pat
 const EndRuns = Schema.Struct({ type: Schema.Literal('end-runs'), protocol });
 const StatusQuery = Schema.Struct({ type: Schema.Literal('status'), protocol });
 
+/** Whose logs are read. */
+export const Subject = Schema.Struct({
+  by: Schema.Literals(['request', 'run', 'lease']),
+  id: Uuid,
+});
+export type Subject = typeof Subject.Type;
+
+const Timestamp = Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/));
+
+export const MAX_READ_LINES = 5000;
+const MAX_READ_SECONDS = 3600;
+const bounds = {
+  /** How many of the latest lines to send. Lines written while following are not counted. */
+  lines: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_READ_LINES })),
+  /** The answer ends after this long, finished or not. */
+  seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_READ_SECONDS })),
+  follow: Schema.Boolean,
+};
+
+/** What a reader asks for. It names IDs and filters: the worktree is compared with events, never opened. */
+export const ReadQuery = Schema.Union([
+  Schema.Struct({
+    log: Schema.Literal('events'),
+    subject: Schema.optionalKey(Subject),
+    worktree: Schema.optionalKey(Correlation.fields.worktree),
+    since: Schema.optionalKey(Timestamp),
+    until: Schema.optionalKey(Timestamp),
+    ...bounds,
+  }),
+  // One member for each log, so that a wrong value is reported for the log that was asked for.
+  Schema.Struct({ log: Schema.Literal('emulator'), subject: Subject, ...bounds }),
+  Schema.Struct({ log: Schema.Literal('device'), subject: Subject, ...bounds }),
+  Schema.Struct({ log: Schema.Literal('metrics'), seconds: bounds.seconds }),
+]);
+export type ReadQuery = typeof ReadQuery.Type;
+const Read = Schema.Struct({ type: Schema.Literal('read'), protocol, query: ReadQuery });
+
 /** What a connection may open with. */
-export const Opening = Schema.Union([Hello, StatusQuery]);
+export const Opening = Schema.Union([Hello, StatusQuery, Read]);
 /** What may follow a `hello`. */
 export const Following = Schema.Union([Acquire, Booting, Ready, Use, Evidence, EndRuns, Finish]);
 
@@ -237,7 +274,7 @@ const LeaseState = Schema.Struct({
 });
 export type LeaseState = typeof LeaseState.Type;
 
-const MetricValue = Schema.Struct({
+export const MetricValue = Schema.Struct({
   name: Schema.String,
   labels: Schema.Record(Schema.String, Schema.String),
   values: Schema.Record(Schema.String, Schema.Number),
@@ -267,6 +304,71 @@ export const DaemonState = Schema.Struct({
 });
 export type DaemonState = typeof DaemonState.Type;
 
+/** How much of the host's room for emulators is taken, and by which leases. */
+export const Capacity = Schema.Struct({
+  emulatorLimit: Schema.Int,
+  /** Leased or not: an emulator of an older worktree takes a place too. */
+  emulatorsInUse: Schema.Int,
+  queueDepth: Schema.Int,
+  leases: Schema.Array(LeaseState),
+});
+export type Capacity = typeof Capacity.Type;
+
+/** One event of the shared log, as it was written. */
+export const RunnerEvent = Schema.Record(
+  Schema.String,
+  Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]),
+);
+export type RunnerEvent = typeof RunnerEvent.Type;
+
+export const Entry = Schema.Union([
+  Schema.Struct({ log: Schema.Literal('events'), event: RunnerEvent }),
+  Schema.Struct({ log: Schema.Literals(['emulator', 'device']), line: Schema.String }),
+  Schema.Struct({
+    log: Schema.Literal('metrics'),
+    /** When the figures were taken: now, or when the last daemon stopped. */
+    at: Schema.String,
+    /** Missing when the last daemon was from a revision that did not leave it. */
+    capacity: Schema.optionalKey(Capacity),
+    metrics: Schema.Array(MetricValue),
+  }),
+]);
+export type Entry = typeof Entry.Type;
+
+/** Why an answer ended. Every answer ends with exactly one of these. */
+export const EndReason = Schema.Literals([
+  /** Everything asked for was sent. */
+  'complete',
+  /** What was followed is over. */
+  'ended',
+  'time-limit',
+  /** No event on this host names the ID. */
+  'not-found',
+  /** The log was never written, or a later run replaced it. */
+  'not-kept',
+  /** There is no device to read yet. Asking again later can work. */
+  'no-device',
+  /** The app is not on the device, or its worktree does not say which app it is. */
+  'app-not-installed',
+  'adb-unavailable',
+  'device-lost',
+  'too-many-readers',
+  /** The reader was too slow, so the daemon dropped it. */
+  'dropped',
+  'daemon-exited',
+]);
+export type EndReason = typeof EndReason.Type;
+export const End = Schema.Struct({
+  reason: EndReason,
+  /** Older lines that matched and were left out. */
+  omitted: Schema.Int,
+});
+export type End = typeof End.Type;
+
+const Reading = Schema.Struct({ type: Schema.Literal('reading'), protocol, daemonId: Uuid });
+const EntryMessage = Schema.Struct({ type: Schema.Literal('entry'), protocol, entry: Entry });
+const EndMessage = Schema.Struct({ type: Schema.Literal('end'), protocol, end: End });
+
 export const Reply = Schema.Union([
   Welcome,
   Queued,
@@ -278,11 +380,14 @@ export const Reply = Schema.Union([
   Ending,
   Recorded,
   DaemonState,
+  Reading,
+  EntryMessage,
+  EndMessage,
   Rejected,
   Incompatible,
 ]);
 export type Reply = typeof Reply.Type;
-type Message = typeof Opening.Type | typeof Following.Type | Reply;
+export type Message = typeof Opening.Type | typeof Following.Type | Reply;
 
 export class ConnectionClosed extends Data.TaggedError('ConnectionClosed') {}
 export class InvalidMessage extends Data.TaggedError('InvalidMessage')<{

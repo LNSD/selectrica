@@ -24,13 +24,13 @@ const LOCK_HELD = 75;
 /** Stands for a daemon that a signal ended, which has no exit code. */
 const KILLED = -1;
 
-class NotListening extends Data.TaggedError('NotListening')<{ readonly code?: string }> {}
+export class NotListening extends Data.TaggedError('NotListening')<{ readonly code?: string }> {}
 class StateUnavailable extends Data.TaggedError('StateUnavailable')<{ readonly cause: unknown }> {}
 class DaemonDidNotStart extends Data.TaggedError('DaemonDidNotStart')<{
   readonly exitCode: number;
 }> {}
-class DaemonTimedOut extends Data.TaggedError('DaemonTimedOut') {}
-class DaemonRefused extends Data.TaggedError('DaemonRefused') {}
+export class DaemonTimedOut extends Data.TaggedError('DaemonTimedOut') {}
+export class DaemonRefused extends Data.TaggedError('DaemonRefused') {}
 class IncompatibleDaemon extends Data.TaggedError('IncompatibleDaemon')<{
   readonly protocol: number;
 }> {}
@@ -60,7 +60,7 @@ export function explain(failure: DaemonUnavailable): string {
   }
 }
 
-const connect = Effect.acquireRelease(
+export const connect = Effect.acquireRelease(
   Effect.callback<Socket, NotListening>((resume) => {
     const socket = createConnection(paths.socket);
     socket.once('connect', () => resume(Effect.succeed(socket)));
@@ -130,15 +130,18 @@ const makeStarter = (origin: Correlation) => {
 
 type Lines = Effect.Success<ReturnType<typeof openLines>>;
 
-const receive = (lines: Lines) =>
+/** Decodes one answer of the daemon. An answer that turns the client away is a failure. */
+export const decodeReply = (line: string) =>
   Effect.gen(function* () {
-    const reply = yield* decodeLine(Reply, yield* lines.next);
+    const reply = yield* decodeLine(Reply, line);
     if (reply.type === 'incompatible') {
       return yield* new IncompatibleDaemon({ protocol: reply.protocol });
     }
     if (reply.type === 'rejected') return yield* new DaemonRefused();
     return reply;
   });
+
+const receive = (lines: Lines) => Effect.flatMap(lines.next, decodeReply);
 
 export interface Daemon {
   readonly daemonId: string;
