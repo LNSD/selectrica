@@ -24,6 +24,12 @@ export const useBusyPhase = (busy: boolean): BusyPhase => {
   return busy ? (late ? 'late' : 'early') : 'idle';
 };
 
+/**
+ * Whether the ring stands still: only in a development build that Metro serves with EXPO_PUBLIC_STILL_BUSY_RING=1, as the
+ * self-hosted device journey does. Android cannot read the screen while the ring turns.
+ */
+const ringStandsStill = () => __DEV__ && process.env.EXPO_PUBLIC_STILL_BUSY_RING === '1';
+
 /** An open ring that turns once a second (adr-016 decision 8). */
 export const BusyIndicator = ({
   size,
@@ -34,6 +40,7 @@ export const BusyIndicator = ({
 }) => {
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    if (ringStandsStill()) return;
     const loop = Animated.loop(
       Animated.timing(turn, {
         toValue: 1,

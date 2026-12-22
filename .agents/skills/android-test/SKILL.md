@@ -89,8 +89,9 @@ nix develop .#android -c just android-self-hosted
 
 It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro.
 The journey names that server in setup and signs in by pasting the account's token, then
-withdraws the token on the server to check the sign-in prompt. It stills the device's animations for the run, since
-the tree cannot be read while the busy ring turns, and restores them after. It stops the server and Metro
+withdraws the token on the server to check the sign-in prompt. The tree cannot be read while something moves, so
+it stills the device's animations for the run and restores them after, and its Metro serves the app with
+`EXPO_PUBLIC_STILL_BUSY_RING=1`, which holds the busy ring still. It stops the server and Metro
 when it ends. It never runs in CI.
 
 Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot for each
