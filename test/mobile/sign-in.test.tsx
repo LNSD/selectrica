@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
+import { Deferred, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { resendWait } from '../../src/app/sign-in/form';
+import { resendWait } from '../../src/app/sign-in/email-code';
 import {
   type Answer,
   appClientLayer,
@@ -68,6 +69,30 @@ const expectNoStatusCode = () =>
   expect(screen.queryByText(/\b(400|401|403|429|500|503)\b/)).not.toBeOnTheScreen();
 
 const session = { token: 'eyJsession', user: testAccount };
+
+/** An answer held until the test gives it, so the person can move on while the request runs. */
+const held = () => {
+  const reply = Deferred.makeUnsafe<Response>();
+  return {
+    answer: () => Deferred.await(reply),
+    give: (response: Response) => act(() => Effect.runPromise(Deferred.succeed(reply, response))),
+  };
+};
+
+/** The kept email and request time, as a restart would read them. */
+const keptDraft = async () =>
+  JSON.parse((await AsyncStorage.getItem('environment/e0/sign-in/draft')) ?? 'null')?.value;
+
+/** Answers the sign-out confirmation as the person who goes ahead. */
+const confirmSignOut = () =>
+  vi
+    .spyOn(Alert, 'alert')
+    .mockImplementation((_title, _body, buttons) =>
+      buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
+    );
+
+const stored = async () =>
+  JSON.stringify(await AsyncStorage.multiGet(await AsyncStorage.getAllKeys()));
 
 afterEach(async () => {
   cleanup();
@@ -159,7 +184,69 @@ describe('signing in with an emailed code', () => {
     await press('I already have a code');
 
     expect(await screen.findByLabelText('Code from the email')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
     expect(stub.sent).toEqual([]);
+
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    await type('Code from the email', '123456');
+    await press('Sign in');
+
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(JSON.parse(sentTo('POST', '/auth/verify-code')[0]?.body ?? '{}')).toEqual({
+      email: testAccount.email,
+      code: '123456',
+    });
+  });
+
+  test('checks a code for the address it was sent to, not one edited meanwhile', async () => {
+    await remembered();
+    const sending = held();
+    stub.answers.set('POST /auth/send-code', sending.answer);
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    await type('Email', '.edited');
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue(`${testAccount.email}.edited`);
+
+    await sending.give(json(200, { message: 'sent' }));
+    await type('Code from the email', '123456');
+    await press('Sign in');
+
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(JSON.parse(sentTo('POST', '/auth/verify-code')[0]?.body ?? '{}')).toEqual({
+      email: testAccount.email,
+      code: '123456',
+    });
+  });
+
+  test('has no token to withdraw at sign-out', async () => {
+    await remembered();
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    confirmSignOut();
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '123456');
+    await press('Sign in');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+
+    await press('Sign out');
+    await pause(30_000);
+
+    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(sentTo('GET', '/api/tokens')).toEqual([]);
+  });
+
+  test('asks for the email before taking a code', async () => {
+    await remembered();
+    await open('/sign-in');
+
+    await type('Email', '  ');
+    await press('I already have a code');
+
+    expect(await screen.findByText('Enter your email.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Code from the email')).not.toBeOnTheScreen();
   });
 
   test('changes the email, keeping what was typed', async () => {
@@ -186,7 +273,25 @@ describe('signing in with an emailed code', () => {
 
     expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
     expect(screen.getByLabelText('Code from the email')).toBeOnTheScreen();
+    // The phone did not ask for that code, so it knows no time to wait until.
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
     expectNoStatusCode();
+  });
+
+  test('keeps the typed code when a new one is asked for too soon', async () => {
+    await remembered();
+    stub.answers.set('POST /auth/send-code', () =>
+      json(429, { error: 'please wait before requesting another code' }),
+    );
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '123456');
+
+    await press('Send a new code');
+
+    expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('123456');
   });
 
   test('explains a code that could not be delivered', async () => {
@@ -211,13 +316,28 @@ describe('signing in with an emailed code', () => {
     await open('/sign-in');
 
     await type('Email', testAccount.email);
+    expect(await keptDraft()).toEqual({ email: testAccount.email });
     await press('Email me a code');
     await type('Code from the email', '987654');
 
-    const stored = JSON.stringify(await AsyncStorage.multiGet(await AsyncStorage.getAllKeys()));
-    expect(stored).toContain(testAccount.email);
-    expect(stored).not.toContain('987654');
+    expect(await keptDraft()).toEqual({
+      email: testAccount.email,
+      requestedAt: expect.any(Number),
+    });
+    expect(await stored()).not.toContain('987654');
     expect(JSON.stringify([...secureStore])).not.toContain('987654');
+  });
+
+  test('puts back an email typed before a restart, with no code asked for', async () => {
+    await remembered();
+    await AsyncStorage.setItem(
+      'environment/e0/sign-in/draft',
+      record({ email: testAccount.email }),
+    );
+
+    await open('/sign-in');
+
+    expect(await screen.findByDisplayValue(testAccount.email)).toBe(screen.getByLabelText('Email'));
   });
 
   test('opens on the code step after a restart, with the kept email', async () => {
@@ -255,9 +375,7 @@ describe('signing in with a pasted token', () => {
   test('leaves only the account behind it after a first sign-in, and only sign-in after signing out', async () => {
     await remembered();
     stub.answers.set('GET /api/me', () => json(200, testAccount));
-    vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
-      buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
-    );
+    confirmSignOut();
     await open('/');
     // Setup's Continue, which opens sign-in over setup.
     await act(async () => navigation.navigate('SignIn'));
@@ -270,6 +388,11 @@ describe('signing in with a pasted token', () => {
     await press('Sign out');
     await pause(30_000);
     expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    // The saved sign-in is known to be a token, so sign-out tried to withdraw it and says it could not.
+    expect(sentTo('GET', '/api/tokens')).not.toEqual([]);
+    expect(
+      screen.getByText('Signed out on this phone, but the token may still work.'),
+    ).toBeOnTheScreen();
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['SignIn']);
     expect(screen.getByText('Choose another server')).toBeOnTheScreen();
   });
@@ -286,7 +409,7 @@ describe('signing in with a pasted token', () => {
     expect(stub.sent).toEqual([]);
   });
 
-  test('explains a token the server refuses and saves nothing', async () => {
+  test('explains a token the server refuses, saves nothing and takes another', async () => {
     await remembered();
     stub.answers.set('GET /api/me', () => json(401, { error: 'invalid token' }));
     await open('/sign-in');
@@ -297,7 +420,14 @@ describe('signing in with a pasted token', () => {
 
     expect(await screen.findByText('The server refused this token.')).toBeOnTheScreen();
     expect(secureStore.size).toBe(0);
+    expect(await stored()).not.toContain('mul_refused0000');
     expectNoStatusCode();
+
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await userEvent.clear(screen.getByLabelText('Personal access token'));
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
   });
 
   test('explains a deleted account directly, with no sign-in prompt', async () => {
@@ -313,6 +443,173 @@ describe('signing in with a pasted token', () => {
 
     expect(await screen.findByText('This account has been deleted.')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+  });
+});
+
+describe('switching between the sign-in methods', () => {
+  test('leaves an email error behind and keeps what was entered in each', async () => {
+    await remembered();
+    stub.answers.set('POST /auth/send-code', () => json(500, { error: 'smtp failed' }));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    const problem = 'The code could not be sent. The server had a problem delivering it.';
+    expect(await screen.findByText(problem)).toBeOnTheScreen();
+
+    await press('Use a personal access token instead');
+    expect(screen.queryByText(problem)).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText('Email')).not.toBeOnTheScreen();
+    await type('Personal access token', 'mul_kept00000');
+    await press('Use an emailed code instead');
+
+    expect(await screen.findByLabelText('Email')).toHaveDisplayValue(testAccount.email);
+    expect(screen.queryByText(problem)).not.toBeOnTheScreen();
+    await press('Use a personal access token instead');
+    expect(await screen.findByLabelText('Personal access token')).toHaveDisplayValue(
+      'mul_kept00000',
+    );
+  });
+
+  test('keeps the token open when a code sent before arrives, and offers its entry on return', async () => {
+    await remembered();
+    const sending = held();
+    stub.answers.set('POST /auth/send-code', sending.answer);
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    await press('Use a personal access token instead');
+
+    await sending.give(json(200, { message: 'sent' }));
+
+    expect(screen.getByLabelText('Personal access token')).toBeOnTheScreen();
+    await press('Use an emailed code instead');
+    expect(
+      await screen.findByText(`Enter the code we sent to ${testAccount.email}.`),
+    ).toBeOnTheScreen();
+  });
+
+  test('completes a token check that ends after switching to the email', async () => {
+    await remembered();
+    const checking = held();
+    stub.answers.set('GET /api/me', checking.answer);
+    await open('/sign-in');
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    await press('Use an emailed code instead');
+
+    await checking.give(json(200, testAccount));
+
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+  });
+});
+
+describe('a request still running in the other method', () => {
+  test('holds back a code until the token check ends', async () => {
+    await remembered();
+    const checking = held();
+    stub.answers.set('GET /api/me', checking.answer);
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    await open('/sign-in');
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    await press('Use an emailed code instead');
+    await userEvent.type(await screen.findByLabelText('Email'), testAccount.email, {
+      submitEditing: true,
+    });
+    expect(sentTo('POST', '/auth/send-code')).toEqual([]);
+    await press('I already have a code');
+
+    // The keyboard's Go, then the button, whose name turns into its task while busy.
+    await userEvent.type(await screen.findByLabelText('Code from the email'), '123456', {
+      submitEditing: true,
+    });
+    await userEvent.press(screen.getByRole('button', { name: /^(Sign in|Checking the code…)$/ }));
+    expect(sentTo('POST', '/auth/verify-code')).toEqual([]);
+
+    await checking.give(json(200, testAccount));
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect([...secureStore.values()]).toContain('mul_pasted0123');
+  });
+
+  test('holds back a token until the code is sent, so no draft follows the sign-in', async () => {
+    await remembered();
+    const sending = held();
+    stub.answers.set('POST /auth/send-code', sending.answer);
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    await press('Use a personal access token instead');
+    await userEvent.type(await screen.findByLabelText('Personal access token'), 'mul_pasted0123', {
+      submitEditing: true,
+    });
+    expect(sentTo('GET', '/api/me')).toEqual([]);
+
+    await sending.give(json(200, { message: 'sent' }));
+    await press('Sign in');
+
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(await AsyncStorage.getItem('environment/e0/sign-in/draft')).toBeNull();
+  });
+});
+
+describe('a token check that ends after choosing another server', () => {
+  test('signs in to neither server and leaves the new one to sign in to', async () => {
+    await remembered();
+    const checking = held();
+    stub.answers.set('GET /api/me', checking.answer);
+    await open('/sign-in');
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    expect(sentTo('GET', '/api/me')).toHaveLength(1);
+
+    await press('Choose another server');
+    await press('Multica Cloud, multica.ai');
+    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    await checking.give(json(200, testAccount));
+
+    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+    expect(screen.getByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    expect([...secureStore.values()]).not.toContain('mul_pasted0123');
+  });
+
+  test('leaves the new sign-in as it was when the server changes during the save', async () => {
+    await remembered();
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await open('/sign-in');
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_pasted0123');
+    // The save reads this record of the old server first; held, it ends after the person has moved on.
+    const reading = Deferred.makeUnsafe<void>();
+    const getItem = AsyncStorage.getItem;
+    const read = vi.fn<typeof getItem>(async (key) => {
+      if (key === 'environment/e0/sign-out') await Effect.runPromise(Deferred.await(reading));
+      return getItem(key);
+    });
+    AsyncStorage.getItem = read;
+    onTestFinished(() => {
+      AsyncStorage.getItem = getItem;
+    });
+    await press('Sign in');
+    expect(read).toHaveBeenCalledWith('environment/e0/sign-out');
+
+    await press('Choose another server');
+    await press('Multica Cloud, multica.ai');
+    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    await type('Email', testAccount.email);
+    const routes = () => navigation.getRootState()?.routes.map((route) => route.key);
+    const before = routes();
+    await act(() => Effect.runPromise(Deferred.succeed(reading, undefined)));
+    await pause(1_000);
+
+    // The current route is sign-in even after a reset, so the whole stack is compared.
+    expect(routes()).toEqual(before);
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
+    expect([...secureStore.values()]).not.toContain('mul_pasted0123');
   });
 });
 
@@ -362,9 +659,7 @@ describe('a dismissed sign-in prompt', () => {
 describe('signing out', () => {
   test('confirms, works offline and says how to withdraw a token it could not', async () => {
     await signedIn({ kind: 'token' });
-    vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
-      buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
-    );
+    confirmSignOut();
     await open('/account');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
 
