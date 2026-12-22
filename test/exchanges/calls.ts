@@ -1,4 +1,5 @@
 import { Effect, Option } from 'effect';
+import { readReadiness } from '../../src/app/setup/check';
 import { readAccountWith } from '../../src/client/account';
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
@@ -6,7 +7,6 @@ import { Server } from '../../src/client/server';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
 import { deleteToken, listTokens } from '../../src/client/tokens';
 import { readWorkspaces } from '../../src/client/workspaces';
-import { readReadiness } from '../../src/setup/check';
 import type { RouteCalls } from './check';
 
 /** The email and code the sign-in calls are built with; the stored exchange keeps neither. */

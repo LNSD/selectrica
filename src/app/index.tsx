@@ -1,9 +1,9 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { SetupScreen } from '../setup/screen';
-import { sessionView } from '../sign-in/view';
 import { Replace } from './replace';
+import { sessionView } from './session';
+import { SetupScreen } from './setup/screen';
 
 /**
  * Where a start opens: setup, in place, until the first connection (prd-007, "Connect and sign in"); the account's

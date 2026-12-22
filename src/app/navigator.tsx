@@ -23,18 +23,18 @@ import { type ComponentProps, type ComponentType, useEffect, useState } from 're
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
-import { promptTitle } from '../sign-in/messages';
-import { promptOpen } from '../sign-in/view';
 import About from './about';
-import Account from './account';
+import Account from './account/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Start from './index';
-import Setup from './setup';
-import SignIn from './sign-in';
-import SignInAgain from './sign-in-again';
-import SwitchWorkspace, { CloseButton } from './switch-workspace';
-import Workspace from './workspace';
+import { promptOpen } from './session';
+import { SetupScreen as Setup } from './setup/screen';
+import SignInAgain from './sign-in/again';
+import { promptTitle } from './sign-in/messages';
+import SignIn from './sign-in/screen';
+import Workspace from './workspace/screen';
+import SwitchWorkspace, { CloseButton } from './workspace/switcher';
 
 // The app's one navigator: a flat native stack, declared here with every screen, its title and its link path
 // (adr-017 decisions 1 and 3). File names under src/app carry no routing meaning.

@@ -1,8 +1,9 @@
 // The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz`,
 // the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
 // follows a change there.
+
+import type { Readiness } from '../../src/app/setup/check';
 import type { Failure } from '../../src/client/failure';
-import type { Readiness } from '../../src/setup/check';
 
 export type RouteId =
   | 'config'

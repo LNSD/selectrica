@@ -2,9 +2,9 @@ import { RegistryProvider } from '@effect/atom-react';
 import type { Layer } from 'effect';
 import { createContext, type ReactNode, useContext } from 'react';
 import type { AppClient } from '../client/services';
-import * as DeviceSecrets from '../environment/device-secrets';
-import * as DeviceStore from '../environment/device-store';
-import type { SecretStore } from '../environment/secrets';
+import type { SecretStore } from '../services/environment/secrets';
+import * as DeviceSecrets from './device-secrets';
+import * as DeviceStore from './device-store';
 import { appRuntime, appServices, liveClient } from './runtime';
 
 /** The client's services the app's runtime is built from; the live ones unless a provider above says otherwise. */

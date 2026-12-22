@@ -3,6 +3,7 @@ import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { resendWait } from '../../src/app/sign-in/form';
 import {
   type Answer,
   appClientLayer,
@@ -11,7 +12,6 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
-import { resendWait } from '../../src/sign-in/form';
 import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';

@@ -15,7 +15,7 @@ export const parameters = {
   jitter: { min: 0.8, max: 1.2 },
   /**
    * PAR-009: how long a loading state or a refresh lasts before the screen reader announces it. The design system's
-   * `shortDelay` is the same value; `src/runtime/delay.test.ts` keeps the two equal.
+   * `shortDelay` is the same value; `test/delay.test.ts` keeps the two equal.
    */
   announceDelay: Duration.millis(1000),
   /** PAR-004: the live connection's dial through `auth_ack`; reaching it counts as a drop. */
