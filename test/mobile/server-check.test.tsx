@@ -391,6 +391,39 @@ describe('a refusal for too many requests with a stated wait', () => {
     expect(await screen.findByText('Version: 0.9.1')).toBeOnTheScreen();
     expect(stub.asked).toEqual([configUrl, configUrl]);
   });
+
+  test('keeps the content readable while a refresh is held, and after the next one fails', async () => {
+    //* Given
+    stub.answer = inTurn(
+      () => json(200, config('0.9.1')),
+      refusedFor60s,
+      () => json(404, {}),
+    );
+    await openServerCheck();
+    await screen.findByText('Version: 0.9.1');
+    await pullToRefresh('Version: 0.9.1');
+    const at = retryAt();
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+
+    //* When
+    await pullToRefresh('Version: 0.9.1');
+    await userEvent.press(tryAgain);
+    const heldNotice = screen.queryByText(notSentYet(at));
+    const contentWhileHeld = screen.queryByText('Version: 0.9.1');
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    const askedWhenTimePassed = stub.asked.length;
+    await pullToRefresh('Version: 0.9.1');
+
+    //* Then
+    expect(heldNotice).not.toBeNull();
+    expect(contentWhileHeld).not.toBeNull();
+    expect(askedWhenTimePassed).toBe(2);
+    expect(
+      await screen.findByText('This was not found, or is not available to you.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Version: 0.9.1')).toBeOnTheScreen();
+    expect(stub.asked).toHaveLength(3);
+  });
 });
 
 describe('a refusal for too many requests with no stated wait', () => {
