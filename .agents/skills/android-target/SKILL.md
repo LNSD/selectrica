@@ -38,6 +38,10 @@ nix develop .#android -c just android-stop            # stop the emulator, or re
 - The emulator needs KVM; a physical device does not. `ANDROID_BOOT_TIMEOUT` (seconds, default 300) bounds the
   wait per attempt. A failed boot is retried once. Both attempts count as one infrastructure retry.
 - `ANDROID_GPU` picks the renderer; see [Choose the renderer](#choose-the-renderer).
+- `android-start` boots a fresh copy of a clean baseline AVD, and `android-stop` deletes the copy: nothing installed
+  or set on an emulator survives a stop. See [the baseline](#the-clean-baseline).
+- `android-start` returns once the package manager answers, the network reaches this host and the launcher is in
+  front with no dialog. On a timeout it names what was still missing.
 - Two emulators can run across worktrees sharing the same runtime directory. A third start fails immediately
   when both slots are occupied. Leave other worktrees' targets running.
 - Select a physical device only when it is a test device you are authorized to use; never a user's own phone.
@@ -60,7 +64,8 @@ ANDROID_GPU=software nix develop .#android -c just android-start
 ```
 
 - When the host's graphics fail, turn out to be software or leave the screen black, the second boot attempt uses
-  SwiftShader. Any other boot failure is retried with the same renderer and reported as before. An emulator that dies
+  SwiftShader. A black screen after a snapshot restore is the exception: the second attempt boots cold on the same
+  renderer. Any other boot failure is retried with the same renderer and reported as before. An emulator that dies
   silently while it starts its renderer counts as a graphics failure.
 - `android-start` prints the requested and the actual renderer, the adapter and the reason for a fallback.
   `android-status` repeats them from `.android-target/renderer.env`, and they are the `detail` of the `boot` and
@@ -72,6 +77,21 @@ ANDROID_GPU=software nix develop .#android -c just android-start
   unset one counting as the default, and `android-status` does when `ANDROID_GPU` is set: stop it first.
 - A launch time holds only for its renderer. `/android-profile` skips the launch budget, which belongs to software
   rendering, on any other one, and refuses to compare reports across renderers.
+
+## The clean baseline
+
+The baseline is one settled AVD with a saved boot snapshot, in `~/.cache/selectrica/avd-baseline/<renderer>/`, shared
+by every worktree, with one for `host` and one for `software`. The first `android-start` with a renderer builds its
+baseline, which takes one extra boot. A start rebuilds it when the SDK, the core count, the launch flags, the ADB key,
+or the GPU and its driver changed. A start in another worktree waits for a build that is under way.
+
+The last line of the start, also in `.android-target/logs/start.log`, says how the emulator booted:
+
+- `is booted from the baseline snapshot`: the normal case.
+- `is booted cold`, with the reason: slower, and just as clean. A missing snapshot is not rebuilt by itself. If the
+  reason names the snapshot on every start, delete the baseline directory it prints and start again.
+
+When a build fails, the start says so and boots a new AVD cold. Read `.android-target/logs/emulator-baseline.log`.
 
 ## The target contract
 

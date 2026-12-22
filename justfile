@@ -1284,7 +1284,7 @@ _android-target ACTION SERIAL="":
     #
     # ANDROID_GPU asks for a renderer: software, host, or auto (the default), which takes host when
     # `_android-gpu detect` finds hardware. renderer.env, next to target.env, says what a booted
-    # emulator got. A snapshot fits only the renderer that made it, so key one on these values:
+    # emulator got. A snapshot fits only the renderer that made it, so each renderer has its baseline:
     #
     #   ANDROID_GPU_REQUESTED  software, host or auto
     #   ANDROID_GPU_ACTUAL     software or host, as the emulator's log says, or unknown
@@ -1294,6 +1294,8 @@ _android-target ACTION SERIAL="":
     # Ports are reserved across worktrees by atomic mkdir under a lock directory shared by
     # every worktree of this user. The shared ADB server is never stopped, a physical
     # device is never wiped, and stop only kills the emulator whose PID this worktree recorded.
+    #
+    # An emulator boots from a fresh copy of the user's clean baseline, and stop deletes the copy.
     set -euo pipefail
 
     ACTION={{quote(ACTION)}}
@@ -1308,6 +1310,11 @@ _android-target ACTION SERIAL="":
     LOCK_ROOT="${XDG_RUNTIME_DIR:-/tmp}/selectrica-android-ports"
     BOOT_TIMEOUT=${ANDROID_BOOT_TIMEOUT:-300}
     GPU_REQUESTED=${ANDROID_GPU:-auto}
+    # What every emulator is started with; launch_emulator adds the renderer. Copies of one baseline
+    # share a Wi-Fi identity, and the network emulators share by default drops all but one of them:
+    # -WiFiPacketStream turns that network off.
+    EMULATOR_FLAGS=(-no-window -no-audio -no-boot-anim -no-snapshot-save -feature -WiFiPacketStream)
+    source .agents/skills/android-target/scripts/avd-baseline.sh
 
     die() {
       printf 'android-%s: %s\n' "$ACTION" "$1" >&2
@@ -1330,6 +1337,9 @@ _android-target ACTION SERIAL="":
       [[ -n "${ANDROID_PHASE_FILE:-}" ]] || return 0
       { printf '%s %s %s\n' "${EPOCHREALTIME/[.,]/}" "$1" "${2:-}" >>"$ANDROID_PHASE_FILE"; } 2>/dev/null || true
     }
+
+    # Tells the user, and a log that outlives the terminal, how the AVD was prepared and booted.
+    say() { printf '%s\n' "$1" | tee -a "$LOG_DIR/start.log"; }
 
     is_alive() { [[ -n "$1" ]] && kill -0 "$1" 2>/dev/null; }
 
@@ -1401,19 +1411,42 @@ _android-target ACTION SERIAL="":
       is_alive "$pid" && grep -qs -- "$AVD_HOME" "/proc/$pid/environ" && echo "$pid"
     }
 
-    # Stops what this worktree owns and forgets the target. Safe to repeat.
+    # Whether a process ends within a number of seconds.
+    ends_within() {
+      local end=$((SECONDS + $2))
+      while is_alive "$1"; do
+        ((SECONDS < end)) || return 1
+        sleep 0.2
+      done
+    }
+
+    # Stops an emulator, more firmly each time, until its process is gone. Fails when it stays.
+    stop_emulator() {
+      local pid=$1
+      {{adb_probe}} -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+      ends_within "$pid" 20 && return 0
+      kill "$pid" 2>/dev/null || true
+      ends_within "$pid" 5 && return 0
+      kill -KILL "$pid" 2>/dev/null || true
+      ends_within "$pid" 5
+    }
+
+    # Stops what this worktree owns, deletes its AVD copy and forgets the target. Safe to repeat.
+    # It fails, and keeps the target, when the emulator cannot be stopped.
     stop_target() {
       local pid
-      if load_target && [[ "$ANDROID_TARGET_KIND" == emulator ]]; then
+      if ! load_target; then
+        # A start that was cut short can leave a copy that no target names.
+        discard_avd || return 1
+      elif [[ "$ANDROID_TARGET_KIND" == device ]]; then
+        echo "released device $ANDROID_SERIAL; it keeps running and keeps its data"
+      else
         pid=$(owned_emulator_pid || true)
         if [[ -n "$pid" ]]; then
-          {{adb_probe}} -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
-          for _ in $(seq 20); do is_alive "$pid" || break; sleep 1; done
-          is_alive "$pid" && kill "$pid" 2>/dev/null || true
+          stop_emulator "$pid" || return 1
           echo "stopped emulator $ANDROID_SERIAL (pid $pid)"
         fi
-      elif load_target; then
-        echo "released device $ANDROID_SERIAL; it keeps running and keeps its data"
+        discard_avd || return 1
       fi
       release_ports
       rm -f "$TARGET_ENV" "$RENDERER_ENV"
@@ -1484,54 +1517,90 @@ _android-target ACTION SERIAL="":
       echo "renderer requested $ANDROID_GPU_REQUESTED, actual $ANDROID_GPU_ACTUAL${ANDROID_GPU_FALLBACK:+, fallback: $ANDROID_GPU_FALLBACK}, adapter: ${ANDROID_GPU_ADAPTER:-unknown}"
     }
 
-    # An unresponsive adb must not outlive the remaining boot budget.
-    boot_probe() {
-      local remaining=$((deadline - SECONDS))
-      ((remaining > 0)) || return 1
-      if ((remaining > 5)); then remaining=5; fi
-      timeout --foreground -s KILL "$remaining" adb "$@"
+    # Runs adb for at most $2 seconds, and never past the time $1.
+    adb_until() {
+      local allowed=$(($1 - SECONDS))
+      if ((allowed > $2)); then allowed=$2; fi
+      ((allowed > 0)) || return 1
+      shift 2
+      timeout --foreground -s KILL "$allowed" adb "$@"
     }
 
-    wait_for_boot() {
-      local serial=$1 pid=$2 deadline=$((SECONDS + BOOT_TIMEOUT)) state=unknown booted
-      while ((SECONDS < deadline)); do
-        if [[ -n "$pid" ]] && ! is_alive "$pid"; then
-          tail -n 20 "$LOG_DIR/emulator.log" >&2 || true
-          echo "the emulator exited during boot" >&2
-          return 1
-        fi
-        # The host's driver can turn out to be a software one. And an emulator whose graphics failed
-        # says so within seconds, but then hangs instead of exiting. Do not wait for the whole boot.
-        if [[ "$gpu_mode" == host ]]; then
-          case "$(just _android-gpu read "$LOG_DIR/emulator.log")" in
-          software\ * | failed\ *)
-            echo "the emulator cannot use the host's GPU" >&2
-            return 1
-            ;;
-          esac
-        fi
-        state=$(boot_probe -s "$serial" get-state 2>/dev/null) || state=unavailable
-        if [[ "$state" == device ]]; then
-          booted=$(boot_probe -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') || booted=""
-          [[ "$booted" == 1 ]] && return 0
-        fi
-        if ((SECONDS < deadline)); then sleep 1; fi
-      done
-      echo "$serial was not booted after ${BOOT_TIMEOUT}s (last ADB state: $state)" >&2
-      return 1
+    # Names in this start's slot the process that holds it: the emulator, or this start while it
+    # has none. A slot that names a dead process is free, so another start may have taken it.
+    hold_slot() {
+      local holder
+      flock -w 5 8 || die "emulator slot allocation is busy"
+      holder=$(cat "$slot")
+      [[ "$holder" == "$$" || "$holder" == "$pid" ]] || die "emulator slot was reclaimed" "run: just android-start"
+      echo "$1" >"$slot"
+      flock -u 8
+    }
+
+    # Boots this worktree's AVD on $port with the renderer $gpu_mode and the given extra flags, and
+    # publishes it as the target. Sets pid.
+    launch_emulator() {
+      local launched gpu_flag=swiftshader_indirect gpu_env=()
+      if [[ "$gpu_mode" == host ]]; then
+        gpu_flag=host
+        mapfile -t gpu_env < <(just _android-gpu env)
+      fi
+      env ANDROID_AVD_HOME="$AVD_HOME" "${gpu_env[@]}" setsid emulator -avd "$AVD_NAME" -port "$port" 6>&- 8>&- \
+        "${EMULATOR_FLAGS[@]}" -gpu "$gpu_flag" "$@" >"$LOG_DIR/emulator.log" 2>&1 </dev/null &
+      launched=$!
+      write_target "emulator-$port" emulator "$port" "$launched" "$metro"
+      hold_slot "$launched"
+      pid=$launched
+    }
+
+    # Makes way for another boot: ends the emulator that failed, keeps the slot and moves its log to $1.
+    clear_failed_boot() {
+      hold_slot $$
+      if load_target && owned_emulator_pid >/dev/null; then kill -KILL "$pid" 2>/dev/null || true; fi
+      ends_within "$pid" 5 || die "previous emulator is still running"
+      mv "$LOG_DIR/emulator.log" "$1"
     }
 
     # Android can boot, and the log can name the GPU, while every frame comes out black. So look at
     # the screen itself: a raw screenshot of a black one is zeros, and full bytes for the alpha.
-    # The first frames after a boot can be black too, hence the tries.
-    shows_something() {
-      local serial=$1 deadline=$((SECONDS + 20)) lit
-      while ((SECONDS < deadline)); do
-        lit=$(boot_probe -s "$serial" exec-out screencap 2>/dev/null | tail -c +17 | LC_ALL=C tr -d '\000\377' | wc -c) || lit=0
+    # The first frames after a boot can be black too, hence the tries. Sets black_screen.
+    screen_works() {
+      local limit=$((SECONDS + 20)) lit
+      black_screen=""
+      if [[ "$gpu_mode" == software ]]; then return 0; fi
+      while ((SECONDS < limit)); do
+        lit=$(adb_until "$limit" 5 -s "emulator-$port" exec-out screencap 2>/dev/null | tail -c +17 | LC_ALL=C tr -d '\000\377' | wc -c) || lit=0
         if ((lit > 0)); then return 0; fi
         sleep 1
       done
+      black_screen=1
+      echo "the screen of emulator-$port is black" >&2
       return 1
+    }
+
+    # Says why the host's graphics made a boot fail. Says nothing when something else did.
+    graphics_failure() {
+      local verdict
+      if [[ "$gpu_mode" == software ]]; then return 0; fi
+      verdict=$(just _android-gpu read "$LOG_DIR/emulator.log")
+      case "$verdict" in
+      software\ *) echo "the host's GL driver is software: ${verdict#software }" ;;
+      failed\ * | unfinished\ *) echo "host graphics failed: ${verdict#* }" ;;
+      *)
+        # The GPU drew this baseline when it was built, so a black screen after a restore is the
+        # snapshot's fault, and the next attempt boots cold on the same renderer.
+        if [[ -n "$black_screen" && "$boot_kind" == cold ]]; then
+          echo "the host's GPU draws a black screen: ${verdict#host }"
+        fi
+        ;;
+      esac
+    }
+
+    # Goes on in software, for the reason $1.
+    use_software() {
+      gpu_mode=software
+      gpu_fallback=$1
+      echo "trying again with software rendering: $1" >&2
     }
 
     start_device() {
@@ -1556,8 +1625,8 @@ _android-target ACTION SERIAL="":
     }
 
     start_emulator() {
-      local port metro images image relative package pid
-      local gpu_mode gpu_fallback gpu_flag gpu_env verdict renderer boot_failed black_screen
+      local port metro images image relative package slot owner pid="" avd_source built_renderer boot_flags started
+      local gpu_mode gpu_fallback gpu_failure="" renderer boot_kind="" black_screen=""
       case "$GPU_REQUESTED" in
       software | host | auto) ;;
       *) die "ANDROID_GPU must be software, host or auto, not '$GPU_REQUESTED'" ;;
@@ -1576,13 +1645,6 @@ _android-target ACTION SERIAL="":
       [[ -d "$image" ]] || die "no x86_64 system image in $ANDROID_HOME" "run: just android-doctor"
       relative=${image#"$ANDROID_HOME/system-images/"}
       package="system-images;${relative//\//;}"
-      if [[ ! -f "$AVD_HOME/$AVD_NAME.ini" ]]; then
-        echo "creating the AVD in $AVD_HOME from $package"
-        mkdir -p "$AVD_HOME"
-        echo no | ANDROID_AVD_HOME="$AVD_HOME" avdmanager create avd -n "$AVD_NAME" -k "$package" \
-          -p "$AVD_HOME/$AVD_NAME.avd" -d pixel_6 >"$LOG_DIR/avdmanager.log" 2>&1 ||
-          die "could not create the AVD" "read $LOG_DIR/avdmanager.log"
-      fi
 
       choose_renderer
 
@@ -1591,11 +1653,10 @@ _android-target ACTION SERIAL="":
       port=$(reserve_free_port 5554 5584 2) || die "no free emulator port pair in 5554-5585"
       metro=$(reserve_free_port 8090 8189 1) || die "no free Metro port in 8090-8189"
 
-      # Serialize allocation until the emulator PID is published. A crashed worker's
-      # slot becomes free when its emulator exits, even if android-stop never ran.
+      # Serialize allocation. A crashed worker's slot becomes free when its emulator exits, even
+      # if android-stop never ran. This start holds the slot itself until its emulator runs.
       exec 8>"$LOCK_ROOT/.slots"
       flock -w 5 8 || die "emulator slot allocation is busy"
-      local slot owner
       for slot in "$LOCK_ROOT/slot-1" "$LOCK_ROOT/slot-2"; do
         owner=$(cat "$slot" 2>/dev/null || true)
         if ! is_alive "$owner"; then break; fi
@@ -1606,64 +1667,48 @@ _android-target ACTION SERIAL="":
         die "both emulator slots are busy" "retry when a journey finishes"
       fi
 
+      echo $$ >"$slot"
+      flock -u 8
+
+      # Building may have to be repeated in software. Both builds share this limit.
+      local baseline_limit=$((SECONDS + BOOT_TIMEOUT + 180))
+      phase boot "$(phase_text "baseline, renderer $gpu_mode")"
+      if ! ensure_baseline "$baseline_limit" && [[ -n "$gpu_failure" ]]; then
+        use_software "$gpu_failure"
+        ensure_baseline "$baseline_limit" || true
+      fi
+
       for attempt in 1 2; do
-        gpu_flag=swiftshader_indirect
-        gpu_env=()
-        if [[ "$gpu_mode" == host ]]; then
-          gpu_flag=host
-          mapfile -t gpu_env < <(just _android-gpu env)
-        fi
-        env ANDROID_AVD_HOME="$AVD_HOME" "${gpu_env[@]}" setsid emulator -avd "$AVD_NAME" -port "$port" 6>&- 8>&- \
-          -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu "$gpu_flag" \
-          >"$LOG_DIR/emulator.log" 2>&1 </dev/null &
-        pid=$!
-        write_target "emulator-$port" emulator "$port" "$pid" "$metro"
-        echo "$pid" >"$slot"
-        flock -u 8
+        started=$SECONDS
+        place_fresh_avd
+        # Only the first attempt trusts the snapshot.
+        boot_flags=(-no-snapshot-load)
+        if [[ "$attempt" == 1 && "$avd_source" == baseline ]]; then boot_flags=(-snapshot "$SNAPSHOT"); fi
+        launch_emulator "${boot_flags[@]}"
         phase boot "$(phase_text "attempt $attempt, renderer $gpu_mode${gpu_fallback:+, fallback: $gpu_fallback}")"
         # android-trial reads when a boot starts and ends from this line and "is booted" below.
         echo "booting emulator-$port (attempt $attempt, pid $pid, up to ${BOOT_TIMEOUT}s)"
-        boot_failed=""
-        black_screen=""
-        if wait_for_boot "emulator-$port" "$pid"; then
-          if [[ "$gpu_mode" == host ]] && ! shows_something "emulator-$port"; then black_screen=1; fi
-        else
-          boot_failed=1
-        fi
-        if [[ -z "$boot_failed$black_screen" ]]; then
+        if wait_until_ready "emulator-$port" "$pid" $((SECONDS + BOOT_TIMEOUT)) 3 && screen_works; then
           write_renderer
           renderer=$(describe_renderer)
-          phase execution "$(phase_text "$renderer")"
+          phase execution "$(phase_text "$boot_kind boot, $renderer")"
           echo "$renderer"
-          echo "emulator-$port is booted"
+          if [[ "$boot_kind" == snapshot ]]; then
+            check_restored_renderer
+            say "emulator-$port is booted from the baseline snapshot, ready in $((SECONDS - started))s"
+          else
+            say "emulator-$port is booted cold, ready in $((SECONDS - started))s: $(cold_boot_reason "$attempt")"
+          fi
           return 0
         fi
         # Only a failure of the graphics moves the second attempt to software. Any other one is
         # retried as it was, so that a fallback never hides it.
-        if [[ "$gpu_mode" == host ]]; then
-          verdict=$(just _android-gpu read "$LOG_DIR/emulator.log")
-          case "$verdict" in
-          software\ *) gpu_fallback="the host's GL driver is software: ${verdict#software }" ;;
-          failed\ * | unfinished\ *) gpu_fallback="host graphics failed: ${verdict#* }" ;;
-          esac
-          if [[ -n "$black_screen" ]]; then gpu_fallback="the host's GPU draws a black screen: ${verdict#host }"; fi
-          [[ -z "$gpu_fallback" ]] || echo "$gpu_fallback" >&2
+        gpu_failure=$(graphics_failure)
+        if [[ "$attempt" == 2 ]]; then
+          die "emulator boot failed twice${gpu_failure:+: $gpu_failure}" "read $LOG_DIR/emulator.log"
         fi
-        if [[ "$attempt" == 2 ]]; then die "emulator boot failed twice" "read $LOG_DIR/emulator.log"; fi
-        flock -w 5 8 || die "emulator slot allocation is busy"
-        [[ "$(cat "$slot")" == "$pid" ]] || die "emulator slot was reclaimed"
-        if load_target && owned_emulator_pid >/dev/null; then
-          kill -KILL "$pid" 2>/dev/null || true
-        fi
-        if is_alive "$pid"; then
-          for _ in {1..20}; do is_alive "$pid" || break; sleep 0.1; done
-          if is_alive "$pid"; then die "previous emulator is still running"; fi
-        fi
-        mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-first.log"
-        if [[ "$gpu_mode" == host && -n "$gpu_fallback" ]]; then
-          gpu_mode=software
-          echo "trying once more with software rendering; the first log is $LOG_DIR/emulator-first.log" >&2
-        fi
+        clear_failed_boot "$LOG_DIR/emulator-first.log"
+        if [[ -n "$gpu_failure" ]]; then use_software "$gpu_failure"; fi
       done
     }
 
@@ -1672,7 +1717,7 @@ _android-target ACTION SERIAL="":
       trap - EXIT INT TERM
       if [[ $exit_status != 0 ]]; then
         phase cleanup
-        stop_target >/dev/null 2>&1
+        stop_target >/dev/null 2>&1 || true
       fi
       exit "$exit_status"
     }
@@ -1688,12 +1733,13 @@ _android-target ACTION SERIAL="":
     start)
       [[ "$BOOT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "ANDROID_BOOT_TIMEOUT must be positive whole seconds"
       mkdir -p "$LOG_DIR" "$RUN_DIR"
+      rm -f "${LOG_DIR:?}/start.log"
       if load_target; then
         if [[ "$ANDROID_TARGET_KIND" == device || -n "$(owned_emulator_pid || true)" ]]; then
           die "this worktree already has $ANDROID_SERIAL ($ANDROID_TARGET_KIND)" "run: just android-stop, then start again"
         fi
         echo "cleaning up after an interrupted run: emulator pid ${ANDROID_EMULATOR_PID:-?} is gone"
-        stop_target
+        stop_target || die "could not clean up after it" "stop that process, then start again"
       fi
       # An interrupted or failed start leaves nothing behind. INT and TERM become an exit so
       # that the EXIT trap is the one place that cleans up.
@@ -1735,11 +1781,11 @@ _android-target ACTION SERIAL="":
         load_target && [[ "${ANDROID_TARGET_OWNER:-}" == "$ANDROID_LOOP_OWNER" ]] || exit 0
       fi
       if [[ ! -f "$TARGET_ENV" ]]; then
-        release_ports
+        stop_target || die "an emulator that target.env does not name still runs" "stop that process, then: just android-stop"
         echo "this worktree has no target"
         exit 0
       fi
-      stop_target
+      stop_target || die "$ANDROID_SERIAL is still running; its AVD is kept" "run: just android-stop again"
       ;;
     *) die "unknown action $ACTION" ;;
     esac
