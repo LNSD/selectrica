@@ -232,8 +232,11 @@ export const layer = Layer.effect(
         Stream.runForEach((workspaces) =>
           Effect.gen(function* () {
             const next: Option.Option<Place> =
-              workspaces.status === 'ready' && Option.isSome(workspaces.chosen)
-                ? Option.some({ owner: workspaces.owner, workspace: workspaces.chosen.value.id })
+              workspaces.status === 'ready'
+                ? Option.map(
+                    Option.flatMap(workspaces.snapshot, ({ chosen }) => chosen),
+                    ({ id }) => ({ owner: workspaces.owner, workspace: id }),
+                  )
                 : Option.none();
             const previous = yield* Ref.getAndSet(place, next);
             if (Option.isNone(next)) {

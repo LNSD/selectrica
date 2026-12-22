@@ -203,6 +203,30 @@ describe('switching', () => {
   });
 });
 
+describe('a failed refresh', () => {
+  test('keeps the dated list and the choice readable after an offline restart, with a retry', async () => {
+    listing(acme, beta);
+    await start();
+    await choose('Beta');
+    await bar('Beta');
+    offline();
+    await restart();
+    await repeatsPass();
+    await press('Workspace: Beta. Switch workspace');
+
+    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Acme' })).toBeOnTheScreen();
+
+    listing(acme, beta, gamma);
+    await press('Try again');
+    expect(await screen.findByRole('radio', { name: 'Gamma' })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
+    expect(screen.queryByText('The server cannot be reached.')).not.toBeOnTheScreen();
+  });
+});
+
 describe('a lost workspace', () => {
   const onBeta = async (...workspaces: ReadonlyArray<unknown>) => {
     listing(acme, beta, gamma);
@@ -267,6 +291,14 @@ describe('a lost workspace', () => {
     expect(await bar('Beta')).toBeOnTheScreen();
     await act(async () => {});
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
+    await press('Workspace: Beta. Switch workspace');
+    expect(await screen.findByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
+
+    // The list saved from that reply still has Beta, so an offline start opens on it.
+    offline();
+    await restart();
+    await repeatsPass();
+    expect(await bar('Beta')).toBeOnTheScreen();
   });
 
   test('is not established by a failed load', async () => {

@@ -45,8 +45,8 @@ export default function SwitchWorkspace() {
 
   if (!AsyncResult.isSuccess(result)) return null;
   const view = result.value;
-  if (view.status === 'none' || Option.isNone(view.copy)) return null;
-  const copy = view.copy.value;
+  if (view.status === 'none' || Option.isNone(view.snapshot)) return null;
+  const { copy, chosen } = view.snapshot.value;
   const onChoose = (id: WorkspaceId) => {
     if (chose.current) return;
     chose.current = true;
@@ -77,7 +77,7 @@ export default function SwitchWorkspace() {
       <WorkspaceRows
         workspaces={copy.workspaces}
         unreadable={copy.unreadable}
-        chosen={Option.getOrUndefined(Option.map(view.chosen, ({ id }) => id))}
+        chosen={Option.getOrUndefined(Option.map(chosen, ({ id }) => id))}
         onChoose={onChoose}
       />
     </ScrollView>
