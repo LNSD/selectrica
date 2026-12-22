@@ -1,6 +1,6 @@
 ---
 name: "adr-004-multica-client"
-description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections or recorded exchanges."
+description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections, the agent list or recorded exchanges."
 type: "adr"
 status: "proposed"
 ---
@@ -357,7 +357,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - An adapter turns one server style into that interface: `limit` and `offset`; a cursor in the body with
       `next_cursor` and `has_more`; the other body styles the server uses (Reported); a cursor in a response
       header such as `X-Agent-Tasks-Next-Cursor` (Contract). Each adapter is added by the resource that first needs
-      it. The workspace list pages in no style and needs none.
+      it. The workspace list and the agent list (decision 31) page in no style and need none.
     - **The list state lives outside any stream**: the loaded items, the state for the next part, and the end
       state, which is loading, failed or complete. A stream ends at its first failure (Contract), and FR-039 keeps
       the loaded items and tries again from the same point. **HYP-003**: `Stream.paginate` is therefore not the
@@ -675,8 +675,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     compared** (REQ-COMPAT-005, REQ-COMPAT-008 of [adr-006](adr-006-clean-room-compatibility.md)). adr-006
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
-    bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28) and `GET /readyz` (decision 1),
-    for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
+    bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28), `GET /readyz` (decision 1) and
+    `GET /api/agents` (decision 31), for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
     (decision 11), that document is this record, and the list is this decision.
     Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
     it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
@@ -684,7 +684,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     in no source this record uses, the list says **unknown**. The sources it uses are this record, adr-006 at
     `f12000a9c81484e8fd6c8974cc0451e38fbb30d6`, the range file, and the public sources S1 to S8 below, read at the
     two bound commits. For the OUT-004 row and the reading of decision 1 in Open Points it also reads adr-006 decision 1 on `main` at
-    `9fa4302b700647730a3fb80a3dbb707aa8c0b5e9`. For the OUT-004 row only, it also reads upstream `server/` at the two bound commits, which adr-006 decision 1 admits as evidence of paths and request shapes. It read no other upstream source code, and no tests or implementation notes.
+    `9fa4302b700647730a3fb80a3dbb707aa8c0b5e9`. For the OUT-004 row only, it also reads upstream `server/` at the two bound commits, which adr-006 decision 1 admits as evidence of paths and request shapes. It read no other upstream source code, and no tests or implementation notes. The rows for `GET /api/agents`
+    rest only on the evidence of decision 31, graded as that decision states.
     - **Public sources read for decision 30** (Proposed), each read on 2026-12-20 at both bounds, and read again on
       2026-12-21 for the OUT-004 row. S1 to S7 are
       files of `multica-ai/multica@2e230d5e40549caa4ccafa71fb444274dfaccfbd` (v0.15.0) and
@@ -719,7 +720,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - **The server at a bound is the disposable server of adr-006 decision 22**, with the settings stated there
       (Proposed, adr-006 decision 22, an amendment not yet accepted). If adr-006 decisions 22 to 24
       change, every row or bullet whose reason cites one of them is read again.
-    - **The list is complete for these two routes** (Proposed). An outcome of either route, or of the shared
+    - **The list is complete for these routes** (Proposed). An outcome of any of them, or of the shared
       mapping, that this decision does not name is not relied on, and no exchange is stored for it.
     - **What the reviewer checks before an exchange is stored** (Proposed). Credentials are not compared and
       several outcomes share one request and one schema, so the check cannot tell them apart. The reviewer of the
@@ -737,12 +738,39 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | OUT-004 | `GET /api/workspaces` | `200` with a guest's entry among the caller's workspaces: `context` null, `repos` empty, `settings` narrowed | One schema decodes both kinds of entry (decision 4) | Reported, from upstream `server/`, which adr-006 decision 1 admits as evidence of paths and request shapes, at `2e230d5e40549caa4ccafa71fb444274dfaccfbd` and `1d0a81802feb37dd60091fd7c365a6035c1ed99e`. An owner account goes through the four steps of adr-006 decision 23. (5) The owner sends `POST /api/projects` `{"title"}` with `X-Workspace-ID` naming its workspace (`server/cmd/server/router.go`, lines 2647 / 2712). (6) The owner invites a fresh address with `POST /api/workspaces/{id}/members` `{"email", "role": "guest", "project_ids": [<project from 5>]}`; the field `project_ids` names a guest's projects and is required for one (`server/internal/handler/workspace.go`, lines 739 to 744, at both commits). (7) A second account signs in at the invited address by steps 1 and 2 of adr-006 decision 23, then reads its pending invitations with `GET /api/invitations` and (8) accepts with `POST /api/invitations/{id}/accept` (`router.go`, lines 2319 to 2321 / 2384 to 2386). The accept route needs only the invitee's credential, so no email service is needed. Guests are on for any server that names no Cloud URL (`server/internal/handler/guest.go`, lines 47 to 55, at both commits). (9) The second account sends the request. Observed earlier, black-box, at both bounds: without `project_ids` the invite answers `400` `{"error":"a guest needs at least one project"}`, and signing in does not by itself accept a pending invitation. S6 says the invitee accepts by signing in with the invited address (Contract, S6, line 40 / 40); this record follows the observation and the accept route instead (Proposed). Observed at both bounds on 2026-12-21: the method above gives the outcome | The entry for the owner's workspace has `context` null, `repos` empty and `settings` empty. `settings` is what tells it from a member's entry: a fresh workspace's own entry also has `context` null and `repos` empty, but its `settings` is not empty at either bound (OUT-002) |
     | OUT-005 | `GET /api/workspaces` | `200` to a credential bound to one workspace, listing only that workspace | Workspace-limited credential (decision 4) | Two workspaces, then `POST /api/tokens` with `workspace_id` for one of them. adr-006 decision 23 observed that request answering `201`, not that the server enforces the binding | Exactly one entry, the bound workspace, while the account belongs to both |
     | OUT-024 | `GET /readyz` | `200` with `status` `ok` | The setup check passes readiness (decision 1) | A request with no other state and no credential | A `200` whose `status` is `ok` |
+    | OUT-035 | `GET /api/agents` | `200` with an array of agent entries, oldest first, to an owner | The agent list (decision 31) | After the four steps of adr-006 decision 23, the owner starts a runtime and, **while it is online**, makes an agent in its workspace, then sends the request with `X-Workspace-ID`. An agent made while its runtime is offline reads `offline` instead (decision 31), so the runtime must be online for the recording to be repeatable. Observed, agent list, at Multica v0.15.0 and v0.17.1, with a runtime from the `multica` CLI's `daemon start`. The request that makes an agent is **unknown** to the evidence of decision 31 | At least one entry, holding the agent the run made, with `status` `idle`, that decodes with the agent schema |
+    | OUT-036 | `GET /api/agents` | `200` with an empty array | The list's empty state (decision 26) | The owner's workspace with no agents (Observed, agent list) | An empty array |
+    | OUT-037 | `GET /api/agents` | `200` with a guest's reduced entry | One schema decodes both kinds of entry, and the guest's agent shows as unknown (decision 31) | The guest of OUT-004, after an agent is assigned to an issue in the guest's project; before that the guest's list is empty (Observed, agent list). The request that assigns the issue is **unknown** to the evidence of decision 31 | An entry whose `status`, `created_at` and `updated_at` are `""` and whose `owner_id` is null |
+    | OUT-038 | `GET /api/agents` | `200` to a plain member, with `runtime_availability` on an agent whose runtime is private to the owner | Machine liveness for a member (decision 31) | A member added to the owner's workspace reads an agent shared with the workspace on the owner's runtime (Observed, agent list). How the member is added and the agent shared is **unknown** to the evidence of decision 31 | An entry carrying `runtime_availability` with `online`, `unstable` or `offline` |
+    | OUT-039 | `GET /api/agents` | `404` `{"error":"workspace not found"}` to a caller who is not a member of the named workspace | Not found (decision 11). The reply, its body and its headers are the same as for a workspace that does not exist, so the client cannot tell the two apart | A second account by steps 1 and 2 of adr-006 decision 23 names the owner's workspace; by identifier and by slug alike, the reply equals the one for an unknown slug or a well-formed unknown identifier (Observed, agent list, at both bounds) | A `404` whose body reads `workspace not found` |
+    | OUT-040 | `GET /api/agents` | `403` `{"error":"token is bound to a different workspace"}`, with no `code` | Not allowed, by the fallback row of decision 11 | A token bound to one workspace, made as for OUT-005, names the other; on its own workspace it gets `200` (Observed, agent list, at both bounds) | A `403` with that sentence and no `code` |
     | OUT-025 | `GET /readyz` | `503` with a `status` other than `ok` | The explicit unready answer that fails the setup check (decision 1) | Stopping the database container of adr-006 decision 22, as for OUT-008, then asking again a second apart: observed at both bounds on 2026-12-21, the first request after the stop still answered `200` `ok`; no credential | A `503` whose `status` is not `ok` |
 
-    - **Neither route has a failure of its own** (Proposed). `GET /api/config` answers only `200`, and
+    - **`GET /api/config` and `GET /api/workspaces` have no failure of their own** (Proposed). `GET /api/config` answers only `200`, and
       `GET /api/workspaces` answers `200`, or `500` when its query fails (Reported, upstream `9a9818f`, decision
       11). That `500` gets the same kind and next step as every other 5xx, so it is a shared failure under the
       rule row OUT-022, not a route outcome.
+    - **What the agent list does not rely on** (Proposed). Each was seen at both bounds (Observed, agent list) and
+      gets no exchange:
+      - `400` `workspace_id or workspace_slug is required` and `400` `invalid workspace_id`, both `application/json`.
+        They answer only a request with no selector or a malformed one, which the client never builds: decision 5
+        always sends an identifier taken from the workspace list. A workspace-bound token without a selector gets the
+        same `400`, since the binding does not supply the workspace. If met, they are told as not accepted (OUT-016).
+      - `401` `missing authorization`, for the reason given below for the same sentence.
+      - The `200` with archived agents, since the client never sends `include_archived`.
+    - **Bad paging input is absent at both bounds** (Proposed). The route takes no paging parameter in any release of
+      the range (Reported, upstream bounds), and unknown or malformed ones are ignored with `200` (Observed, agent
+      list). There is no refusal to store, so no exchange is owed, and the reason is that the route does not page, not
+      that the refusal is hard to trigger.
+    - **The agent list's shared failures** (Proposed). They are the rows below, recorded once on `GET /api/workspaces`.
+      Both `401`s, `missing authorization` and `invalid token` (OUT-006), come as `text/plain; charset=utf-8` with a JSON
+      body, on this route as on the others (Observed, agent list); decision 11 already reads the body as JSON whatever
+      its `Content-Type`. OUT-007, the scope-limited `403`, and the `500` of OUT-022, whose sentences include `failed to
+      list agents` and `internal error` (Reported, upstream bounds), were **not exercised** on this route.
+    - **The upper bound was observed one patch release above the range** (Proposed). The run behind "Observed, agent
+      list" used Multica v0.17.1 at its upper end, while the range file names v0.17.0. The Reported reading finds this
+      route the same at v0.17.0 and v0.17.1. The exchanges for OUT-035 to OUT-040 are owed at v0.17.0, as at every
+      bound the range file names.
     - **The guest's entry has no first release in this record** (Proposed). Until one is recorded, OUT-004 is owed
       at both bounds. If that release is later than the lower bound, the row moves to absent there by a further
       change to this record.
@@ -774,13 +802,14 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 
     **Shared failures** (Proposed, each row). Each is recorded once for the client, as adr-006 decision 13 states
     (Owner decision), and not per route. The exchange for a shared failure is a request to `GET /api/workspaces`,
-    the one route the client calls today that needs a credential, unless the row says otherwise.
+    the first route the client calls that needs a credential, unless the row says otherwise.
 
     | ID | Reply (decision 11 row) | Kind | At the lower bound, v0.15.0 | At the upper bound, v0.17.0 | How it is produced, or why no exchange is owed |
     |---|---|---|---|---|---|
     | OUT-006 | `401` `invalid token` | Signed out | Owed | Owed | **Method, observed, black-box, at both bounds:** a `mul_` token never issued, sent on `GET /api/workspaces`, gets `401` `{"error":"invalid token"}`; a string that is not a token and an altered sign-in token got the same reply. Decision 11's row needs no particular kind of refused token. A deleted token is not the method: revoking a token is documented only as a step in the web app's settings, with no request named (Contract, S2, lines 78 / 107), and no CLI command revokes one (CLI help text, S8), so the revoke request is unknown (Open Points of Decision 30). Criterion: a `401` whose body reads `invalid token` |
     | OUT-007 | `403` with no `code` that matches no row, told by the fallback row: `token scope does not allow REST API access` | Not allowed | Owed | Owed | A `mul_` token whose scopes do not cover REST use. Decision 29 has the reply from Multica v0.15.0 (Reported, upstream `9a71bcf`). Tokens scoped to `mcp:read`, or to `mcp:read` and `mcp:write` and bound to one workspace, cannot reach REST routes (Contract, S2, line 30 at both bounds; S7, lines 70 / 72); the documentation places their creation in the web app's settings and names no request. **Method, observed, black-box, at both bounds, and not named in the documentation:** `POST /api/tokens` with `{"name","scopes":["mcp:read"]}` answers `201`, and that token on `GET /api/workspaces` gets `403` `{"error":"token scope does not allow REST API access"}` with no `code`. `"scopes": []` is not the method: it was observed to give a token with `"scopes":["full"]`, which gets `200`. Criterion: a `403` with that sentence and no `code` |
     | OUT-008 | `503` `pat lookup unavailable` or `failed to verify account access` | Server had a problem | Owed | Owed | Stopping the database container after step 4 of adr-006 decision 23; the run owns that container (adr-006 decision 22). Observed, black-box, at both bounds: with the database stopped, the `mul_` token got `503` `{"error":"pat lookup unavailable"}` on every try, and the sign-in token got the `500` of OUT-022. `failed to verify account access` was not produced, and no public source names what triggers it. One sentence is enough for the row; if the run gets both, both are stored. The stored exchange records the action, the database stopped after step 4, and the credential sent, the `mul_` token, the one observed to get the `503` (the sign-in token got OUT-022's `500`), so the exchange can be repeated, as adr-006 decision 13 requires of a triggering action. Criterion: a `503` with one of the two sentences |
+    | OUT-015 | `404`, a workspace the caller is not a member of, or one that does not exist | Not found | Owed | Owed | Through OUT-039's exchange on `GET /api/agents` (decision 31), the first route of this list that names a workspace; no separate exchange is made on `GET /api/workspaces`, which takes no workspace. The row keeps its identifier; it moved here from the table of failures no route returned. As before: `GET /api/config` and `GET /api/workspaces` both answered at both bounds, in the comparison of adr-006 decision 24 and in adr-006 decision 23 (Observed there), which is evidence the routes exist at the bounds, not a compatibility claim, and the route-arrival entries adr-006 decision 9 asks for are not recorded for them (Open Points of Decision 30) |
     | OUT-009 | `429`, from the general API limit | Too many requests | Absent | Not producible | Absent at the lower bound: no limit applies to a route the client calls before Multica v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), the first release that has the general limit (decision 29). At v0.15.0 the environment-variables page names no general API limit, only the sign-in and invitation limits (Contract, S3, lines 178–195), which agrees with absent. At the upper bound the limit is off by default and needs an operator setting (decision 29): the `RATE_LIMIT_API_*_PER_HOUR` settings default to `0`, unlimited, and the API limiter needs `REDIS_URL`, without which it is disabled (Contract, S3, lines 194–198 and 206 at v0.17.0). adr-006 decision 22, as proposed, gives the server neither a limit nor Redis, **by choice**, and accepting this row accepts that choice. Adding the limit setting alone would not make the row producible; adr-006 decision 22 would have to add Redis too, and then the row is owed at the upper bound. At v0.17.0 the documented refusal is a `429` with `Retry-After`, the `X-RateLimit-Requests-*` headers and a body such as `{"error": "Rate limit exceeded: ...", "code": "RATELIMITED"}` (Contract, S2, lines 95–98); how decision 11 matches that `code` is an open point (Open Points of Decision 30) |
     | OUT-010 | `401` with `code` `account_deleted` | Not allowed, account deleted | Not producible | Not producible | It needs a deleted account. Deleting an account is documented at both bounds: the user deletes it from the profile settings of the web or desktop app, confirmed by a six-digit code sent by email (Contract, S1, lines 8 and 30–33). No public source names the request it uses, and the CLI has no command for it (CLI help text, S8). Its confirmation needs an emailed code, and adr-006 decision 22, as proposed, gives the server no email service, **by choice**; accepting this row accepts that choice, and a decision 22 that added a mail service would leave only the unnamed request in the way. Personal access tokens and CLI credentials are deleted with the account (Contract, S1, lines 14–15), which bears on which credential could carry `account_deleted`; this record draws no conclusion from it. Separately, the other way of reaching the state, writing the server's database, needs the server's schema, which a builder may not read (adr-006 decision 3). This reason is provisional until the review accepts it; if a way to delete an account without email is found, the row is owed |
     | OUT-011 | `403` with `code` `access_not_allowed` | Not allowed on this server | Not producible | Not producible | It needs an access allow list on the server. The setting and its reply are documented at both bounds, v0.15.0 included: with `ACCESS_ALLOWED_EMAILS` set, every authenticated API request from an account not on the list answers `403` with `code` `access_not_allowed` (Contract, S3, lines 132 / 133; S4, lines 186–189 / 188–191; S5, lines 124 / 125). adr-006 decision 22, as proposed, gives the server no such setting, **by choice**, and accepting this row accepts that choice |
@@ -832,16 +861,15 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       OUT-006, and no exchange is owed for it.
 
     **Failures that no route the client calls today can return** (Proposed, each row). No exchange is owed for
-    these while the client calls only these two routes. They are rows of the shared mapping, which adr-006 decision
+    these while no route of this list can return them. They are rows of the shared mapping, which adr-006 decision
     13 has recorded once for the client (Owner decision), so this record holds them: when the first route that can
     return one lands, this record makes that row owed, by a change to decision 30 (Proposed).
 
     | ID | Reply (decision 11 row) | Why neither route returns it |
     |---|---|---|
-    | OUT-015 | `404` | Neither route takes an identifier or a workspace. Both routes answered at both bounds: `GET /api/config` in the comparison of adr-006 decision 24, and `GET /api/workspaces` in adr-006 decision 23 (Observed there). That is evidence the routes exist at the bounds, not a compatibility claim, which adr-006 decision 23 forbids a live run to be. The route-arrival entries adr-006 decision 9 asks for are not recorded (Open Points of Decision 30) |
-    | OUT-016 | `400`, `409`, `422` and other 4xx, told as not accepted | Neither route takes a body or a parameter to refuse |
-    | OUT-017 | `409` to a request carrying an `Idempotency-Key` | Neither route is a keyed change |
-    | OUT-018 | `403` with a `code` on the feature-off list | The list starts empty, and neither route can return a feature-off code (Reported, upstream `9a9818f`, decision 11) |
+    | OUT-016 | `400`, `409`, `422` and other 4xx, told as not accepted | Neither `GET /api/config` nor `GET /api/workspaces` takes a body or a parameter to refuse. `GET /api/agents` refuses a missing or malformed workspace selector with `400`, which the client never sends (decision 31; Observed, agent list); that these are its only `400`s is Reported, upstream bounds |
+    | OUT-017 | `409` to a request carrying an `Idempotency-Key` | No route of this list is a keyed change |
+    | OUT-018 | `403` with a `code` on the feature-off list | The list starts empty, and neither `GET /api/config` nor `GET /api/workspaces` can return a feature-off code (Reported, upstream `9a9818f`, decision 11). Whether `GET /api/agents` can is open (Open Points of Decision 31), so the row stays unowed until that point is answered |
 
     **Rows with no server reply to store** (Proposed, each row). Each is driven by a test with no network
     (decision 27), and is named beside the claim as not recordable at either bound. Of these rows only
@@ -855,7 +883,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | OUT-022 | Any other 5xx | The one other 5xx known on these routes is the `500` of a failed query on `GET /api/workspaces`. It is never owed: the server sends it only when the query fails after the credential checks have passed, and no setting of adr-006 decision 22 or step of the run separates the two. If OUT-008's run at a bound gets this `500`, it is stored for OUT-022 at that bound only, and shown in the claim as proven there. OUT-008 is still owed at that bound: a bound that gave the `500` and no `503` has not produced OUT-008, which is then reported as below |
     | OUT-023 | A `2xx` whose body does not decode | A server at a bound sends the reply the client is built to decode. A reply that does not decode is what the check would find, not an outcome to store |
 
-    **Compared request headers** (Proposed, each row). These are the headers the check compares, on both routes.
+    **Compared request headers** (Proposed, each row). These are the headers the check compares, on every route of
+    this list.
     "Absent" means that the check fails when the request the client builds carries the header.
 
     | ID | Header | Compared | What the check expects | From |
@@ -863,12 +892,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | HDR-001 | `X-Client-Platform` | Yes | `mobile` | Decision 3 |
     | HDR-002 | `X-Client-OS` | Yes | The value stored with the exchange, `ios` or `android` | Decision 3 |
     | HDR-003 | `X-Client-Capabilities` | Yes | Absent while the list is empty, which it is today. Once a feature adds a token, the value the client builds from its list, matched in full | Decision 4 |
-    | HDR-004 | `X-Workspace-ID` | Yes | Absent, with or without a chosen workspace | Decision 5, and the rule below |
+    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5 and 31, and the rule below |
     | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
-    | HDR-006 | `Idempotency-Key` | Yes | Absent: both routes only read | Decisions 8 and 9 |
+    | HDR-006 | `Idempotency-Key` | Yes | Absent: every route of this list only reads | Decisions 8 and 9 |
     | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
 
-    - **Neither route carries the workspace header** (Proposed). Decision 5 says a request inside a workspace
+    - **Neither `GET /api/config` nor `GET /api/workspaces` carries the workspace header** (Proposed). Decision 5 says a request inside a workspace
       names it by `X-Workspace-ID`; it does not say how the transport decides. This decision adds the rule:
       neither `GET /api/config` nor `GET /api/workspaces` ever carries `X-Workspace-ID`, even while a workspace is
       chosen, the classifying request of decision 20 included. A transport that adds the header whenever a workspace
@@ -878,10 +907,18 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - **A header the list does not name is not compared** (Owner decision, adr-006 decision 13), whatever its
       value, including one the platform's `fetch` adds by itself.
     - **Adding a capability token fails the request part on purpose** (Proposed). When HDR-003 changes from absent
-      to a value, every exchange for both routes no longer matches until it is recorded again from a server. That
+      to a value, every exchange for these routes no longer matches until it is recorded again from a server. That
       is intended: the token can change the form of the reply.
-    - **Query and body** (Proposed). Neither route takes a query parameter, so the check expects none. Neither
-      route sends a body, so no varying field is named, and the list is complete for the check.
+    - **Query and body** (Proposed). Neither `GET /api/config` nor `GET /api/workspaces` takes a query parameter, and
+      the client sends none on `GET /api/agents`, so the check expects none: no `workspace_slug`, `workspace_id`,
+      `include_archived` or paging parameter. No route of this list sends a body, so no varying request field is
+      named, and the list is complete for the check.
+    - **Reply fields that vary between runs on `GET /api/agents`** (Proposed), for the reviewer's criterion: `id`,
+      `workspace_id`, `runtime_id`, `owner_id`, `archived_by`, `created_at`, `updated_at`, `archived_at`, `skills[].id`,
+      `invocation_targets[].target_id`, and `avatar_url`, whose default form differs between the bounds and which may be
+      signed (Reported, upstream bounds; Observed, agent list, for the forms). `status`, `runtime_availability` and
+      `runtime_bound` are state, not varying fields. No response header is compared; the only one that holds across
+      this route's outcomes is `Content-Type`, `application/json` except on the two `401`s (Observed, agent list).
 
     - **An outcome found not producible while recording** (Proposed). The work that records the exchanges
       reports it with what was tried. It enters this list only by a further change to this record, reviewed like
@@ -890,6 +927,145 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - **When a bound moves** (Proposed). An outcome listed as absent at the lower bound becomes owed there once
       the lower bound reaches its first release, unless another reason in its row still holds. OUT-009 keeps its
       operator-setting reason at every bound until adr-006 decision 22 gives the server that setting.
+
+### The agent list
+
+31. **The agent list is one read of `GET /api/agents`, whole, for the workspace named by `X-Workspace-ID`**
+    ([prd-007](prd-007-first-release-agents.md#choose-a-workspace-and-read-its-agents)). Its facts carry the
+    grades defined under [Evidence and its grades](#evidence-and-its-grades): **Reported, upstream bounds**, one
+    reading of the server at the two bound commits; **Observed, agent list**, a black-box run on 2026-12-22; and
+    **Contract, upstream docs**, the upstream documentation read at the versions that run used. Release entries also
+    cite the public release notes, which support or contradict an entry but set none. Where the Reported reading and
+    the observation differ, this decision follows the observation and names the difference. A fact with none of these
+    grades is open and listed under [Open Points of Decision 31](#open-points-of-decision-31).
+    - **The request.** `GET /api/agents` with the headers of decisions 3 to 5, no query and no body. The server takes
+      the workspace from the first of four selectors present: query `workspace_slug`, header `X-Workspace-Slug`, query
+      `workspace_id`, header `X-Workspace-ID`. A lower selector is ignored, even when it names another workspace, and
+      even when it is malformed (Observed, agent list, at both bounds; Reported, upstream bounds). The client sends only
+      the last, so a query selector added by any other layer would silently override the workspace the user chose.
+    - **No paging.** The reply is the whole list as a bare JSON array, oldest `created_at` first. `limit`, `offset`,
+      `cursor`, `page` and any other parameter are ignored with `200`, and no paging header is sent (Observed, agent
+      list; Reported, upstream bounds). The list needs no adapter of decision 17.
+    - **Archived agents are left out.** Only the exact query `include_archived=true` adds them, with `archived_at` set
+      and no `runtime_availability`; `1` and `TRUE` do not (Observed, agent list). The client does not send it
+      (Proposed): the release lists the agents a person can still use.
+    - **Who sees which agents.** An owner or admin sees every agent. A plain member sees the agents shared with the
+      whole workspace or with them by name, and not another member's private agent (Observed, agent list; Contract,
+      upstream docs). That a member also sees their own agents, and that background builder agents never appear, is
+      Reported, upstream bounds, and was not observed. A guest sees only the agents they meet in their projects: `[]`
+      before an agent was assigned to an issue in the guest's project, one entry after (Observed, agent list).
+    - **The entry the list reads.** One schema per decision 16, with every other property dropped:
+
+      | Field | Type | Notes |
+      |---|---|---|
+      | `id`, `workspace_id`, `name` | string | `id` and `workspace_id` are UUIDs |
+      | `description` | string | Empty for a guest |
+      | `avatar_url` | string or null | Three forms, below. Null is Reported, upstream bounds, and was not observed |
+      | `status` | string | Open value set, below; empty for a guest |
+      | `runtime_id` | string | Empty for a guest (Observed, agent list), and when no runtime is bound (Reported, upstream bounds; not observed) |
+      | `runtime_bound` | boolean | `false` for a guest |
+      | `runtime_availability` | string, may be absent | `online`, `unstable` or `offline`; when it is sent, below |
+      | `owner_id`, `archived_at` | string or null | `owner_id` is null for a guest |
+      | `created_at`, `updated_at` | string | A timestamp, or the empty string for a guest |
+
+      Every entry also carries configuration the list does not read: instructions, skills, runtime and MCP
+      configuration, and flags saying whether secrets are set. The values of custom environment variables are never
+      included (Reported, upstream bounds).
+    - **A guest's entry is reduced.** `id`, `workspace_id`, `name`, `avatar_url` and `archived_at` are kept. `status`,
+      `created_at`, `updated_at`, `runtime_id` and the other strings are `""`, `owner_id` and `mcp_config` are null,
+      and `runtime_bound` is `false` (Observed, agent list); the lists are empty and `runtime_config` is `{}`
+      (Reported, upstream bounds). The one schema decodes both kinds of entry: an empty `status` decodes, and an empty
+      `created_at` or `updated_at` is "not given", never parsed as a time. A guest's entry carries nothing that tells
+      its state, and the list shows it as unknown (Proposed, from prd-007's rule for unfamiliar states).
+    - **`avatar_url` has three forms**, and the client accepts each: `emoji:` followed by a character, the default at
+      Multica v0.15.0, such as `emoji:🐧`; a path relative to the server's address, the default at Multica v0.17.1,
+      such as `/api/agent-avatars/v1/525.png` (both Observed, agent list); and an absolute URL, which may be signed by
+      the server (Reported, upstream bounds; not observed). A relative path is resolved against the server address of
+      decision 1. Whether the app loads an absolute URL on another host is open. No release is recorded for the change
+      of default between the bounds, so an `emoji:` value does not tell an old server from a new one; the client
+      relies on no such reading, and the release of the change is an open point.
+    - **Two signals, not one presence value.** The upstream documentation separates availability, which "comes from the
+      runtime — online, offline, or unstable", from workload, which "comes from runs — working, queued, or idle"
+      (Contract, upstream docs). `queued` is a word of that page, never a `status` value.
+      - **`status` is the agent's stored state.** Its known values are `idle`, `working`, `blocked`, `error` and
+        `offline`; the update route accepted and echoed those five and refused `failed` with `500` (Observed, agent
+        list). There is **no `failed` value**. It is decoded as an open union per decision 16, with the empty string
+        of a guest's entry.
+      - **`working` and `idle` follow the agent's tasks.** An agent turned `working` when a task was handed to its
+        machine and `idle` again when the task ended; a failed run left it `idle`, not `error`, and a task only queued
+        on an offline machine left it `idle` (Observed, agent list).
+      - **`offline` in `status` is not machine liveness.** An agent created while its runtime was online read `idle`.
+        One created while its runtime was **offline** read `offline` in the create reply, and kept reading `offline`
+        after the runtime came back, until a task ran (`offline`, then `working`, then `idle`). An existing `idle`
+        agent stayed `idle` through a disconnect (Observed, agent list). This **contradicts** the Reported reading
+        that a new agent reads `idle` at once and that the server never writes `offline`; this record follows the
+        observation. So `status` `offline` can outlive the machine coming back, and an agent whose machine is gone
+        can still read `idle`. Whether the value is a stored default or computed cannot be told from outside.
+      - **`blocked` and `error` have no known server basis.** Neither appeared in any observed flow, a failed run
+        included (Observed, agent list), and the Reported reading is that only a caller of the update route sets
+        them. A few flows do not prove "never", so the reading stays Reported, not confirmed.
+      - **Machine liveness.** `runtime_availability` is sent to a plain member, for an active agent whose runtime is
+        private to someone else: `online`; `unstable` while the runtime is offline and was last seen under 5 minutes
+        ago; `offline` after that (Observed, agent list, the change between 280 s and 300 s after `last_seen_at`;
+        Contract, upstream docs, "recently lost"). Like `status`, it is decoded as an open value set per decision 16:
+        any other value, the empty string included, decodes and is kept as unknown. An owner or admin never gets it (Observed, agent list), so **for an
+        owner or admin this route carries no machine liveness at all**, and an agent's `idle` cannot be read as its
+        machine being online. `GET /api/runtimes` gives each runtime's `status`, `online` or `offline`, and
+        `last_seen_at` (Observed, agent list), but this record does not specify that route, and that an agent's
+        `runtime_id` names a runtime's `id` in its list is confirmed by neither source. Specifying the runtime route
+        and that join is a prerequisite for showing offline to an owner or admin, left to LNSD to schedule. That a
+        member whose runtime is visible to them gets no `runtime_availability` either, and that `runtime_bound` `false` means no machine at all, are Reported,
+        upstream bounds, and were not observed.
+    - **What each word of prd-007 rests on.** *Proposed, except where the row says open.* The rows apply in order,
+      and the first that matches an entry decides it, so machine liveness comes before `status`.
+
+      | Order | When the entry has | The list shows |
+      |---|---|---|
+      | 1 | `status` `""`, a guest's entry | unknown |
+      | 2 | `runtime_availability` `offline`, or `runtime_bound` `false` (Reported only) | offline |
+      | 3 | `runtime_availability` `unstable` | **Open** (Open Points of Decision 31) |
+      | 4 | `runtime_availability` present with a value other than `online`, `unstable` or `offline`, `""` included | unknown |
+      | 5 | `status` `working` | working |
+      | 6 | `status` `idle` and `runtime_availability` `online` | idle |
+      | 7 | `status` `idle` and no `runtime_availability`, as every entry an owner or admin reads | **Open**: this route gives no machine liveness, so idle cannot be claimed as online (Open Points of Decision 31) |
+      | 8 | `status` `offline`, `blocked` or `error` | **Open**, for LNSD to decide (Open Points of Decision 31): `offline` in `status` is not liveness, and blocked and failed have no known server basis |
+      | 9 | Any `status` outside the five known values | unknown |
+
+      prd-007's blocked and failed, the agent error state, have no row of their own: no `failed` value exists, and
+      neither `blocked` nor `error` was seen written by the server. This table does not resolve blocked and failed. prd-007 promises both words; the server gives the client no
+      basis for either, so the promise, the mapping or both may change, and that is LNSD's decision. The open points
+      list what each choice would change.
+    - **Releases of the parts the list relies on** (decision 29). Every entry is **"present by"**, unconfirmed: the
+      first release holding each part's wire literal was read, the release before it was not, and no earlier release
+      was run (Reported, upstream bounds). Release notes, read for all 189 `v*` releases, support some entries and are
+      silent on the others.
+
+      | Part | Entry | Release notes |
+      |---|---|---|
+      | `GET /api/agents`, and the `status` value set | Present by Multica v0.1.8 | Silent |
+      | Header `X-Workspace-ID` | Present by Multica v0.2.1 | Silent |
+      | Archived agents left out of the default list | Present by Multica v0.1.16 | **Disagree** with the Reported reading, which places `include_archived` by Multica v0.1.15: archiving arrives in v0.1.15, "hide archived agents from default list" in v0.1.16. v0.1.16 holds under both, though v0.1.16 itself was not read; running v0.1.15 settles it |
+      | `working` and `idle` derived from tasks | Present by Multica v0.2.18 | Support: "refresh agent status from active tasks" |
+      | `403` `token is bound to a different workspace` | Present by Multica v0.3.8 | Silent |
+      | Visibility by `permission_mode` | Present by Multica v0.3.36 | Weak: only a fix mentions it there, so it may be older |
+      | `runtime_bound` | Present by Multica v0.4.17 | Silent |
+      | `runtime_availability` | Present by Multica v0.4.40 | Silent |
+      | A guest's reduced entry | Present by Multica v0.12.0 | Support: the guest role scoped to shared projects |
+
+      *Context, not entries*, as decision 29 treats parts other decisions name: the client does not rely on the slug
+      selectors, the query `workspace_id` or either `400`. The Reported reading places the slug selectors and the `400`
+      for no selector by Multica v0.2.1, where the notes support only the resolution of `X-Workspace-Slug` and are
+      silent on the `400`, and `invalid workspace_id` by Multica v0.2.19, where the notes are silent.
+
+      Every entry is at or before the lower bound, Multica v0.15.0, so the route exists there as adr-006 decision 9
+      requires, and no outcome of decision 30 for this route is absent at the lower bound. The release of the `404`
+      `workspace not found` is not recorded and is owed. The client reads no `skills`, so `skills[].restricted`,
+      reported from Multica v0.17.0, carries no entry.
+    - **Feature-off replies.** Decision 11 asks the work that adds a route to name every feature-off `403` it can
+      return, or "none". The outcome list of the Reported reading names none, but that reading was not asked about
+      feature-off replies, so the answer is open and the feature-off list stays empty.
+    - **No capability token.** The evidence names no `X-Client-Capabilities` token this route reads, so decision 4's
+      list stays empty.
 
 ### Parameters
 
@@ -994,7 +1170,7 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   No minimum server version is set: the client cannot tell these servers apart without deciding support from the
   version, against FR-031 and capability-based gating. See adr-006 for the tested range.
 - **The client's compatibility claim covers fewer failures than its mapping handles** (decision 30, Proposed). At both bounds it
-  covers the two routes' replies and three shared failures: a refused credential, a `403` with no code and a
+  covers the replies of its routes and three shared failures: a refused credential, a `403` with no code and a
   failed lookup. A refusal for too many requests, a deleted account, an account not allowed on the server, the
   replies that rest on HYP-001 and HYP-011, and the rules over no reply are shown beside the claim as not proven
   or not recordable.
@@ -1009,6 +1185,23 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   30 accepts that the first release can wait on such a change and on the owner's review of it.
 - **The list changes only by a change to this record** (decision 30, Proposed). A capability token, a new route or a settled hypothesis
   changes decision 30 first, and the recordings follow it.
+- **An owner or admin gets no machine liveness from the agent list** (decision 31). Their entries carry no
+  `runtime_availability`, so neither idle as online nor offline can be claimed for them from this route, and row 7
+  of decision 31's table stays open for them. On Cloud the person is usually the owner, so this is the common case. A
+  plain member gets the signal inline on agents whose runtime is private to someone else. Showing offline to an
+  owner or admin needs the runtime route and the agent-to-runtime join specified first, a prerequisite LNSD
+  schedules.
+- **prd-007's blocked and failed have no server basis** (decision 31). The agent list cannot tell either state from
+  what the server sends today. Keeping the promise, narrowing it or deriving the states another way is LNSD's
+  decision, and the checks of prd-007 that name these words change with it.
+- **A non-member and a missing workspace look the same** (decision 31). Both get `404` `workspace not found`, so the
+  app tells both as not found and learns which only from a complete workspace list, as prd-007 asks.
+- **The whole agent list comes in one reply.** No paging means no partial list and no duplicate. **Risk:** each
+  entry carries instructions, MCP configuration and skills the list does not read, so a large workspace costs one
+  large read, and whether it fits the wait limit of PAR-001 on a slow connection is not measured.
+- **Three agent-list rows rest on setup requests the evidence does not name** (decision 30, Proposed): making an
+  agent (OUT-035), assigning an issue (OUT-037) and adding and sharing for a member (OUT-038). Each stays owed, and
+  until its method is named the claim for the agent list is not met at that bound.
 - **A recorded release can be wrong without changing what the user sees.** It decides nothing, so an error in it
   misleads a reader, not a screen, and the unconfirmed entries say where it may be wrong.
 
@@ -1042,6 +1235,21 @@ Every fact this record rests on carries one of the grades below:
   titles, are silent on `X-Client-Capabilities` and on the deprecation of the `api` autopilot trigger kind, and
   consistent with the other releases this record cites without naming their strings; so each release rests on
   the reading of the source, not on a published statement.
+- **Reported, upstream bounds**: the behaviour of `GET /api/agents` and the `status` it reports, read once in the
+  server's source at `multica-ai/multica@2e230d5e40549caa4ccafa71fb444274dfaccfbd` (v0.15.0) and
+  `multica-ai/multica@1d0a81802feb37dd60091fd7c365a6035c1ed99e` (v0.17.0) on 2026-12-22, with a note that
+  Multica v0.17.1 (`bfdc2dcd86e9fbc7831f6d7e42c570aa1a876f5b`) behaves the same on this route. It is a behavioural
+  report under adr-006 decision 1; its file and line citations sit in a separate research record that this record
+  does not use. Its first releases come from a scan of all 189 `v*` release tags, without a read of the release
+  before each first hit.
+- **Observed, agent list**: a black-box run on 2026-12-22 of `ghcr.io/multica-ai/multica-backend` at `v0.15.0`
+  (reporting `2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and `v0.17.1` (reporting
+  `bfdc2dcd86e9fbc7831f6d7e42c570aa1a876f5b`), each on `pgvector/pgvector:pg17`, bound to 127.0.0.1, with an owner,
+  an admin, a member, a guest sharing one project, and a non-member; runtimes from the `multica` CLI v0.17.1
+  `daemon start`, whose tasks failed at once for want of a tool login. No server code or tests were read. Routes used
+  only to set the run up are not claims on them. Like decision 30's black-box runs, it shows what those servers did
+  that day; with upstream documentation (`agents.mdx`, `members-roles.mdx` and `daemon-runtimes.mdx` at
+  `v0.15.0` and `v0.17.1`, graded Contract, upstream docs) and release notes, it confirms or contradicts the Reported reading.
 - **Reported from published metadata**: read in a package's published manifest or code on npm, not run.
 - **Hypothesis**: an inference not yet checked. Each design point that rests on one is marked **HYP-nnn** and
   listed under [Hypotheses to Confirm](#hypotheses-to-confirm).
@@ -1061,6 +1269,9 @@ The CLI's behaviour is evidence of one client's practice, never a requirement.
 | Multica server source | Failure bodies, capabilities, live connection, allowed headers | `multica-ai/multica@be5fae2` (Reported) |
 | Multica server source | The `code` of each 403, and which routes of this record can send one | `multica-ai/multica@9a9818f` (Reported, upstream `9a9818f`), as recorded in "How the Multica API works", section "403 replies: what the body says", revision 2 |
 | Multica server history | How the release that introduced a part of the contract is recovered, the limits of that method, the first release of each `GET /api/config` field the client reads, where the server marks a deprecation, and the first release holding each mark | `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", section "Which release introduced a thing", revision 5 |
+| Multica server source at the two bounds | `GET /api/agents`: selectors, visibility, reply shape, `status`, liveness, outcomes and first releases | `2e230d5` and `1d0a818` (Reported, upstream bounds) |
+| Disposable servers at `v0.15.0` and `v0.17.1` | The same, black-box, and the contradiction on `status` `offline` | 2026-12-22 (Observed, agent list) |
+| Multica docs, agents, members and roles, daemon and runtimes | Availability and workload as two signals; who sees which agent; when a runtime reads recently lost | `apps/docs/content/docs/` at `v0.15.0` and `v0.17.1` (Contract, upstream docs) |
 | Multica server source at each release tag | The method that confirms a first release and recovers a removal release, the first release of each part this record relies on, what an older server does instead, and the parts removed; the releases of the parts other decisions name, and whether the client relies on them | `v0.1.8` to `v0.17.0`, up to `multica-ai/multica@9a71bcf` (Reported, upstream `9a71bcf`), as recorded in "How the Multica API works", sections "Releases of the parts ADR-004 relies on" and "Parts other ADR-004 decisions name", revision 9 |
 
 ### Corrections to the contract as first summarised
@@ -1136,6 +1347,39 @@ Each is open until the owner or the review settles it. Decision 30 does not choo
   is owed for OUT-009, so no row changes today; the rule decides what the client shows once a server has the limit
   on.
 
+## Open Points of Decision 31
+
+Each is open until LNSD or the review settles it. Decision 31 does not choose for them.
+
+- **blocked and failed** (for LNSD). prd-007 lists both. `status` has `blocked` and `error` values, but neither was
+  seen set by the server, and no `failed` value exists. The choices, each changing prd-007's agent checks:
+  - show blocked and failed only when a caller has stored `blocked` or `error` through the update route, knowing
+    the server itself was not seen to set them;
+  - drop both words from the release, so the list shows working, idle, offline and unknown;
+  - derive them from another source, such as task status, which is not on this route and needs its own evidence.
+- **`status` `offline` on a machine that is online** (for LNSD). A new agent on an offline runtime keeps reading
+  `offline` after the runtime returns, until a task runs. Decision 31 never takes offline from `status`; what the
+  list shows for such an agent, idle or unknown, is not decided.
+- **`unstable`**. A runtime lost under 5 minutes ago reads `unstable`. prd-007 has no word for it; whether the list
+  shows it as offline or as a word of its own is not decided.
+- **Liveness for an owner or admin** (for LNSD to schedule). This route gives them none, so table row 7, an idle
+  agent with no `runtime_availability`, has no answer. The prerequisite is specifying `GET /api/runtimes`: its
+  outcomes, headers and first releases under decisions 29 and 30, and the join from an agent's `runtime_id` to a
+  runtime's `id`, which neither source confirms. This record does not specify it.
+- **`status` `blocked`, `error` or `offline` with the machine online or unknown** (table row 8). Covered by the
+  points on blocked and failed and on stale `offline`.
+- **The release of the `avatar_url` default change**, from `emoji:` at Multica v0.15.0 to a relative path at
+  v0.17.1. Until it is recorded, an `emoji:` value says nothing about the server's age.
+- **Absolute `avatar_url` on another host**. Decision 1 sends every request to one server address. Whether the app
+  loads an avatar from another host, and on what terms, is a trust question not settled here.
+- **Not exercised**: a member's own agent; a member whose runtime is visible to them; an agent with
+  `runtime_bound` `false`; background builder agents; `skills[].restricted`; the `agent:status` live message;
+  OUT-007 and OUT-022 on this route; the requests that set up OUT-035, OUT-037 and OUT-038.
+- **Feature-off replies of `GET /api/agents`**, which decision 11 asks for and the evidence does not answer.
+- **First releases**. Each entry of decision 31 is "present by". Reading or running the release before each one,
+  v0.1.15 first for archived agents, makes it "since" or moves it.
+- **The release of `404` `workspace not found`**, which decision 29 owes.
+
 ## Hypotheses to Confirm
 
 Each is a design point that rests on an inference. A review may challenge any of them; each names what settles it.
@@ -1201,6 +1445,11 @@ Each is a design point that rests on an inference. A review may challenge any of
   at that bound, and the check compares only the headers decision 30 lists, finding each "absent" header absent
 - [ ] An outcome found not producible while recording enters decision 30 by a change to this record, not by the
   change that adds the recordings
+- [ ] The agent list sends `GET /api/agents` with `X-Workspace-ID` only, no query parameter, and reads the whole
+  array with no paging adapter
+- [ ] One agent schema decodes a member's and a guest's entry: an empty `status`, an empty `created_at` or
+  `updated_at`, a null `owner_id`, and each `avatar_url` form
+- [ ] Offline is never taken from `status` alone
 
 ## References
 
