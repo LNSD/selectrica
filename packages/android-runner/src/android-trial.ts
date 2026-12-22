@@ -14,12 +14,17 @@ import { parseArgs } from 'node:util';
 import { Effect, Exit, Option, Schema } from 'effect';
 import type { Phase } from './android-phases.ts';
 import { runCommand } from './android-process.ts';
-import { emulators, inventory, pressure, systemImage } from './trial-inventory.ts';
+import { pressure } from './host-processes.ts';
+import { RETRIES_LINE } from './launcher-channel.ts';
+import { emulators, inventory, systemImage } from './trial-inventory.ts';
 
 const MINUTE = 60_000;
 const JOB_LIMIT = 60 * MINUTE;
 const SAMPLE_MS = 2_000;
+/** What the launcher from before the queue says to a caller it turns away. */
 const SLOTS_BUSY = 'both emulator slots are busy';
+/** A boot the launcher tried again on its own, in every revision of it. */
+const BOOT_RETRY = /^booting emulator-\d+ \(attempt 2,/gm;
 
 const decodeBuildRecord = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ sha256: Schema.NonEmptyString })),
@@ -146,6 +151,7 @@ const runStep = (
   { clock, output, giveUpAt }: { clock: PhaseClock; output: WriteStream; giveUpAt: number },
 ) =>
   Effect.gen(function* () {
+    let automatic = 0;
     for (let retries = 0; ; retries++) {
       clock.enter(step.phase);
       const follow = followMarks(step, clock);
@@ -154,11 +160,21 @@ const runStep = (
         follow(chunk);
       });
       const turnedAway = exitCode !== 0 && stdout.includes(SLOTS_BUSY);
-      if (!turnedAway || Date.now() >= giveUpAt) return { exitCode, retries };
+      automatic += automaticRetries(stdout);
+      if (!turnedAway || Date.now() >= giveUpAt) return { exitCode, retries, automatic };
       clock.enter('waiting');
       yield* Effect.sleep(retryMs);
     }
   });
+
+/** The retries the commands made by themselves, apart from the times this trial came back after a refusal. */
+const automaticRetries = (output: string) =>
+  [...output.matchAll(BOOT_RETRY)].length +
+  // This line counts a boot too, so boots are left out here.
+  [...output.matchAll(RETRIES_LINE)]
+    .flatMap(([, steps]) => steps.split(', '))
+    .filter((step) => !step.startsWith('boot '))
+    .reduce((sum, step) => sum + Number(step.split(' ')[1]), 0);
 
 const readApkHash = (record: string) =>
   existsSync(record)
@@ -174,12 +190,14 @@ const runJob = (job: (typeof jobs)[number], log: string) =>
     const output = createWriteStream(log);
     const attempt = { clock, output, giveUpAt: submitted + JOB_LIMIT };
     let retries = 0;
+    let automatic = 0;
     let failure: { step: string; exitCode: number } | undefined;
     for (const step of SCENARIOS[job.scenario]) {
       // Once a step failed, only the cleanup still runs.
       if (failure && step.phase !== 'cleanup') continue;
       const result = yield* runStep(step, job.worktree, attempt);
       retries += result.retries;
+      automatic += result.automatic;
       if (result.exitCode !== 0) failure ??= { step: step.run, exitCode: result.exitCode };
     }
     const ended = Date.now();
@@ -197,6 +215,7 @@ const runJob = (job: (typeof jobs)[number], log: string) =>
       completionMs: ended - submitted,
       phasesMs: clock.totals,
       retries,
+      automaticRetries: automatic,
       outcome: failure ? 'failed' : 'passed',
       ...(failure ? { failure } : {}),
       log,
@@ -292,7 +311,7 @@ const all = Effect.gen(function* () {
       console.log(
         `  ${basename(resolve(job.worktree, '..'))}/${basename(job.worktree)} ${job.scenario} ${job.outcome}: ` +
           `${seconds(job.completionMs)} s (waiting ${seconds(waiting)}, boot ${seconds(boot)}, ` +
-          `execution ${seconds(execution)}, cleanup ${seconds(cleanup)}), ${job.retries} retries` +
+          `execution ${seconds(execution)}, cleanup ${seconds(cleanup)}), ${job.retries} retries, ${job.automaticRetries} automatic` +
           (job.failure ? `; failed at ${job.failure.step} (exit ${job.failure.exitCode})` : ''),
       );
     }

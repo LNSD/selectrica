@@ -14,7 +14,7 @@
 # <renderer> is software or host. It is $gpu_mode, which can go from host to software during a start.
 #
 # The launcher sets AVD_HOME, AVD_NAME, LOG_DIR, EMULATOR_FLAGS, BOOT_TIMEOUT, gpu_mode, image,
-# package and port, and defines die, say, is_alive, ends_within, adb_until, launch_emulator,
+# package, port and slot, and defines die, say, is_alive, ends_within, adb_until, launch_emulator,
 # screen_works, graphics_failure, clear_failed_boot and hold_slot.
 
 # A snapshot does not load under another core count, so the AVD states it.
@@ -164,7 +164,7 @@ prepare_baseline_avd() {
   adb_until "$limit" 30 -s "$serial" shell sync ||
     { build_failed "the guest did not flush its writes"; return; }
   # The emulator is about to exit. Hold its slot with this process until the next one boots.
-  hold_slot $$
+  hold_slot "$slot" $$
   adb_until "$limit" 30 -s "$serial" shell reboot -p || true
   if ! ends_within "$pid" 60; then
     build_failed "the emulator kept running after the guest was powered off"
@@ -229,7 +229,8 @@ ensure_baseline() {
   fi
 
   gpu_failure=$(graphics_failure)
-  clear_failed_boot "$LOG_DIR/emulator-baseline.log"
+  clear_failed_boot
+  mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-baseline.log"
   rm -rf "${BASELINE:?}.new"
   say "the baseline could not be built; the next start tries again (read $LOG_DIR/emulator-baseline.log)"
   exec 7>&-

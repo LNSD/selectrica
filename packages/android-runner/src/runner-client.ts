@@ -10,6 +10,7 @@ import {
   type DaemonState,
   decodeLine,
   type Finish,
+  type Following,
   type InvalidMessage,
   openLines,
   PROTOCOL_VERSION,
@@ -20,8 +21,10 @@ import { ensureStateDir, paths } from './runner-state.ts';
 const MAX_CRASH_BYTES = 64 * 1024;
 /** What flock exits with when another daemon holds the lock. */
 const LOCK_HELD = 75;
+/** Stands for a daemon that a signal ended, which has no exit code. */
+const KILLED = -1;
 
-class NotListening extends Data.TaggedError('NotListening') {}
+class NotListening extends Data.TaggedError('NotListening')<{ readonly code?: string }> {}
 class StateUnavailable extends Data.TaggedError('StateUnavailable')<{ readonly cause: unknown }> {}
 class DaemonDidNotStart extends Data.TaggedError('DaemonDidNotStart')<{
   readonly exitCode: number;
@@ -61,7 +64,9 @@ const connect = Effect.acquireRelease(
   Effect.callback<Socket, NotListening>((resume) => {
     const socket = createConnection(paths.socket);
     socket.once('connect', () => resume(Effect.succeed(socket)));
-    socket.once('error', () => resume(Effect.fail(new NotListening())));
+    socket.once('error', (error: NodeJS.ErrnoException) =>
+      resume(Effect.fail(new NotListening({ code: error.code }))),
+    );
     return Effect.sync(() => socket.destroy());
   }),
   (socket) => Effect.sync(() => socket.destroy()),
@@ -97,7 +102,12 @@ const makeStarter = (origin: Correlation) => {
   let child: { exitCode: number | undefined } | undefined;
   return Effect.gen(function* () {
     if (child && child.exitCode === undefined) return;
-    if (child?.exitCode !== undefined && child.exitCode !== LOCK_HELD) {
+    // A daemon that failed on its own would fail again.
+    if (
+      child?.exitCode !== undefined &&
+      child.exitCode !== LOCK_HELD &&
+      child.exitCode !== KILLED
+    ) {
       return yield* new DaemonDidNotStart({ exitCode: child.exitCode });
     }
     yield* Effect.try({
@@ -107,7 +117,7 @@ const makeStarter = (origin: Correlation) => {
         child = started;
         const daemon = spawnDaemon(origin);
         daemon.once('exit', (code) => {
-          started.exitCode = code ?? 128;
+          started.exitCode = code ?? KILLED;
         });
         daemon.once('error', () => {
           started.exitCode = 127;
@@ -130,16 +140,35 @@ const receive = (lines: Lines) =>
     return reply;
   });
 
-/** Opens the request on the shared daemon, starting it when none listens. The scope is the connection. */
+export interface Daemon {
+  readonly daemonId: string;
+  readonly daemonPid: number;
+  readonly send: (message: typeof Following.Type) => Effect.Effect<void>;
+  readonly receive: ReturnType<typeof receive>;
+}
+
+/**
+ * Opens the request on the shared daemon, starting it when none listens. The scope is the connection.
+ * `onRetry` hears of a daemon that should have answered and did not. Waiting for one to come up is no retry.
+ */
 export const attach = (
   correlation: Correlation,
   command: Command,
   span: { traceId: string; spanId: string },
+  onRetry: (reason: string) => Effect.Effect<void>,
 ) => {
   const start = makeStarter(correlation);
+  let refused = false;
   return Effect.gen(function* () {
     const lines = yield* connect.pipe(
-      Effect.tapError(() => start),
+      Effect.tapError(({ code }) =>
+        Effect.gen(function* () {
+          yield* start;
+          if (code !== 'ECONNREFUSED' || refused) return;
+          refused = true;
+          yield* onRetry('socket left by a daemon that is gone');
+        }),
+      ),
       Effect.flatMap(openLines),
     );
     yield* lines.send({
@@ -150,25 +179,20 @@ export const attach = (
       trace: span.traceId,
       span: span.spanId,
     });
-    const reply = yield* receive(lines);
+    const reply = yield* receive(lines).pipe(
+      Effect.tapError((error) =>
+        error._tag === 'ConnectionClosed'
+          ? onRetry('daemon stopped before it answered')
+          : Effect.void,
+      ),
+    );
     if (reply.type !== 'welcome') return yield* new DaemonRefused();
-    return {
-      daemonId: reply.daemonId,
-      daemonPid: reply.daemonPid,
-      finish: (result: Omit<typeof Finish.Type, 'type' | 'protocol'>) =>
-        lines.send({ type: 'finish', protocol: PROTOCOL_VERSION, ...result }).pipe(
-          Effect.andThen(receive(lines)),
-          Effect.timeoutOrElse({
-            duration: '1 second',
-            orElse: () => Effect.fail(new DaemonTimedOut()),
-          }),
-          Effect.asVoid,
-        ),
-    };
+    const { daemonId, daemonPid } = reply;
+    return { daemonId, daemonPid, send: lines.send, receive: receive(lines) } satisfies Daemon;
   }).pipe(
     // A daemon that is stopping closes the connection before it answers. The next one will serve it.
     Effect.retry({
-      schedule: Schedule.spaced('50 millis'),
+      schedule: Schedule.exponential('50 millis', 1.5),
       while: (error) => error._tag === 'NotListening' || error._tag === 'ConnectionClosed',
     }),
     Effect.timeoutOrElse({
@@ -178,6 +202,21 @@ export const attach = (
     Effect.catchTag(['NotListening', 'ConnectionClosed'], () => Effect.fail(new DaemonTimedOut())),
   );
 };
+
+export type FinishReport = Omit<Finish, 'type' | 'protocol'>;
+
+/** Reports how the request ended and waits until the daemon has it. */
+export const finish = ({ send, receive }: Daemon, report: FinishReport) =>
+  Effect.gen(function* () {
+    yield* send({ type: 'finish', protocol: PROTOCOL_VERSION, ...report });
+    // News of the queue may still be on its way to a caller that gave up.
+    while ((yield* receive).type !== 'recorded');
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: '1 second',
+      orElse: () => Effect.fail(new DaemonTimedOut()),
+    }),
+  );
 
 /** Asks a running daemon for its state. It never starts one: NotListening means that none runs. */
 export const queryState: Effect.Effect<

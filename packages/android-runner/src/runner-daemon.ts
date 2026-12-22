@@ -4,20 +4,24 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { hostname } from 'node:os';
-import { Data, Effect, Exit, FiberSet, Metric, Option, Queue, Tracer } from 'effect';
+import { Cause, Data, Effect, Exit, FiberSet, Metric, Option, Queue, Tracer } from 'effect';
 import { PHASES } from './android-phases.ts';
+import { makeScheduler, type Scheduler } from './lease-scheduler.ts';
 import { DAEMON_STARTED, DAEMON_STOPPED, eventLog } from './runner-log.ts';
 import {
   type Command,
   type Correlation,
   decodeLine,
   Envelope,
-  Finish,
+  type Finish,
+  Following,
   type MetricValue,
   Opening,
   openLines,
   PROTOCOL_VERSION,
+  RETRIED,
 } from './runner-protocol.ts';
+import { loadSettings } from './runner-settings.ts';
 import { ensureStateDir, paths } from './runner-state.ts';
 
 const IDLE_LIMIT = '10 minutes';
@@ -30,6 +34,8 @@ const phases = Metric.histogram('android_phase_seconds', {
   boundaries: [1, 5, 15, 30, 60, 120, 300, 600],
 });
 const refused = Metric.counter('android_connections_refused_total', { incremental: true });
+
+const retries = Metric.counter('android_retries_total', { incremental: true });
 
 const metricValues = Effect.map(Metric.snapshot, (snapshots) =>
   snapshots.flatMap((metric): MetricValue[] => {
@@ -60,7 +66,43 @@ const startedAt = new Date().toISOString();
 
 type Lines = Effect.Success<ReturnType<typeof openLines>>;
 
-const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) => {
+const makeHandler = (
+  running: Map<string, Active>,
+  settled: Queue.Queue<void>,
+  scheduler: Scheduler,
+) => {
+  /** Follows a request until it says how it ended. A message that makes no sense ends it as lost. */
+  const follow = (lines: Lines, opening: Active) =>
+    Effect.gen(function* () {
+      const confirm = (done: boolean) =>
+        lines.send({ type: done ? 'recorded' : 'rejected', protocol: PROTOCOL_VERSION });
+      while (true) {
+        const message = yield* Effect.flatMap(lines.next, (line) => decodeLine(Following, line));
+        switch (message.type) {
+          case 'acquire': {
+            const known = yield* scheduler.acquire(opening, message, lines.send);
+            if (known) break;
+            yield* Effect.logWarning('request refused: its processes were not found');
+            yield* lines.send({ type: 'rejected', protocol: PROTOCOL_VERSION });
+            break;
+          }
+          case 'booting':
+            yield* confirm(yield* scheduler.booting(opening, message));
+            break;
+          case 'ready':
+            yield* confirm(yield* scheduler.ready(opening));
+            break;
+          case 'finish':
+            return Option.some(message);
+        }
+      }
+    }).pipe(Effect.catchTag('ConnectionClosed', () => Effect.succeed(Option.none<Finish>())));
+
+  const settle = (opening: Active, { exitCode, phases: spent, released }: Finish) => {
+    if (opening.command === 'start') return scheduler.startEnded(opening, exitCode, spent.boot);
+    return released ? scheduler.stopEnded(opening.worktree) : Effect.void;
+  };
+
   const serve = (lines: Lines, opening: Active) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
@@ -75,6 +117,10 @@ const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) =
             yield* Queue.offer(settled, undefined);
           }),
       );
+      if (opening.command === 'start') {
+        yield* Effect.addFinalizer(() => scheduler.disconnected(opening));
+      }
+      if (opening.command === 'stop') yield* scheduler.stopRunning(opening.worktree);
       yield* Effect.logInfo('request accepted');
       yield* lines.send({
         type: 'welcome',
@@ -82,10 +128,7 @@ const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) =
         daemonId,
         daemonPid: process.pid,
       });
-      const finish = yield* Effect.flatMap(lines.next, (line) => decodeLine(Finish, line)).pipe(
-        Effect.map(Option.some),
-        Effect.catchTag('ConnectionClosed', () => Effect.succeed(Option.none())),
-      );
+      const finish = yield* follow(lines, opening);
       const outcome = Option.match(finish, {
         onNone: () => 'lost',
         onSome: ({ exitCode }) => (exitCode === 0 ? 'passed' : 'failed'),
@@ -99,7 +142,12 @@ const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) =
         yield* Effect.logWarning('client lost before its request ended');
         return;
       }
-      const { exitCode, phases: spent, target } = finish.value;
+      yield* settle(opening, finish.value);
+      const { exitCode, phases: spent, retries: repeated, target } = finish.value;
+      for (const step of RETRIED) {
+        if (repeated[step] === 0) continue;
+        yield* Metric.update(Metric.withAttributes(retries, { step }), repeated[step]);
+      }
       for (const phase of PHASES) {
         if (spent[phase] === 0) continue;
         yield* Metric.update(Metric.withAttributes(phases, { phase }), spent[phase] / 1000);
@@ -109,6 +157,7 @@ const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) =
           outcome,
           exitCode,
           ...Object.fromEntries(PHASES.map((phase) => [`${phase}Ms`, spent[phase]])),
+          retries: RETRIED.reduce((total, step) => total + repeated[step], 0),
           ...(target ? { target } : {}),
         }),
       );
@@ -138,6 +187,7 @@ const makeHandler = (running: Map<string, Active>, settled: Queue.Queue<void>) =
           revision,
           startedAt,
           active: [...running.values()],
+          ...scheduler.state(),
           metrics: yield* metricValues,
         });
         return;
@@ -188,25 +238,33 @@ const stopSignal = Effect.callback<string>((resume) => {
 
 const main = Effect.gen(function* () {
   ensureStateDir();
-  if (existsSync(paths.socket)) {
+  const settings = yield* loadSettings;
+  const afterCrash = existsSync(paths.socket);
+  if (afterCrash) {
     rmSync(paths.socket);
     yield* Effect.logWarning('stale socket replaced: the previous daemon did not shut down');
   }
   const running = new Map<string, Active>();
   const settled = yield* Queue.sliding<void>(1);
   const reason = yield* Effect.gen(function* () {
+    // Before the socket: whoever connects must find the leases of the daemon before this one.
+    const scheduler = yield* makeScheduler(settings, {
+      afterCrash,
+      onLeaseEnded: Queue.offer(settled, undefined),
+    });
     const server = yield* listen;
     const run = yield* FiberSet.makeRuntime();
-    const handle = makeHandler(running, settled);
+    const handle = makeHandler(running, settled, scheduler);
     server.on('connection', (socket) => run(handle(socket)));
-    yield* Effect.logInfo(DAEMON_STARTED);
+    yield* Effect.logInfo(DAEMON_STARTED).pipe(Effect.annotateLogs({ ...settings }));
 
-    // Only a request that ends restarts the idle time. Refused clients and diagnostics do not, so an
+    // Only a request or a lease that ends restarts the idle time. Refused clients and diagnostics do not, so an
     // outdated daemon cannot be kept alive by the clients it turns away.
     const idle = Effect.gen(function* () {
       while (true) {
         const ended = yield* Queue.take(settled).pipe(Effect.timeoutOption(IDLE_LIMIT));
-        if (Option.isNone(ended) && running.size === 0) return `idle for ${IDLE_LIMIT}`;
+        if (Option.isNone(ended) && running.size === 0 && !scheduler.busy())
+          return `idle for ${IDLE_LIMIT}`;
       }
     });
     return yield* Effect.raceFirst(idle, stopSignal);
@@ -235,5 +293,5 @@ const exit = await Effect.runPromiseExit(
     Effect.provide(eventLog('daemon')),
   ),
 );
-if (Exit.isFailure(exit)) console.error(exit.cause);
+if (Exit.isFailure(exit)) console.error(Cause.pretty(exit.cause));
 process.exit(Exit.isSuccess(exit) ? 0 : 1);

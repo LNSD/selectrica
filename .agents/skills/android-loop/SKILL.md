@@ -71,7 +71,8 @@ Keep the first log and inspect the first mismatch. Do not write scripts to repea
 whole journey to see whether a failure goes away.
 
 - **Infrastructure failure.** Diagnose the cause before retrying. Allow one retry in total. Check the
-  launcher and journey logs first. Automatic boot recovery or a Maestro reconnect uses that retry.
+  launcher and journey logs first. Automatic boot recovery or a Maestro reconnect uses that retry. A command that
+  repeated a step says `automatic retries: N` when it ends. Waiting in line for an emulator is no retry.
 - **Assertion failure.** Compare only the failing scenario once on the pinned base. Release the head
   target first. Use a disposable worktree, a matching build and the same starting state and inputs.
   A different failure or a missing prerequisite leaves the comparison inconclusive.

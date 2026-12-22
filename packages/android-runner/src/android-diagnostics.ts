@@ -4,6 +4,7 @@ import { Effect } from 'effect';
 import { explain, queryState } from './runner-client.ts';
 import { DAEMON_STARTED, DAEMON_STOPPED } from './runner-log.ts';
 import type { DaemonState } from './runner-protocol.ts';
+import { SETTINGS_FILE } from './runner-settings.ts';
 import { MAX_LOG_BYTES, paths, ROTATED_LOGS, readEventLines } from './runner-state.ts';
 
 const count = Number(process.argv[2] ?? 20);
@@ -45,6 +46,22 @@ function printState(state: DaemonState) {
   console.log(`daemon: running, pid ${state.daemonPid}, protocol ${state.protocol}`);
   console.log(`  id ${state.daemonId}, started ${state.startedAt}`);
   console.log(`  started from ${state.worktree} at ${state.revision}`);
+  console.log(
+    `emulator limit: ${state.emulatorLimit}, boots ${state.staggerBoots ? 'one at a time' : 'together'} (set in ${SETTINGS_FILE})`,
+  );
+  console.log(`queue depth: ${state.queue.length}`);
+  for (const [index, { revision, ...caller }] of state.queue.entries()) {
+    console.log(`  ${index + 1}. ${pairs({ ...caller, revision: revision.slice(0, 12) })}`);
+  }
+  console.log(`leases: ${state.leases.length}`);
+  for (const { stage, unconfirmed, host: _host, revision, ...lease } of state.leases) {
+    const warning = unconfirmed ? ' RELEASE NOT CONFIRMED, still counted' : '';
+    console.log(`  ${stage}${warning} ${pairs({ ...lease, revision: revision.slice(0, 12) })}`);
+  }
+  console.log(`unmanaged, counted against the limit: ${state.unmanaged.length}`);
+  for (const { managed: _managed, ...holder } of state.unmanaged) {
+    console.log(`  ${pairs(holder)}`);
+  }
   console.log(`active requests: ${state.active.length}`);
   for (const { command, ...request } of state.active) {
     console.log(`  android-${command} ${pairs(request)}`);

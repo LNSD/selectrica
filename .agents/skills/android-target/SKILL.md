@@ -42,8 +42,12 @@ nix develop .#android -c just android-stop            # stop the emulator, or re
   or set on an emulator survives a stop. See [the baseline](#the-clean-baseline).
 - `android-start` returns once the package manager answers, the network reaches this host and the launcher is in
   front with no dialog. On a timeout it names what was still missing.
-- Two emulators can run across worktrees sharing the same runtime directory. A third start fails immediately
-  when both slots are occupied. Leave other worktrees' targets running.
+- The host runs a limited number of emulators at once. When all are taken, `android-start` waits in line, says who
+  holds them, and boots when its turn comes: do not start it again. Leave other worktrees' targets running.
+- `ANDROID_WAIT_LIMIT` (seconds, default 1800) bounds that wait. Past it the command exits with **75** and names the
+  holders. Nothing stays in line. Ctrl-C gives up the place, or the emulator that was booting.
+- A command that repeated a step by itself ends with `automatic retries: N (boot 1, …)` on stderr. Count those as
+  infrastructure retries. The steps are `daemon`, `port`, `boot` and `stop`.
 - Select a physical device only when it is a test device you are authorized to use; never a user's own phone.
 - Stop the target when the task is done. Stopping never stops the shared ADB server, never wipes a physical device
   and never touches another worktree's emulator.
@@ -103,23 +107,43 @@ profile commands read it, so they act on this worktree's target and nothing else
 ## See what a run spent its time on
 
 `android-start`, `android-status`, `android-stop` and `android-loop` report to one `android-runner-daemon` per host
-user. The first command starts it, and it exits after 10 minutes with no request running. It allocates nothing:
-the launcher still decides who gets an emulator. When it is missing, slow or speaks another protocol version, the
-command says so on stderr and runs without it. Never start or kill it by hand.
+user. The first command starts it, and it exits after 10 minutes with no request running and no emulator leased.
+Never start or kill it by hand.
+
+The daemon alone hands out emulators, as leases, in the order they were asked for. `android-start` for an emulator
+therefore fails when it cannot reach the daemon or speaks another protocol version. Every other command, a start on a
+physical device included, says so on stderr and runs without it. A lease ends:
+
+- with `android-stop`, or when the emulator exits;
+- when the start that asked for it fails or is killed before the emulator is ready;
+- when the `android-loop` that started the emulator is gone, unless it ran with `--keep-target`;
+- when its worktree is deleted.
+
+An emulator from a plain `android-start` stays until one of these, however long nobody uses it: stop yours. If the
+daemon itself crashes, the next one takes over the leases, and callers in line keep waiting.
+
+The limit is 2. To change it, write `~/.config/selectrica/android-runner.json`; the daemon reads it when it starts.
+`{"emulatorLimit": 3, "staggerBoots": true}` allows three and boots one at a time. Worktrees from before the daemon
+take their emulators themselves. They count against the limit and diagnostics list them as unmanaged, but two of them
+can run even when the limit is 1, and one from before the slot files (#149) can start beyond any limit.
 
 ```bash
-nix develop -c just android-diagnostics      # the daemon's state and the last 20 events; starts nothing
+nix develop -c just android-diagnostics      # limit, line, leases, unmanaged emulators, last 20 events; starts nothing
 nix develop -c just android-diagnostics 100  # more events
 ```
 
 Events are JSON lines in `~/.local/state/selectrica/android-runner/events.jsonl`, outside every worktree. The file
 rotates at 2 MiB and five older ones are kept. Each event names its `runId`, `requestId`, `host`, `worktree` and
-`revision`, and its `target` once there is one. A command that `android-loop` starts shares the loop's `runId`.
+`revision`, its `leaseId` in the daemon's events about a lease, and its `target` once there is one. A command that `android-loop` starts shares the loop's `runId`.
 The spans `waiting`, `boot`, `execution` and `cleanup` say where a request spent its time:
 
 ```bash
 jq -c 'select(.runId == "<id>")' ~/.local/state/selectrica/android-runner/events.jsonl
 ```
+
+For each lease, diagnostics and the `lease released` event name the emulator's log, the worktree's evidence directory,
+the boot time, CPU time and peak memory, and the event says how the emulator ended. Device output is never copied
+there: open the files in the worktree.
 
 ## Measure concurrent runs
 
@@ -131,7 +155,8 @@ release APK in each worktree first for `journey` and `profile`.
 nix develop .#android -c just android-trial --label two --repeats 5 --job ../a=journey --job ../b=profile
 ```
 
-A job turned away because both slots are busy tries again every 15 seconds, and the report counts the retries.
+A launcher from before the queue turns a job away when the host is full. The trial then tries again every 15 seconds
+and counts it under `retries`. What a command repeated by itself is under `automaticRetries`.
 A trial that ran beside an emulator it did not start has `clean: false`: never mix it with clean ones.
 
 ## Next steps

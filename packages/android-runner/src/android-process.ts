@@ -31,17 +31,19 @@ function stopGroup(pid: number) {
   });
 }
 
+/** How long a step may take: a fixed time, or until `deadline` ends. */
+type Limit = { readonly timeoutMs: number } | { readonly deadline: Effect.Effect<void> };
+
 /** Run one Android step. The exit code and partial output survive a deadline for the pass summary. */
 export function runCommand(
   command: string,
   args: readonly string[],
   options: {
-    timeoutMs: number;
     env?: Record<string, string>;
     quiet?: boolean;
     cwd?: string;
     onOutput?: (chunk: string) => void;
-  },
+  } & Limit,
 ): Effect.Effect<Run> {
   return Effect.suspend(() => {
     let stdout = '';
@@ -78,11 +80,10 @@ export function runCommand(
         failedToStart(error);
       }
     });
-    return run.pipe(
-      Effect.timeoutOrElse({
-        duration: options.timeoutMs,
-        orElse: () => Effect.succeed({ exitCode: 124, stdout, timedOut: true }),
-      }),
+    const deadline = 'deadline' in options ? options.deadline : Effect.sleep(options.timeoutMs);
+    return Effect.raceFirst(
+      run,
+      Effect.map(deadline, (): Run => ({ exitCode: 124, stdout, timedOut: true })),
     );
   });
 }
