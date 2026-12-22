@@ -8,7 +8,7 @@ status: "proposed"
 # Upstream Sources and Compatibility with Multica
 
 > [!NOTE]
-> Proposed. The owner accepted its decisions on 2026-12-20, as merged at `8098b136`, with one exception, below;
+> Proposed. The owner accepted its decisions on 2026-12-20, as merged at `8098b136`, with the exceptions below;
 > its status becomes `accepted` when its implementation has landed. Every decision below is marked with the basis
 > it was settled on: **Owner decision** where the owner settled it directly, **Advisor-settled, accepted by the
 > owner** where the project's advisor settled it within the owner's decisions, **Advisor-settled, within the
@@ -17,6 +17,12 @@ status: "proposed"
 >
 > Owner exception, 2026-12-20: the README keeps the title Multica Mobile and the Multica logo, as an exception to
 > decisions 5 and 7: only the title and the logo; the README still carries the statement of decisions 6 and 7.
+>
+> Owner exception, 2026-12-22, extending the one above to the installed app: the phone shows the app under the name
+> Multica, the app icon is the README's logo, and the launch screen shows that logo with the name Multica under it,
+> in lettering drawn for selectrica and not taken from upstream. Only those: the project, the package, the
+> URL scheme and every screen inside the app keep selectrica's own name and carry no logo, and the about screen
+> still carries the statement of decisions 6 and 7.
 >
 > Amendment, 2026-12-20, not yet accepted: decisions 22 to 25, and each bullet marked **Amendment** in decisions 4
 > and 13, were added after that acceptance. Each carries its own basis; those marked Proposed wait for the owner.
@@ -589,6 +595,8 @@ Decisions 22 to 25 are the amendment of 2026-12-20. A builder writes the test se
 ## Consequences
 
 - **About stays reachable during setup**, even if the server check fails.
+- **Two apps on a phone can be called Multica.** Someone who also has upstream's mobile app sees the same name twice
+  in the launcher, so the icon alone tells them apart.
 - **A newer undeclared route waits for the lower bound.** Under decision 9 a feature that needs such a route
   waits until the lower bound passes the release that added it. With the window rolling, that wait ends when the
   window has rolled past that release and its raise has passed its recordings.
@@ -793,8 +801,8 @@ in this record.
 - [ ] Every fact a document takes from `server/` is cited with the commit it was read at
 - [ ] No upstream code, test, wording, translation string or asset is copied, and no file is ported line by line
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
-- [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except the README
-  title and logo under the owner exception
+- [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except, under
+  the owner exceptions, the README title and logo, the launcher name, the app icon and the launch screen
 - [ ] The README and the about screen carry the independence statement with the upstream link
 - [ ] Every release named is a published, non-draft, non-prerelease GitHub release, written with tag and full
   commit SHA

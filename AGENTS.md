@@ -79,8 +79,10 @@ where this section and the record differ, the record wins.
   attribution.
 - **A test fixture is a recorded server reply, live connection message or `multica` CLI output** (decision 4),
   named by the server it came from, with credentials and personal data replaced.
-- **Selectrica's design is its own** (decision 5). Its look may follow Multica's; the README keeps the title
-  Multica Mobile and the Multica logo, and nothing else is excepted.
+- **Selectrica's design is its own** (decision 5). Its look may follow Multica's. By owner exception the
+  README keeps the title Multica Mobile and the Multica logo, and the phone shows the app as Multica, with that logo
+  as its icon, and with the logo and the name Multica on its launch screen. Nothing else is excepted: no screen inside the app carries the name as its own
+  or the logo.
 
 ## Quick Start
 
