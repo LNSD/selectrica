@@ -1,0 +1,201 @@
+---
+name: "adr-018-agent-detail-copy"
+description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list with no new request. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
+type: "adr"
+status: "proposed"
+---
+
+# What the Phone Keeps for the Agent Detail
+
+> [!NOTE]
+> Proposed to supersede in part [adr-004](adr-004-multica-client.md): in decision 31 and its consequence on the size
+> of the reply, the statements that the client does not read an agent's instructions and skills. The rest of adr-004
+> stays as it is.
+
+## Context
+
+Opening an agent from the list shows its description, model, thinking level, access, created date, skills and
+instructions, at once and without a signal. The list reply already carries all of them, so the detail needs no
+request of its own. It does need the phone to keep more than it does today: the app now stores only an agent's name
+and state in the dated copy that [adr-014](adr-014-phone-storage.md) decision 15 asks for.
+
+Instructions are the consequential part. They can be long, they can describe internal work, and someone may have
+pasted a secret into them. The owner decided on 2026-12-22 that the first detail shows them and that the phone keeps
+them. Everything else here is proposed. This record decides storage and the contract. The layout and words of the
+screen belong to its build.
+
+## Decision
+
+### What is kept
+
+1. **The details, instructions included, join the agents copy of their workspace, in one record.** The list and the
+   detail then have one date and one save, so they cannot disagree, and replacing the copy removes the instructions
+   of an agent that has left. The copy stays in app storage, outside backup, and the protected store stays for the
+   credential alone (adr-014 decision 1).
+
+   Instructions in a record of their own would shield the list from long text and make the copy quicker to open. But
+   an interrupted or failed second save would leave them older than the list, or leave behind those of an agent that
+   is gone. Decision 4 protects the list instead.
+
+2. **Only what the detail shows is kept.** Everything else in the entry is dropped before storage.
+
+   | Detail | Read from the entry | Kept on the phone |
+   |---|---|---|
+   | Description | `description` | The text |
+   | Avatar | `avatar_url` | The emoji form only. An address may be signed by the server (adr-004 decision 31), so whether it is stored, and the picture with it, is a separate decision. Without either the detail shows the placeholder |
+   | Created | `created_at` | The time as sent |
+   | Model | `model` | The value as sent |
+   | Thinking | `thinking_level` | The value as sent |
+   | Access | `permission_mode`, and `target_type` of each `invocation_targets` item | The mode, and which kinds of target it has: workspace, member or team. **No target ID**, so no other member's user ID |
+   | Skills | `name` and `enabled` of each `skills` item | The names of enabled skills, in the order sent. **No description, ID or disabled skill** |
+   | Instructions | `instructions` | The whole text, within decision 4 |
+
+   A disabled skill is left out because its name alone would suggest that the agent uses it; the owner has yet to
+   confirm this (Open Points). The older `visibility` field is not read: it says `private` for an agent shared with
+   named people.
+
+3. **Not given and not set stay different.** A value the server did not give this reader is absent from the copy. A
+   value it gave as empty is kept as empty, so an empty `model` or `thinking_level` means that none was chosen.
+   - An entry whose `created_at` is `""` is a guest's reduced entry. Of the details, only its avatar can be kept, and
+     its blanks are never read as "not set".
+   - A new field that is missing or has an unexpected form counts as not given. It never makes the agent
+     unreadable. An unfamiliar mode or kind of target is kept as sent and shown as unknown (adr-004 decision 16).
+   - A skill that cannot be read is skipped, and the others are kept. A skill with no `enabled` counts as enabled.
+   - If `invocation_targets` is missing, or any item in it cannot be read, access is kept as unknown. Skipping the
+     item could make an agent look less widely shared than it is.
+
+4. **Instructions never cost the list.** If the list and its instructions cannot be stored and read back, the list is
+   stored without any instructions. The copy records that they were left out, so the detail says they are not saved
+   on this phone. Text is never cut short. If that save fails too, the earlier copy stays whole with its own date,
+   the failure is logged, and the next load tries again. Whether the instructions fit is decided before the earlier
+   copy is replaced, by the size in Open Points.
+
+5. **The text goes nowhere else.** Instructions never enter a log, a trace, diagnostics or its copied text. They come
+   only from a list reply: a live message may ask for a reload and never supplies them.
+
+### When it is removed
+
+6. **The details leave with the copy they are in**, under the rules adr-014 already has.
+
+   | What happens | Instructions on the phone |
+   |---|---|
+   | The workspace's agent list loads and is saved | Replaced as a whole. An agent no longer listed is gone, and a guest's reduced entry replaces the full one |
+   | A complete workspace list no longer has the workspace | Removed (adr-014 decision 10) |
+   | Sign-out, or another account signs in | Removed (decisions 11 and 13) |
+   | The server is forgotten or replaced | Removed (decision 9) |
+   | The sign-in is refused, a request is refused access, or there is no connection | **Kept and readable**, with the date (decision 12) |
+
+   **One rule is added.** A copy set aside as unreadable (adr-014 decision 17) can hold instructions too, and today
+   it stays when a new list is saved. That save now removes it. The other removals above already do.
+
+   A list that arrives after its sign-in or account has gone is not saved (adr-014 decision 14).
+
+7. **Losing access to an agent does not reach a phone that is offline.** Its details stay readable, with their date
+   and no time limit, until that workspace's list next loads and is saved. The same holds on a connected phone for a
+   workspace that is not open, because only the open workspace's list is loaded. The owner has yet to confirm this
+   (Open Points).
+
+### The contract
+
+8. **The detail reads the entry of `GET /api/agents`, and nothing else.** These fields join the table of adr-004
+   decision 31, where `description`, `avatar_url` and `created_at` already are. No request, query, header or
+   capability token is added.
+
+   | Field | Type | Present by, unconfirmed (adr-004 decision 29) |
+   |---|---|---|
+   | `instructions` | string | Multica v0.1.9 |
+   | `skills[].name` | string | Multica v0.1.8 |
+   | `skills[].enabled` | boolean | Multica v0.4.0 |
+   | `model` | string | Multica v0.2.8 |
+   | `thinking_level` | string | Multica v0.3.4 |
+   | `permission_mode` | string, open: `private`, `public_to` | Multica v0.3.36 |
+   | `invocation_targets[].target_type` | string, open: `workspace`, `member`, `team` | Multica v0.3.36 |
+
+   All are at or before the lower bound of [adr-006](adr-006-multica-compatibility.md), v0.15.0. The one difference
+   between the bounds is `skills[].restricted`, new in v0.17.0. The app does not read it: a restricted skill still
+   carries its name.
+
+9. **A plain member gets every field in full, for any agent in their list**, instructions of agents they do not own
+   included. Access decides which agents are listed, not which fields they carry: another member's private agent is
+   absent. An owner or admin sees every agent. A guest gets the name and avatar, with the other details blank.
+
+### Copies from other versions
+
+10. **The stored format stays at version 1, and each new field is optional.** A copy saved by an earlier build opens
+    offline with its rows, date and states. Its details are absent, so an agent opens with its name and status until
+    the next load. An earlier build, after a rollback, reads a new copy and ignores the added fields. Its next load
+    saves a copy without them. This holds only while the version stays at 1 and the existing fields keep their names
+    and types.
+
+## Evidence
+
+- **Reported, upstream bounds** (decisions 8 and 9): read in `multica-ai/multica` at `2e230d5` (v0.15.0) and `1d0a818`
+  (v0.17.0), not run. Under `server/internal/handler/`: the reply type and what the list hides (`agent.go`), who sees
+  an agent (`agent_access.go`), the guest's entry (`guest.go`), restricted skills (`skill_access.go`) and the legacy
+  field (`agent_permission.go`). First releases are the first tag whose reply type has the field.
+- **Why long instructions threaten the list** (decision 4): no length limit on them was found upstream. On Android,
+  AsyncStorage 2.2.0 caps the whole store at 6 MB by default (`android/config.gradle`) and reads a value through a
+  database cursor, whose window Android sets to 2048 KB (`config_cursorWindowSize` in
+  `aosp-mirror/platform_frameworks_base` at `1cdfff5`). A copy above about 2 MB could therefore be saved and then fail
+  to open, and the workspace would open offline with no agents. Inferred from source, not seen on a device.
+- **Observed** (decision 10): with `effect` 4.2.1, a copy without the new fields decodes under a schema that has them
+  as optional, and a copy with them decodes under today's schema with the additions dropped.
+
+## Consequences
+
+- An agent opens instantly and reads in full on a train. No request is added.
+- **Anyone who can open an unlocked phone's app can read the instructions**, even after the sign-in is refused, until
+  someone signs out on that phone. Nothing done on the server clears an offline phone. The alternative was to leave
+  instructions out, and the detail would then lose its most informative part.
+- The detail can say that an agent is shared with some members, not with whom. Showing names would need another
+  request, and a new decision to keep the IDs.
+- In a workspace with very long instructions, no agent has them offline, and the detail says why.
+- Every load rewrites all the instructions of the workspace, and every start reads them. Once live events reload the
+  list, a burst of them can cause about one such write a second.
+- A change to what the detail shows changes the table in decision 2 first.
+
+## Checks
+
+- Open an agent offline after a restart: every detail is there, with the date of the list.
+- Sign out, lose the workspace, forget the server, and sign out while a list is loading: after each, no
+  instruction text is left in app storage, set-aside copies included.
+- Remove an agent while the phone is offline: its details still open. Reconnect and load the list: they are gone.
+- Turn a member into a guest and load the list: only the name and an emoji avatar remain of the details, and
+  nothing reads as "not set".
+- Open a copy saved by the build before this one, offline: the rows show, and an agent opens with name and status.
+  Then open a new copy with that earlier build: the rows show.
+- Load a workspace whose instructions are too long to keep, restart offline on Android: every agent is listed, and
+  its detail says the instructions are not saved on this phone.
+- With an earlier copy already saved, load a list that is too long to keep and make the save without instructions
+  fail too: the earlier copy still opens, with its own date.
+- Load a list over a set-aside copy: the set-aside copy is gone.
+- Load an entry with one unreadable skill and one unreadable target: the other skills show, and access is unknown.
+- Search the logs, traces and copied diagnostics of these runs for the instruction text: none is found.
+- Inspect the stored copy: it holds no target ID, avatar address, skill description or disabled skill.
+
+## Open Points
+
+For the owner to confirm:
+
+- **Disabled skills are left out.** The agreed design says "Skills by name" and makes no exception. Left out, an agent
+  with only disabled skills looks like one with none. The other choice is to keep every name with its `enabled` value
+  and mark the disabled ones on the screen.
+- **No time limit after access is lost** (decision 7). The other choice is an age limit after which an offline phone
+  drops the instructions. That would be a new rule beside adr-014 decision 15, and would also take them from someone
+  who still has access and is only offline for long.
+
+For evidence to settle:
+
+- **The size at which instructions are left out** (decision 4). The build sets it on an Android device. It must stay
+  below what one read returns, about 2 MB, and leave room in the 6 MB store for the copies of other workspaces and
+  for every other save, a new sign-in's record included.
+- **What members and guests receive, seen on a running server.** Decision 9 rests on source. The exchanges adr-004
+  decision 30 already owes for an owner, a guest and a member (OUT-035, OUT-037 and OUT-038) settle it once they hold
+  these fields, at both bounds.
+
+## References
+
+- [prd-007](prd-007-first-release-agents.md) - Source: reading agents offline from a dated copy
+- [adr-014](adr-014-phone-storage.md) - Extends: what the agents copy holds, and one added removal rule, for set-aside copies
+- [adr-004](adr-004-multica-client.md) - Supersedes in part: decision 31, on the entry fields the client reads
+- [adr-006](adr-006-multica-compatibility.md) - Source: the supported range and the use of upstream source
