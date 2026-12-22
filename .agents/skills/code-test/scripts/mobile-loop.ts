@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-// Runs the gates and both test suites, once with --once or again on every save.
+// Watch by default. Both --once and --changed stop after one pass.
 // The latest result is written to .expo/mobile-loop/latest.json.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { parseArgs } from 'node:util';
 import { GATES, superseded, watchAndRun } from './loop.ts';
 
 type Status = 'running' | 'passed' | 'failed' | 'superseded';
 
 interface Step {
   step: string;
+  files?: string[];
   exitCode: number;
   durationMs: number;
 }
@@ -26,11 +29,53 @@ interface Report {
 }
 
 const OUTPUT = '.expo/mobile-loop';
-const once = process.argv.includes('--once');
+const { values } = parseArgs({
+  options: { once: { type: 'boolean' }, changed: { type: 'boolean' } },
+});
+if (values.once && values.changed) {
+  console.error('Use either --once or --changed.');
+  process.exit(2);
+}
+const once = Boolean(values.once || values.changed);
 
-function runStep(step: string): Promise<number> {
+function listAffectedTests(): Map<string, string[]> | undefined {
+  // Deleted imports and shared inputs may have no edge in the current module graph.
+  const status = execFileSync('git', ['status', '--porcelain', '-z', '--no-renames', '-uall'], {
+    encoding: 'utf8',
+  });
+  for (const entry of status.split('\0')) {
+    if (!entry) continue;
+    const path = entry.slice(3);
+    if (
+      entry.slice(0, 2).includes('D') ||
+      !/^(src|test)\/.*\.tsx?$/.test(path) ||
+      path.endsWith('.setup.ts')
+    ) {
+      return undefined;
+    }
+  }
+
+  const output = execFileSync('just', ['_list-changed-tests'], { encoding: 'utf8' });
+  const tests: unknown = JSON.parse(output);
+  if (!Array.isArray(tests)) return undefined;
+  if (tests.length === 0) return undefined;
+  const logic: string[] = [];
+  const mobile: string[] = [];
+  for (const test of tests) {
+    if (typeof test?.file !== 'string' || !isAbsolute(test.file)) return undefined;
+    if (test.projectName === 'logic') logic.push(test.file);
+    else if (test.projectName === 'mobile') mobile.push(test.file);
+    else return undefined;
+  }
+  return new Map([
+    ['test', logic],
+    ['test-mobile', mobile],
+  ]);
+}
+
+function runStep(step: string, args: string[]): Promise<number> {
   return new Promise((resolve) => {
-    const child = spawn('just', [step], { stdio: 'inherit' });
+    const child = spawn('just', [step, ...args], { stdio: 'inherit' });
     child.on('error', (error) => {
       console.error(error);
       // The shell's exit code for a command that could not be started.
@@ -56,10 +101,21 @@ async function iterate(): Promise<number> {
     device: 'unverified',
   };
   report(result);
+  let selected: Map<string, string[]> | undefined;
   for (const step of GATES) {
     const before = Date.now();
-    const exitCode = await runStep(step);
-    steps.push({ step, exitCode, durationMs: Date.now() - before });
+    if (values.changed && step === 'test') {
+      try {
+        selected = listAffectedTests();
+      } catch (error) {
+        console.error('Could not select affected tests.', error);
+      }
+      if (!selected) console.log('mobile-loop: running both suites in full.');
+    }
+    const files = selected?.get(step);
+    if (files?.length === 0) continue;
+    const exitCode = await runStep(step, files ? ['--maxWorkers=2', ...files] : []);
+    steps.push({ step, files, exitCode, durationMs: Date.now() - before });
     if (exitCode !== 0 || superseded()) break;
   }
   const failed = steps.find((s) => s.exitCode !== 0);

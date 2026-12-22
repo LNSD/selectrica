@@ -43,7 +43,14 @@ that same file. The device's trace is described in `/android-loop`.
 
 ## Continuous feedback
 
-During mobile work, run `just mobile-loop` (or `--once` for a single pass). It runs the gates and both suites;
+After a batch of edits in your worktree, run `just mobile-loop --changed`. It checks formatting, types and
+lint once, then runs the logic and mobile tests Vitest relates to staged, unstaged and untracked changes.
+Each selected suite uses at most two workers. The report lists the selected files for each step that ran.
+A deletion, a setup file, a change outside TypeScript under `src/` or `test/`, or an empty or unavailable
+selection runs both suites in full. Already committed changes are outside the selection.
+
+Run `just mobile-loop --once` before handoff for a full pass. For continuous full passes on save, run
+`just mobile-loop`. Both modes run the gates and both suites;
 see `just --list` and [`scripts/mobile-loop.ts`](scripts/mobile-loop.ts) for what it runs and reports. Both
 loops share their gates and rerun-on-save driver in [`scripts/loop.ts`](scripts/loop.ts); `just android-loop`
 runs [`scripts/android-loop.ts`](scripts/android-loop.ts) (see `/android-loop`). `mobile-loop` results come from the test
