@@ -32,7 +32,9 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 
 1. **One `HttpClient` layer over `FetchHttpClient`, with the server's base URL from a server service.** The base
    URL is `https://api.multica.ai` until the user names a self-hosted server, and that server's address after.
-   Every request and the live connection go to that one address and to no other Multica server.
+   Ordinary requests and the live connection go to that one address and to no other Multica server. Only two kinds
+   of request go to another: checking or signing in to a server that is not active yet, and withdrawing a token
+   from a server being forgotten or retired (adr-014 decisions 8 and 9).
    Apply the following setup policy before sending anything.
 
    - Accept a host, IPv4 or bracketed IPv6 with optional port. Default names to HTTPS and IP
@@ -1370,8 +1372,8 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
   points on blocked and failed and on stale `offline`.
 - **The release of the `avatar_url` default change**, from `emoji:` at Multica v0.15.0 to a relative path at
   v0.17.1. Until it is recorded, an `emoji:` value says nothing about the server's age.
-- **Absolute `avatar_url` on another host**. Decision 1 sends every request to one server address. Whether the app
-  loads an avatar from another host, and on what terms, is a trust question not settled here.
+- **Absolute `avatar_url` on another host**. Decision 1 sends every ordinary request to one server address. Whether the
+  app loads an avatar from another host, and on what terms, is a trust question not settled here.
 - **Not exercised**: a member's own agent; a member whose runtime is visible to them; an agent with
   `runtime_bound` `false`; background builder agents; `skills[].restricted`; the `agent:status` live message;
   OUT-007 and OUT-022 on this route; the requests that set up OUT-035, OUT-037 and OUT-038.
@@ -1400,7 +1402,8 @@ Each is a design point that rests on an inference. A review may challenge any of
 
 ## Checklist
 
-- [ ] Every request goes to the one server address of the server service, and none carries `traceparent` or `b3`
+- [ ] Every request goes to the one server address of the server service, except the two kinds decision 1 names, and
+  none carries `traceparent` or `b3`
 - [ ] Every request carries the three `X-Client-*` identity headers with `mobile` as the platform, and a workspace
   request names its workspace by `X-Workspace-ID` only
 - [ ] Every call decodes its reply with a hand-written `Schema` and passes every failure through the one shared
