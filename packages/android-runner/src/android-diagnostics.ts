@@ -54,9 +54,16 @@ function printState(state: DaemonState) {
     console.log(`  ${index + 1}. ${pairs({ ...caller, revision: revision.slice(0, 12) })}`);
   }
   console.log(`leases: ${state.leases.length}`);
-  for (const { stage, unconfirmed, host: _host, revision, ...lease } of state.leases) {
+  for (const { stage, unconfirmed, host: _host, revision, runEvidence, ...lease } of state.leases) {
     const warning = unconfirmed ? ' RELEASE NOT CONFIRMED, still counted' : '';
     console.log(`  ${stage}${warning} ${pairs({ ...lease, revision: revision.slice(0, 12) })}`);
+    for (const path of runEvidence) console.log(`    run evidence: ${path}`);
+  }
+  console.log(`runs on a target: ${state.runs.length}`);
+  for (const { stage, command, host: _host, revision, ...run } of state.runs) {
+    console.log(
+      `  ${stage} android-${command} ${pairs({ ...run, revision: revision.slice(0, 12) })}`,
+    );
   }
   console.log(`unmanaged, counted against the limit: ${state.unmanaged.length}`);
   for (const { managed: _managed, ...holder } of state.unmanaged) {

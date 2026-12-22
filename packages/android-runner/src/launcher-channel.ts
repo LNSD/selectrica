@@ -7,15 +7,22 @@
 //   ready                               ok, or refused <exit code>: the emulator has no lease
 //   retry <step> <attempt> <reason…>    ok; <step> is one of RETRIED, <reason> runs to the end of the line
 //   released                            ok; android-stop ended this worktree's target
+//   end-runs                            ok once no run uses this target, or refused 1; android-stop asks it first
+//   device                              granted <fresh|existing> <lease ID, or none for a physical device>, once
+//                                       the run has a target and its turn, or refused 1
+//   evidence <path>                     ok; the run leaves its files there
 //
 // Any other line is answered with refused 1. After a refusal the launcher exits with that code or cleans up and
 // fails; the reason is already on stderr. `ask` in the justfile is the other end.
 import { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { Effect, type Result } from 'effect';
+import type { HeldDevice, NoDevice } from './hold-device.ts';
 import type { LeaseFailure, makeLeaseClient } from './lease-client.ts';
+import type { RunFailure } from './run-client.ts';
 import { type DaemonUnavailable, explain } from './runner-client.ts';
 import {
+  type Command,
   type Holder,
   openLines,
   RETRIED,
@@ -31,6 +38,10 @@ const DEFAULT_WAIT_SECONDS = 1800;
 export const WAITING_LINE = 'android-start: waiting for emulator capacity';
 export const GRANTED_LINE = 'android-start: emulator capacity granted';
 
+/** The loop does the same at these two lines of a run that waits for its turn. */
+export const TURN_WAITING_LINE = 'waiting for its turn on the host';
+export const TURN_LINE = 'has its turn on the host';
+
 /** The process an emulator belongs to once it is ready. android-loop names itself. */
 export const LEASE_OWNER_PID = 'ANDROID_LEASE_OWNER_PID';
 
@@ -39,7 +50,7 @@ export function waitLimitMs() {
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 const describe = (holders: readonly Holder[]) =>
   holders
@@ -87,6 +98,7 @@ const isRetried = (step: string): step is Retried => RETRIED.some((known) => kno
 export const makeLauncherChannel = (
   lease: Result.Result<LeaseClient, DaemonUnavailable>,
   countRetry: (step: Retried, attempt: number, reason: string) => Effect.Effect<void>,
+  device: DeviceVerbs,
 ) => {
   let released = false;
   // Without a daemon every step that needs a lease fails with why there is none.
@@ -107,8 +119,9 @@ export const makeLauncherChannel = (
         Effect.sync(() => {
           if (news.place === place) return;
           place = news.place;
+          const reserved = news.reservedFor ? `; ${news.reservedFor} takes a timing` : '';
           console.log(
-            `${WAITING_LINE}: place ${place} in line, ${news.limit} allowed; held by ${describe(news.holders)}`,
+            `${WAITING_LINE}: place ${place} in line, ${news.limit} allowed; held by ${describe(news.holders)}${reserved}`,
           );
         }),
       );
@@ -136,6 +149,30 @@ export const makeLauncherChannel = (
           if (isRetried(step)) yield* countRetry(step, Number(attempt), reason.join(' '));
           return 'ok';
         }
+        case 'device':
+          return yield* device.hold.pipe(
+            Effect.map(
+              ({ fresh, leaseId }) =>
+                `granted ${fresh ? 'fresh' : 'existing'} ${leaseId ?? 'none'}`,
+            ),
+            Effect.catch(({ detail }) =>
+              Effect.sync(() => {
+                console.error(`android-${device.command}: ${detail}`);
+                return 'refused 1';
+              }),
+            ),
+          );
+        case 'evidence':
+          yield* device.evidence(rest.join(' '));
+          return 'ok';
+        case 'end-runs':
+          return yield* device.endRuns.pipe(
+            Effect.as('ok'),
+            Effect.catch(() => {
+              console.error('android-stop: a run on this target did not end');
+              return Effect.succeed('refused 1');
+            }),
+          );
         case 'released':
           released = true;
           return 'ok';
@@ -167,7 +204,21 @@ export const makeLauncherChannel = (
   };
 };
 
-export const noRetries = (): Record<Retried, number> => ({ daemon: 0, port: 0, boot: 0, stop: 0 });
+/** What the channel does for a launcher that uses a device, or takes one away. */
+interface DeviceVerbs {
+  readonly command: Command;
+  readonly hold: Effect.Effect<HeldDevice, NoDevice>;
+  readonly evidence: (path: string) => Effect.Effect<void>;
+  readonly endRuns: Effect.Effect<void, RunFailure>;
+}
+
+export const noRetries = (): Record<Retried, number> => ({
+  daemon: 0,
+  port: 0,
+  boot: 0,
+  stop: 0,
+  maestro: 0,
+});
 
 /** The line `retriesLine` prints, with its list of steps as the one group. android-trial counts retries by it. */
 export const RETRIES_LINE = /^android-\w+: \w+ after automatic retries: \d+ \((.*)\)$/gm;

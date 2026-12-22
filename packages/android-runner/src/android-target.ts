@@ -15,16 +15,19 @@ const targetFile = '.android-target/target.env';
 const ownerField = Schema.optionalKey(
   Schema.Union([Schema.Literal("''"), Schema.String.check(Schema.isUUID(4))]),
 );
+const portField = Schema.optionalKey(Schema.String.check(Schema.isPattern(/^\d{1,5}$/)));
 const TargetEnv = Schema.Union([
   Schema.Struct({
     ANDROID_TARGET_KIND: Schema.Literal('emulator'),
     ANDROID_SERIAL: Schema.String.check(Schema.isPattern(/^emulator-[0-9]+$/)),
     ANDROID_TARGET_OWNER: ownerField,
+    RCT_METRO_PORT: portField,
   }),
   Schema.Struct({
     ANDROID_TARGET_KIND: Schema.Literal('device'),
     ANDROID_SERIAL: Schema.String.check(Schema.isPattern(/^(?!emulator-)[\w.:-]+$/)),
     ANDROID_TARGET_OWNER: ownerField,
+    RCT_METRO_PORT: portField,
   }),
 ]);
 type TargetEnv = typeof TargetEnv.Type;
@@ -40,9 +43,10 @@ export const readTarget = Effect.gen(function* () {
   });
   const values: Record<string, string> = {};
   for (const line of contents.split('\n')) {
-    const match = /^export (ANDROID_SERIAL|ANDROID_TARGET_KIND|ANDROID_TARGET_OWNER)=(.*)$/.exec(
-      line,
-    );
+    const match =
+      /^export (ANDROID_SERIAL|ANDROID_TARGET_KIND|ANDROID_TARGET_OWNER|RCT_METRO_PORT)=(.*)$/.exec(
+        line,
+      );
     if (match) values[match[1]] = match[2];
   }
   const target = yield* decodeTarget(values).pipe(
@@ -93,8 +97,11 @@ function problem(error: TargetReadFailed | InvalidTarget) {
 /** A minute more than the wait limit, so that android-start reports that limit itself. */
 const WAIT_MARGIN_MS = 60_000;
 
-/** Times a start without its wait in line, which has a limit of its own. The time starts anew at the grant. */
-const makeStartDeadline = (bootMs: number) =>
+/** Times a command without its wait in line, which has a limit of its own. The time starts anew at the grant. */
+export const makeDeadline = (
+  workMs: number,
+  lines: { readonly waiting: string; readonly granted: string },
+) =>
   Effect.gen(function* () {
     const queued = yield* Deferred.make<void>();
     const granted = yield* Deferred.make<void>();
@@ -102,25 +109,37 @@ const makeStartDeadline = (bootMs: number) =>
     return {
       onOutput: (chunk: string) => {
         output += chunk;
-        if (output.includes(WAITING_LINE)) Deferred.doneUnsafe(queued, Effect.void);
-        if (output.includes(GRANTED_LINE)) Deferred.doneUnsafe(granted, Effect.void);
+        if (output.includes(lines.waiting)) Deferred.doneUnsafe(queued, Effect.void);
+        if (output.includes(lines.granted)) Deferred.doneUnsafe(granted, Effect.void);
       },
       deadline: Effect.gen(function* () {
-        const inLine = yield* Effect.timeoutOption(Deferred.await(queued), bootMs);
+        const inLine = yield* Effect.timeoutOption(Deferred.await(queued), workMs);
         if (Option.isNone(inLine)) return;
         const waitMs = (waitLimitMs() ?? 0) + WAIT_MARGIN_MS;
         const served = yield* Effect.timeoutOption(Deferred.await(granted), waitMs);
-        if (Option.isSome(served)) yield* Effect.sleep(bootMs);
+        if (Option.isSome(served)) yield* Effect.sleep(workMs);
       }),
     };
   });
 
 // One scope covers the entire watch session. Register cleanup before starting, since
 // android-start publishes the target before boot completes and can be interrupted there.
-export const makeTarget = (wanted: string, keep: boolean) =>
+export const makeTarget = (
+  wanted: string,
+  keep: boolean,
+  options: {
+    /** Handed to the start and the stop, such as the run they belong to. */
+    readonly env?: Record<string, string>;
+    /**
+     * Set by a run that is not part of a loop. It takes a target with any renderer that ANDROID_GPU does not rule out,
+     * and does not print the target's status.
+     */
+    readonly forOneRun?: boolean;
+  } = {},
+) =>
   Effect.gen(function* () {
     const owner = randomUUID();
-    const env = { ANDROID_LOOP_OWNER: owner };
+    const env = { ...options.env, ANDROID_LOOP_OWNER: owner };
     let ready = false;
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
@@ -129,7 +148,7 @@ export const makeTarget = (wanted: string, keep: boolean) =>
         if (Option.isNone(current) || current.value.ANDROID_TARGET_OWNER !== owner) return;
         const stopped = yield* runCommand('just', ['android-stop'], { timeoutMs: 45_000, env });
         if (stopped.exitCode !== 0)
-          yield* Effect.logError('android-loop: could not stop the owned target');
+          yield* Effect.logError('could not stop the emulator that this command started');
       }).pipe(Effect.catch((error) => Effect.logError(problem(error)))),
     );
 
@@ -153,10 +172,12 @@ export const makeTarget = (wanted: string, keep: boolean) =>
         const serial = current.value.ANDROID_SERIAL;
         if (wanted && serial !== wanted)
           return unavailable(`this worktree has ${serial}; run: just android-stop`);
-        // The launcher then refuses a target with another renderer than a start would give it now.
         const status = yield* runCommand('just', ['android-status'], {
           timeoutMs: 30_000,
-          env: { ANDROID_REUSE: '1' },
+          quiet: options.forOneRun,
+          // With this the launcher refuses a target with another renderer than a start would give it now. A single
+          // run takes the target as it is, so that a timing can use one that was started in software.
+          env: { ...options.env, ...(options.forOneRun ? {} : { ANDROID_REUSE: '1' }) },
         });
         if (status.exitCode === 0) return acquired(current.value, true);
       }
@@ -169,7 +190,10 @@ export const makeTarget = (wanted: string, keep: boolean) =>
       }
       ready = false;
       const args = wanted ? ['android-start', wanted] : ['android-start'];
-      const limit = yield* makeStartDeadline(wanted ? 45_000 : 3 * seconds * 1000 + 330_000);
+      const limit = yield* makeDeadline(wanted ? 45_000 : 3 * seconds * 1000 + 330_000, {
+        waiting: WAITING_LINE,
+        granted: GRANTED_LINE,
+      });
       const start = yield* runCommand('just', args, {
         ...limit,
         // An emulator to keep belongs to the worktree. Any other goes back if this loop is killed.

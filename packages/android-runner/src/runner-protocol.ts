@@ -3,7 +3,7 @@ import { Cause, Data, Effect, Queue, Schema } from 'effect';
 import type { PHASES } from './android-phases.ts';
 
 /** Raise it when a message changes shape. A daemon and a client of two versions never cooperate. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 const MAX_LINE_BYTES = 64 * 1024;
 
@@ -13,7 +13,18 @@ const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const Milliseconds = Count;
 const shortText = (pattern: RegExp) => Schema.String.check(Schema.isPattern(pattern));
 
-export const COMMANDS = ['start', 'status', 'stop', 'loop'] as const;
+const AbsolutePath = shortText(/^\/[^\p{Cc}]{0,1023}$/u);
+
+export const COMMANDS = [
+  'start',
+  'status',
+  'stop',
+  'loop',
+  'test',
+  'self-hosted',
+  'profile',
+  'trace',
+] as const;
 export const Command = Schema.Literals(COMMANDS);
 export type Command = typeof Command.Type;
 
@@ -22,7 +33,7 @@ export const Correlation = Schema.Struct({
   runId: Uuid,
   requestId: Uuid,
   host: shortText(/^[\w.-]{1,255}$/),
-  worktree: shortText(/^\/[^\p{Cc}]{0,1023}$/u),
+  worktree: AbsolutePath,
   revision: shortText(/^([0-9a-f]{40}|unknown)$/),
 });
 export type Correlation = typeof Correlation.Type;
@@ -45,7 +56,7 @@ export const PhaseTotals = Schema.Struct({
 } satisfies Record<(typeof PHASES)[number], typeof Milliseconds>);
 
 /** The steps the runner repeats on its own. A client reports how often it did, by step. */
-export const RETRIED = ['daemon', 'port', 'boot', 'stop'] as const;
+export const RETRIED = ['daemon', 'port', 'boot', 'stop', 'maestro'] as const;
 export const Retried = Schema.Literals(RETRIED);
 export type Retried = typeof Retried.Type;
 const RetryCounts = Schema.Record(Retried, Count);
@@ -95,12 +106,34 @@ export type Booting = typeof Booting.Type;
 /** The emulator has booted. Once this is recorded, the lease outlives the command that asked for it. */
 const Ready = Schema.Struct({ type: Schema.Literal('ready'), protocol });
 export type Finish = typeof Finish.Type;
+/**
+ * Asks for a turn on a target: to run against it while no timing is taken, or to be the only one that runs. `held`
+ * means that this request already had its turn and lost only the connection.
+ */
+const Use = Schema.Struct({
+  type: Schema.Literal('use'),
+  protocol,
+  waitedMs: Milliseconds,
+  /** Since the command asked for a device. A boot in between does not cost it its place. */
+  sinceArrivalMs: Milliseconds,
+  held: Schema.Boolean,
+  clientPid: Pid,
+  /** The leader of the process group that does the work. The daemon ends that group when the turn is over. */
+  groupPid: Pid,
+  exclusive: Schema.Boolean,
+  serial: Target,
+});
+export type Use = typeof Use.Type;
+/** Where the run leaves its evidence. Nothing answers it. */
+const Evidence = Schema.Struct({ type: Schema.Literal('evidence'), protocol, path: AbsolutePath });
+/** Ends every run in this worktree, before its target goes away. */
+const EndRuns = Schema.Struct({ type: Schema.Literal('end-runs'), protocol });
 const StatusQuery = Schema.Struct({ type: Schema.Literal('status'), protocol });
 
 /** What a connection may open with. */
 export const Opening = Schema.Union([Hello, StatusQuery]);
 /** What may follow a `hello`. */
-export const Following = Schema.Union([Acquire, Booting, Ready, Finish]);
+export const Following = Schema.Union([Acquire, Booting, Ready, Use, Evidence, EndRuns, Finish]);
 
 /** The part of a first message that every version keeps, so two versions can name each other. */
 export const Envelope = Schema.Struct({ type: Schema.String, protocol: Schema.Int });
@@ -133,6 +166,8 @@ const Queued = Schema.Struct({
   place: Schema.Int,
   limit: Schema.Int,
   holders: Schema.Array(Holder),
+  /** The worktree whose timing no boot may disturb now. */
+  reservedFor: Schema.optionalKey(Schema.String),
 });
 export type Queued = typeof Queued.Type;
 const Granted = Schema.Struct({
@@ -150,6 +185,39 @@ const Occupied = Schema.Struct({
 });
 export type Occupied = typeof Occupied.Type;
 
+/** What a run waits for: other runs, boots, or a timing that is taken or came first. */
+const Waiting = Schema.Struct({
+  type: Schema.Literal('waiting'),
+  protocol,
+  behind: Schema.Array(Schema.Struct({ command: Command, worktree: Schema.String })),
+});
+export type Waiting = typeof Waiting.Type;
+/** The run may start. A physical device has no lease. */
+const Turn = Schema.Struct({
+  type: Schema.Literal('turn'),
+  protocol,
+  leaseId: Schema.optionalKey(Uuid),
+});
+export type Turn = typeof Turn.Type;
+/** The target is an emulator without a lease, or its lease is over. */
+const Unleased = Schema.Struct({ type: Schema.Literal('unleased'), protocol });
+export type Unleased = typeof Unleased.Type;
+/** The daemon is ending the run, and why. */
+const Ending = Schema.Struct({ type: Schema.Literal('ending'), protocol, reason: Schema.String });
+export type Ending = typeof Ending.Type;
+
+const RunState = Schema.Struct({
+  ...Correlation.fields,
+  command: Command,
+  stage: Schema.Literals(['waiting', 'running', 'ending']),
+  exclusive: Schema.Boolean,
+  target: Schema.String,
+  leaseId: Schema.optionalKey(Uuid),
+  waitedMs: Schema.Number,
+  evidence: Schema.optionalKey(Schema.String),
+});
+export type RunState = typeof RunState.Type;
+
 const LeaseState = Schema.Struct({
   ...Correlation.fields,
   leaseId: Uuid,
@@ -160,6 +228,7 @@ const LeaseState = Schema.Struct({
   ownerPid: Schema.optionalKey(Schema.Int),
   emulatorLog: Schema.String,
   evidence: Schema.String,
+  runEvidence: Schema.Array(Schema.String),
   bootMs: Schema.optionalKey(Schema.Number),
   cpuMs: Schema.optionalKey(Schema.Number),
   peakMemoryBytes: Schema.optionalKey(Schema.Number),
@@ -190,6 +259,8 @@ export const DaemonState = Schema.Struct({
   staggerBoots: Schema.Boolean,
   queue: Schema.Array(Schema.Struct({ ...Correlation.fields, waitedMs: Schema.Number })),
   leases: Schema.Array(LeaseState),
+  /** Everything that uses a target or waits for its turn, in order. */
+  runs: Schema.Array(RunState),
   /** What counts against the limit without a lease, such as the emulator of an older worktree. */
   unmanaged: Schema.Array(Holder),
   metrics: Schema.Array(MetricValue),
@@ -201,6 +272,10 @@ export const Reply = Schema.Union([
   Queued,
   Granted,
   Occupied,
+  Waiting,
+  Turn,
+  Unleased,
+  Ending,
   Recorded,
   DaemonState,
   Rejected,

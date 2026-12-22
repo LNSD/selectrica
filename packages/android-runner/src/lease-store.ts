@@ -1,10 +1,9 @@
 // One file per lease, so that a daemon started after a crash knows which emulators are its own.
-import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Data, Effect, Option, Schema } from 'effect';
+import { Schema } from 'effect';
 import { ProcessId } from './host-processes.ts';
+import { makeRecordStore } from './record-store.ts';
 import { Correlation, Uuid } from './runner-protocol.ts';
-import { ensurePrivateDir, paths } from './runner-state.ts';
+import { paths } from './runner-state.ts';
 
 /** Why a lease ends. */
 const ReleaseReason = Schema.Literals([
@@ -18,11 +17,6 @@ const ReleaseReason = Schema.Literals([
 ]);
 export type ReleaseReason = typeof ReleaseReason.Type;
 
-export class LeaseNotSaved extends Data.TaggedError('LeaseNotSaved')<{
-  readonly file: string;
-  readonly cause: unknown;
-}> {}
-
 const Emulator = Schema.Struct({ ...ProcessId.fields, serial: Schema.String });
 
 export const LeaseRecord = Schema.Struct({
@@ -34,6 +28,8 @@ export const LeaseRecord = Schema.Struct({
   launcher: ProcessId,
   emulator: Schema.optionalKey(Emulator),
   bootMs: Schema.optionalKey(Schema.Int),
+  /** Where each run under this lease left its evidence, the latest last. */
+  runEvidence: Schema.optionalKey(Schema.Array(Schema.String)),
   stage: Schema.Union([
     /** The command that asked is still starting the emulator, for the owner it will have. */
     Schema.Struct({
@@ -48,29 +44,9 @@ export const LeaseRecord = Schema.Struct({
 });
 export type LeaseRecord = typeof LeaseRecord.Type;
 
-const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(LeaseRecord));
-const fileOf = (leaseId: string) => join(paths.leases, `${leaseId}.json`);
+const store = makeRecordStore(paths.leases, LeaseRecord);
 
-export const saveLease = (record: LeaseRecord) => {
-  const file = fileOf(record.leaseId);
-  return Effect.try({
-    try: () => {
-      ensurePrivateDir(paths.leases);
-      writeFileSync(`${file}.tmp`, `${JSON.stringify(record)}\n`, { mode: 0o600 });
-      renameSync(`${file}.tmp`, file);
-    },
-    catch: (cause) => new LeaseNotSaved({ file, cause }),
-  });
-};
-
-export const forgetLease = (leaseId: string) => rmSync(fileOf(leaseId), { force: true });
-
-/** Every readable record. One that cannot be read is counted, and its emulator shows up as unmanaged. */
-export function loadLeases() {
-  ensurePrivateDir(paths.leases);
-  const files = readdirSync(paths.leases).filter((name) => name.endsWith('.json'));
-  const records = files.flatMap((name) =>
-    Option.toArray(decodeRecord(readFileSync(join(paths.leases, name), 'utf8'))),
-  );
-  return { records, unreadable: files.length - records.length };
-}
+export const saveLease = (record: LeaseRecord) => store.save(record.leaseId, record);
+export const forgetLease = store.forget;
+/** A record that cannot be read is counted, and its emulator shows up as unmanaged. */
+export const loadLeases = store.load;

@@ -34,6 +34,8 @@ const RECLAIMED: ReadonlySet<ReleaseReason> = new Set([
 /** What the end of a lease needs from the one who keeps them all. */
 interface Keeper {
   readonly forget: (lease: Lease) => void;
+  /** Whether a run under the lease still lives. */
+  readonly inUse: (lease: Lease) => boolean;
   /** How many emulators the host runs, for the log. */
   readonly census: () => Record<string, number>;
 }
@@ -87,6 +89,8 @@ const end = (lease: Lease, reason: ReleaseReason, { forget, census }: Keeper) =>
           : {}),
         ...lease.usage,
         ...filesOf(record),
+        // The log takes only plain values.
+        runEvidence: JSON.stringify(record.runEvidence ?? []),
         ...pressureFields(),
         ...census(),
       }),
@@ -138,6 +142,8 @@ export const observe = (lease: Lease, stopRequested: boolean, keeper: Keeper) =>
         break;
       case 'held':
         if (!isLive(lease)) {
+          // The runs end first here too: the emulator's port may go to nobody else while they live.
+          if (keeper.inUse(lease)) return;
           return yield* end(lease, stopRequested ? 'stopped' : 'emulator exited', keeper);
         }
         if (stage.owner && !isRunning(stage.owner)) yield* release(lease, 'owner lost');
@@ -149,6 +155,8 @@ export const observe = (lease: Lease, stopRequested: boolean, keeper: Keeper) =>
     const { stop } = lease;
     const now = lease.record.stage;
     if (now.name !== 'releasing' || !stop) return;
+    // The runs end while their emulator still answers.
+    if (keeper.inUse(lease)) return;
     yield* adopt(lease);
     if (lease.record.emulator && isLive(lease)) {
       return yield* stopEmulator(stop, lease.record.emulator);

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/android-loop.ts",
+    "./device": "./src/provide-device.ts",
     "./watch": "./src/watch.ts"
   },
   "dependencies": {

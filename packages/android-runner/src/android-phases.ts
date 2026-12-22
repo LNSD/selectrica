@@ -29,6 +29,9 @@ export function openPhases(requestId: string, first: Phase) {
   appendFileSync(file, `${startMs}000 ${first}\n`, { mode: 0o600 });
   return {
     file,
+    enter(phase: Phase, detail = '') {
+      appendFileSync(file, `${Date.now()}000 ${phase} ${detail}\n`);
+    },
     /** The phases since this request opened the file, up to `endMs`. */
     read(endMs: number): PhaseSpan[] {
       const marks = readFileSync(file, 'utf8')

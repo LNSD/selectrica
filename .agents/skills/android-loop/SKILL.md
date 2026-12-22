@@ -50,7 +50,7 @@ release APK.
 
 ## Wait on the command, not on a timer
 
-A `--once` pass usually takes several minutes, and up to the bounds below: 10 minutes per gate (five gates), 5 per emulator boot attempt (`ANDROID_BOOT_TIMEOUT`, one retry, and one more boot when the baseline AVD is built), 30 for the build, 10 for the profile, plus the journey. Without `--once` the loop never exits; use it only when a person is watching. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: the pass can fail at any step, and the sleep wastes the rest.
+A `--once` pass usually takes several minutes, and up to the bounds below: 10 minutes per gate (five gates), 5 per emulator boot attempt (`ANDROID_BOOT_TIMEOUT`, one retry, and one more boot when the baseline AVD is built), 30 for the build, 10 for the profile, plus the journey. Without `--once` the loop never exits; use it only when a person is watching. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. A pass can also wait in line for an emulator, and its journey or profile for a turn on the host, each up to `ANDROID_WAIT_LIMIT` (default 30 minutes). It prints what it waits for, and the bounds above do not count it. Never start it untracked, sleep a fixed time and then read a log: the pass can fail at any step, and the sleep wastes the rest.
 
 Finish editing source before a `--once` pass. A pass builds from the tree as it is, and an edit during the pass that can change the app (see `/android-build`) makes its build stale, so the journey then fails with `stale-build`.
 
@@ -99,7 +99,8 @@ reused them), the journey's evidence directory and, with `--profile`, the launch
 the first failing step's status: the `/android-test` table for the journey, 3 when no target could be
 acquired, 130 on Ctrl-C. An `interrupted` pass, or one left `running` by Ctrl-C, is no result: a step that
 failed with it was stopped by the signal. The gates, the build and the profile are bounded at 10, 30 and 10
-minutes.
+minutes. `runId` names the pass and every command in it in the daemon's log. A loop that was killed is marked
+`interrupted` too, unless `just` was killed with it.
 
 ## Read the app's trace
 

@@ -55,10 +55,11 @@ const otherProjects: Array<TestProjectConfiguration> = [
     },
   },
   {
-    // The app against a self-hosted server on this worktree's emulator; started by hand.
+    // The app against a self-hosted server on an emulator that the global setup gets; started by hand.
     test: {
       name: 'device',
       include: ['test/device/**/*.test.ts'],
+      globalSetup: './test/device/device.setup.ts',
     },
   },
 ];
