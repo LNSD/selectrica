@@ -3,9 +3,9 @@ import { fetch as expoFetch } from 'expo/fetch';
 import Constants from 'expo-constants';
 import { addNetworkStateListener } from 'expo-network';
 import { AppState, Platform } from 'react-native';
-import { overFetch } from './no-redirect';
-import { type AppPhase, DeviceSignals } from './signals';
-import { ClientIdentity } from './transport';
+import { overFetch } from '../client/no-redirect';
+import { type AppPhase, DeviceSignals } from '../client/signals';
+import { ClientIdentity } from '../client/transport';
 
 /** The client's identity read from the device: the app's version and its operating system (adr-004 decision 3). */
 export const identityLayer = Layer.succeed(ClientIdentity, {
