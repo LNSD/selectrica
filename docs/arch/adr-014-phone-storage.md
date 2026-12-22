@@ -105,5 +105,5 @@ disagree on which requests a workspace-limited token can make. Rely on actual se
 
 - [prd-007](prd-007-first-release-agents.md) — Offline reading, recovery and upgrades
 - [adr-004](adr-004-multica-client.md) — Request scope, credentials and failure handling
-- [adr-006](adr-006-clean-room-compatibility.md) — Evidence and release bounds
+- [adr-006](adr-006-multica-compatibility.md) — Evidence and release bounds
 - [Authentication and tokens](https://multica.ai/docs/auth-tokens) — Public documentation read 2026-12-20

@@ -25,6 +25,12 @@ field, an enum value or a parameter carries a tag of its own only when it arrive
 or route it belongs to. A recorded release is documentation: no code reads it, compares it with the server's
 version or shows it.
 
+A route's releases and outcomes are written in the pull request that adds it, not in a document first (adr-006
+decisions 9 and 13). That pull request reads the server at the two bound commits and adds the call, its schemas,
+their `@server` tags citing the upstream commit read, the route's outcome list and its recorded exchanges in
+`test/exchanges/` together; its review accepts them. The rows already in adr-004 decisions 29 to 31 stay as
+written, and a new route adds none there.
+
 A call uses a route only if the route exists at the lower bound of the supported range, or a server declaration
 covers it (adr-006 decision 9, REQ-COMPAT-007). `just check-releases` reads the lower bound from
 `multica-releases.json` (decision 16, REQ-PIN-007) and compares each call's recorded release with it, "present by"
@@ -87,6 +93,7 @@ const ProjectConfig = Schema.Struct({
 
 Before committing code, verify:
 
+- [ ] A new route's tags, outcome list and recorded exchanges arrive in the pull request that adds the call
 - [ ] Each new call, schema, capability flag, header and failure code is written in the form the check finds
 - [ ] Its `@server` tag names the Multica release with the product name, "since" when confirmed and "present
       by … , unconfirmed" with its evidence otherwise
@@ -102,5 +109,5 @@ Before committing code, verify:
 
 - [adr-004-multica-client](../arch/adr-004-multica-client.md) - Foundation: Decision 29, what is recorded and
   what an entry means
-- [adr-006-clean-room-compatibility](../arch/adr-006-clean-room-compatibility.md) - Decision 9, a route at the
+- [adr-006-multica-compatibility](../arch/adr-006-multica-compatibility.md) - Decision 9, a route at the
   lower bound or covered by a declaration; decision 16, the range file

@@ -1,11 +1,11 @@
 ---
-name: "adr-006-clean-room-compatibility"
-description: "Permitted sources and proof of Multica compatibility. Load when using upstream evidence, recording fixtures or changing release support."
+name: "adr-006-multica-compatibility"
+description: "The upstream source rule and proof of Multica compatibility. Load when using upstream evidence, recording fixtures or changing release support."
 type: "adr"
 status: "proposed"
 ---
 
-# Clean-Room Sources and Compatibility with Multica
+# Upstream Sources and Compatibility with Multica
 
 > [!NOTE]
 > Proposed. The owner accepted its decisions on 2026-12-20, as merged at `8098b136`, with one exception, below;
@@ -20,10 +20,15 @@ status: "proposed"
 >
 > Amendment, 2026-12-20, not yet accepted: decisions 22 to 25, and each bullet marked **Amendment** in decisions 4
 > and 13, were added after that acceptance. Each carries its own basis; those marked Proposed wait for the owner.
+>
+> Owner decision, 2026-12-22: the clean-room rule of decisions 1 to 3 (REQ-CLEANROOM-001 to REQ-CLEANROOM-003) is
+> withdrawn and replaced by [the source rule](#upstream-sources): upstream source may be read, and nothing is
+> copied from it. The withdrawn decisions keep their numbers, and every other decision differs only where it cited
+> them.
 
 ## Context
 
-Use [Clean-room sources](#clean-room-sources) for research and implementation, [What compatible means](#what-compatible-means)
+Use [Upstream sources](#upstream-sources) for research and implementation, [What compatible means](#what-compatible-means)
 for contract evidence and [The supported range](#the-supported-range) for release changes.
 The first release supports Cloud and self-hosted servers. Version information is diagnostic only.
 
@@ -34,69 +39,32 @@ written rule before the first feature is specified, or each PRD and ADR will ans
 
 ## Decision
 
-### Clean-room sources
+### Upstream sources
 
-1. **A PRD or ADR for selectrica is written only from the allowed sources** (REQ-CLEANROOM-001). This decision
-   covers documents; decision 3 states what code is written from.
-   - **Owner decision:** the server's source under `server/` counts as evidence of the HTTP and WebSocket
-     contract (paths, request and reply shapes, status codes, permissions) when each fact is cited with the
-     commit it was read at.
-   - **Proposed:** the other allowed sources are the `multica` CLI's behaviour, the upstream public documentation,
-     public release metadata and release notes, the upstream `LICENSE`, and the web app observed as a user in a
-     browser. Observing as a user means what the screen shows, not reading the HTML or CSS the web app delivers.
-   - **Owner decision, 2026-12-20:** the public Multica site, meaning the pages served to a browser that has not
-     signed in, outside the web app, is an allowed source for selectrica's colours, typeface and icons, and for
-     nothing else: not for behaviour, screens or wording. From the HTML and CSS it delivers, a document may take
-     only colour values, a typeface's name and the name of the icon set used. Font files and icon artwork come from
-     their own open-licence source, never from the site, and an icon with no open licence is not taken. A document
-     that takes a value from the site states the URL and the date it was read. Decision 2 is unchanged: this allows
-     what a browser receives from the public site, never the upstream interface code in the repository.
-   - **Advisor-settled, within the owner's 2026-12-20 answers:** the permission covers the public site only; the
-     web app's delivered HTML and CSS, signed in or signed out, are not an allowed source. Observing the web app as
-     a user stays an allowed source for its look, by eye: a document may describe what the screen shows, and takes
-     no exact value (a colour code, a size, or a typeface or icon-set name not recognisable on the screen by eye)
-     from it.
-   - Example: "`GET /api/config` omits `server_version` on Cloud, read at `1d0a818` in
-     `server/internal/handler/config.go`" is admissible. Counterexample: "the upstream web app shows the inbox
-     as a list", read from its source, is not; seen in a browser as a user, it is.
+**Owner decision, 2026-12-22: the source rule.** Selectrica is a reimplementation of a Multica client.
 
-2. **Nobody opens or lists the upstream interface code** (REQ-CLEANROOM-002).
-   - **Owner decision:** `packages/core/` is on the not-read list.
-   - **Proposed:** `apps/web/`, `apps/desktop/`, `apps/mobile/`, `packages/views/` and `packages/ui/` are on the
-     list too. They are the paths the licence names, and the owner's decision on `packages/core/` was asked on
-     the premise that they are excluded, but the owner has not confirmed them on their own.
-   - The `LICENSE` text at `1d0a818` (`v0.17.0`) matches the text read at `be5fae2`, byte for byte (Observed), so
-     the licence reading in Supporting evidence holds at the upper bound's release.
-   - **Proposed:** the list also covers any upstream code that the licence would count as interface code where it
-     has been moved, renamed or extracted, since the licence's own list is illustrative. A writer in doubt about a
-     path does not open it and asks the owner.
-   - **Advisor-settled, accepted by the owner:** a path on the list is neither opened nor listed. Listing the
-     names under it counts as reading it, from this record's acceptance onward; the listings made before are
-     recorded under Listings and Reads Made Before This Record.
-   - **Advisor-settled, accepted by the owner:** the list is closed to everyone, an analyst who writes
-     behavioural reports for others included, because a description of the upstream interface written from its
-     code carries what the rule keeps out. Such an analyst may still report on upstream `server/`, each fact cited
-     with its commit. The same behaviour is available from the web app observed as a user in a browser.
-   - **Proposed:** a writer exposed to code on the list stops, names the affected scope without quoting it, and
-     hands the work to a writer who has not seen it. Nothing read is passed on.
+- Anyone working on selectrica may read any upstream source, for documents and for code: `server/`, `apps/`,
+  `packages/` and their tests included. A builder may read upstream source directly; a contract fact does not
+  have to reach the code through a document first.
+- Nothing is copied from upstream: no code, test, wording, translation string, screenshot or other asset, and no
+  file ported line by line. A review treats copied or ported upstream code as a defect, not as a style point.
+- A contract fact stated in a PRD or ADR names the commit it was read at.
 
-   - **Owner decision:** listing means output that shows a file or directory name
-     under a path on the list. A compare between releases or a `git log --stat` is allowed when the command itself
-     limits what is printed, by a path argument such as `-- server/` or by a filter that keeps only `server/`
-     names or only counts. The command goes in the evidence record, so a reviewer can see the limit. A reply that
-     holds names but is filtered before anything is shown is not a listing.
+Copying still matters because of the upstream `LICENSE`, Part I 1(b) (Supporting evidence): an interface derived
+in whole or in substantial part from the upstream interface code must keep the Multica logo, name and attribution.
+The `LICENSE` text at `1d0a818` (`v0.17.0`) matches the text read at `be5fae2`, byte for byte (Observed).
 
-3. **Code is written from `docs/arch/` and the code rules, never from upstream source** (REQ-CLEANROOM-003).
-   **Proposed.** A builder writes code from the PRDs and ADRs in `docs/arch/`, from the code rules in
-   `docs/code/`, and from the test fixtures of decision 4. A builder does not read upstream source, `server/`
-   included: a contract fact the code needs reaches it through a document. Counterexample: a builder reads a
-   reply shape in `server/internal/handler/` and writes a schema from it, even with the commit cited.
+1. **Withdrawn, 2026-12-22.** Was: the allowed sources for a PRD or ADR. Replaced by the source rule above.
+2. **Withdrawn, 2026-12-22.** Was: the list of upstream interface code nobody opens or lists. Replaced by the
+   source rule above.
+3. **Withdrawn, 2026-12-22.** Was: code written only from documents, never from upstream source. Replaced by the
+   source rule above.
 
 4. **Recorded server replies and observed CLI output may be test fixtures** (REQ-CLEANROOM-008). **Proposed.** A
    builder may record real replies and live connection messages from a running server, or the output of the
    `multica` CLI, and use them as fixtures. Each fixture names the server it came from: a release, with tag and
    full commit SHA, or Cloud with the date it was recorded. A fixture is kept as recorded, with credentials and
-   personal data replaced, and is never written by hand from upstream source. An actor a fixture names, such as
+   personal data replaced, and is never written by hand. An actor a fixture names, such as
    the one who triggered an event, is named as a role or a test account, never as a person.
    - **Amendment, Proposed: fixtures from a disposable server.** In a run against a disposable test server
      (decision 22), every account is a test account that the run created, on a server the run started, as decision
@@ -172,14 +140,14 @@ written rule before the first feature is specified, or each PRD and ADR will ans
      evaluation (`server/internal/handler/config.go`, lines 163 to 165, at `1d0a818`) (Observed). A
      `feature_flags` key is a rollout switch with a name, not a route cover, unless a document maps it. Matching a
      declaration to a route by name is not a method.
-   - **Advisor-settled, accepted by the owner, who establishes the lower bound:** each feature's PRD or ADR
-     records, for each route it uses, when it arrived, with tag and full commit SHA, or the declaration that
-     covers it. A route found at the lower bound's release is recorded as "at or before `<lower bound>`", since
-     the search does not look further back; a route absent there is recorded with the first release that has
-     it. Builders and reviewers check the code against that table and the range file of
-     decision 16, never against `server/`. When the lower bound rises, a route recorded as "since `v0.16.0`"
-     becomes usable by comparing two values, with nothing re-read.
-   - **Method for the writer of that table:** search for the route's wire literal in the `server/` tree at the
+   - **Owner decision, 2026-12-22:** the pull request that adds a route reads
+     the server at the two bound commits and records, in the `@server` tag of each part, the release it arrived
+     in, citing the upstream commit read, or the declaration that covers it. A route found at the lower bound's
+     release is recorded as "at or before `<lower bound>`", since the search does not look further back; a route
+     absent there is recorded with the first release that has it. `just check-releases` checks the code against
+     those tags and the range file of decision 16. No table in a PRD or ADR is owed. When the lower bound rises,
+     a route recorded as "since `v0.16.0`" becomes usable by comparing two values, with nothing re-read.
+   - **Method for the writer of those tags:** search for the route's wire literal in the `server/` tree at the
      lower bound's release. The registration-line comparison alone is not enough: an added line can register a
      handler that was already registered elsewhere.
 
@@ -203,6 +171,12 @@ written rule before the first feature is specified, or each PRD and ADR will ans
     may keep out, is named as left out.
 
 13. **Compatibility is proven per route, at the two bounds of the range** (REQ-COMPAT-005).
+    - **Owner decision, 2026-12-22: where a route's list lives.** A route's outcome list, compared headers,
+      varying body fields and the reason for any outcome absent or not producible at a bound live with its
+      exchanges in `test/exchanges/`. The pull request that adds the route adds them together with the call, its
+      schemas, its `@server` tags and its recorded exchanges, and that pull request's review accepts them.
+      No PRD or ADR change comes before a route is built,
+      unless the route brings a decision on trust, phone storage or compatibility; a new route alone is not one.
     - **Advisor-settled, accepted by the owner:** each bound is a release. The lower bound is the `.0`
       release of the lowest line in the range, its oldest release. The upper bound is the latest release, and
       moves as decision 18 states. For every route a feature uses, a recorded exchange from a server at each bound
@@ -211,8 +185,8 @@ written rule before the first feature is specified, or each PRD and ADR will ans
     - **Owner decision: the recorded exchange.** In this record, "recordings" means recorded exchanges. An
       exchange is the feature's request, built by the app's own client code, sent to a server at a bound and
       stored together with what came back. For the live connection it is the message sent and the response or
-      event that the feature's document says must follow. An exchange is stored only when the server gives the
-      outcome the document records, so its existence at a bound is the evidence that the request was accepted
+      event that the outcome list says must follow. An exchange is stored only when the server gives the
+      outcome the outcome list records, so its existence at a bound is the evidence that the request was accepted
       there; a live message the server ignores yields no following event and so no exchange. An exchange at a
       bound names that bound's release by tag and full commit SHA; a Cloud recording never stands for a bound,
       and the Cloud date of decision 4 is only for fixtures that stand for no bound. The check on main has two
@@ -223,30 +197,30 @@ written rule before the first feature is specified, or each PRD and ADR will ans
     - **Owner decision: what "still produces the recorded request" means.** The check builds each request and live
       message from the inputs stored with the exchange, not from fresh inputs, so an identifier the feature sets,
       such as an issue identifier in a path, is the one recorded. The request matches on method, path and query, and
-      on the body after the feature's document names which body fields vary between runs. A varying field is one
+      on the body after the outcome list names which body fields vary between runs. A varying field is one
       whose value changes on each run, such as a generated identifier, a nonce or a timestamp; a field that carries
       a state or a value the feature sets, such as a status, may not be named as varying, and the review of the
-      document checks that limit. Only the headers the document lists are compared. Excluded by name: the client
+      outcome list checks that limit. Only the headers the outcome list names are compared. Excluded by name: the client
       version header, credentials and timestamps. A live message matches by the same rule: its type and its fields
       after the varying fields are named.
-    - **Owner decision: outcomes.** The feature's document lists every
+    - **Owner decision: outcomes.** The outcome list names every
       outcome it relies on, failures included, and each is stored as an exchange at each bound. An outcome that
-      does not exist at the lower bound is recorded in the document with the first release that has it, by tag
+      does not exist at the lower bound is recorded in the outcome list with the first release that has it, by tag
       and commit, as decision 9 does for routes; the app then behaves correctly without it, and no exchange is
       owed at a bound that cannot produce it. An outcome that exists but cannot be produced at a bound, for
-      example one that needs an operator setting, is named in the document as not proven at that bound; the claim
+      example one that needs an operator setting, is named in the outcome list as not proven at that bound; the claim
       covers exactly the outcomes stored (Limit 2, per outcome). Each outcome named absent at the lower bound or
-      not producible at a bound carries its reason in the feature's document, and the review of the document
+      not producible at a bound carries its reason in the outcome list, and the review of the outcome list
       accepts the reason; difficulty of triggering an outcome is not a reason. The outcomes not proven at a bound
       are shown wherever the feature's claim is read, beside the claim. Failures handled by the client's one shared
-      mapping are recorded once for the client, not per route; a feature's document adds only the failures specific
+      mapping are recorded once for the client, not per route; a route's outcome list adds only the failures specific
       to its own routes.
     - **Owner decision: events caused by others.** A trigger is any
       recorded action at that server. For an event caused by another client, the exchange is the triggering
       action plus the event that follows, and the fixture records the action precisely enough to repeat it: who
       acted, as a role or a test account and never a person, and the command or request used. Decision 4 governs
       personal data in the fixture. Such an exchange has only the decode part of the check; the
-      request-match part applies only where the app sent the request. An event the document says must follow and
+      request-match part applies only where the app sent the request. An event the outcome list says must follow and
       that does not arrive yields no exchange.
     - **Advisor-settled, accepted by the owner: proof is per route at each bound, never per bound.** A route is
       proven at a bound when its recorded exchanges from that release pass both parts of the check. The proof is
@@ -257,7 +231,7 @@ written rule before the first feature is specified, or each PRD and ADR will ans
       compatibility with the range when every recorded exchange for the outcomes its document lists passes the
       check at both bounds, including the client's shared-failure exchanges and events caused by others, in a check
       that runs on the main branch. Each exchange passes both parts of the check, or only the decode part for an
-      event caused by another client. The feature's document lists its routes and outcomes; the passing check is the
+      event caused by another client. Each route's outcome list names its outcomes; the passing check is the
       claim. A statement in the app or in a document is not a claim by itself.
     - **The claim does not block a merge** (REQ-COMPAT-008). **Advisor-settled, accepted by the owner.** The
       first feature has to merge before the recording setup that checks it can run against merged code.
@@ -401,17 +375,14 @@ written rule before the first feature is specified, or each PRD and ADR will ans
 
 ### The rule in AGENTS.md
 
-21. **`AGENTS.md` carries the source rule for builders and reviewers** (REQ-AGENTS-001). **Proposed.** It states
-    decisions 1 to 5 in short: the allowed sources for documents, the not-read list, that a path on it is neither
-    opened nor listed by anyone, that code is written from
-    `docs/arch/` and the code rules and never from upstream source, what a test fixture may be, what to do on
-    exposure, and that a review treats a change derived from upstream source as a defect. It links this record
-    for the rest.
+21. **`AGENTS.md` carries the source rule for builders and reviewers** (REQ-AGENTS-001). **Owner decision,
+    2026-12-22.** It states the source rule in short: upstream source may be read, nothing is copied from it, and a
+    review treats copied or ported upstream code as a defect. It also states what a test fixture may be (decision
+    4) and that selectrica's design is its own (decision 5), and links this record for the rest.
 
 ### Tests against a disposable server
 
-Decisions 22 to 25 are the amendment of 2026-12-20. A builder writes the test setup from them, and from no
-upstream source (decision 3).
+Decisions 22 to 25 are the amendment of 2026-12-20. A builder writes the test setup from them.
 
 22. **A disposable test server runs a bound's published image, and nothing outside the run's machine reaches it**
     (REQ-TESTSRV-001). **Amendment, Proposed.**
@@ -567,7 +538,7 @@ upstream source (decision 3).
       - Counterexample: a job with `contents: write` and `pull-requests: write` that pushes its recordings and opens
         the pull request itself.
       - The sign-in credentials in such an exchange are replaced. The `code` field of a `POST /auth/verify-code`
-        request is replaced, and the feature's document names it as a varying field under decision 13. The `token`
+        request is replaced, and the outcome list names it as a varying field under decision 13. The `token`
         and the cookies of the verify reply are replaced under decision 4.
     - **A stated limit of the claim: `APP_ENV=test` with no `JWT_SECRET`, `DO_NOT_TRACK=1`, and no email
       service.** An exchange recorded from a disposable server stands for its bound with this limit.
@@ -617,12 +588,6 @@ upstream source (decision 3).
 
 ## Consequences
 
-- **The not-read list costs nothing the app needs.** The server is the contract, and every fact a screen needs
-  is in `server/` or observable from outside. Requests the web app makes that the server does not expose are not
-  selectrica's to make.
-- **Contract facts reach the code only through documents and fixtures.** A builder who needs a reply shape
-  waits for it to be written into a PRD or ADR, or records it from a running server, which is slower than reading
-  `server/` and is the price of keeping code out of the upstream source.
 - **About stays reachable during setup**, even if the server check fails.
 - **A newer undeclared route waits for the lower bound.** Under decision 9 a feature that needs such a route
   waits until the lower bound passes the release that added it. With the window rolling, that wait ends when the
@@ -645,7 +610,7 @@ upstream source (decision 3).
   already do more, or differently, and only the declarations it reports guard against that at runtime.
 - **What stays true:** support at runtime is decided from declarations, and this
   record changes nothing the client sends.
-- **A builder can get a test account without reading upstream** (Amendment). Decision 23 carries the requests,
+- **A builder can get a test account from this record** (Amendment). Decision 23 carries the requests,
   so the test setup is written from this record, and recording an exchange at a bound needs no person to sign in.
 - **CI pulls two upstream images per bound and runs a container engine** (Amendment). Every run depends on
   `ghcr.io` answering. If the job is required for a merge (decision 25, Proposed), a registry or engine outage
@@ -674,11 +639,7 @@ upstream source (decision 3).
 
 An interface that is not derived from the upstream interface code is outside 1(b). Upstream ships an Expo mobile
 app of its own in `apps/mobile/`, so a look-alike is easy to produce by accident, and the only reliable way to
-stay outside 1(b) is never to read that code.
-
-**`packages/core/` is not only an API layer.** The licence does not name it, but at `v0.17.0` it holds interface
-code under the licence's wording, and likely upstream copy text (Inferred, from its directory listing alone, with
-no file opened). The listing is recorded under Listings and Reads Made Before This Record.
+stay outside 1(b) is never to copy or port that code.
 
 **Upstream releases often and promises little.** Every release is numbered `v0.y.z` (Observed), and under
 SemVer 2.0.0 section 4 anything may change at major version zero. From 2026-11-03 to 2026-12-18 upstream
@@ -827,82 +788,10 @@ in this record.
 - **Whether every route 0.0.1 uses exists at the lower bound.** Only the route groups have been checked. Check each
   route against the lower bound under decision 9.
 
-## Listings and Reads Made Before This Record
-
-Everything below happened between 2026-12-18 and 2026-12-20, before the owner's decisions on the not-read list,
-and is recorded so that decision 2's exposure rule is not read as applying backwards, and so that the owner sees
-it when accepting this record. It is observed from the command logs of the runs concerned, searched for every
-command that touched a path now on the list. No file or directory name found under those paths is repeated
-here; each item is described instead, and no decision uses any of them. The names directly under `apps/` and
-`packages/`, printed by the planning run and again, eight under `packages/`, on 2026-12-20, are left out on
-purpose: neither `apps/` nor `packages/` is on the list, so printing them was not a listing under decision 2.
-
-**Opened** (Observed):
-
-- The package manifest at the top of `apps/mobile/`, twice: the lines matching test-tool names, by a testing
-  research run on
-  2026-12-18, and its first 60 lines, by the planning run the same day.
-- The test-runner configuration file at the top of `apps/mobile/`, in full, by the same testing research run.
-  The planning note that set out this work says that nothing else of the interface code was opened. That is
-  wrong for this file, and this record corrects it; the note itself is left unedited.
-
-**Listed** (Observed):
-
-- The top-level names of `apps/mobile/`, by the testing research run and by the planning run.
-- The paths of the web app's page files, by the planning run.
-- The top-level names of `packages/views/` and `packages/core/`, by the planning run, and the top-level names of
-  `packages/core/` at `v0.17.0` again on 2026-12-20.
-- A code search limited to `apps/mobile/`, which returned nothing, by the testing research run.
-- A code search for a changelog, which printed two file paths under `apps/web/`, by a release research run on
-  2026-12-19. Neither file was opened.
-
-**Not opened** (Observed): no file under `apps/web/`, `apps/desktop/`, `packages/views/`, `packages/ui/` or
-`packages/core/` was opened in any run found, and no upstream clone remains in the workspace.
-
-**Found in the same search, outside this record's work** (Observed): a builder run on 2026-12-20 at 01:31 UTC
-filtered a whole-repository file list by a word and printed two file paths under `apps/mobile/`, without opening
-them. Other runs were not audited beyond this.
-
-**A research note carries one finding from an opened file** (Observed): the workspace note "Research: automated
-testing and the feedback loop" holds one finding taken from the `apps/mobile/` test-runner configuration, with a
-link to it. It is left as it is.
-
-The names these listings and reads returned were shared with the writers and reviewers of this record.
-
-**Owner decision:** the earlier exposures stay recorded here as they are, the builder run's printed paths
-included, and the research note keeps its finding.
-
-**Owner decision:** reading this record's drafting discussion, held before the record is accepted, in which
-those names appear, is not exposure.
-
-**The calls behind this record's own evidence** were checked against decision 2's reading of listing:
-
-- **Release metadata (Observed).** Every compare call between releases ran with a filter that printed only the
-  compare status and commit counts, and the tag calls printed only tags, commit SHAs and dates. No file name was
-  printed, from `server/` or from any path on the list, and none was opened.
-- **Route evidence (Observed).** One file, `server/cmd/server/router.go`, was fetched by its path at `v0.15.0`
-  and at `v0.17.0`, and the registration lines of the two copies were compared locally. The handler searches ran
-  inside those two copies only. Nothing outside `server/` was printed.
-- **Commit distance (Observed).** Three compare calls printed only a status and a commit count, or failed on a
-  filter error, and printed no file name.
-- **Raw replies (Inferred).** The compare and commit endpoints return a list of changed files in the full reply,
-  so the raw replies likely held names under paths on the list. The filters dropped them before anything was
-  shown, and nobody saw them.
-
 ## Checklist
 
-- [ ] No document or change cites or derives from code on the not-read list of decision 2, and no path on it is
-  opened or listed
-- [ ] Every command in an evidence record that compares releases limits its printed output to `server/` names
-  or counts
 - [ ] Every fact a document takes from `server/` is cited with the commit it was read at
-- [ ] Every value a document takes from the public Multica site is a colour value, a typeface's name or the name of
-  an icon set with an open licence, stated with the URL of a public-site page outside the web app and the date read;
-  no such value comes from a web-app page's HTML or CSS, signed in or signed out, including sign-in, and no
-  document gives an exact value (a colour code, a size, or a typeface or icon-set name not recognisable on the
-  screen by eye) for the web app's look; no font file or icon artwork comes from the site, and no icon without an
-  open licence is used
-- [ ] Code takes contract facts from `docs/arch/` or recorded fixtures, never from upstream source
+- [ ] No upstream code, test, wording, translation string or asset is copied, and no file is ported line by line
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
 - [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except the README
   title and logo under the owner exception
@@ -910,9 +799,9 @@ those names appear, is not exposure.
 - [ ] Every release named is a published, non-draft, non-prerelease GitHub release, written with tag and full
   commit SHA
 - [ ] Every route a feature uses exists at the lower bound or is covered by a server declaration, as the
-  feature's PRD or ADR records it per route, with tag and commit or the mapped declaration
-- [ ] Every outcome a feature's document lists, failures included, has a recorded exchange at both bounds, the
-  lower bound's `.0` release and the upper bound, each naming its bound by tag and full SHA, unless the document
+  route's `@server` tags record it, with the release and upstream commit read or the mapped declaration
+- [ ] Every outcome a route's outcome list names, failures included, has a recorded exchange at both bounds, the
+  lower bound's `.0` release and the upper bound, each naming its bound by tag and full SHA, unless the outcome list
   records it as absent at the lower bound or not producible at a bound
 - [ ] Shared failures of the client's one mapping are recorded once for the client, not per route
 - [ ] At both bounds, the app's client code still produces each recorded request or live message, matched on

@@ -672,7 +672,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 ### Outcomes and headers for the recorded-exchange check
 
 30. **The client's routes have one list of the outcomes they rely on and the request headers that are
-    compared** (REQ-COMPAT-005, REQ-COMPAT-008 of [adr-006](adr-006-clean-room-compatibility.md)). adr-006
+    compared** (REQ-COMPAT-005, REQ-COMPAT-008 of [adr-006](adr-006-multica-compatibility.md)). adr-006
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
     bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28), `GET /readyz` (decision 1) and
@@ -1456,7 +1456,7 @@ Each is a design point that rests on an inference. A review may challenge any of
 - [prd-007](prd-007-first-release-agents.md) - Source: First release and refresh behaviour
 - [principle-validate-at-edge](../code/principle-validate-at-edge.md) - Related: The rule for decoding every reply
   at the edge
-- [adr-006](adr-006-clean-room-compatibility.md) - Source: The recorded-exchange check, what a feature's
+- [adr-006](adr-006-multica-compatibility.md) - Source: The recorded-exchange check, what a feature's
   document lists for it (decision 13), and the disposable server at each bound (decisions 22 to 25), which
   decision 30 answers
 - [AGENTS.md](../../AGENTS.md#the-goal-the-experience-on-a-phone) - Source: The goal for the experience on a phone,
