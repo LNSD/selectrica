@@ -1,15 +1,15 @@
 ---
 name: android-build
-description: Build the Android APK of the current source and install it on a device, in release or debug mode, and run the Metro edit cycle on a device. Use when asked to build, install or run the app on Android, when android-install refuses an APK, or when an edit does not show on the device. Needs the Android shell and a target from android-target; device journeys are in android-test
+description: Build the Android APK of the current source and install it on a device, in release or debug mode, and run the Metro edit cycle on a device. Use when asked to build, install or run the app on Android, when android-install refuses an APK, or when an edit does not show on the device. Needs the Android shell and, for installation, a target from android-target; device journeys are in android-test
 allowed-tools: Bash(nix develop .#android -c just android-build*) Bash(nix develop .#android -c just android-install*) Bash(nix develop .#android -c adb -s * reverse tcp:8081 tcp:*) Bash(pnpm exec expo start --port *)
 ---
 
 # Android Build
 
-Start with `/android-target`: the commands below run in the Android shell, and install needs a ready target.
+Build in the Android shell. Acquire a target through `/android-target` when ready to install.
 
 The app's Android ID is `io.github.lnsd.selectrica.dev`, set in `app.json`. The native project in `android/` is
-generated from `app.json` by `expo prebuild` on every build and is not in Git, nor is the debug key that signs the
+generated from `app.json` by `expo prebuild` on a cache miss and is not in Git, nor is the debug key that signs the
 APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
 
 ## Finish editing first
@@ -87,7 +87,13 @@ nor Gradle; otherwise it builds and stores the result there. The 5 most recently
 The build record says `"origin": "built"` or `"reused"`, `builtFrom` (the revision that built it) and
 `fingerprint`. A debug APK is stale only when its native inputs change, so an edit under `src/` keeps it valid;
 a change to `app.json`, a config plugin, a native dependency, the Expo SDK, the recipe or the toolchain rebuilds.
-Release builds are never reused.
+
+## Reused release APKs
+
+Release builds share the same five-entry cache. A hit requires matching app sources, toolchain paths,
+ABI, environment files, public build variables, catalogue and trace flags. A checksum mismatch causes a
+rebuild. The record names the current checkout and the original build revision. Installation still checks
+the APK digest and source fingerprint.
 
 ## Edit with Metro
 

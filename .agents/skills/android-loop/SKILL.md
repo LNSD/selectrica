@@ -32,8 +32,9 @@ target with `android-appearance` before each pass: light, then dark, then the
 default again. Each pass leaves its screenshots, named after it, in its own evidence directory, which the summary
 names on that pass's `android-test` step; a failed restore of the defaults is listed under the checks not run.
 
-A pass runs the gates and both test suites (as `mobile-loop` does), then acquires this worktree's target,
-builds the APK or reuses it when its record names this exact source, and runs the journey with
+A pass runs the gates and both test suites (as `mobile-loop` does). For a new emulator it builds or reuses
+the APK before requesting a slot. For a selected target or an explicit serial it checks the target first
+to choose the right ABI. It then runs the journey with
 `android-test`, which installs and launches it. A step runs only when every step before it passed; nothing is
 retried beyond `android-test`'s single reconnect. A save during a pass stops it at its next step as
 `superseded` and starts a new one, on the same target. A target that is already selected and ready is reused

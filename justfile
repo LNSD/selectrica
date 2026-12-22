@@ -491,7 +491,21 @@ android-fingerprint MODE ABI:
     # of app.json (version included), config plugins, every file of each native dependency and the Expo SDK,
     # plus the build recipe, the toolchain pin (flake.lock) and the ABI. A change under src/ leaves it as it is.
     case "{{MODE}}" in
-    release) just android-source-fingerprint ;;
+    release)
+      # Catalogue and trace are separate build record fields. The loop checks both.
+      {
+        just android-source-fingerprint
+        echo "release {{ABI}}"
+        printf '%s\0' "${ANDROID_HOME:-}" "${JAVA_HOME:-}" "${AAPT2:-}" "$(command -v node)"
+        env -0 | LC_ALL=C sort -z | sed -znE '
+          /^EXPO_PUBLIC_(TRACE|CATALOGUE)=/d
+          /^(EXPO_PUBLIC_|NODE_ENV=|EXPO_NO_DOTENV=|EXPO_NO_CLIENT_ENV_VARS=|ORG_GRADLE_PROJECT_)/p
+        '
+        for file in .env .env.*; do
+          if [[ -f "$file" ]]; then sha256sum "$file"; fi
+        done
+      } | sha256sum | cut -d ' ' -f 1
+      ;;
     debug)
       {
         pnpm exec fingerprint fingerprint:generate --preset strict --platform android | node -p 'JSON.parse(require("fs").readFileSync(0)).hash'
@@ -578,10 +592,12 @@ android-build MODE="release" ABI="x86_64":
       cat "$record"
     }
 
-    # A debug APK holds no JavaScript, so one built from the same native inputs is reused without
-    # running prebuild or Gradle. Release builds are never reused.
-    if [[ "{{MODE}}" == debug ]] && built_from=$(just _android-apk-cache-get "$fingerprint" "$apk"); then
-      echo "android-build: reused the debug APK for native fingerprint $fingerprint" >&2
+    cache_key="$fingerprint"
+    if [[ "{{MODE}}" == release ]]; then
+      cache_key="release-$fingerprint-$catalogue-$trace"
+    fi
+    if built_from=$(just _android-apk-cache-get "$cache_key" "$apk"); then
+      echo "android-build: reused {{MODE}} APK from $built_from" >&2
       write_record reused "$built_from"
       exit 0
     fi
@@ -607,9 +623,12 @@ android-build MODE="release" ABI="x86_64":
       exit 1
     fi
     write_record built "$revision"
-    if [[ "{{MODE}}" == debug ]]; then just _android-apk-cache-put "$fingerprint" "$apk" "$revision"; fi
+    # Never publish a build if its inputs changed while Gradle was running.
+    if [[ "$fingerprint" == "$(just android-fingerprint {{MODE}} {{ABI}})" ]]; then
+      just _android-apk-cache-put "$cache_key" "$apk" "$revision"
+    fi
 
-# Where debug APKs are cached by native fingerprint, shared by every worktree of this user
+# APKs shared by worktrees of this user
 ANDROID_APK_CACHE := SELECTRICA_CACHE + "/apk"
 
 # Copy the cached APK for FINGERPRINT to DEST and print the revision that built it; fail on a miss
@@ -618,13 +637,24 @@ ANDROID_APK_CACHE := SELECTRICA_CACHE + "/apk"
 _android-apk-cache-get FINGERPRINT DEST:
     set -euo pipefail
     # An entry is <cache>/<fingerprint>/ holding app.apk, its sha256 and the revision that built it.
-    entry="{{ANDROID_APK_CACHE}}/{{FINGERPRINT}}"
+    cache="{{ANDROID_APK_CACHE}}"
+    [[ -d "$cache" ]] || exit 1
+    exec 9>"$cache/.lock"
+    flock -s 9
+    entry="$cache/{{FINGERPRINT}}"
     [[ -f "$entry/app.apk" && -f "$entry/revision" && -f "$entry/sha256" ]] || exit 1
-    [[ "$(sha256sum "$entry/app.apk" | cut -d ' ' -f 1)" == "$(cat "$entry/sha256")" ]] || exit 1
-    cp "$entry/app.apk" {{quote(DEST)}}
+    revision=$(cat "$entry/revision")
+    [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+    # Keep the last good local APK intact on a corrupt hit or an interrupted copy.
+    dest={{quote(DEST)}}
+    copy=$(mktemp "$dest.XXXXXX")
+    trap 'rm -f "$copy"' EXIT
+    cp "$entry/app.apk" "$copy"
+    [[ "$(sha256sum "$copy" | cut -d ' ' -f 1)" == "$(cat "$entry/sha256")" ]] || exit 1
+    mv -T "$copy" "$dest"
     # A hit counts as a use for eviction.
     touch "$entry"
-    cat "$entry/revision"
+    echo "$revision"
 
 # Store APK, built from REVISION, as the cached APK for FINGERPRINT, keeping the most recent entries
 [private]
@@ -640,6 +670,9 @@ _android-apk-cache-put FINGERPRINT APK REVISION:
     cp {{quote(APK)}} "$staging/app.apk"
     sha256sum {{quote(APK)}} | cut -d ' ' -f 1 >"$staging/sha256"
     echo {{quote(REVISION)}} >"$staging/revision"
+    # Serialize publication and eviction against readers and other publishers.
+    exec 9>"$cache/.lock"
+    flock -x 9
     rm -rf "$entry"
     mv -T "$staging" "$entry" || rm -rf "$staging"
     ls -1dt "$cache"/*/ | tail -n +$((keep + 1)) | xargs --no-run-if-empty rm -rf
