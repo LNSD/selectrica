@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from 'effect';
+import { Context, Effect, Layer, Random } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 
 /** Who the client is, for the `X-Client-*` headers (adr-004 decision 3). */
@@ -15,6 +15,30 @@ const versionHeader = 'X-Client-Version';
 const osHeader = 'X-Client-OS';
 /** @server since Multica v0.4.2 */
 const replyFormsHeader = 'X-Client-Capabilities';
+/**
+ * The ID the server takes for a request and writes to its request log as `request_id` (upstream
+ * `server/cmd/server/router.go` and `server/internal/middleware/request_logger.go`, read at `v0.1.8`, `v0.1.9` and
+ * `8850942`).
+ *
+ * @server since Multica v0.1.9
+ */
+const requestIdHeader = 'X-Request-ID';
+
+/** The ID the transport gave a request. Throws for a request it did not prepare: a client wired without it. */
+export const requestIdOf = (request: HttpClientRequest.HttpClientRequest) => {
+  const id = request.headers[requestIdHeader.toLowerCase()];
+  if (id === undefined) throw new Error('a request was sent without the transport of the client');
+  return id;
+};
+
+/**
+ * 128 random bits as hex: an opaque name that says nothing about what it names. Request IDs and the names of stored
+ * servers and sign-ins rely on both.
+ */
+export const randomHex = Effect.map(
+  Effect.all(Array.from({ length: 4 }, () => Random.nextIntBetween(0, 0xffffffff))),
+  (parts) => parts.map((part) => part.toString(16).padStart(8, '0')).join(''),
+);
 
 /**
  * The reply forms the client can process, sent as `X-Client-Capabilities` (adr-004 decision 4). A feature that
@@ -23,7 +47,10 @@ const replyFormsHeader = 'X-Client-Capabilities';
  */
 export const replyForms: ReadonlyArray<string> = [];
 
-/** Adds the client's identity, and its reply forms when there are any, to every request of the given client. */
+/**
+ * Adds the client's identity, its reply forms when there are any, and an ID of its own to every request of the given
+ * client.
+ */
 export const transport = Layer.effect(
   HttpClient.HttpClient,
   Effect.gen(function* () {
@@ -38,6 +65,10 @@ export const transport = Layer.effect(
     // Decision 2: trace propagation is off for every request, so no `b3` or `traceparent` header is sent.
     return client.pipe(
       HttpClient.mapRequest(HttpClientRequest.setHeaders(headers)),
+      // Runs again for each repeat, so every try has an ID of its own.
+      HttpClient.mapRequestEffect((request) =>
+        Effect.map(randomHex, (id) => HttpClientRequest.setHeader(request, requestIdHeader, id)),
+      ),
       HttpClient.transform((response) =>
         Effect.provideService(response, HttpClient.TracerPropagationEnabled, false),
       ),

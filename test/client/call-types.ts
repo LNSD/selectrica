@@ -9,14 +9,19 @@ const options = { userEntered: false };
 // Checked by `just check`, never run: what a send yields comes from its decoder, or is nothing. If a payload can be
 // asked for without a decoder, an expectation below goes unused and tsc fails.
 export const sendResults = () => {
-  const decoded = send(request, Schema.Struct({ name: Schema.String }), options);
+  const decoded = send(
+    'check sign-in code',
+    request,
+    Schema.Struct({ name: Schema.String }),
+    options,
+  );
   expectTypeOf<Effect.Success<typeof decoded>>().toEqualTypeOf<{ readonly name: string }>();
 
-  const ignored = sendIgnoringBody(request, options);
+  const ignored = sendIgnoringBody('send sign-in code', request, options);
   expectTypeOf<Effect.Success<typeof ignored>>().toEqualTypeOf<void>();
 
   // @ts-expect-error: a payload needs a decoder.
-  send<{ readonly name: string }>(request, 'none', options);
+  send<{ readonly name: string }>('check sign-in code', request, 'none', options);
   // @ts-expect-error: a send that ignores the body has no payload to ask for.
-  sendIgnoringBody<{ readonly name: string }>(request, options);
+  sendIgnoringBody<{ readonly name: string }>('send sign-in code', request, options);
 };

@@ -43,6 +43,8 @@ export const signInUnreadable: Failure = { kind: 'sign-in-unreadable', nextStep:
 /** What the request was: whether the user entered something they can change and send again. */
 export interface RequestContext {
   readonly userEntered: boolean;
+  /** Tells a refusal by its status alone, so a refusal whose body never ends keeps nobody waiting. */
+  readonly statusOnly?: boolean;
 }
 
 /**
@@ -112,14 +114,15 @@ const fromFailureStatus = (
 ): Effect.Effect<Failure> =>
   Effect.gen(function* () {
     const status = response.status;
+    const readRefusal = context.statusOnly === true ? Effect.succeedNone : readCode(response);
     if (status === 401) {
-      const code = yield* readCode(response);
+      const code = yield* readRefusal;
       return Option.contains(code, accountDeletedCode)
         ? { kind: 'not-allowed', reason: 'account-deleted', nextStep: 'none' }
         : { kind: 'signed-out', nextStep: 'sign-in-again' };
     }
     if (status === 403) {
-      const code = yield* readCode(response);
+      const code = yield* readRefusal;
       // adr-004 decision 11 at f04ee84: a 403 is a feature turned off only for a listed code; any other 403,
       // coded or not, is not allowed (HYP-001, DEF-002).
       if (Option.contains(code, accessNotAllowedCode))
@@ -142,32 +145,22 @@ const fromFailureStatus = (
   });
 
 /**
- * Decision 11, the one shared step: turns any error of a call into the failure the user is told, and the status the
- * server answered, for the last-failure record. The end of the wait limit is told as `tookTooLong` by the caller.
+ * Decision 11, the one shared step: turns any error of a call into the failure the user is told. The end of the wait limit is told as `tookTooLong` by the caller.
  */
-export const classify = (
-  error: unknown,
-  context: RequestContext,
-): Effect.Effect<{ readonly failure: Failure; readonly status: Option.Option<number> }> => {
+export const classify = (error: unknown, context: RequestContext): Effect.Effect<Failure> => {
   if (!HttpClientError.isHttpClientError(error)) {
     // Step 3: a success reply whose body does not decode.
-    return Effect.succeed({ failure: unreadable, status: Option.none() });
+    return Effect.succeed(unreadable);
   }
   const reason = error.reason;
   switch (reason._tag) {
     case 'TransportError':
       // Step 1: a timeout and a transport failure carry the same reason tag; the cause tells them apart.
-      return Effect.succeed({
-        failure: Cause.isTimeoutError(reason.cause) ? tookTooLong : unreachable,
-        status: Option.none(),
-      });
+      return Effect.succeed(Cause.isTimeoutError(reason.cause) ? tookTooLong : unreachable);
     case 'StatusCodeError':
-      return Effect.map(fromFailureStatus(reason.response, context), (failure) => ({
-        failure,
-        status: Option.some(reason.response.status),
-      }));
+      return fromFailureStatus(reason.response, context);
     default:
-      return Effect.succeed({ failure: unreadable, status: Option.none() });
+      return Effect.succeed(unreadable);
   }
 };
 

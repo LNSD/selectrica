@@ -1,0 +1,152 @@
+import { Clock, DateTime, Duration, Effect, type Exit, Option, Ref } from 'effect';
+import type { Failure } from './failure';
+import type { LiveEndReason } from './live';
+import type { NetworkType } from './signals';
+
+/**
+ * What each request is called in the record, in the app's words. A name comes from this list and never from the
+ * request's URL, which can hold an identifier the record must not keep.
+ */
+export type RequestName =
+  | 'check server address'
+  | 'check server readiness'
+  | 'read server capabilities'
+  | 'send sign-in code'
+  | 'check sign-in code'
+  | 'check account'
+  | 'renew session'
+  | 'list access tokens'
+  | 'withdraw access token'
+  | 'load workspaces'
+  | 'load agents';
+
+// Sent to an address the person is trying, so an answer says nothing about the current server.
+const setupRequests: ReadonlySet<RequestName> = new Set([
+  'check server address',
+  'check server readiness',
+]);
+
+/** How a request or one try of it ended: a failure by its kind, or `stopped` by the app, as leaving a screen does. */
+export type RequestEnd = 'succeeded' | 'stopped' | Failure['kind'];
+
+/** One try of a request. */
+export interface Try {
+  /** When it was sent. */
+  readonly at: DateTime.Utc;
+  readonly duration: Duration.Duration;
+  readonly end: RequestEnd;
+  /** What the server answered, or none when no reply came. */
+  readonly status: Option.Option<number>;
+  /** The `X-Request-ID` it carried, which the server logged. */
+  readonly requestId: string;
+}
+
+/** A call to the server with every try it took, in order: none when it was stopped before anything was sent. */
+export interface RequestEntry {
+  readonly _tag: 'Request';
+  readonly name: RequestName;
+  readonly at: DateTime.Utc;
+  readonly duration: Duration.Duration;
+  readonly end: RequestEnd;
+  readonly tries: ReadonlyArray<Try>;
+}
+
+export type CheckStep = 'reach' | 'secure' | 'identify';
+
+export type CheckEnd =
+  | 'passed'
+  | 'cancelled'
+  | 'timed-out'
+  | 'unreachable'
+  | 'downgrade'
+  | 'forbidden-http'
+  | 'moved'
+  | 'too-many-redirects'
+  | 'not-multica'
+  | 'not-ready';
+
+/** One thing the client did or was told by the phone. `at` is when it started. */
+export type Entry =
+  | RequestEntry
+  | {
+      readonly _tag: 'ServerCheck';
+      readonly at: DateTime.Utc;
+      readonly duration: Duration.Duration;
+      readonly step: CheckStep;
+      readonly end: CheckEnd;
+    }
+  | {
+      readonly _tag: 'LiveConnectionEnded';
+      readonly at: DateTime.Utc;
+      readonly reason: LiveEndReason;
+    }
+  | {
+      readonly _tag: 'NetworkChanged';
+      readonly at: DateTime.Utc;
+      readonly type: NetworkType;
+      /** Whether the phone reported that it is online, or none when it did not say. */
+      readonly online: Option.Option<boolean>;
+    }
+  | {
+      readonly _tag: 'AppMoved';
+      readonly at: DateTime.Utc;
+      readonly to: 'background' | 'foreground';
+    };
+
+/** How many entries the record keeps. */
+export const activityLimit = 50;
+
+/**
+ * What the client did on one server, for diagnostics (adr-004 decision 14), in memory only. It belongs to the server's
+ * session, so a change of server starts an empty one and nothing the old server's work still adds can reach it. No
+ * entry has a field for a credential, an address, an identifier or anything the server wrote.
+ */
+export interface Activity {
+  /** The last entries, the one that ended last first. */
+  readonly entries: Effect.Effect<ReadonlyArray<Entry>>;
+  /** When a request to this server last succeeded, kept after its entry has left the list. */
+  readonly lastSuccess: Effect.Effect<Option.Option<DateTime.Utc>>;
+  readonly add: (entry: Entry) => Effect.Effect<void>;
+}
+
+export const makeActivity: Effect.Effect<Activity> = Effect.map(
+  Ref.make({
+    entries: [] as ReadonlyArray<Entry>,
+    lastSuccess: Option.none<DateTime.Utc>(),
+  }),
+  (ref) => ({
+    entries: Effect.map(Ref.get(ref), ({ entries }) => entries),
+    lastSuccess: Effect.map(Ref.get(ref), ({ lastSuccess }) => lastSuccess),
+    add: (entry) =>
+      Ref.update(ref, ({ entries, lastSuccess }) => ({
+        entries: [entry, ...entries].slice(0, activityLimit),
+        lastSuccess:
+          entry._tag === 'Request' && entry.end === 'succeeded' && !setupRequests.has(entry.name)
+            ? Option.some(DateTime.addDuration(entry.at, entry.duration))
+            : lastSuccess,
+      })),
+  }),
+);
+
+/** The whole milliseconds since a reading of the monotonic clock. */
+export const elapsedSince = (started: bigint) =>
+  Effect.map(Clock.monotonicTimeNanos, (now) =>
+    Duration.millis(Math.round(Number(now - started) / 1e6)),
+  );
+
+/** Times an effect and gives `end` its exit, its start and its duration, however it ends. */
+export const timed =
+  <A, E, R2>(
+    end: (
+      exit: Exit.Exit<A, E>,
+      times: { readonly at: DateTime.Utc; readonly duration: Duration.Duration },
+    ) => Effect.Effect<void, never, R2>,
+  ) =>
+  <R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | R2> =>
+    Effect.gen(function* () {
+      const at = yield* DateTime.now;
+      const started = yield* Clock.monotonicTimeNanos;
+      return yield* Effect.onExit(effect, (exit) =>
+        Effect.flatMap(elapsedSince(started), (duration) => end(exit, { at, duration })),
+      );
+    });

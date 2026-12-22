@@ -291,6 +291,32 @@ describe('the live connection', () => {
     }
   });
 
+  it.effect('adds each end to the record with its reason, and never the server’s sentence', () =>
+    Effect.gen(function* () {
+      //* Given
+      const t = yield* setup();
+      yield* t.dial();
+      yield* t.accept;
+
+      //* When
+      yield* t.endWith({ error: 'a sentence of the server' });
+      yield* nextDial(t);
+      t.sockets.last().drop();
+      yield* nextDial(t);
+      yield* t.live.close;
+
+      //* Then
+      const { activity } = yield* t.server.current;
+      const entries = yield* activity.entries;
+      expect(entries).toMatchObject([
+        { _tag: 'LiveConnectionEnded', reason: 'closed-by-app' },
+        { _tag: 'LiveConnectionEnded', reason: 'closed' },
+        { _tag: 'LiveConnectionEnded', reason: 'error-frame' },
+      ]);
+      expect(JSON.stringify(entries)).not.toContain('a sentence of the server');
+    }).pipe(jitterAt('low'), Effect.scoped),
+  );
+
   describe('what ends each stop', () => {
     const events = ['sign-in', 'same workspace', 'other workspace', 'server change'] as const;
     type Event = (typeof events)[number];

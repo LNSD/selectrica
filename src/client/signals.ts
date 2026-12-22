@@ -3,6 +3,26 @@ import { Clock, Context, Duration, Effect, Option, Ref, Stream } from 'effect';
 /** What React Native's `AppState` reports: `inactive` only on iOS (adr-004 decision 21). */
 export type AppPhase = 'active' | 'background' | 'inactive';
 
+/** The kinds of connection the phone tells apart, as `expo-network` does. */
+export const networkTypes = [
+  'none',
+  'unknown',
+  'cellular',
+  'wifi',
+  'bluetooth',
+  'ethernet',
+  'wimax',
+  'vpn',
+  'other',
+] as const;
+export type NetworkType = (typeof networkTypes)[number];
+
+/** The network as the phone reports it; `online` is none when it does not say whether it reaches the internet. */
+export interface NetworkState {
+  readonly type: NetworkType;
+  readonly online: Option.Option<boolean>;
+}
+
 /**
  * The device's hints about the connection (adr-004 decision 21), given to the client so its logic is tested
  * without native code. A signal only cuts a wait; the client keeps its guaranteed bound without any.
@@ -10,8 +30,8 @@ export type AppPhase = 'active' | 'background' | 'inactive';
 export class DeviceSignals extends Context.Service<
   DeviceSignals,
   {
-    /** One element each time the network state changes. */
-    readonly networkChanges: Stream.Stream<void>;
+    /** The network state, each time it changes. */
+    readonly networkChanges: Stream.Stream<NetworkState>;
     /** Every change of the app's state. */
     readonly appPhases: Stream.Stream<AppPhase>;
   }

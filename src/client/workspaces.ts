@@ -24,6 +24,7 @@ export type Workspace = typeof Workspace.Type;
  * @server since Multica v0.1.8
  */
 export const readWorkspaces = readSignedIn(
+  'load workspaces',
   HttpClientRequest.get('/api/workspaces'),
   tolerantArray(Workspace),
 );

@@ -15,7 +15,6 @@ import { noSignals } from '../client/test-signals';
 import { type FakeSocket, fakeSockets } from '../client/test-socket';
 import {
   type Answer,
-  answering,
   clientLayer,
   fixedCredential,
   json,
@@ -46,7 +45,7 @@ describe('a client call', () => {
   it.effect('is one span named by what it asks for, with its duration', () =>
     Effect.gen(function* () {
       //* Given
-      const call = read(HttpClientRequest.get('/api/thing'), Thing).pipe(
+      const call = read('load workspaces', HttpClientRequest.get('/api/thing'), Thing).pipe(
         Effect.provide(clientLayer(() => json(200, { name: 'x' }))),
       );
 
@@ -63,7 +62,7 @@ describe('a client call', () => {
   it.effect('that fails carries the failure kind the user is told', () =>
     Effect.gen(function* () {
       //* Given
-      const call = read(HttpClientRequest.get('/api/thing'), Thing).pipe(
+      const call = read('load workspaces', HttpClientRequest.get('/api/thing'), Thing).pipe(
         Effect.provide(clientLayer(() => json(404, { error: 'no such thing' }))),
       );
 
@@ -85,7 +84,11 @@ describe('a client call', () => {
       const sessionToken = 'session_secret_9a2e';
       const code = '731904';
       const replyMarker = 'reply_body_marker_5d3b';
-      const signedInRead = readSignedIn(HttpClientRequest.get('/api/thing'), Thing).pipe(
+      const signedInRead = readSignedIn(
+        'load workspaces',
+        HttpClientRequest.get('/api/thing'),
+        Thing,
+      ).pipe(
         Effect.provide(
           clientLayer(() => json(422, { error: replyMarker }), {
             credential: fixedCredential(token),
@@ -454,7 +457,7 @@ describe('a server check', () => {
       //* Given
       const unreachable = check({ scheme: 'https', host: 'multica.test' }).pipe(
         Stream.runDrain,
-        Effect.provide(answering(transportFailure)),
+        Effect.provide(clientLayer(transportFailure)),
       );
 
       //* When

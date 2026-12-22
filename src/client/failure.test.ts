@@ -4,9 +4,8 @@ import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { read } from './call';
 import { type Failure, FeatureOffCodes } from './failure';
-import { LastFailure } from './last-failure';
 import { parameters } from './parameters';
-import { type Answer, clientLayer, json, testServerUrl, transportFailure } from './test-transport';
+import { type Answer, clientLayer, json, transportFailure } from './test-transport';
 
 const Reply = Schema.Struct({ name: Schema.String });
 
@@ -14,11 +13,7 @@ const Reply = Schema.Struct({ name: Schema.String });
 const readWith = (answer: Answer) =>
   Effect.gen(function* () {
     const fiber = yield* Effect.forkChild(
-      Effect.gen(function* () {
-        const result = yield* Effect.flip(read(HttpClientRequest.get('/api/thing'), Reply));
-        const record = yield* (yield* LastFailure).get;
-        return { failure: result.failure, record };
-      }),
+      Effect.flip(read('load workspaces', HttpClientRequest.get('/api/thing'), Reply)),
     );
     yield* TestClock.adjust(parameters.waitLimit);
     return yield* Fiber.join(fiber);
@@ -204,46 +199,6 @@ describe('the failure of a read', () => {
         nextStep: 'wait',
         retryAt: Option.some(DateTime.add(start, { seconds: 120 })),
       });
-    }),
-  );
-
-  it.effect('is recorded with the status the server answered', () =>
-    Effect.gen(function* () {
-      //* When
-      const { record } = yield* readWith(() => json(404, { error: 'workspace not found' }));
-
-      //* Then
-      expect(
-        Option.map(record, ({ kind, server, status }) => ({ kind, server, status })),
-      ).toStrictEqual(
-        Option.some({ kind: 'not-found', server: testServerUrl, status: Option.some(404) }),
-      );
-    }),
-  );
-
-  it.effect('is recorded with no status when no reply came', () =>
-    Effect.gen(function* () {
-      //* When
-      const { record } = yield* readWith(transportFailure);
-
-      //* Then
-      expect(Option.map(record, ({ kind, status }) => ({ kind, status }))).toStrictEqual(
-        Option.some({ kind: 'unreachable', status: Option.none() }),
-      );
-    }),
-  );
-  it.effect('is recorded as took too long when the wait limit ends', () =>
-    Effect.gen(function* () {
-      //* Given
-      const endless = () => new Response(new ReadableStream({ start: () => {} }), { status: 200 });
-
-      //* When
-      const { record } = yield* readWith(endless);
-
-      //* Then
-      expect(Option.map(record, ({ kind, status }) => ({ kind, status }))).toStrictEqual(
-        Option.some({ kind: 'took-too-long', status: Option.none() }),
-      );
     }),
   );
 });

@@ -185,7 +185,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 ### Failures in the user's terms
 
 11. **One shared step maps every outcome to one failure kind and its next step.** The
-    result is a tagged failure; no status code, server wording or reply content passes it. The
+    result is a tagged failure; no status code, server wording or reply content passes it to a screen. The
     order:
     1. **No reply.** An `HttpClientError` `TransportError` whose cause is a `TimeoutError`, or the end of the
        wait limit, is "the server took too long". Any other `TransportError` is "the server cannot be reached"
@@ -304,12 +304,36 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       for the same credential raise no new prompt until the user taps "sign in again".
     - **Constraint on the sign-in feature**, which owns the prompt and its content: it keeps the current screen and
       its input in place while the user signs in.
-14. **The last failure is kept for diagnostics**. The client keeps one record, replaced
-    by each failure of a request or of the live connection: its kind, the time, the server's address, and the
-    status the server answered, or "none". It never holds the credential or reply content. The diagnostics view
-    also shows the server's address and one of three values for its version: the `server_version` it reports,
-    that it reports none, or that its declarations could not be read (decision 15). The diagnostics view is
-    reached from settings; that screen belongs to the app's settings.
+14. **A short record of what the client did is kept for diagnostics**. It is one list per server, the entry that
+    ended last first, of at most 50 entries, in memory only. It starts empty when the app starts and when the
+    server is changed or forgotten, and sign-out keeps it.
+    - **A request**, successes included: its name, start, duration, how it ended, and each try in order. A try
+      holds when it was sent, how long it took, how it ended, the status the server answered or none when no reply
+      came, and its request ID. An end is success, a kind of decision 11, or stopped by the app. A try that was
+      answered lasts until its body is read, except in a server check. The number of tries is the length of the list,
+      and the wait between two is read from their times.
+    - **A server check** (decision 1): the step it ended at, its duration, and that it passed, was cancelled or why
+      it failed. Its own requests are entries too, each ending when the reply's headers arrive: what the body said,
+      or that it never came, is told by the check's entry.
+    - **An end of the live connection**, with its reason; a connection the client closed itself says so.
+    - **A phone event**: a network change, with the network's type and whether the phone reported itself online, and
+      a move to or from the background.
+
+    The time of the last success is kept beside the list, so newer entries do not push it out. A server check's
+    requests do not count for it, since they may go to another server.
+
+    **Every try carries a fresh random `X-Request-ID`.** The server takes it as the request's ID and writes it to its
+    request log as `request_id`, so whoever runs the server can find a try there. It is random and says nothing about
+    the person or the phone.
+
+    A request's name comes from a fixed list in the code, never from its URL. No entry holds a credential, an
+    emailed code, an account, a workspace, an address, an identifier from a URL, or anything the server wrote.
+    The status and the request ID leave the client only through this record: the failure a screen receives
+    carries neither (decision 11), and they are shown only in the diagnostics detail and its copied text.
+
+    The diagnostics view also shows the server's address and one of three values for its version: the
+    `server_version` it reports, that it reports none, or that its declarations could not be read (decision 15). The
+    diagnostics view is reached from settings; that screen belongs to the app's settings.
 
 ### Capabilities
 
@@ -884,7 +908,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | OUT-023 | A `2xx` whose body does not decode | A server at a bound sends the reply the client is built to decode. A reply that does not decode is what the check would find, not an outcome to store |
 
     **Compared request headers** (Proposed, each row). These are the headers the check compares, on every route of
-    this list.
+    this list, and the one the client sends that it cannot compare.
     "Absent" means that the check fails when the request the client builds carries the header.
 
     | ID | Header | Compared | What the check expects | From |
@@ -896,6 +920,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
     | HDR-006 | `Idempotency-Key` | Yes | Absent: every route of this list only reads | Decisions 8 and 9 |
     | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
+    | HDR-008 | `X-Request-ID` | No | Nothing: its value is random for each try, so no stored value can match it | Decision 14 |
 
     - **Neither `GET /api/config` nor `GET /api/workspaces` carries the workspace header** (Proposed). Decision 5 says a request inside a workspace
       names it by `X-Workspace-ID`; it does not say how the transport decides. This decision adds the rule:
@@ -1406,6 +1431,8 @@ Each is a design point that rests on an inference. A review may challenge any of
   request names its workspace by `X-Workspace-ID` only
 - [ ] Every call decodes its reply with a hand-written `Schema` and passes every failure through the one shared
   mapping; no status code, server wording or reply content reaches a screen
+- [ ] Every try carries a fresh random `X-Request-ID`, and the record names a request from the fixed list, never from
+  its URL
 - [ ] The wait limit bounds the whole call, repeats, body read and decode included; the attempt limit applies only
   to repeat-safe requests; nothing inside a call is uninterruptible
 - [ ] Only repeat-safe requests are repeated, never after a 429; an `Idempotency-Key` is bound to one payload,

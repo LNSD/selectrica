@@ -2,7 +2,6 @@ import { Context, Effect, Layer, Option, Record, Ref, Schema, Stream, Struct } f
 import { type HttpClient, HttpClientRequest } from 'effect/http';
 import { read } from './call';
 import type { ClientFailure } from './failure';
-import type { LastFailure } from './last-failure';
 import { Server, type ServerSession } from './server';
 import { appMoves, DeviceSignals } from './signals';
 
@@ -66,9 +65,11 @@ const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
  *
  * @server since Multica v0.2.0
  */
-export const readCapabilities = read(HttpClientRequest.get('/api/config'), ServerConfig).pipe(
-  Effect.map(toCapabilities),
-);
+export const readCapabilities = read(
+  'read server capabilities',
+  HttpClientRequest.get('/api/config'),
+  ServerConfig,
+).pipe(Effect.map(toCapabilities));
 
 export class ServerCapabilities extends Context.Service<
   ServerCapabilities,
@@ -95,7 +96,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const server = yield* Server;
     const signals = yield* DeviceSignals;
-    const context = yield* Effect.context<Server | LastFailure | HttpClient.HttpClient>();
+    const context = yield* Effect.context<Server | HttpClient.HttpClient>();
     const state = yield* Ref.make<State>({
       session: yield* server.current,
       learned: Option.none(),

@@ -13,6 +13,7 @@ export type Item = typeof Item.Type;
 export const offsetPager = (path: string, limit: number): Pager<Item, number> => {
   const part = (offset: number) =>
     readSignedIn(
+      'load workspaces',
       HttpClientRequest.get(path).pipe(
         HttpClientRequest.setUrlParams({ limit: String(limit), offset: String(offset) }),
       ),
@@ -30,6 +31,7 @@ export const offsetPager = (path: string, limit: number): Pager<Item, number> =>
 export const cursorPager = (path: string): Pager<Item, string> => {
   const part = (cursor: Option.Option<string>) =>
     readSignedIn(
+      'load workspaces',
       Option.match(cursor, {
         onNone: () => HttpClientRequest.get(path),
         onSome: (at) =>

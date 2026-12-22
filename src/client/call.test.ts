@@ -8,8 +8,10 @@ import { Server } from './server';
 import { type Answer, clientLayer, json, transportFailure } from './test-transport';
 
 const Reply = Schema.Struct({ name: Schema.String });
-const getThing = read(HttpClientRequest.get('/api/thing'), Reply);
-const sendThing = sendIgnoringBody(HttpClientRequest.post('/api/thing'), { userEntered: false });
+const getThing = read('load workspaces', HttpClientRequest.get('/api/thing'), Reply);
+const sendThing = sendIgnoringBody('withdraw access token', HttpClientRequest.post('/api/thing'), {
+  userEntered: false,
+});
 
 // Counts the requests the stub receives, answering each by its number.
 const counting = (
@@ -162,7 +164,9 @@ describe('a send that decodes its reply', () => {
     Effect.gen(function* () {
       //* Given
       const stub = yield* counting(() => json(503, {}));
-      const sendDecoded = send(HttpClientRequest.post('/api/thing'), Reply, { userEntered: false });
+      const sendDecoded = send('check sign-in code', HttpClientRequest.post('/api/thing'), Reply, {
+        userEntered: false,
+      });
 
       //* When
       const exit = yield* settle(
@@ -225,7 +229,27 @@ describe('every request', () => {
         'x-client-platform': 'mobile',
         'x-client-version': '1.2.3',
         'x-client-os': 'android',
+        'x-request-id': expect.stringMatching(/^[0-9a-f]{32}$/),
       });
+    }),
+  );
+});
+
+describe('a repeated request', () => {
+  it.effect('carries another request ID on each attempt', () =>
+    Effect.gen(function* () {
+      //* Given
+      const stub = yield* counting(() => json(503, {}));
+
+      //* When
+      yield* settle(
+        yield* Effect.forkChild(getThing.pipe(Effect.provide(clientLayer(stub.answer)))),
+      );
+
+      //* Then
+      const ids = (yield* Ref.get(stub.sent)).map(({ headers }) => headers['x-request-id']);
+      expect(ids).toHaveLength(3);
+      expect(new Set(ids).size).toBe(3);
     }),
   );
 });

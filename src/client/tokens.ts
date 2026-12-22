@@ -19,6 +19,7 @@ export type TokenEntry = typeof TokenEntry.Type;
  */
 export const listTokens = (credential: Redacted.Redacted<string>) =>
   read(
+    'list access tokens',
     authorizationHeader(HttpClientRequest.get('/api/tokens'), credential),
     Schema.Array(TokenEntry),
   );
@@ -30,6 +31,7 @@ export const listTokens = (credential: Redacted.Redacted<string>) =>
  */
 export const deleteToken = (credential: Redacted.Redacted<string>, id: string) =>
   sendIgnoringBody(
+    'withdraw access token',
     authorizationHeader(
       HttpClientRequest.delete(`/api/tokens/${encodeURIComponent(id)}`),
       credential,

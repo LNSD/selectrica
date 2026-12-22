@@ -16,7 +16,6 @@ import { KeyValueStore } from 'effect/persistence';
 import { type Account, readAccountWith, renewSession } from '../client/account';
 import { Credential, CredentialUnavailable, RefusedCredential } from '../client/credential';
 import type { ClientFailure } from '../client/failure';
-import type { LastFailure } from '../client/last-failure';
 import { parameters } from '../client/parameters';
 import { type Server, Server as ServerService } from '../client/server';
 import { appMoves, DeviceSignals } from '../client/signals';
@@ -162,7 +161,7 @@ export const layer = Layer.effectContext(
     const store = yield* KeyValueStore.KeyValueStore;
     const signals = yield* DeviceSignals;
     // The client's services the session's own requests run on: renewal and withdrawal.
-    const client = yield* Effect.context<HttpClient.HttpClient | Server | LastFailure>();
+    const client = yield* Effect.context<HttpClient.HttpClient | Server>();
     const settings = records(store, Schema.Boolean);
     const lock = Semaphore.makeUnsafe(1);
 
