@@ -3,8 +3,8 @@ import { act, cleanup, screen, userEvent, waitFor, within } from '@testing-libra
 import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { typingPause } from '../../src/app/setup/address-check';
 import { setupLimit } from '../../src/app/setup/check';
-import { typingPause } from '../../src/app/setup/self-hosted';
 import {
   type Answer,
   appClientLayer,
@@ -280,6 +280,7 @@ describe('a failed check', () => {
 
     await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
     expect(await screen.findByText("Couldn't save the server")).toBeOnTheScreen();
+    expect(screen.getByLabelText('Server address')).toHaveDisplayValue('multica.example.com');
 
     await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
@@ -457,6 +458,52 @@ describe('a failed check', () => {
     expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
   });
 
+  test('keeps a cancelled check cancelled when its answer arrives late', async () => {
+    //* Given
+    const root = 'https://multica.example.com';
+    multicaAt(root);
+    stub.answers.set(`${root}/api/config`, () =>
+      Effect.as(Effect.sleep(Duration.seconds(3)), json(200, config())),
+    );
+    await openServerStep();
+    await typeAddress('multica.example.com');
+    await pause(typingPause);
+
+    //* When
+    await userEvent.press(await screen.findByRole('button', { name: 'Cancel' }));
+    await pause(5000);
+
+    //* Then
+    expect(screen.getByText('Check cancelled')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  });
+
+  test('shows only the retried check when the cancelled one is answered late', async () => {
+    //* Given
+    const root = 'https://multica.example.com';
+    multicaAt(root);
+    stub.answers.set(`${root}/api/config`, () =>
+      Effect.as(Effect.sleep(Duration.seconds(3)), json(200, config('v-cancelled'))),
+    );
+    await openServerStep();
+    await typeAddress('multica.example.com');
+    await pause(typingPause);
+    await userEvent.press(await screen.findByRole('button', { name: 'Cancel' }));
+    stub.answers.set(`${root}/api/config`, () =>
+      Effect.as(Effect.sleep(Duration.seconds(5)), json(200, config('v-retried'))),
+    );
+
+    //* When
+    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await pause(4000);
+
+    //* Then
+    expect(screen.queryByText('Multica v-cancelled')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await pause(2000);
+    expect(await screen.findByText('Multica v-retried')).toBeOnTheScreen();
+  });
+
   test('names a malformed address under the field and sends nothing', async () => {
     await openServerStep();
 
@@ -483,6 +530,44 @@ describe('editing the address', () => {
     await typeAddress('x');
 
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  });
+
+  test('clearing a checked address withdraws Continue', async () => {
+    //* Given
+    multicaAt('https://multica.example.com');
+    await openServerStep();
+    await typeAddress('multica.example.com');
+    await pause(typingPause);
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
+
+    //* When
+    await userEvent.clear(screen.getByLabelText('Server address'));
+    await pause(typingPause);
+
+    //* Then
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check address' })).toBeDisabled();
+  });
+
+  test('restarts the typing pause on each edit, so a half-typed address is never checked', async () => {
+    //* Given
+    multicaAt('https://multica.example.com');
+    await openServerStep();
+    await typeAddress('multica.example.co');
+    await pause(500);
+
+    //* When
+    await typeAddress('m');
+    await pause(300);
+
+    //* Then
+    expect(stub.asked).toEqual([]);
+    await pause(typingPause);
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
+    expect(stub.asked).toEqual([
+      'https://multica.example.com/api/config',
+      'https://multica.example.com/readyz',
+    ]);
   });
 
   test('ignores the reply to an address that was edited away', async () => {
