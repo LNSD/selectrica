@@ -92,6 +92,8 @@
             pkgs.ccache
             # flock and setsid for `just android-start`.
             pkgs.util-linux
+            # glxinfo, which tells whether the emulator would get a hardware renderer.
+            pkgs.mesa-demos
           ]
           ++ containerPackages pkgs;
 
@@ -101,6 +103,8 @@
           ANDROID_SDK_ROOT = sdk;
           ANDROID_NDK_ROOT = "${sdk}/ndk/${ndkVersion}";
           JAVA_HOME = jdk.home;
+          # Outside NixOS the emulator cannot load the host's GL drivers; `_android-gpu` gives it these.
+          ANDROID_GPU_DRIVERS = pkgs.mesa;
           # The aapt2 that Gradle downloads from Maven is linked for a generic Linux and
           # does not run on NixOS; use the SDK's own.
           AAPT2 = "${sdk}/build-tools/${buildToolsVersion}/aapt2";
