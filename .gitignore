@@ -2,6 +2,10 @@
 .direnv
 .env
 
+# Local reports and research notes
+/reports/
+/research_notes/
+
 ### IDEs and Editors
 .idea/
 .vscode/
