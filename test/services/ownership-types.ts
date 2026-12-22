@@ -24,6 +24,7 @@ export const wrongIds = (
   live: LiveConnection['Service'],
   credential: IssuedCredential,
   token: TokenId,
+  generation: number,
 ) => {
   environments.clearWorkspace({ environment, account, workspace });
   // @ts-expect-error: an account is not a server.
@@ -39,13 +40,21 @@ export const wrongIds = (
   // @ts-expect-error: a workspace is not an account.
   environments.clearAccount({ environment, account: workspace });
 
-  const stamp: Stamp = { environment, account: { id: account, workspace } };
-  // @ts-expect-error: an account is not a server.
-  const wrongServer: Stamp = { environment: account, account: { id: account, workspace } };
+  const stamp: Stamp = { environment, account: { id: account, workspace, generation } };
+  const wrongServer: Stamp = {
+    // @ts-expect-error: an account is not a server.
+    environment: account,
+    account: { id: account, workspace, generation },
+  };
   // @ts-expect-error: a workspace is not an account.
-  const wrongAccount: Stamp = { environment, account: { id: workspace, workspace } };
-  // @ts-expect-error: an account is not a workspace.
-  const wrongWorkspace: Stamp = { environment, account: { id: account, workspace: account } };
+  const wrongAccount: Stamp = { environment, account: { id: workspace, workspace, generation } };
+  const wrongWorkspace: Stamp = {
+    environment,
+    // @ts-expect-error: an account is not a workspace.
+    account: { id: account, workspace: account, generation },
+  };
+  // @ts-expect-error: an account's data is not written without the generation its work began under.
+  const noGeneration: Stamp = { environment, account: { id: account, workspace } };
 
   const details: SignInDetails = { kind: 'token', account };
   // @ts-expect-error: a workspace is not an account.
@@ -77,5 +86,5 @@ export const wrongIds = (
   // @ts-expect-error: an account is not a token.
   deleteToken(credential, account);
 
-  return { stamp, wrongServer, wrongAccount, wrongWorkspace, details, wrongDetails };
+  return { stamp, wrongServer, wrongAccount, wrongWorkspace, noGeneration, details, wrongDetails };
 };

@@ -4,10 +4,11 @@ import {
   Context,
   Duration,
   Effect,
+  Fiber,
   Layer,
   Option,
-  Ref,
   Schema,
+  Semaphore,
   Stream,
   SubscriptionRef,
 } from 'effect';
@@ -19,6 +20,7 @@ import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
 import { type AccountOwner, Environments } from './environment/environments';
 import { Session } from './session';
+import { makeSharedLoads } from './shared-loads';
 
 /** A workspace as the phone keeps it: its server-issued ID, and the name and slug that tell it apart. */
 const Listed = Schema.Struct({ id: WorkspaceId, name: Schema.String, slug: Schema.String });
@@ -72,12 +74,14 @@ export type WorkspaceView =
       readonly failure: Option.Option<Failure>;
     };
 
+type Ready = Extract<WorkspaceView, { status: 'ready' }>;
+
 export class WorkspaceChoice extends Context.Service<
   WorkspaceChoice,
   {
     /** The workspaces now, then every change. */
     readonly view: Stream.Stream<WorkspaceView>;
-    /** Loads the list again; while one load runs, asking again starts no other. */
+    /** Loads the list again, or joins the load already running. The load goes on when the caller leaves. */
     readonly refresh: Effect.Effect<void>;
     /** Chooses a workspace of the shown list and remembers it on this phone, online or offline. */
     readonly choose: (id: WorkspaceId) => Effect.Effect<void>;
@@ -86,34 +90,38 @@ export class WorkspaceChoice extends Context.Service<
   }
 >()('workspace/WorkspaceChoice') {}
 
-/** Whose workspaces are shown: an account on a server, and whether its sign-in can send requests. */
+/**
+ * Whose workspaces are shown: an account on a server, and whether its sign-in can send requests. `generation` tells the
+ * account from the same one before a sign-out, whose late work must not reach it.
+ */
 export interface Owner extends AccountOwner {
+  readonly generation: number;
   readonly signedIn: boolean;
 }
 
+/** An owner's identity: its server, account and generation, whether or not its sign-in can send requests. */
+const ownerKey = ({ environment, account, generation }: Owner) =>
+  `${environment}/${account}/${generation}`;
+
 const sameOwner = (a: Option.Option<Owner>, b: Option.Option<Owner>) =>
   Option.isSome(a) && Option.isSome(b)
-    ? a.value.environment === b.value.environment && a.value.account === b.value.account
+    ? ownerKey(a.value) === ownerKey(b.value)
     : Option.isNone(a) && Option.isNone(b);
 
-/** Whether `shown` holds the workspaces of `of`; right after a switch it still holds the previous owner's. */
-const showsOwner = (
-  shown: WorkspaceView,
-  of: Owner,
-): shown is Extract<WorkspaceView, { status: 'ready' }> =>
+/** Whether `shown` holds the workspaces of `of`; late work may belong to an owner no longer shown. */
+const showsOwner = (shown: WorkspaceView, of: Owner): shown is Ready =>
   shown.status === 'ready' && sameOwner(Option.some(shown.owner), Option.some(of));
 
 const find = (workspaces: ReadonlyArray<Listed>, wanted: WorkspaceId) =>
   Option.fromNullishOr(workspaces.find(({ id }) => id === wanted));
 
-/** What a successful list changes: the workspaces kept, the choice, a workspace lost, and the copies to remove. */
+/** What a successful list changes: the workspaces kept, the choice and a workspace lost. */
 export interface Decision {
   readonly workspaces: ReadonlyArray<Listed>;
   readonly unreadable: number;
   readonly chosen: Option.Option<Listed>;
   /** The lost workspace as the notice names it. */
   readonly lost: Option.Option<string>;
-  readonly cleared: ReadonlyArray<WorkspaceId>;
 }
 
 /** The IDs of the workspaces whose name another listed one shares, which their slug then tells apart. */
@@ -132,8 +140,8 @@ const lostName = ({ id, name, slug }: Listed, previous: ReadonlyArray<Listed>) =
 
 /**
  * The rules a successful list applies (prd-007, "Refresh and recover"). Only a complete list establishes a loss: the
- * chosen workspace is then named as lost, copies of every workspace no longer listed are removed, and a single
- * workspace left is chosen. An incomplete list keeps the choice, since it may be the entry that could not be read.
+ * chosen workspace is then named as lost, and a single workspace left is chosen. An incomplete list keeps the choice,
+ * since it may be the entry that could not be read.
  */
 export const decide = (
   snapshot: Option.Option<Snapshot>,
@@ -153,7 +161,6 @@ export const decide = (
       unreadable,
       chosen: Option.orElse(still, () => chosen),
       lost: Option.none(),
-      cleared: [],
     };
   }
   const previous = Option.match(snapshot, {
@@ -173,7 +180,6 @@ export const decide = (
       Option.isSome(chosen) && Option.isNone(still)
         ? Option.some(lostName(chosen.value, previous))
         : Option.none(),
-    cleared: previous.filter(({ id }) => Option.isNone(find(readable, id))).map(({ id }) => id),
   };
 };
 
@@ -181,6 +187,8 @@ export const decide = (
  * The workspaces of the signed-in account and the one chosen (prd-007, "Choose a workspace and read its agents" and
  * "Refresh and recover"; adr-014 decisions 10, 13 and 14). Each account's copy and choice are stored under its server
  * and account, so another account never sees them, and a reply for an account or server no longer shown is dropped.
+ * The view is the one place that says whose they are and what is chosen: every change is one step from what it shows
+ * then, and the phone's copy follows it.
  * Only a complete list removes a choice; then one workspace left is chosen at once.
  */
 export const layer = Layer.effect(
@@ -193,28 +201,23 @@ export const layer = Layer.effect(
     const scope = yield* Effect.scope;
 
     const view = yield* SubscriptionRef.make<WorkspaceView>({ status: 'none' });
-    const owner = yield* Ref.make(Option.none<Owner>());
-    // The owner whose load is running, so asking again while it runs starts no second one.
-    const loading = yield* Ref.make(Option.none<Owner>());
+    const shareLoad = yield* makeSharedLoads;
+    // One save at a time, each of what is shown when its turn comes, so an older save never lands over a newer choice.
+    const saving = yield* Semaphore.make(1);
 
-    const stored = ({ environment, account }: Owner) => ({
-      copy: environments.records({ environment, account: { id: account } }, Copy),
-      choice: environments.records({ environment, account: { id: account } }, Choice),
-    });
+    const stored = ({ environment, account, generation }: Owner) => {
+      const stamp = { environment, account: { id: account, generation } };
+      return {
+        copy: environments.records(stamp, Copy),
+        choice: environments.records(stamp, Choice),
+      };
+    };
 
     /** Changes what is shown, only while `of` is still the owner shown (adr-014 decision 14). */
-    const update = (
-      of: Owner,
-      change: (ready: Extract<WorkspaceView, { status: 'ready' }>) => WorkspaceView,
-    ) =>
-      Effect.gen(function* () {
-        if (!sameOwner(yield* Ref.get(owner), Option.some(of))) return;
-        yield* SubscriptionRef.update(view, (shown) =>
-          showsOwner(shown, of) ? change(shown) : shown,
-        );
-      });
+    const update = (of: Owner, change: (ready: Ready) => WorkspaceView) =>
+      SubscriptionRef.update(view, (shown) => (showsOwner(shown, of) ? change(shown) : shown));
 
-    /** Shows an owner's copy and choice from the phone, before anything is sent. */
+    /** Shows an owner's copy and choice from the phone, before anything is sent, unless it signed out meanwhile. */
     const show = (of: Owner) =>
       Effect.gen(function* () {
         const records = stored(of);
@@ -224,6 +227,7 @@ export const layer = Layer.effect(
         const choice = yield* records.choice
           .get(choiceKey)
           .pipe(Effect.orElseSucceed(() => Option.none<typeof Choice.Type>()));
+        if (!Option.contains(yield* environments.generation(of), of.generation)) return;
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           owner: of,
@@ -237,60 +241,85 @@ export const layer = Layer.effect(
         });
       });
 
-    /** Applies a successful list for `of`: the rules of `decide`, then storing and showing their result. */
-    const apply = (of: Owner, entries: ReadonlyArray<Workspace | UnreadableItem>) =>
+    const saveChoice = ({ owner, snapshot }: Ready) =>
+      Option.match(
+        Option.flatMap(snapshot, ({ chosen }) => chosen),
+        {
+          onNone: () => stored(owner).choice.remove(choiceKey),
+          onSome: ({ id }) => stored(owner).choice.set(choiceKey, { id }),
+        },
+      );
+
+    /** Saves what is shown of `of` when its turn comes; nothing once another owner is shown. */
+    const save = <E>(of: Owner, write: (ready: Ready) => Effect.Effect<void, E>) =>
+      saving.withPermits(1)(
+        Effect.flatMap(SubscriptionRef.get(view), (shown) =>
+          showsOwner(shown, of) ? write(shown) : Effect.void,
+        ),
+      );
+
+    /**
+     * The workspaces of the stored list that a complete `copy` no longer has, whose data is to be removed. The new list
+     * is stored only after that, so a removal that fails is found again by the next refresh, after a restart too.
+     */
+    const noLongerListed = (of: Owner, copy: Copy) =>
       Effect.gen(function* () {
-        const shown = yield* SubscriptionRef.get(view);
-        if (!showsOwner(shown, of) || !sameOwner(yield* Ref.get(owner), Option.some(of))) return;
-        const records = stored(of);
-        const next = decide(shown.snapshot, entries);
-        for (const workspace of next.cleared)
-          yield* environments.clearWorkspace({
-            environment: of.environment,
-            account: of.account,
-            workspace,
-          });
-        yield* Option.match(next.chosen, {
-          onNone: () => records.choice.remove(choiceKey),
-          onSome: ({ id }) => records.choice.set(choiceKey, { id }),
-        });
-        const copy: Copy = {
-          workspaces: next.workspaces,
-          unreadable: next.unreadable,
-          loadedAt: yield* Clock.currentTimeMillis,
-        };
-        yield* records.copy.set(copyKey, copy);
-        yield* update(of, (ready) => ({
-          status: 'ready',
-          owner: ready.owner,
-          snapshot: Option.some({ copy, chosen: next.chosen }),
-          lost: Option.orElse(next.lost, () => shown.lost),
-          refreshing: false,
-          failure: Option.none(),
-        }));
+        if (copy.unreadable > 0) return [];
+        const before = yield* stored(of).copy.get(copyKey);
+        if (Option.isNone(before)) return [];
+        return before.value.workspaces
+          .map(({ id }) => id)
+          .filter((id) => Option.isNone(find(copy.workspaces, id)));
       });
 
-    const refresh = Effect.gen(function* () {
-      const of = yield* Ref.get(owner);
-      if (Option.isNone(of)) return;
-      const first = yield* Ref.modify(loading, (running) =>
-        sameOwner(running, of) ? [false, running] : [true, of],
-      );
-      if (!first) return;
-      yield* Effect.gen(function* () {
-        yield* update(of.value, (shown) => ({ ...shown, refreshing: true }));
+    /**
+     * Applies a successful list for `of`: the rules of `decide` on the choice shown now, not the one shown when the
+     * list was asked for, then showing the result and saving it.
+     */
+    const apply = (of: Owner, entries: ReadonlyArray<Workspace | UnreadableItem>) =>
+      Effect.gen(function* () {
+        const loadedAt = yield* Clock.currentTimeMillis;
+        yield* update(of, (shown) => {
+          const { workspaces, unreadable, chosen, lost } = decide(shown.snapshot, entries);
+          return {
+            ...shown,
+            snapshot: Option.some({ copy: { workspaces, unreadable, loadedAt }, chosen }),
+            lost: Option.orElse(lost, () => shown.lost),
+            refreshing: false,
+            failure: Option.none(),
+          };
+        });
+        yield* save(of, (ready) =>
+          Effect.gen(function* () {
+            if (Option.isNone(ready.snapshot)) return;
+            const { copy } = ready.snapshot.value;
+            for (const workspace of yield* noLongerListed(of, copy))
+              yield* environments.clearWorkspace({
+                environment: of.environment,
+                account: of.account,
+                workspace,
+              });
+            yield* saveChoice(ready);
+            yield* stored(of).copy.set(copyKey, copy);
+          }),
+        );
+      });
+
+    const load = (of: Owner) =>
+      Effect.gen(function* () {
+        yield* update(of, (shown) => ({ ...shown, refreshing: true }));
         const result = yield* Effect.result(readWorkspaces.pipe(Effect.provide(client)));
         if (result._tag === 'Failure') {
           const failure = result.failure.failure;
-          return yield* update(of.value, (shown) => ({
+          return yield* update(of, (shown) => ({
             ...shown,
             refreshing: false,
             failure: Option.some(failure),
           }));
         }
-        // The list loaded but could not be stored: the dated copy stays as it was, and the failure is logged so
-        // it leaves evidence.
-        yield* apply(of.value, result.success).pipe(
+        // The list shows even when it cannot be stored: only a restart then opens on the copy before it. The failure
+        // is logged, so it leaves evidence.
+        yield* apply(of, result.success).pipe(
           Effect.catch((failure) =>
             Effect.logError('workspace list not stored', Cause.fail(failure)).pipe(
               Effect.annotateLogs('operation', 'workspaces.store'),
@@ -299,17 +328,16 @@ export const layer = Layer.effect(
         );
       }).pipe(
         Effect.ensuring(
-          Effect.andThen(
-            Ref.update(loading, (running) => (sameOwner(running, of) ? Option.none() : running)),
-            update(of.value, (shown) =>
-              shown.refreshing ? { ...shown, refreshing: false } : shown,
-            ),
-          ),
+          update(of, (shown) => (shown.refreshing ? { ...shown, refreshing: false } : shown)),
         ),
       );
-    });
 
-    const refreshInBackground = Effect.asVoid(Effect.forkIn(refresh, scope));
+    /** Starts a load for the owner shown, or finds the one running for it. */
+    const startLoad = Effect.gen(function* () {
+      const shown = yield* SubscriptionRef.get(view);
+      if (shown.status !== 'ready') return Option.none();
+      return Option.some(yield* shareLoad(ownerKey(shown.owner), load(shown.owner)));
+    });
 
     // Follows the session: a new account or server shows its own copy at once, never the previous one's
     // (adr-014 decision 13), and a sign-in that can send requests loads the list.
@@ -324,29 +352,34 @@ export const layer = Layer.effect(
                 : session.status === 'signed-out'
                   ? Option.map(session.account, ({ id }) => id)
                   : Option.none<AccountId>();
+            const shown = yield* SubscriptionRef.get(view);
+            const previous = shown.status === 'ready' ? Option.some(shown.owner) : Option.none();
             const next: Option.Option<Owner> =
               Option.isSome(active) && Option.isSome(account)
-                ? Option.some({
-                    environment: active.value.key,
-                    account: account.value,
-                    signedIn: session.status === 'signed-in',
-                  })
+                ? Option.map(
+                    yield* environments.generation({
+                      environment: active.value.key,
+                      account: account.value,
+                    }),
+                    (generation) => ({
+                      environment: active.value.key,
+                      account: account.value,
+                      generation,
+                      signedIn: session.status === 'signed-in',
+                    }),
+                  )
                 : Option.none();
-            const previous = yield* Ref.getAndSet(owner, next);
-            if (Option.isNone(next)) {
-              if (Option.isSome(previous)) yield* SubscriptionRef.set(view, { status: 'none' });
-              return;
-            }
             const changed = !sameOwner(previous, next);
+            // Hidden before the next owner's copy is read, which may take a while.
+            if (changed && Option.isSome(previous))
+              yield* SubscriptionRef.set(view, { status: 'none' });
+            if (Option.isNone(next)) return;
             if (changed) yield* show(next.value);
-            else
-              yield* SubscriptionRef.update(view, (shown) =>
-                shown.status === 'ready' ? { ...shown, owner: next.value } : shown,
-              );
+            else yield* update(next.value, (ready) => ({ ...ready, owner: next.value }));
             const signedInNow =
               next.value.signedIn &&
               (changed || !Option.exists(previous, ({ signedIn }) => signedIn));
-            if (signedInNow) yield* refreshInBackground;
+            if (signedInNow) yield* startLoad;
           }),
         ),
       ),
@@ -354,35 +387,41 @@ export const layer = Layer.effect(
 
     // A return after the away limit loads the list again.
     yield* Effect.forkScoped(
-      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => refreshInBackground),
+      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => startLoad),
     );
 
     return WorkspaceChoice.of({
       view: SubscriptionRef.changes(view),
-      refresh,
+      refresh: Effect.flatMap(
+        startLoad,
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: (load) => Effect.asVoid(Fiber.await(load)),
+        }),
+      ),
       choose: (id) =>
         Effect.gen(function* () {
-          const of = yield* Ref.get(owner);
-          const shown = yield* SubscriptionRef.get(view);
-          if (Option.isNone(of) || !showsOwner(shown, of.value)) return;
-          const listed = Option.flatMap(shown.snapshot, ({ copy }) => find(copy.workspaces, id));
-          if (Option.isNone(listed)) return;
-          // Looked up again in the copy it is published with, which a load may have replaced.
-          yield* update(of.value, (ready) => ({
-            ...ready,
-            snapshot: Option.map(ready.snapshot, ({ copy, chosen }) => ({
-              copy,
-              chosen: Option.orElse(find(copy.workspaces, id), () => chosen),
-            })),
-          }));
-          // The choice shows at once. If storing it fails, only a restart forgets it and opens on the stored one.
-          yield* stored(of.value).choice.set(choiceKey, { id }).pipe(Effect.ignore);
-        }),
-      dismissLost: Effect.gen(function* () {
-        const of = yield* Ref.get(owner);
-        if (Option.isSome(of))
-          yield* update(of.value, (ready) => ({ ...ready, lost: Option.none() }));
-      }),
+          const of = yield* SubscriptionRef.modify(
+            view,
+            (shown): [Option.Option<Owner>, WorkspaceView] => {
+              if (shown.status !== 'ready' || Option.isNone(shown.snapshot))
+                return [Option.none(), shown];
+              const { copy } = shown.snapshot.value;
+              const chosen = find(copy.workspaces, id);
+              return Option.isNone(chosen)
+                ? [Option.none(), shown]
+                : [Option.some(shown.owner), { ...shown, snapshot: Option.some({ copy, chosen }) }];
+            },
+          );
+          if (Option.isNone(of)) return;
+          // The choice shows at once and is saved in the service's scope, since the switcher closes on the same tap. If
+          // saving fails, only a restart forgets it and opens on the stored one.
+          const saved = yield* Effect.forkIn(Effect.ignore(save(of.value, saveChoice)), scope);
+          yield* Effect.interruptible(Fiber.await(saved));
+        }).pipe(Effect.uninterruptible),
+      dismissLost: SubscriptionRef.update(view, (shown) =>
+        shown.status === 'ready' ? { ...shown, lost: Option.none() } : shown,
+      ),
     });
   }),
 );

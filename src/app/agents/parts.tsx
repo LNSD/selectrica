@@ -2,7 +2,6 @@ import { useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { StyleSheet, View } from 'react-native';
-import { Waiting } from '../../design/busy';
 import { DatedLine } from '../../design/dated-line';
 import { RefreshButton } from '../../design/icon-button';
 import { space } from '../../design/space';
@@ -11,7 +10,7 @@ import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import type { Kept } from '../../services/agents';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
-import { FailureNotice } from '../request-state/request-view';
+import { FailureNotice, NotLoaded } from '../request-state/request-view';
 import { loadedText } from '../workspace/messages';
 import {
   loadingAgentsText,
@@ -70,17 +69,17 @@ export const AgentsSection = ({
 
   const body = Option.match(ready.copy, {
     onNone: () =>
-      Option.match(ready.failure, {
-        onSome: (failure) => (
-          <FailureNotice failure={failure} onTryAgain={onRefresh} onSignInAgain={onSignInAgain} />
-        ),
-        onNone: () =>
-          ready.refreshing ? (
-            <Waiting mode="area" text={loadingAgentsText} />
-          ) : (
-            <Text color="textSecondary">{notLoadedText}</Text>
-          ),
-      }),
+      ready.refreshing || Option.isSome(ready.failure) ? (
+        <NotLoaded
+          failure={ready.failure}
+          loading={ready.refreshing}
+          loadingText={loadingAgentsText}
+          onTryAgain={onRefresh}
+          onSignInAgain={onSignInAgain}
+        />
+      ) : (
+        <Text color="textSecondary">{notLoadedText}</Text>
+      ),
     onSome: (copy) => (
       <>
         {copy.agents.length === 0 ? null : (

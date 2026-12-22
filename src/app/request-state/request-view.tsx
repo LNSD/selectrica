@@ -61,29 +61,45 @@ export const useRefreshGate = (
   };
 };
 
-/** A next step's control: a full-width secondary button. */
+/** A next step's control: a full-width secondary button, busy while `busyText` says what it is doing. */
 export const Action = ({
   label,
   onPress,
+  busyText,
 }: {
   readonly label: string;
   readonly onPress: () => void;
-}) => <Button kind="secondary" label={label} onPress={onPress} />;
+  readonly busyText?: string | undefined;
+}) => (
+  <Button
+    kind="secondary"
+    label={label}
+    onPress={onPress}
+    busy={busyText !== undefined}
+    taskText={busyText}
+  />
+);
+
+/** Whether a failure's next step is to send the same request again. */
+const canTryAgain = ({ nextStep }: Failure) => nextStep === 'try-again' || nextStep === 'wait';
 
 /**
  * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given
  * `staleTitle`, it is a failed refresh over content still shown: a warning under that title, the failure its body.
+ * Given `retryingText`, the request runs again and its try again is busy with those words.
  */
 export const FailureNotice = ({
   failure,
   onTryAgain,
   onSignInAgain,
   staleTitle,
+  retryingText,
 }: {
   readonly failure: Failure;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
   readonly staleTitle?: string;
+  readonly retryingText?: string | undefined;
 }) => {
   const { what, next } = failureMessage(failure);
   return (
@@ -92,8 +108,8 @@ export const FailureNotice = ({
       title={staleTitle ?? what}
       body={staleTitle === undefined ? next : `${what} ${next}`}
       actions={
-        failure.nextStep === 'try-again' || failure.nextStep === 'wait' ? (
-          <Action label={tryAgainLabel} onPress={onTryAgain} />
+        canTryAgain(failure) ? (
+          <Action label={tryAgainLabel} onPress={onTryAgain} busyText={retryingText} />
         ) : failure.nextStep === 'sign-in-again' ? (
           <Action label={signInAgainLabel} onPress={onSignInAgain} />
         ) : undefined
@@ -101,6 +117,35 @@ export const FailureNotice = ({
     />
   );
 };
+
+/**
+ * What stands in place of content that never loaded: loading, or how the last load failed. A load tried again keeps
+ * the notice, with its try again busy, so nothing moves under a second tap. A notice without that button has nothing
+ * to show the load with, so loading replaces it.
+ */
+export const NotLoaded = ({
+  failure,
+  loading,
+  loadingText,
+  onTryAgain,
+  onSignInAgain,
+}: {
+  readonly failure: Option.Option<Failure>;
+  readonly loading: boolean;
+  readonly loadingText: string;
+  readonly onTryAgain: () => void;
+  readonly onSignInAgain: () => void;
+}) =>
+  Option.isNone(failure) || (loading && !canTryAgain(failure.value)) ? (
+    <Waiting mode="area" text={loadingText} />
+  ) : (
+    <FailureNotice
+      failure={failure.value}
+      onTryAgain={onTryAgain}
+      onSignInAgain={onSignInAgain}
+      retryingText={loading ? loadingText : undefined}
+    />
+  );
 
 /**
  * Shows a read's `AsyncResult`: loading, then its content or empty state, a failure in place of loading, a

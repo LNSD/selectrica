@@ -99,11 +99,15 @@ describe('the agent list', () => {
       Effect.gen(function* () {
         //* Given
         const late = yield* Deferred.make<void>();
-        const answer = server([workspace('a'), workspace('b')], (id) =>
-          id === 'a'
+        let asked = 0;
+        const answer = server([workspace('a'), workspace('b')], (id) => {
+          if (id === 'b') return json(200, [agent('b-1')]);
+          asked += 1;
+          // Only the first request is answered, so agents of `a` shown later could only be its late reply's.
+          return asked === 1
             ? Effect.as(Deferred.await(late), json(200, [agent('late-a')]))
-            : json(200, [agent('b-1')]),
-        );
+            : Effect.never;
+        });
         const app = yield* start(answer);
         yield* Stream.runHead(
           Stream.filter(
@@ -339,6 +343,42 @@ describe('the agent list', () => {
         expect(before).toBe(1);
         expect(yield* Ref.get(asked)).toBe(2);
         expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['list-2']));
+      }),
+    ),
+  );
+
+  it.live('asks again for the agents when the same account signs in again after a sign-out', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const late = yield* Deferred.make<void>();
+        let asked = 0;
+        const lists = server([workspace('a')], () => {
+          asked += 1;
+          return asked === 1
+            ? Effect.as(Deferred.await(late), json(200, [agent('before')]))
+            : json(200, [agent('after')]);
+        });
+        const app = yield* start((request) =>
+          request.url.includes('/api/tokens')
+            ? json(401, { error: 'invalid token' })
+            : lists(request),
+        );
+        yield* until(app.agents, (view) => view.status === 'ready' && view.refreshing);
+        yield* settle;
+
+        //* When
+        yield* app.session.signOut;
+        yield* until(app.agents, (view) => view.status === 'none');
+        yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
+        yield* until(app.agents, (view) => view.status === 'ready');
+        yield* settle;
+        yield* Deferred.succeed(late, undefined);
+        yield* settle;
+
+        //* Then
+        expect(asked).toBe(2);
+        expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['after']));
       }),
     ),
   );

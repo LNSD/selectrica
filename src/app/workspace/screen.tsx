@@ -3,7 +3,6 @@ import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
@@ -16,7 +15,7 @@ import { agentsView, refreshAgents } from '../agents/view';
 import { Replace } from '../replace';
 
 import { signInAgainLabel } from '../request-state/messages';
-import { FailureNotice } from '../request-state/request-view';
+import { FailureNotice, NotLoaded } from '../request-state/request-view';
 import { openPrompt, sessionView } from '../session';
 import {
   signedOutNotice,
@@ -89,11 +88,13 @@ export default function Workspace() {
     // Nothing kept yet: loading, or the failure in its place, never "no workspace".
     onNone: () => (
       <>
-        {Option.isNone(view.failure) ? (
-          <Waiting mode="area" text={loadingWorkspacesText} />
-        ) : (
-          failure
-        )}
+        <NotLoaded
+          failure={view.failure}
+          loading={view.refreshing}
+          loadingText={loadingWorkspacesText}
+          onTryAgain={onRefresh}
+          onSignInAgain={() => prompt()}
+        />
         {accountRow}
       </>
     ),

@@ -4,6 +4,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  Fiber,
   Layer,
   Option,
   Schema,
@@ -127,7 +128,10 @@ describe('the workspace choice', () => {
         const { key } = Option.getOrThrow(yield* app.environments.active);
         const agentsOf = (id: string) =>
           app.environments.records(
-            { environment: key, account: { id: alice.id, workspace: WorkspaceId.make(id) } },
+            {
+              environment: key,
+              account: { id: alice.id, workspace: WorkspaceId.make(id), generation: 0 },
+            },
             Schema.String,
           );
         yield* agentsOf('lost').set('agents', 'agents of lost');
@@ -141,6 +145,47 @@ describe('the workspace choice', () => {
         //* Then
         expect(yield* agentsOf('lost').get('agents')).toEqual(Option.none());
         expect(yield* agentsOf('kept').get('agents')).toEqual(Option.some('agents of kept'));
+      }),
+    ),
+  );
+
+  it.live('removes the copy of a lost workspace on the next refresh when removing it failed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        let failing = false;
+        const busy = new KeyValueStore.KeyValueStoreError({
+          method: 'clearPrefix',
+          message: 'busy',
+        });
+        const unreliable = KeyValueStore.KeyValueStore.of({
+          ...store,
+          clearPrefix: (prefix) =>
+            Effect.suspend(() => (failing ? Effect.fail(busy) : store.clearPrefix(prefix))),
+        });
+        let listed = [workspace('lost'), workspace('kept'), workspace('other')];
+        const app = yield* start(() => json(200, listed)).pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, unreliable),
+        );
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+        yield* app.choice.refresh;
+        const { key } = Option.getOrThrow(yield* app.environments.active);
+        const agentsOfLost = `environment/${key}/account/${alice.id}/workspace/lost/agents`;
+        yield* store.set(agentsOfLost, 'agents of lost');
+        listed = [workspace('kept'), workspace('other')];
+        failing = true;
+        yield* app.choice.refresh;
+        failing = false;
+        const afterFailure = yield* store.has(agentsOfLost);
+
+        //* When
+        yield* app.choice.refresh;
+
+        //* Then
+        expect(afterFailure).toBe(true);
+        expect(yield* store.has(agentsOfLost)).toBe(false);
       }),
     ),
   );
@@ -279,6 +324,202 @@ describe('the workspace choice', () => {
           shown.status === 'ready' &&
             Option.map(shown.snapshot, ({ copy }) => copy.workspaces[0]?.id),
         ).toEqual(Option.some('list-2'));
+      }),
+    ),
+  );
+
+  it.live('drops a list asked for before a sign-out when the same account signs in again', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const late = yield* Deferred.make<void>();
+        let calls = 0;
+        const answer: Answer = (request) => {
+          if (!request.url.endsWith('/api/workspaces'))
+            return json(401, { error: 'invalid token' });
+          calls += 1;
+          return calls === 1
+            ? Effect.as(Deferred.await(late), json(200, [workspace('before')]))
+            : json(200, [workspace('after'), workspace('other')]);
+        };
+        const app = yield* start(answer);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready' && view.refreshing);
+
+        //* When
+        yield* app.session.signOut;
+        yield* until(app.choice, (view) => view.status === 'none');
+        yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
+        const again = yield* until(
+          app.choice,
+          (view) => view.status === 'ready' && Option.isSome(view.snapshot),
+        );
+        yield* Deferred.succeed(late, undefined);
+        yield* settle;
+
+        //* Then
+        expect(again).toMatchObject({
+          snapshot: Option.some({ copy: { workspaces: [{ id: 'after' }, { id: 'other' }] } }),
+        });
+        expect(yield* until(app.choice, () => true)).toEqual(again);
+      }),
+    ),
+  );
+
+  it.live('keeps a load running for a second caller when the first one leaves', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const asked = yield* Deferred.make<void>();
+        const reply = yield* Deferred.make<void>();
+        let calls = 0;
+        const answer: Answer = () => {
+          calls += 1;
+          return calls === 1
+            ? json(200, [workspace('a'), workspace('b')])
+            : Deferred.succeed(asked, undefined).pipe(
+                Effect.andThen(Deferred.await(reply)),
+                Effect.as(json(200, [workspace('c'), workspace('d')])),
+              );
+        };
+        const app = yield* start(answer);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+        yield* settle;
+        const first = yield* Effect.forkChild(app.choice.refresh);
+        yield* Deferred.await(asked);
+
+        //* When
+        const second = yield* Effect.forkChild(app.choice.refresh, { startImmediately: true });
+        yield* Fiber.interrupt(first);
+        yield* Deferred.succeed(reply, undefined);
+        yield* Fiber.join(second);
+
+        //* Then
+        expect(calls).toBe(2);
+        expect(yield* until(app.choice, () => true)).toMatchObject({
+          snapshot: Option.some({ copy: { workspaces: [{ id: 'c' }, { id: 'd' }] } }),
+        });
+      }),
+    ),
+  );
+
+  it.live('keeps a workspace chosen while a refresh waits for its reply', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const asked = yield* Deferred.make<void>();
+        const reply = yield* Deferred.make<void>();
+        let calls = 0;
+        const answer: Answer = () => {
+          calls += 1;
+          return calls === 1
+            ? json(200, [workspace('a'), workspace('b')])
+            : Deferred.succeed(asked, undefined).pipe(
+                Effect.andThen(Deferred.await(reply)),
+                Effect.as(json(200, [workspace('a'), workspace('b'), workspace('new')])),
+              );
+        };
+        const app = yield* start(answer);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+        yield* settle;
+        yield* app.choice.choose(WorkspaceId.make('a'));
+        const refresh = yield* Effect.forkChild(app.choice.refresh);
+        yield* Deferred.await(asked);
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* Deferred.succeed(reply, undefined);
+        yield* Fiber.join(refresh);
+
+        //* Then
+        expect(yield* until(app.choice, () => true)).toMatchObject({
+          snapshot: Option.some({
+            copy: { workspaces: [{ id: 'a' }, { id: 'b' }, { id: 'new' }] },
+            chosen: Option.some({ id: 'b' }),
+          }),
+        });
+        const { key } = Option.getOrThrow(yield* app.environments.active);
+        expect(yield* store.get(`environment/${key}/account/${alice.id}/workspace/chosen`)).toBe(
+          '{"version":1,"value":{"id":"b"}}',
+        );
+      }),
+    ),
+  );
+
+  it.live('stores the workspace chosen while a refresh is still being saved', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const removing = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const slow = KeyValueStore.KeyValueStore.of({
+          ...store,
+          clearPrefix: (prefix) =>
+            prefix.endsWith('/workspace/lost/')
+              ? Deferred.succeed(removing, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.andThen(store.clearPrefix(prefix)),
+                )
+              : store.clearPrefix(prefix),
+        });
+        let listed = [workspace('lost'), workspace('b'), workspace('c')];
+        const app = yield* start(() => json(200, listed)).pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, slow),
+        );
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+        yield* settle;
+        yield* app.choice.choose(WorkspaceId.make('lost'));
+        listed = [workspace('b'), workspace('c')];
+        const refresh = yield* Effect.forkChild(app.choice.refresh);
+        yield* Deferred.await(removing);
+
+        //* When
+        const choose = yield* Effect.forkChild(app.choice.choose(WorkspaceId.make('c')));
+        yield* settle;
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(refresh);
+        yield* Fiber.join(choose);
+
+        //* Then
+        const { key } = Option.getOrThrow(yield* app.environments.active);
+        expect(yield* store.get(`environment/${key}/account/${alice.id}/workspace/chosen`)).toBe(
+          '{"version":1,"value":{"id":"c"}}',
+        );
+      }),
+    ),
+  );
+
+  it.live('shows a loaded list that the phone cannot store', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const full = new KeyValueStore.KeyValueStoreError({ method: 'set', message: 'full' });
+        const app = yield* start(() => json(200, [workspace('a'), workspace('b')])).pipe(
+          Effect.provideService(
+            KeyValueStore.KeyValueStore,
+            KeyValueStore.KeyValueStore.of({
+              ...store,
+              set: (key, value) =>
+                key.includes('/account/') ? Effect.fail(full) : store.set(key, value),
+            }),
+          ),
+        );
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready');
+
+        //* When
+        yield* app.choice.refresh;
+
+        //* Then
+        expect(yield* until(app.choice, () => true)).toMatchObject({
+          snapshot: Option.some({ copy: { workspaces: [{ id: 'a' }, { id: 'b' }] } }),
+        });
       }),
     ),
   );
