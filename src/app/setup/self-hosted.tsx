@@ -14,6 +14,7 @@ import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
 import { useCoveredHeight } from '../covered-height';
+import { PinnedButton } from '../toasts';
 import { type ApiRoot, parseAddress, rootText } from './address';
 import { check, type Progress, stepIds } from './check';
 import { useConnect } from './connect';
@@ -281,7 +282,7 @@ const ServerForm = ({
           />
         )}
       </ScrollView>
-      {action === null ? null : <View style={styles.footer}>{action}</View>}
+      {action === null ? null : <PinnedButton>{action}</PinnedButton>}
     </View>
   );
 };
@@ -300,5 +301,4 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   steps: { paddingHorizontal: space[4], paddingTop: space[2] },
   content: { padding: space[4], gap: space[4] },
-  footer: { padding: space[4] },
 });

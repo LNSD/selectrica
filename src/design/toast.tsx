@@ -357,7 +357,7 @@ export const ToastHost = ({
 }: {
   /** Where the title bar ends, from the top of the screen. */
   readonly topEdge: number;
-  /** The height of whatever holds the bottom of the screen: the system bar, the keyboard or a bar of the app's. */
+  /** The height of whatever holds the bottom of the screen: the system bar, the keyboard, a bar or a pinned button. */
   readonly bottomEdge: number;
   readonly children: ReactNode;
 }) => {
