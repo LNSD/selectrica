@@ -1,9 +1,8 @@
-import { Text as NativeText, type TextProps, useWindowDimensions } from 'react-native';
+import { Text as NativeText, type TextProps } from 'react-native';
 import type { TextColor } from './palette';
 import { useTheme } from './theme';
 
-// Inter in nine named styles (adr-016 decision 5). Every style scales with the phone's text size with no cap. The
-// font files are bundled at build time by the expo-font plugin, so no screen is ever drawn in another face first.
+// Inter in nine named styles (adr-016 decision 5). The font files are bundled at build time by the expo-font plugin, so no screen is ever drawn in another face first.
 
 const family = {
   regular: 'Inter-Regular',
@@ -26,16 +25,6 @@ export const textStyles = {
 
 export type TextStyleName = keyof typeof textStyles;
 
-/**
- * Label large never goes below 19: at a text size smaller than the default its size is divided by the
- * phone's scale, so it is drawn at 19, and from the default up it grows with Body.
- */
-export const floored = (style: TextStyleName, fontScale: number) => {
-  const base = textStyles[style];
-  if (style !== 'labelLarge' || fontScale >= 1) return base;
-  return { ...base, fontSize: base.fontSize / fontScale, lineHeight: base.lineHeight / fontScale };
-};
-
 export const Text = ({
   variant = 'body',
   color = 'textPrimary',
@@ -43,12 +32,11 @@ export const Text = ({
   ...props
 }: TextProps & { readonly variant?: TextStyleName; readonly color?: TextColor }) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
   return (
     <NativeText
       {...props}
       role={variant === 'title' || variant === 'heading' ? 'heading' : props.role}
-      style={[floored(variant, fontScale), { color: colors[color] }, style]}
+      style={[textStyles[variant], { color: colors[color] }, style]}
     />
   );
 };

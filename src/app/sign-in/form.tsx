@@ -280,7 +280,6 @@ export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) 
           label={resendLabel}
           onPress={() => sendTo(email)}
           disabled={busy || !canResend}
-          hint={wait}
         />
         {wait === undefined ? null : <Text color="textSecondary">{wait}</Text>}
         <NavigationRow

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Platform, StyleSheet } from 'react-native';
-import { BusyIndicator, busyAnnouncement, useBusyPhase } from './busy';
+import { BusyIndicator } from './busy';
 import { Control } from './control';
 import { Icon } from './icon';
 import { ArrowLeft, ChevronLeft, RefreshCw, X } from './icons';
@@ -12,20 +12,17 @@ const IconButton = ({
   name,
   onPress,
   busy = false,
-  busyAnnouncement,
 }: {
   readonly icon: LucideIcon;
   readonly name: string;
   readonly onPress: () => void;
   readonly busy?: boolean;
-  readonly busyAnnouncement?: string;
 }) => (
   <Control
     role="button"
     name={name}
     onPress={onPress}
     busy={busy}
-    busyAnnouncement={busyAnnouncement}
     radius={minimumTarget / 2}
     style={styles.box}
   >
@@ -59,25 +56,11 @@ export const RefreshButton = ({
   name,
   onPress,
   busy = false,
-  taskText,
 }: {
   readonly name: string;
   readonly onPress: () => void;
   readonly busy?: boolean;
-  readonly taskText?: string;
-}) => {
-  // The task text is spoken only once the dated line shows it, from the short delay.
-  const late = useBusyPhase(busy) === 'late';
-  return (
-    <IconButton
-      icon={RefreshCw}
-      name={name}
-      onPress={onPress}
-      busy={busy}
-      busyAnnouncement={busyAnnouncement(name, late ? taskText : undefined)}
-    />
-  );
-};
+}) => <IconButton icon={RefreshCw} name={name} onPress={onPress} busy={busy} />;
 
 const styles = StyleSheet.create({
   box: { padding: space[3], alignItems: 'center', alignSelf: 'flex-start' },

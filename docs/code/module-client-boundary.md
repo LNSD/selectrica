@@ -19,7 +19,7 @@ the phone:
 - What the client needs from the phone, it declares as a service, such as `DeviceSignals` or `ClientIdentity`.
   The adapters that provide those services over Expo and React Native live in `src/runtime/device.ts`, and
   `src/runtime/` wires them into the app's runtime. The client never imports them.
-- A value the client shares with the app, such as the announce delay PAR-009, is owned by the client. When the
+- A value the client shares with the app, such as the loading text delay PAR-009, is owned by the client. When the
   app holds the same value, a test outside `src/client/` keeps the two equal.
 
 ```ts

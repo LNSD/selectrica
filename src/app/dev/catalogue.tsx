@@ -15,7 +15,7 @@ import { TextField } from '../../design/text-field';
 import { useTheme } from '../../design/theme';
 
 // The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
-// appearance, contrast and text size, so the design-system checks run on one screen. Development builds, and the
+// light or dark appearance, so the design-system checks run on one screen. Development builds, and the
 // device-test build that `android-build` bundles with EXPO_PUBLIC_CATALOGUE=1 for the `catalogue` journey. The bundler
 // inlines the variable, so a store build, made without it, has no way in. The navigator registers the screen, and About shows its row, under this one gate.
 export const catalogueIncluded = () => __DEV__ || process.env.EXPO_PUBLIC_CATALOGUE === '1';
@@ -47,8 +47,6 @@ const Foundations = () => {
             {on.map((surface) => (
               <View
                 key={surface}
-                accessible
-                accessibilityLabel={`${member} on ${surface}`}
                 style={[
                   styles.swatch,
                   { backgroundColor: colors[surface], borderColor: colors.separator },
@@ -97,12 +95,7 @@ const Catalogue = () => {
         <Link label="Multica documentation" onPress={() => {}} />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />
-          <RefreshButton
-            name="Refresh agents"
-            onPress={run(setRefreshing)}
-            busy={refreshing}
-            taskText="Refreshing agents"
-          />
+          <RefreshButton name="Refresh agents" onPress={run(setRefreshing)} busy={refreshing} />
         </View>
       </Section>
 

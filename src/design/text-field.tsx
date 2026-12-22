@@ -1,16 +1,9 @@
 import { useState } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  TextInput,
-  type TextInputProps,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import { Icon } from './icon';
 import { OctagonX } from './icons';
 import { minimumTarget, radius, space } from './space';
-import { floored, Text } from './text';
+import { Text, textStyles } from './text';
 import { useTheme } from './theme';
 
 /** What a field holds, which sets its keyboard and autofill. */
@@ -42,19 +35,16 @@ export const TextField = ({
   readonly kind?: FieldKind;
 } & Pick<TextInputProps, 'onSubmitEditing' | 'returnKeyType' | 'multiline' | 'placeholder'>) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
   const [editing, setEditing] = useState(false);
   const failed = error !== undefined;
   const ink = disabled ? 'textDisabled' : 'textPrimary';
   return (
     <View style={styles.field}>
-      <Text variant="subhead" color={ink} aria-hidden>
+      <Text variant="subhead" color={ink}>
         {label}
       </Text>
       <TextInput
-        accessibilityLabel={failed ? `${label}, ${error}` : label}
-        accessibilityHint={failed ? undefined : helper}
-        accessibilityState={{ disabled }}
+        accessibilityLabel={label}
         editable={!disabled}
         value={value}
         onChangeText={onChangeText}
@@ -65,7 +55,7 @@ export const TextField = ({
         {...input}
         {...kindProps[kind]}
         style={[
-          floored('body', fontScale),
+          textStyles.body,
           styles.box,
           {
             color: colors[ink],
@@ -79,14 +69,14 @@ export const TextField = ({
         ]}
       />
       {failed ? (
-        <View style={styles.below} aria-hidden>
+        <View style={styles.below}>
           <Icon icon={OctagonX} size={20} color="failed" />
           <Text variant="subhead" style={styles.message}>
             {error}
           </Text>
         </View>
       ) : helper !== undefined ? (
-        <Text variant="footnote" color="textSecondary" aria-hidden>
+        <Text variant="footnote" color="textSecondary">
           {helper}
         </Text>
       ) : null}

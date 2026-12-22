@@ -1,10 +1,8 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
-import { Duration, Option } from 'effect';
+import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { parameters } from '../../client/parameters';
-import { useAnnounce } from '../../design/announce';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
@@ -17,7 +15,7 @@ import { AgentsSection } from '../agents/parts';
 import { agentsView, refreshAgents } from '../agents/view';
 import { Replace } from '../replace';
 
-import { refreshingText, signInAgainLabel } from '../request-state/messages';
+import { signInAgainLabel } from '../request-state/messages';
 import { FailureNotice } from '../request-state/request-view';
 import { openPrompt, sessionView } from '../session';
 import {
@@ -48,15 +46,6 @@ export default function Workspace() {
   const { signingOut, onSignOut } = useSignOut();
 
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const loading =
-    view?.status === 'ready' && Option.isNone(view.copy) && Option.isNone(view.failure);
-  const refreshing = view?.status === 'ready' && Option.isSome(view.copy) && view.refreshing;
-  // Loading, or a refresh over the dated list, is spoken once it has lasted the announce delay.
-  useAnnounce(
-    loading ? loadingWorkspacesText : refreshing ? refreshingText : undefined,
-    Duration.toMillis(parameters.announceDelay),
-  );
-
   if (!AsyncResult.isSuccess(session)) return null;
   const signedIn = session.value;
   if (signedIn.status === 'none') return <Replace to="Setup" />;

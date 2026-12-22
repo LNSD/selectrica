@@ -303,8 +303,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       next step, which opens the prompt again; live updates stay stopped as signed out; and further signals
       for the same credential raise no new prompt until the user taps "sign in again".
     - **Constraint on the sign-in feature**, which owns the prompt and its content: it keeps the current screen and
-      its input in place while the user signs in; while the prompt is open, focus moves into it and the screen
-      behind it is hidden from the screen reader; when it closes, focus returns to the screen.
+      its input in place while the user signs in.
 14. **The last failure is kept for diagnostics**. The client keeps one record, replaced
     by each failure of a request or of the live connection: its kind, the time, the server's address, and the
     status the server answered, or "none". It never holds the credential or reply content. The diagnostics view
@@ -530,9 +529,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     says what failed, the next step and, where the user entered something, whether it was kept; a failure
     with no next step says that none applies. Each try again and sign in again is one tap on a control no
     smaller than the platform's minimum touch target. A failure shows within the screen and leaves its
-    ordinary way back working. The screen reader announces a failure, a change of live-connection state
-    and the end of a list when they appear, and a loading state or a user's refresh once it has lasted the
-    announce delay (PAR-009).
+    ordinary way back working. A loading state or a user's refresh shows its text once it has lasted the
+    loading text delay (PAR-009).
 
 ### Testing and proof
 
@@ -1084,7 +1082,7 @@ is a starting value, to be tuned on a device.
 | PAR-006 | Ping interval, foreground only | 15 s | With PAR-007, notices a dead connection within 20 s, so PAR-010 holds with no signal | FR-045, SC-005 |
 | PAR-007 | Pong limit | 5 s | A pong missing for 5 s means a dead path | FR-045, SC-005 |
 | PAR-008 | Pause delay before "paused" shows | 2 s | Long enough for one reconnect on a network switch | FR-068, FR-043 |
-| PAR-009 | Announce delay for a loading state or a refresh | 1 s | Independent of the live pause delay in PAR-008 | NFR-003 |
+| PAR-009 | Loading text delay: before a loading state or a refresh shows its text | 1 s | Independent of the live pause delay in PAR-008 | prd-007 Refresh and recover |
 | PAR-010 | Live updates resume, from a working connection: the guaranteed bound, with no device signal | 30 s | Counted, as SC-005 counts, from the moment the phone has a working connection again, and holding when the first dial succeeds: 15 + 5 to notice the drop, 1.2 s of back-off with jitter, then up to 8 s to connect, 29.2 s. A return after a minute in the background, SC-005's second case, takes the wall-clock path of decision 23: the client dials at once and shows running within 8 s (PAR-004) once the dial succeeds. A return within PAR-012 through the immediate ping that gets no `pong`: 5 + 1.2 + 8 = 14.2 s. A first dial that fails means the server did not accept the connection in time; the back-off continues, and no limit bounds that. With a signal, a few seconds are expected; that is not a second limit | SC-005 |
 | PAR-011 | Live buffer high-water mark | **Pending** (DEF-006): set by the first build that adds the live connection, from the size of the frames it records | No source states the frame sizes | FR-045 |
 | PAR-012 | Grace period in the background before the connection closes | 30 s | A picker, a share sheet or a browser sign-in costs one ping, not a redial; a longer stay costs what closing costs | FR-042, FR-048 |
@@ -1123,7 +1121,7 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   is not yet recorded.
 - **Every return from the background shows connecting, then running.** A short trip costs one ping; after more
   than PAR-012, the return costs a redial, and the feature for the data kept on the phone decides what is refreshed
-  then. Either way the screen reader makes two announcements per return, "connecting" then "running".
+  then.
 - **Known limit: an authenticating proxy loops the sign-in prompt.** A self-hosted server behind a proxy that asks
   for its own credentials (`WWW-Authenticate: Basic`) answers 401 with a body that cannot be read, which decision 11
   tells as signed out. After each sign-in, the failed reads run again (decision 13) and meet a fresh 401 for the new

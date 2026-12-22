@@ -1,5 +1,4 @@
 import { fireEvent, screen } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
 import { describe, expect, test, vi } from 'vitest';
 import { LiveIndication } from '../../src/app/request-state/live-indication';
 import type { LiveState } from '../../src/client/live';
@@ -17,15 +16,6 @@ describe('the live-connection indication', () => {
   test('tells connecting in text', async () => {
     await renderLive({ state: 'connecting' });
     expect(screen.getByText('Live updates: connecting…')).toBeOnTheScreen();
-  });
-
-  test('announces the paused state to the screen reader (NFR-003)', async () => {
-    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
-    await renderLive({ state: 'paused' });
-    await vi.waitFor(() =>
-      expect(announce).toHaveBeenCalledWith('Live updates: paused. Reconnecting…'),
-    );
-    announce.mockRestore();
   });
 
   test('tells each running state in text', async () => {

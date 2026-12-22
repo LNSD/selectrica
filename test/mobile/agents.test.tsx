@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
+import { act, cleanup, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { parameters } from '../../src/client/parameters';
 import {
@@ -51,7 +50,13 @@ const restart = async () => {
 /** Lets a failed attempt's repeats run out, as their delays pass. */
 const repeatsPass = () => act(() => vi.advanceTimersByTimeAsync(5_000));
 const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
-const row = (name: string) => screen.findByLabelText(name);
+/** Waits until the agent's row shows `status`, and returns the row. */
+const row = (name: string, status: string) =>
+  waitFor(() => {
+    const shown = screen.getByTestId(`agent ${name}`);
+    expect(within(shown).getByText(status)).toBeOnTheScreen();
+    return shown;
+  });
 
 afterEach(async () => {
   await cleanup();
@@ -76,12 +81,12 @@ describe('the agents of the chosen workspace', () => {
       agent('Sage', { status: 'dreaming' }),
     );
     await start();
-    expect(await row('Builder, Working')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Critic, Idle')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Scout, Blocked')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Verifier, Failed')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Lens, Offline')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Sage, Unknown')).toBeOnTheScreen();
+    expect(await row('Builder', 'Working')).toBeOnTheScreen();
+    expect(await row('Critic', 'Idle')).toBeOnTheScreen();
+    expect(await row('Scout', 'Blocked')).toBeOnTheScreen();
+    expect(await row('Verifier', 'Failed')).toBeOnTheScreen();
+    expect(await row('Lens', 'Offline')).toBeOnTheScreen();
+    expect(await row('Sage', 'Unknown')).toBeOnTheScreen();
     expect(
       screen.getByText(
         '6 agents · 1 working · 1 idle · 1 failed · 1 offline · 1 blocked · 1 unknown',
@@ -92,40 +97,40 @@ describe('the agents of the chosen workspace', () => {
   test('reopen offline with the same agents and when they loaded', async () => {
     agents(agent('Builder'));
     await start();
-    await row('Builder, Idle');
+    await row('Builder', 'Idle');
 
     stub.offline = true;
     await restart();
-    expect(await row('Builder, Idle')).toBeOnTheScreen();
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
   });
 
   test('are replaced by a refresh by hand, its control visible beside the load time', async () => {
     agents(agent('Builder'));
     await start();
-    await row('Builder, Idle');
+    await row('Builder', 'Idle');
 
     agents(agent('Builder', { status: 'working' }));
     await press('Refresh agents');
-    expect(await row('Builder, Working')).toBeOnTheScreen();
+    expect(await row('Builder', 'Working')).toBeOnTheScreen();
   });
 
   test('are replaced on the next start', async () => {
     agents(agent('Builder'));
     await start();
-    await row('Builder, Idle');
+    await row('Builder', 'Idle');
 
     agents(agent('Critic'));
     await restart();
-    expect(await row('Critic, Idle')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Builder, Idle')).not.toBeOnTheScreen();
+    expect(await row('Critic', 'Idle')).toBeOnTheScreen();
+    expect(screen.queryByTestId('agent Builder')).not.toBeOnTheScreen();
   });
 
   test('show a placeholder for an entry that does not decode, and the others', async () => {
     agents(agent('Builder'), { id: 7 }, agent('Critic'));
     await start();
-    expect(await row('Builder, Idle')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Critic, Idle')).toBeOnTheScreen();
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
+    expect(await row('Critic', 'Idle')).toBeOnTheScreen();
     expect(screen.getByText('This item could not be shown.')).toBeOnTheScreen();
   });
 
@@ -160,7 +165,7 @@ describe('without a copy', () => {
 
     agents(agent('Builder'));
     await press('Try again');
-    expect(await row('Builder, Idle')).toBeOnTheScreen();
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
   });
 });
 
@@ -168,25 +173,25 @@ describe('a failed refresh', () => {
   test('keeps the agents, marks them stale with what happened, and a success clears it', async () => {
     agents(agent('Builder'));
     await start();
-    await row('Builder, Idle');
+    await row('Builder', 'Idle');
 
     stub.agents = (request) => transportFailure(request);
     await press('Refresh agents');
     await repeatsPass();
     expect(await screen.findByText('These agents may be out of date.')).toBeOnTheScreen();
     expect(screen.getByText(/The server cannot be reached\./)).toBeOnTheScreen();
-    expect(screen.getByLabelText('Builder, Idle')).toBeOnTheScreen();
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
 
     agents(agent('Builder', { status: 'working' }));
     await press('Try again');
-    expect(await row('Builder, Working')).toBeOnTheScreen();
+    expect(await row('Builder', 'Working')).toBeOnTheScreen();
     expect(screen.queryByText('These agents may be out of date.')).not.toBeOnTheScreen();
   });
 
   test('of both lists shows one notice and one try again on the workspace screen', async () => {
     agents(agent('Builder'));
     await start();
-    await row('Builder, Idle');
+    await row('Builder', 'Idle');
 
     stub.offline = true;
     await press('Refresh agents');
@@ -196,42 +201,16 @@ describe('a failed refresh', () => {
     expect(screen.queryByText('The server cannot be reached.')).not.toBeOnTheScreen();
   });
 
-  test('is spoken once on Android, as the notice reads', async () => {
-    agents(agent('Builder'));
-    await start();
-    await row('Builder, Idle');
-    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
-
-    stub.offline = true;
-    await press('Refresh agents');
-    await repeatsPass();
-    await screen.findByText('These agents may be out of date.');
-
-    const stale = announce.mock.calls.filter(([text]) =>
-      text.startsWith('These agents may be out of date.'),
-    );
-    expect(stale).toEqual(
-      Platform.OS === 'android'
-        ? [
-            [
-              'These agents may be out of date. The server cannot be reached. Check your connection, then try again.',
-            ],
-          ]
-        : [],
-    );
-    announce.mockRestore();
-  });
-
   test('that times out offers to try again, never to sign in', async () => {
     agents(agent('Builder'));
     await start();
-    await row('Builder, Idle');
+    await row('Builder', 'Idle');
 
     stub.agents = () => Effect.never;
     await press('Refresh agents');
     await act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(parameters.waitLimit)));
     expect(await screen.findByText(/The server took too long to answer\./)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();
-    expect(screen.getByLabelText('Builder, Idle')).toBeOnTheScreen();
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
   });
 });

@@ -1,9 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
-import { Duration, Option } from 'effect';
+import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { StyleSheet, View } from 'react-native';
-import { parameters } from '../../client/parameters';
-import { useAnnounce } from '../../design/announce';
 import { Waiting } from '../../design/busy';
 import { DatedLine } from '../../design/dated-line';
 import { RefreshButton } from '../../design/icon-button';
@@ -16,7 +14,6 @@ import { refreshingText, unreadableItemText } from '../request-state/messages';
 import { FailureNotice } from '../request-state/request-view';
 import { loadedText } from '../workspace/messages';
 import {
-  agentName,
   loadingAgentsText,
   noAgents,
   notLoadedText,
@@ -37,14 +34,13 @@ const summary = (words: ReadonlyArray<AgentStatus>) =>
     ),
   );
 
-/** One agent: its name, then its status as a symbol and a word, read as one element. */
+/** One agent: its name, then its status as a symbol and a word. */
 const AgentRow = ({ agent }: { readonly agent: Kept }) => {
   const { colors } = useTheme();
   const word = agentWord(agent);
   return (
     <View
-      accessible
-      accessibilityLabel={agentName(agent.name, agentStatus[word].word)}
+      testID={`agent ${agent.name}`}
       style={[styles.row, { borderBottomColor: colors.separator }]}
     >
       <Text variant="headline">{agent.name}</Text>
@@ -70,16 +66,6 @@ export const AgentsSection = ({
   const result = useAtomValue(agentsView);
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
   const ready = view?.status === 'ready' ? view : undefined;
-  const loading =
-    ready !== undefined &&
-    Option.isNone(ready.copy) &&
-    Option.isNone(ready.failure) &&
-    ready.refreshing;
-  const refreshing = ready !== undefined && Option.isSome(ready.copy) && ready.refreshing;
-  useAnnounce(
-    loading ? loadingAgentsText : refreshing ? refreshingText : undefined,
-    Duration.toMillis(parameters.announceDelay),
-  );
   if (ready === undefined) return null;
 
   const body = Option.match(ready.copy, {
@@ -108,12 +94,7 @@ export const AgentsSection = ({
               taskText={refreshingText}
             />
           </View>
-          <RefreshButton
-            name={refreshAgentsName}
-            onPress={onRefresh}
-            busy={ready.refreshing}
-            taskText={refreshingText}
-          />
+          <RefreshButton name={refreshAgentsName} onPress={onRefresh} busy={ready.refreshing} />
         </View>
         {Option.match(ready.failure, {
           onNone: () => null,

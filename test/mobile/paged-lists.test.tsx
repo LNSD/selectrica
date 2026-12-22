@@ -1,13 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
-import { Duration, Effect } from 'effect';
+import { Effect } from 'effect';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Text } from 'react-native';
+import { Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PagedFlatList } from '../../src/app/request-state/paged-list';
 import { pagedList } from '../../src/app/request-state/paging-atoms';
 import type { Pager } from '../../src/client/paging';
-import { parameters } from '../../src/client/parameters';
 import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
 import { cursorPager, type Item, offsetPager } from './fixtures/paging-styles';
@@ -144,63 +143,6 @@ describe('a long list', () => {
     },
   );
 
-  test('moves focus to the loading line at its end after try again (L-07)', async () => {
-    //* Given
-    let failed = false;
-    stub.answer = (request) => {
-      const index = Number(param(request, 'offset') ?? 0) / 3;
-      if (index === 0) return json(200, { items: items(0, 3) });
-      if (!failed) {
-        failed = true;
-        return tooMany();
-      }
-      return Effect.never;
-    };
-    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
-    await open('offset');
-    await screen.findByText('Item 0');
-    await scrollToEnd();
-    await screen.findByText('The server refused: too many requests.');
-
-    //* When
-    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
-
-    //* Then
-    expect(await screen.findByLabelText('Loading more…')).toBeOnTheScreen();
-    expect(focus).toHaveBeenCalledTimes(1);
-    expect(focus.mock.calls[0]?.[0]).toHaveProperty('props.accessibilityLabel', 'Loading more…');
-    expect(focus.mock.calls[0]?.[1]).toBe('focus');
-  });
-
-  test('moves focus once, not again when a later part loads (L-07)', async () => {
-    //* Given
-    let failed = false;
-    stub.answer = (request) => {
-      const index = Number(param(request, 'offset') ?? 0) / 3;
-      if (index === 0) return json(200, { items: items(0, 3) });
-      if (index === 1 && !failed) {
-        failed = true;
-        return tooMany();
-      }
-      if (index === 1) return json(200, { items: items(3, 6) });
-      return Effect.never;
-    };
-    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
-    await open('offset');
-    await screen.findByText('Item 0');
-    await scrollToEnd();
-    await screen.findByText('The server refused: too many requests.');
-    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByText('Item 5');
-
-    //* When
-    await scrollToEnd();
-
-    //* Then
-    expect(await screen.findByLabelText('Loading more…')).toBeOnTheScreen();
-    expect(focus).toHaveBeenCalledTimes(1);
-  });
-
   test('paged by offset shows no item twice when the items shift between parts', async () => {
     // An item added at the start shifts the second part by one, so it repeats item 2.
     stub.answer = (request) => {
@@ -304,29 +246,6 @@ describe('a long list', () => {
     expect(await screen.findByText('Item 0')).toBeOnTheScreen();
     expect(screen.queryByText('Item 5')).not.toBeOnTheScreen();
     expect(refreshing()).toBe(false);
-  });
-
-  test('announces that more is loading and that the end is reached', async () => {
-    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
-    let release = () => {};
-    stub.answer = (request) => {
-      const offset = Number(param(request, 'offset'));
-      return offset === 0
-        ? json(200, { items: items(0, 3) })
-        : Effect.callback<Response>((resume) => {
-            release = () => resume(Effect.succeed(json(200, { items: items(3, 4) })));
-          });
-    };
-    await open('offset');
-    expect(await screen.findByText('Item 0')).toBeOnTheScreen();
-    await scrollToEnd();
-    await act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(parameters.announceDelay)));
-    expect(announce).toHaveBeenCalledWith('Loading more…');
-
-    await act(async () => release());
-    expect(await screen.findByText('That is everything.')).toBeOnTheScreen();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(announce).toHaveBeenCalledWith('That is everything.');
   });
 
   test('with no items, shows loading, then its failure once, then that it is empty', async () => {

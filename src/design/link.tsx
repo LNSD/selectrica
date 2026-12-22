@@ -5,7 +5,7 @@ import { ExternalLink } from './icons';
 import { radius, space } from './space';
 import { Text } from './text';
 
-/** A link that opens outside the app: underlined Label, a trailing `external-link`, and a name that says so. */
+/** A link that opens outside the app: underlined Label and a trailing `external-link`. */
 export const Link = ({
   label,
   onPress,
@@ -13,15 +13,9 @@ export const Link = ({
   readonly label: string;
   readonly onPress: () => void;
 }) => (
-  <Control
-    role="link"
-    name={`${label}, opens outside the app`}
-    onPress={onPress}
-    radius={radius.control}
-    style={styles.box}
-  >
+  <Control role="link" name={label} onPress={onPress} radius={radius.control} style={styles.box}>
     <View style={styles.line}>
-      <Text variant="label" style={styles.underline} aria-hidden>
+      <Text variant="label" style={styles.underline}>
         {label}
       </Text>
       <Icon icon={ExternalLink} size={16} color="textPrimary" />

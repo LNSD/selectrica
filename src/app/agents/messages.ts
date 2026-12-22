@@ -15,9 +15,6 @@ export const noAgents = {
 /** A refresh failed over a dated copy: the copy stays and is marked as possibly out of date. */
 export const staleTitle = 'These agents may be out of date.';
 
-/** An agent row's spoken name: the agent, then its status in words. */
-export const agentName = (name: string, word: string) => `${name}, ${word}`;
-
 /** How many agents, then how many show each status word that any shows: "5 agents · 2 working · 1 offline". */
 export const summaryText = (
   total: number,

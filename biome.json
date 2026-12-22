@@ -64,17 +64,17 @@
                   {
                     "group": ["react-native"],
                     "importNamePattern": "Text",
-                    "message": "Draw text with Text from src/design/text: it scales with the phone's text size and takes its colour from the theme."
+                    "message": "Draw text with Text from src/design/text: it takes its type style and its colour from the theme."
                   },
                   {
                     "group": ["react-native"],
                     "importNamePattern": "Pressable|Touchable[A-Za-z]*",
-                    "message": "Use a src/design/ control (Button, Link, IconButton or a row): each requires an accessible name and keeps a 48 target."
+                    "message": "Use a src/design/ control (Button, Link, IconButton or a row): each requires a name and keeps a 48 target."
                   },
                   {
                     "group": ["react-native"],
                     "importNamePattern": "TextInput",
-                    "message": "Use TextField from src/design/text-field: it carries its label and error to the screen reader."
+                    "message": "Use TextField from src/design/text-field: it draws its label, helper and error."
                   }
                 ]
               }
@@ -166,17 +166,17 @@
                   {
                     "group": ["react-native"],
                     "importNamePattern": "Text",
-                    "message": "Draw text with Text from src/design/text: it scales with the phone's text size and takes its colour from the theme."
+                    "message": "Draw text with Text from src/design/text: it takes its type style and its colour from the theme."
                   },
                   {
                     "group": ["react-native"],
                     "importNamePattern": "Pressable|Touchable[A-Za-z]*",
-                    "message": "Use a src/design/ control (Button, Link, IconButton or a row): each requires an accessible name and keeps a 48 target."
+                    "message": "Use a src/design/ control (Button, Link, IconButton or a row): each requires a name and keeps a 48 target."
                   },
                   {
                     "group": ["react-native"],
                     "importNamePattern": "TextInput",
-                    "message": "Use TextField from src/design/text-field: it carries its label and error to the screen reader."
+                    "message": "Use TextField from src/design/text-field: it draws its label, helper and error."
                   },
                   {
                     "group": ["**/app/**", "@/app/**"],

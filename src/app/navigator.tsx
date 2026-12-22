@@ -58,8 +58,7 @@ const screenOptions = ({
 }): NativeStackNavigationOptions => ({
   headerStyle: { backgroundColor: design.colors.background },
   headerTintColor: design.colors.textPrimary,
-  // The title is the design system's Headline, so it grows with the phone's text size (adr-016 decision 5); the
-  // native header would draw it at a fixed size.
+  // The title is the design system's Headline (adr-016 decision 5).
   headerTitle: ({ children }) => (
     <Text variant="headline" role="heading">
       {children}
@@ -67,8 +66,6 @@ const screenOptions = ({
   ),
   headerShadowVisible: false,
   contentStyle: { backgroundColor: design.colors.background },
-  // Under reduced motion, moving between screens is a cross-fade (adr-016 decision 12).
-  animation: design.reduceMotion ? 'fade' : 'default',
 });
 
 const inDevelopment = () => __DEV__;
@@ -144,8 +141,7 @@ export const linking = {
 
 /** React Navigation's theme from the design system's: its colours for what the navigator draws itself. */
 const navigationTheme = (design: Theme): NavigationTheme => {
-  const dark = design.mode === 'D' || design.mode === 'DH';
-  const base = dark ? DarkTheme : DefaultTheme;
+  const base = design.mode === 'D' ? DarkTheme : DefaultTheme;
   return {
     ...base,
     colors: {

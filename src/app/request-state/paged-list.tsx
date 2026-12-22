@@ -1,17 +1,8 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
-import { Duration, Option } from 'effect';
+import { Option } from 'effect';
 import { type ReactElement, useEffect, useRef } from 'react';
-import {
-  AccessibilityInfo,
-  FlatList,
-  type HostInstance,
-  RefreshControl,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { isRefreshing, type ListEnd, refreshOverItems } from '../../client/paging';
-import { parameters } from '../../client/parameters';
-import { useAnnounce } from '../../design/announce';
 import { Waiting } from '../../design/busy';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
@@ -37,18 +28,6 @@ const ListEndView = <Next,>({
 }) => {
   const loading = end._tag === 'Loading' ? (empty ? loadingText : loadingMoreText) : undefined;
   const complete = end._tag === 'Complete' ? (empty ? emptyText : listEndText) : undefined;
-  useAnnounce(loading, Duration.toMillis(parameters.announceDelay));
-  useAnnounce(complete);
-  // A try again at the list end replaces its control with the loading line, so focus moves there, not to the top of
-  // the screen (adr-016 decision 11).
-  const retried = useRef(false);
-  const loadingLine = useRef<HostInstance>(null);
-  useEffect(() => {
-    if (end._tag !== 'Loading' || !retried.current) return;
-    retried.current = false;
-    if (loadingLine.current !== null)
-      AccessibilityInfo.sendAccessibilityEvent(loadingLine.current, 'focus');
-  }, [end._tag]);
   switch (end._tag) {
     case 'More':
       return null;
@@ -56,16 +35,13 @@ const ListEndView = <Next,>({
       return (
         <FailureNotice
           failure={end.failure}
-          onTryAgain={() => {
-            retried.current = true;
-            onTryAgain();
-          }}
+          onTryAgain={onTryAgain}
           onSignInAgain={onSignInAgain}
         />
       );
     case 'Loading':
       return (
-        <View ref={loadingLine} accessible accessibilityLabel={loading} style={styles.end}>
+        <View style={styles.end}>
           <Waiting mode={empty ? 'area' : 'line'} text={loading ?? loadingMoreText} />
         </View>
       );
