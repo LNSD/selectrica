@@ -1414,7 +1414,8 @@ _android-target ACTION SERIAL="":
     # never stopped, a physical device is never wiped, and stop only kills the emulator whose
     # PID this worktree recorded.
     #
-    # An emulator boots from a fresh copy of the user's clean baseline, and stop deletes the copy.
+    # An emulator boots from a fresh copy of the user's clean baseline. The daemon places the copy
+    # and deletes it when the lease ends.
     set -euo pipefail
     # The daemon knows a worktree by its real path.
     cd -P .
@@ -1450,7 +1451,7 @@ _android-target ACTION SERIAL="":
 
     # Every adb call below runs through this. The first one may start the shared ADB server, which outlives
     # this command and would keep the client's channel and the locks it inherits: close them all.
-    timeout() { command timeout "$@" 3>&- 6>&- 7>&- 8>&- 9>&-; }
+    timeout() { command timeout "$@" 3>&- 6>&- 8>&- 9>&-; }
 
     # The ADB state of one serial: device, unauthorized, offline, or absent.
     adb_state() {
@@ -1471,7 +1472,7 @@ _android-target ACTION SERIAL="":
     # Asks for something this start cannot go on without.
     must_ask() {
       ask "$@" || die "the client of this start is gone"
-      [[ "$answer" == ok ]] || die "this emulator has no lease any more"
+      [[ "$answer" == ok || "$answer" == "ok "* ]] || die "this emulator has no lease any more"
     }
 
     is_alive() { [[ -n "$1" ]] && kill -0 "$1" 2>/dev/null; }
@@ -1566,13 +1567,12 @@ _android-target ACTION SERIAL="":
       ends_within "$pid" 5
     }
 
-    # Stops what this worktree owns, deletes its AVD copy and forgets the target. Safe to repeat.
+    # Stops what this worktree owns and forgets the target. Safe to repeat.
     # It fails, and keeps the target, when the emulator cannot be stopped.
     stop_target() {
       local pid
       if ! load_target; then
-        # A start that was cut short can leave a copy that no target names.
-        discard_avd || return 1
+        : # A start that was cut short can leave ports that no target names.
       elif [[ "$ANDROID_TARGET_KIND" == device ]]; then
         echo "released device $ANDROID_SERIAL; it keeps running and keeps its data"
       else
@@ -1581,10 +1581,18 @@ _android-target ACTION SERIAL="":
           stop_emulator "$pid" || return 1
           echo "stopped emulator $ANDROID_SERIAL (pid $pid)"
         fi
-        discard_avd || return 1
       fi
       release_ports
       rm -f "$TARGET_ENV" "$RENDERER_ENV"
+    }
+
+    # Has the AVD of this worktree deleted, whose emulator is gone. The client says why when it is kept.
+    discard_avd() {
+      if ! ask discard-avd; then
+        echo "the AVD in $AVD_HOME stays until the next start" >&2
+        return 0
+      fi
+      [[ "$answer" == ok ]]
     }
 
     write_target() {
@@ -1697,7 +1705,7 @@ _android-target ACTION SERIAL="":
           echo "$pid $status" >"$ended"
         ' emulator-shell "$LOG_DIR/emulator.log" "$RUN_DIR/emulator.exit" \
           env "${gpu_env[@]}" emulator -avd "$AVD_NAME" -port "$port" "${EMULATOR_FLAGS[@]}" -gpu "$gpu_flag" "$@" \
-          2>/dev/null </dev/null 3>&- 6>&- 7>&- 8>&-
+          2>/dev/null </dev/null 3>&- 6>&- 8>&-
       )
       write_target "emulator-$port" emulator "$port" "$launched" "$metro"
       hold_slot "$slot" "$launched"
@@ -1783,8 +1791,8 @@ _android-target ACTION SERIAL="":
     }
 
     start_emulator() {
-      local port metro images image relative package slot boots=1 moves=0 pid="" avd_source built_renderer boot_flags started
-      local gpu_mode gpu_fallback gpu_failure="" renderer boot_kind="" black_screen=""
+      local port metro images image relative package slot boots=1 moves=0 pid="" avd_place avd_reason SNAPSHOT built_renderer boot_flags started
+      local gpu_mode gpu_fallback gpu_failure="" renderer reason boot_kind="" black_screen=""
       case "$GPU_REQUESTED" in
       software | host | auto) ;;
       *) die "ANDROID_GPU must be software, host or auto, not '$GPU_REQUESTED'" ;;
@@ -1824,17 +1832,16 @@ _android-target ACTION SERIAL="":
       # Building may have to be repeated in software. Both builds share this limit.
       local baseline_limit=$((SECONDS + BOOT_TIMEOUT + 180))
       phase boot "$(phase_text "baseline, renderer $gpu_mode")"
-      if ! ensure_baseline "$baseline_limit" && [[ -n "$gpu_failure" ]]; then
-        use_software "$gpu_failure"
-        ensure_baseline "$baseline_limit" || true
-      fi
 
       while true; do
         started=$SECONDS
-        place_fresh_avd
-        # Only the first attempt trusts the snapshot.
+        place_avd
+        if [[ "$avd_place" == build ]]; then
+          build_baseline
+          continue
+        fi
         boot_flags=(-no-snapshot-load)
-        if [[ "$boots" == 1 && "$avd_source" == baseline ]]; then boot_flags=(-snapshot "$SNAPSHOT"); fi
+        if [[ "$avd_place" == restore ]]; then boot_flags=(-snapshot "$SNAPSHOT"); fi
         launch_emulator "${boot_flags[@]}"
         phase boot "$(phase_text "attempt $boots, renderer $gpu_mode${gpu_fallback:+, fallback: $gpu_fallback}")"
         # android-trial reads when a boot starts and ends from this line and "is booted" below.
@@ -1842,15 +1849,17 @@ _android-target ACTION SERIAL="":
         if wait_until_ready "emulator-$port" "$pid" $((SECONDS + BOOT_TIMEOUT)) 3 && screen_works; then
           write_renderer
           renderer=$(describe_renderer)
+          reason=""
+          if [[ "$boot_kind" == cold ]]; then reason=$(cold_boot_reason); fi
           # From here on the lease is this worktree's, whatever happens to this command.
-          must_ask ready
+          must_ask ready "$boot_kind"$'\t'"$reason"$'\t'"$(just _android-gpu read "$LOG_DIR/emulator.log")"
+          if [[ "$answer" == "ok "* ]]; then say "${answer#ok }"; fi
           phase execution "$(phase_text "$boot_kind boot, $renderer")"
           echo "$renderer"
           if [[ "$boot_kind" == snapshot ]]; then
-            check_restored_renderer
             say "emulator-$port is booted from the baseline snapshot, ready in $((SECONDS - started))s"
           else
-            say "emulator-$port is booted cold, ready in $((SECONDS - started))s: $(cold_boot_reason "$boots")"
+            say "emulator-$port is booted cold, ready in $((SECONDS - started))s: $reason"
           fi
           return 0
         fi
@@ -1948,7 +1957,8 @@ _android-target ACTION SERIAL="":
         load_target && [[ "${ANDROID_TARGET_OWNER:-}" == "$ANDROID_LOOP_OWNER" ]] || exit 0
       fi
       if [[ ! -f "$TARGET_ENV" ]]; then
-        stop_target || die "an emulator that target.env does not name still runs" "stop that process, then: just android-stop"
+        stop_target
+        discard_avd || die "the AVD of this worktree is kept" "stop what uses it, then: just android-stop"
         ask released || true
         echo "this worktree has no target"
         exit 0
@@ -1956,6 +1966,9 @@ _android-target ACTION SERIAL="":
       # A journey must not go on against a port that another worktree can get next.
       if ask end-runs && [[ "$answer" != ok ]]; then die "a run still uses $ANDROID_SERIAL; it keeps running" "run: just android-diagnostics"; fi
       stop_target || die "$ANDROID_SERIAL is still running; its AVD is kept and its place stays taken" "run: just android-stop again"
+      if [[ "$ANDROID_TARGET_KIND" == emulator ]]; then
+        discard_avd || die "$ANDROID_SERIAL is stopped, and its AVD is kept" "stop what uses it, then: just android-stop"
+      fi
       ask released || true
       ;;
     *) die "unknown action $ACTION" ;;

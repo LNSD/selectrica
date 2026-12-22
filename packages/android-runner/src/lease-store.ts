@@ -2,7 +2,7 @@
 import { Schema } from 'effect';
 import { ProcessId } from './host-processes.ts';
 import { makeRecordStore } from './record-store.ts';
-import { Correlation, Uuid } from './runner-protocol.ts';
+import { BaselineFacts, Correlation, Renderer, Uuid } from './runner-protocol.ts';
 import { paths } from './runner-state.ts';
 
 /** Why a lease ends. */
@@ -27,6 +27,15 @@ export const LeaseRecord = Schema.Struct({
   /** The launcher that boots the emulator. It holds the slot until the emulator does. */
   launcher: ProcessId,
   emulator: Schema.optionalKey(Emulator),
+  /** The AVD the daemon placed in the worktree, or is placing. */
+  avd: Schema.optionalKey(
+    Schema.Struct({
+      facts: BaselineFacts,
+      source: Schema.Literals(['placing', 'building', 'baseline', 'new']),
+      /** The renderer whose baseline this start could not build. It does not try again. */
+      failed: Schema.optionalKey(Schema.Struct({ renderer: Renderer, reason: Schema.String })),
+    }),
+  ),
   bootMs: Schema.optionalKey(Schema.Int),
   /** Where each run under this lease left its evidence, the latest last. */
   runEvidence: Schema.optionalKey(Schema.Array(Schema.String)),

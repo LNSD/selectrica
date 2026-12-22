@@ -23,6 +23,7 @@ import {
 } from './android-phases.ts';
 import { runCommand, stopGroup } from './android-process.ts';
 import { readTarget } from './android-target.ts';
+import { discardAvd } from './avd-copy.ts';
 import { LOCK_ROOT } from './emulator-slots.ts';
 import { type HeldDevice, holdDevice, NoDevice, watchRun } from './hold-device.ts';
 import { makeLauncherChannel, noRetries, retriesLine } from './launcher-channel.ts';
@@ -182,6 +183,7 @@ export async function recordRequest(command: Command, launch: Launch) {
       );
     const evidence = (path: string) =>
       Result.isSuccess(runs) ? Effect.ignore(runs.success.evidence(path)) : Effect.void;
+    const discardOwn = Effect.asVoid(discardAvd(correlation.worktree));
     const channel = makeLauncherChannel(lease, countRetry, {
       command,
       hold: Effect.suspend(() => {
@@ -194,6 +196,10 @@ export async function recordRequest(command: Command, launch: Launch) {
       evidence,
       // Without a daemon no run has a turn that it could end.
       endRuns: Result.isSuccess(runs) ? runs.success.endRuns : Effect.void,
+      // The daemon deletes only what a lease placed. A leftover without one is this worktree's own to delete.
+      discardAvd: Result.isSuccess(runs)
+        ? runs.success.discardAvd.pipe(Effect.catchTag('TargetUnleased', () => discardOwn))
+        : discardOwn,
     });
     const runPromise = yield* FiberSet.makeRuntimePromise<never>();
     let answering: Fiber.Fiber<void> | undefined;

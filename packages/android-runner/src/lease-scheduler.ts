@@ -7,12 +7,15 @@ import { listLocks, slotHolder, withSlotsLocked, writeSlot } from './emulator-sl
 import {
   emulatorProcesses,
   identify,
+  isRunning,
   type ProcessId,
   pressureFields,
   usageOf,
+  worksIn,
   worktreeOf,
 } from './host-processes.ts';
 import { adopt, fieldsOf, filesOf, isLive, type Lease, toLease, update } from './lease.ts';
+import { makeLeaseAvds } from './lease-avds.ts';
 import { observe, release } from './lease-ending.ts';
 import { forgetLease, type LeaseRecord, loadLeases, saveLease } from './lease-store.ts';
 import { logNotSaved, type RecordNotSaved } from './record-store.ts';
@@ -27,7 +30,9 @@ import {
   type LeaseState,
   type Occupied,
   PROTOCOL_VERSION,
+  type PrepareAvd,
   type Queued,
+  type Ready,
 } from './runner-protocol.ts';
 import type { Settings } from './runner-settings.ts';
 
@@ -74,10 +79,19 @@ export const makeScheduler = (
     const leases = new Map<string, Lease>();
     const stoppingWorktrees = new Set<string>();
     const runs = makeDeviceRuns(poke);
+    const avds = yield* makeLeaseAvds;
     const serveFrom = Date.now() + (afterCrash ? REJOIN_MS : 0);
 
     const leaseOf = (matches: (record: LeaseRecord) => boolean) =>
       [...leases.values()].find(({ record }) => matches(record));
+
+    /** The lease a start boots under, while the launcher it was granted to works in its worktree. */
+    const startingLease = (request: Correlation) => {
+      const lease = leaseOf(({ requestId }) => requestId === request.requestId);
+      if (lease?.record.stage.name !== 'starting') return undefined;
+      const { launcher, worktree } = lease.record;
+      return isRunning(launcher) && worksIn(launcher, worktree) ? lease : undefined;
+    };
 
     const leave = (requestId: string) => {
       const index = waiting.findIndex(({ request }) => request.requestId === requestId);
@@ -117,6 +131,8 @@ export const makeScheduler = (
     /** What `observe` needs to end a lease. */
     const keeper = {
       census,
+      abandonAvd: avds.abandon,
+      endAvd: avds.end,
       inUse: ({ record: { leaseId } }: Lease) => runs.under(leaseId),
       forget: ({ record: { leaseId } }: Lease) => {
         leases.delete(leaseId);
@@ -178,7 +194,7 @@ export const makeScheduler = (
           return lease;
         }),
       ).pipe(
-        Effect.catchTag('SlotsBusy', () => Effect.succeed(undefined)),
+        Effect.catchTag('LockBusy', () => Effect.succeed(undefined)),
         // The caller keeps its place in line.
         Effect.catchTag('RecordNotSaved', (failure) => Effect.as(logNotSaved(failure), undefined)),
         Effect.catchTag('SlotNotWritten', ({ file, cause }) =>
@@ -282,6 +298,7 @@ export const makeScheduler = (
           }),
         );
       }
+      yield* avds.recover([...leases.values()]);
     });
 
     yield* recover;
@@ -375,22 +392,88 @@ export const makeScheduler = (
           return true;
         }).pipe(Effect.catchTag('RecordNotSaved', refuse)),
 
-      /** The emulator has booted: the lease now belongs to its owner. False when there is no such lease. */
-      ready: (request: Correlation) =>
+      /** Places an AVD for the next boot of a start. False when that start has no lease to boot under. */
+      prepareAvd: (
+        request: Correlation,
+        asked: PrepareAvd,
+        tell: Parameters<typeof avds.prepare>[2],
+      ) =>
+        Effect.gen(function* () {
+          const lease = startingLease(request);
+          if (!lease) return false;
+          yield* avds.prepare(lease, asked, tell);
+          return true;
+        }),
+
+      /** The launcher prepared a baseline and its emulator is gone. */
+      baselineBuilt: (
+        request: Correlation,
+        drawnWith: string,
+        tell: Parameters<typeof avds.built>[2],
+      ) =>
+        Effect.gen(function* () {
+          const lease = startingLease(request);
+          if (!lease) return false;
+          yield* avds.built(lease, drawnWith, tell);
+          return true;
+        }),
+
+      baselineFailed: (request: Correlation, reason: string) =>
+        Effect.gen(function* () {
+          const lease = startingLease(request);
+          if (!lease) return false;
+          yield* avds.failed(lease, reason);
+          return true;
+        }).pipe(Effect.catchTag('RecordNotSaved', refuse)),
+
+      /**
+       * Deletes the AVD that an `android-stop` leaves. Fails while an emulator uses it or a start needs it. False
+       * without a lease in that worktree: then there is nothing the daemon may delete.
+       */
+      discardAvd: ({ worktree }: Correlation) =>
+        Effect.gen(function* () {
+          const lease = leaseOf((record) => record.worktree === worktree);
+          if (!lease) return false;
+          if (lease.record.stage.name === 'starting') yield* avds.keep(lease, 'a start needs it');
+          if (isLive(lease)) yield* avds.keep(lease, 'its emulator still runs');
+          yield* avds.stopped(lease);
+          return true;
+        }),
+
+      /**
+       * The emulator has booted: the lease now belongs to its owner. Undefined when there is no such lease,
+       * otherwise what the user should know, if anything.
+       */
+      ready: (request: Correlation, report: Ready) =>
         Effect.gen(function* () {
           const lease = leaseOf(({ requestId }) => requestId === request.requestId);
-          if (!lease || lease.record.stage.name === 'releasing') return false;
+          if (!lease || lease.record.stage.name === 'releasing') return undefined;
           yield* adopt(lease);
           const { stage } = lease.record;
-          if (!isLive(lease)) return false;
-          if (stage.name !== 'starting') return stage.name === 'held';
+          if (!isLive(lease)) return undefined;
+          if (stage.name !== 'starting') return stage.name === 'held' ? {} : undefined;
           yield* update(lease, {
             stage: { name: 'held', ...(stage.owner ? { owner: stage.owner } : {}) },
           });
-          yield* Effect.logInfo('emulator ready').pipe(Effect.annotateLogs(fieldsOf(lease)));
+          const { boot, reason, drawnWith } = report;
+          const { avd } = lease.record;
+          yield* Effect.logInfo('emulator ready').pipe(
+            Effect.annotateLogs({
+              ...fieldsOf(lease),
+              boot,
+              ...(avd ? { renderer: avd.facts.renderer } : {}),
+              drawnWith,
+              ...(reason ? { coldReason: reason } : {}),
+            }),
+          );
+          const note = yield* avds.confirm(lease, report);
           yield* poke;
-          return true;
-        }).pipe(Effect.catchTag('RecordNotSaved', refuse)),
+          return note === undefined ? {} : { note };
+        }).pipe(
+          Effect.catchTag('RecordNotSaved', (failure) =>
+            Effect.as(logNotSaved(failure), undefined),
+          ),
+        ),
 
       /** The start ended. One that failed gives back its place in line or its lease. */
       startEnded: (request: Correlation, exitCode: number, bootMs: number) =>
@@ -440,7 +523,7 @@ export const makeScheduler = (
         })),
         leases: [...leases.values()].map((lease): LeaseState => {
           const { record } = lease;
-          const { stage, emulator } = record;
+          const { stage, emulator, avd } = record;
           const usage = (emulator && isLive(lease) && usageOf(emulator)) || lease.usage;
           return {
             ...correlationOf(record),
@@ -451,6 +534,7 @@ export const makeScheduler = (
             ...(stage.name === 'held' && stage.owner ? { ownerPid: stage.owner.pid } : {}),
             ...filesOf(record),
             runEvidence: record.runEvidence ?? [],
+            ...(avd ? { avd: `${avd.source} ${avd.facts.renderer}` } : {}),
             ...(record.bootMs === undefined ? {} : { bootMs: record.bootMs }),
             ...usage,
             unconfirmed: lease.stop?.unconfirmed ?? false,

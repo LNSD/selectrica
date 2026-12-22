@@ -3,11 +3,20 @@
 //
 //   The launcher sends                  It is answered
 //   acquire <launcher pid>              granted <slot>, once there is a place, or refused <exit code>
+//   avd <attempt> <renderer> <seconds> <cores> <image> <flags…>
+//                                       <place> <snapshot> <reason…>, once the daemon has placed an AVD for this
+//                                       boot (AvdPlaced in runner-protocol.ts says what each place is), or refused 1;
+//                                       <seconds> is how long this start can still wait for a baseline
+//   baseline-built <drawn with…>        ok, or refused 1: there is still no baseline, and the start goes on without
+//   baseline-failed <reason…>           ok
 //   booting <pid> <serial> <attempt>    ok, or refused <exit code>
-//   ready                               ok, or refused <exit code>: the emulator has no lease
+//   ready <boot><TAB><reason><TAB><drawn with>
+//                                       ok <note…>, or refused <exit code>: the emulator has no lease; <boot> is
+//                                       snapshot or cold, and <reason> says why it was cold
 //   retry <step> <attempt> <reason…>    ok; <step> is one of RETRIED, <reason> runs to the end of the line
 //   released                            ok; android-stop ended this worktree's target
 //   end-runs                            ok once no run uses this target, or refused 1; android-stop asks it first
+//   discard-avd                         ok once this worktree's AVD is deleted, or refused 1
 //   device                              granted <fresh|existing> <lease ID, or none for a physical device>, once
 //                                       the run has a target and its turn, or refused 1
 //   evidence <path>                     ok; the run leaves its files there
@@ -17,14 +26,17 @@
 import { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { Effect, type Result } from 'effect';
+import type { AvdUnavailable } from './avd-copy.ts';
+import { readFacts } from './baseline-facts.ts';
 import type { HeldDevice, NoDevice } from './hold-device.ts';
-import type { LeaseFailure, makeLeaseClient } from './lease-client.ts';
+import type { AvdRefused, LeaseFailure, makeLeaseClient } from './lease-client.ts';
 import type { RunFailure } from './run-client.ts';
 import { type DaemonUnavailable, explain } from './runner-client.ts';
 import {
   type Command,
   type Holder,
   openLines,
+  RENDERERS,
   RETRIED,
   type Retried,
   type RetryCounts,
@@ -65,8 +77,10 @@ function say(message: string, remedy?: string) {
   if (remedy) console.error(`  -> ${remedy}`);
 }
 
-function explainLease(failure: LeaseFailure) {
+function explainLease(failure: LeaseFailure | AvdRefused) {
   switch (failure._tag) {
+    case 'AvdRefused':
+      return say(failure.reason);
     case 'WaitLimitReached':
       return say(
         `no emulator capacity after waiting ${seconds(failure.waitedMs)}; held by ${describe(failure.holders)}`,
@@ -90,6 +104,13 @@ function explainLease(failure: LeaseFailure) {
       );
   }
 }
+
+/** One line, short enough for the daemon to take it. */
+const oneLine = (text: string) =>
+  text
+    .replaceAll(/\p{Cc}+/gu, ' ')
+    .trim()
+    .slice(0, 500);
 
 type LeaseClient = ReturnType<typeof makeLeaseClient>;
 
@@ -129,6 +150,27 @@ export const makeLauncherChannel = (
       return `granted ${slot}`;
     });
 
+  const prepareAvd = ([attempt, asked, left, cores, image, ...flags]: readonly string[]) =>
+    Effect.gen(function* () {
+      const renderer = RENDERERS.find((known) => known === asked);
+      if (!renderer) return 'refused 1';
+      const { prepareAvd: prepare } = yield* client;
+      const facts = yield* readFacts({
+        renderer,
+        cores: Number(cores),
+        image,
+        flags: flags.join(' '),
+      });
+      const wanted = { facts, attempt: Number(attempt), waitMs: Number(left) * 1000 };
+      const { place, snapshot, reason } = yield* prepare(
+        wanted,
+        Effect.sync(() =>
+          console.log('waiting for another worktree that builds or copies the baseline'),
+        ),
+      );
+      return `${place} ${snapshot} ${reason}`;
+    });
+
   const answer = (line: string) =>
     Effect.gen(function* () {
       const [verb, ...rest] = line.split(' ');
@@ -141,9 +183,24 @@ export const makeLauncherChannel = (
           yield* booting({ pid: Number(pid), serial, attempt: Number(attempt) });
           return 'ok';
         }
-        case 'ready':
-          yield* (yield* client).ready;
+        case 'avd':
+          return yield* prepareAvd(rest);
+        case 'baseline-built':
+          yield* (yield* client).baselineBuilt(oneLine(rest.join(' ')));
           return 'ok';
+        case 'baseline-failed':
+          yield* (yield* client).baselineFailed(oneLine(rest.join(' ')));
+          return 'ok';
+        case 'ready': {
+          const [boot, reason = '', drawnWith = ''] = rest.join(' ').split('\t');
+          const { ready } = yield* client;
+          const note = yield* ready({
+            boot: boot === 'snapshot' ? boot : 'cold',
+            ...(reason ? { reason: oneLine(reason) } : {}),
+            drawnWith: oneLine(drawnWith),
+          });
+          return note ? `ok ${note}` : 'ok';
+        }
         case 'retry': {
           const [step, attempt, ...reason] = rest;
           if (isRetried(step)) yield* countRetry(step, Number(attempt), reason.join(' '));
@@ -170,6 +227,15 @@ export const makeLauncherChannel = (
             Effect.as('ok'),
             Effect.catch(() => {
               console.error('android-stop: a run on this target did not end');
+              return Effect.succeed('refused 1');
+            }),
+          );
+        case 'discard-avd':
+          return yield* device.discardAvd.pipe(
+            Effect.as('ok'),
+            Effect.catch((failure) => {
+              const why = failure._tag === 'AvdUnavailable' ? `: ${failure.reason}` : '';
+              console.error(`android-stop: the AVD was not deleted${why}`);
               return Effect.succeed('refused 1');
             }),
           );
@@ -210,6 +276,7 @@ interface DeviceVerbs {
   readonly hold: Effect.Effect<HeldDevice, NoDevice>;
   readonly evidence: (path: string) => Effect.Effect<void>;
   readonly endRuns: Effect.Effect<void, RunFailure>;
+  readonly discardAvd: Effect.Effect<void, RunFailure | AvdUnavailable>;
 }
 
 export const noRetries = (): Record<Retried, number> => ({
