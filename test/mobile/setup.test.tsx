@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
+import { act, cleanup, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -47,6 +47,15 @@ const openSetup = () => renderApp({ initialUrl: '/', wrapper: withStub });
 
 const typeAddress = async (text: string) =>
   userEvent.type(await screen.findByLabelText('Server address'), text);
+
+/** Waits until step `index` of the check shows `name` and `state`, and returns the step. */
+const step = (index: number, name: string, state: string) =>
+  waitFor(() => {
+    const shown = screen.getByTestId(`step ${index}`);
+    expect(within(shown).getByText(name)).toBeOnTheScreen();
+    expect(within(shown).getByText(state)).toBeOnTheScreen();
+    return shown;
+  });
 
 const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis));
 
@@ -96,7 +105,7 @@ describe('first-run setup', () => {
 
     expect(await screen.findByText('https://multica.example.com')).toBeOnTheScreen();
     expect(screen.getByText('Multica v0.17.0')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Step 2 of 3, Connection security, Passed')).toBeOnTheScreen();
+    expect(await step(2, 'Connection security', 'Passed')).toBeOnTheScreen();
 
     await userEvent.press(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
@@ -150,9 +159,7 @@ describe('first-run setup', () => {
     await typeAddress('100.64.0.2:8080');
     await pause(typingPause);
 
-    expect(
-      await screen.findByLabelText('Step 2 of 3, Connection security, Not encrypted'),
-    ).toBeOnTheScreen();
+    expect(await step(2, 'Connection security', 'Not encrypted')).toBeOnTheScreen();
     expect(screen.getByText("This connection isn't encrypted")).toBeOnTheScreen();
   });
 });
@@ -166,7 +173,7 @@ describe('a failed check', () => {
 
     await pause(Duration.toMillis(setupLimit) + 100);
 
-    expect(await screen.findByLabelText('Step 1 of 3, Reachability, Failed')).toBeOnTheScreen();
+    expect(await step(1, 'Reachability', 'Failed')).toBeOnTheScreen();
   });
 
   test('reports not ready when readiness answers late but within the limit', async () => {
@@ -286,12 +293,12 @@ describe('a failed check', () => {
     store.mockRestore();
   });
 
-  test.each<[string, string, () => void, string, string]>([
+  test.each<[string, string, () => void, [number, string, string], string]>([
     [
       'reachability',
       'multica.example.com',
       () => {},
-      'Step 1 of 3, Reachability, Failed',
+      [1, 'Reachability', 'Failed'],
       "Couldn't reach the server",
     ],
     [
@@ -306,14 +313,14 @@ describe('a failed check', () => {
               headers: { location: 'http://10.0.0.2/api/config' },
             }),
         ),
-      'Step 2 of 3, Connection security, Failed',
+      [2, 'Connection security', 'Failed'],
       'The server redirected to an unencrypted address',
     ],
     [
       'Multica identity',
       'multica.example.com',
       () => stub.answers.set('https://multica.example.com/api/config', () => json(200, {})),
-      'Step 3 of 3, Multica identity, Failed',
+      [3, 'Multica identity', 'Failed'],
       "This isn't a Multica server",
     ],
     [
@@ -325,17 +332,17 @@ describe('a failed check', () => {
           json(503, { status: 'unhealthy', checks: {} }),
         );
       },
-      'Step 3 of 3, Multica identity, Failed',
+      [3, 'Multica identity', 'Failed'],
       "Multica isn't ready yet",
     ],
-  ])('names the step that failed: %s', async (_, address, given, step, title) => {
+  ])('names the step that failed: %s', async (_, address, given, failed, title) => {
     given();
     await openSetup();
 
     await typeAddress(address);
     await pause(typingPause);
 
-    expect(await screen.findByLabelText(step)).toBeOnTheScreen();
+    expect(await step(...failed)).toBeOnTheScreen();
     expect(screen.getByText(title)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   });
@@ -391,8 +398,8 @@ describe('a failed check', () => {
     await pause(typingPause);
 
     expect(
-      await screen.findByLabelText(
-        'Server address, Plain HTTP is allowed only for local, private and tailnet addresses. Use https:// for this server.',
+      await screen.findByText(
+        'Plain HTTP is allowed only for local, private and tailnet addresses. Use https:// for this server.',
       ),
     ).toBeOnTheScreen();
     expect(stub.asked).toEqual([]);

@@ -77,7 +77,7 @@ command. Compare the `build` and `outcome` in the two `summary.json` files.
 ## Check against a self-hosted server
 
 `android-self-hosted` runs the app on this worktree's emulator against a disposable Multica server on the same
-machine, with TalkBack off. It checks setup and sign-in with a pasted token, the sign-in prompt after a refused
+machine. It checks setup and sign-in with a pasted token, the sign-in prompt after a refused
 credential, `GET /api/config` from the server's default build, the workspace list end to end, and the loading,
 refreshing and failed-refresh states on screen. It is the functional device check that tiers 1 and 2 use.
 
@@ -88,19 +88,13 @@ nix develop .#android -c just android-self-hosted
 ```
 
 It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro.
-The journey names that server in setup and signs in by pasting the account's token, at the largest text size, then
+The journey names that server in setup and signs in by pasting the account's token, then
 withdraws the token on the server to check the sign-in prompt. It stills the device's animations for the run, since
-the tree cannot be read while the busy ring turns, and restores them after. It stops the server, Metro and TalkBack
+the tree cannot be read while the busy ring turns, and restores them after. It stops the server and Metro
 when it ends. It never runs in CI.
 
-The spoken checks are opt-in: `nix develop .#android -c just android-self-hosted-spoken` runs the same journey with
-TalkBack on and also checks that it speaks the loading, refreshing and failure states. It needs the emulator, not a
-physical device: it edits TalkBack's settings from the emulator's root shell. Run it for a change to announcements, live regions or accessibility roles, or when the issue asks for
-it. A failure of the spoken checks alone does not block a delivery that did not ask for them and is no reason to
-rerun the full pass: report it with a link to the issue that tracks it.
-
 Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot for each
-step, the server's config reply, and in a spoken run the utterances TalkBack spoke for each step. Neither holds the token.
+step and the server's config reply. Neither holds the token.
 
 A failed step ends the run fast. The steps after it depend on its screen, so they are reported as skipped and not run
 to their own timeouts. Cleanup still runs. The failure message ends with its kind and the evidence directory:
@@ -113,6 +107,6 @@ to their own timeouts. Cleanup still runs. The failure message ends with its kin
   before: a text gets its full wait, and retrying a dump never shortens it.
 
 The first failed step also leaves `failure.json` (the step, the kind, the message and the timing of each step and
-wait so far), `failure-dump.xml` (the last accessibility dump, or the dump command's error output),
+wait so far), `failure-dump.xml` (the last UIAutomator dump, or the dump command's error output),
 `failure-screen.png` and `failure-logcat.txt` (the app's log, or the last 1000 device log lines if the app is not
 running). The log is not masked: read it before attaching any of it.

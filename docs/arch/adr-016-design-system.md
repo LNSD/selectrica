@@ -1,6 +1,6 @@
 ---
 name: "adr-016-design-system"
-description: "Rules the shared design system holds every screen to: colour roles and modes, contrast, type, space, controls and their states, and what it may import. Values live in the code. Load when changing the design system, its palette, text, controls or their accessibility."
+description: "Rules the shared design system holds every screen to: colour roles and modes, contrast, type, space, controls and their states, and what it may import. Values live in the code. Load when changing the design system, its palette, text or controls."
 type: "adr"
 status: "proposed"
 ---
@@ -16,7 +16,11 @@ code for values. Its numbering is the one the code now cites. Number 015 belonge
 is not reused.
 
 The record adds no requirement to [prd-007](prd-007-first-release-agents.md). It answers that PRD's
-acceptance check "Use one hand or a screen reader" by fixing how the shared components meet it.
+acceptance check "Use one hand" by fixing how the shared components meet it.
+
+Accessibility is out of scope for 0.0.1, as prd-007 states. The design system makes no promise for a screen
+reader, reduced motion, the phone's contrast setting or text sizes beyond the default. Decisions 10, 11 and 16
+held those promises and are withdrawn; their numbers are not reused.
 
 Surveyed React Native and Expo apps converge on the same shape: a private palette under semantic roles,
 the same keys in every mode, one pressable primitive that requires a name and a 48 target, one text
@@ -25,8 +29,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 ## Decision
 
 1. **Colour roles and modes.** Each semantic role is a member of one private palette, and each member is
-   measured on the surfaces it is shown on. Four modes exist: light, dark, and increased contrast of each.
-   All four share the same keys. The app follows the phone's appearance and offers no choice of its own.
+   measured on the surfaces it is shown on. Two modes exist, light and dark, and they share the same keys. The app follows the phone's appearance and offers no choice of its own.
    A palette member that is not measured on at least one surface, or is not exempt with a reason, must fail
    the build. The rule holds now; a test that enforces it is still to be added.
 
@@ -36,17 +39,16 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 3. **Contrast contract.** Each use takes the target below, measured against the surface it sits on. Translucent
    colours are measured blended over what lies beneath them. The test that enforces these targets is the
-   one that blocks a merge. These are WCAG 2.x ratios; WCAG 2.2 numbers are cited as 2.4.13 for focus
-   appearance and 1.4.4 for text resize.
+   one that blocks a merge. These are WCAG 2.x ratios.
 
-   | Use | Default | Increased contrast | Exemption and reason |
-   |---|---|---|---|
-   | Normal text | 4.5:1 | 7:1 | None |
-   | Large text (Label large, Title) | 3:1 | 4.5:1 | None |
-   | Non-text: controls, icons, status marks, focus ring | 3:1 | 4.5:1 | None |
-   | Separator | none | none | Decorative: it marks a boundary, not a state, and carries no meaning |
-   | Scrim | none | none | Dims the content beneath it and marks nothing |
-   | Surfaces (background, raised, field, pressed, selected) | none | none | They are what every other member is measured on |
+   | Use | Target | Exemption and reason |
+   |---|---|---|
+   | Normal text | 4.5:1 | None |
+   | Large text (Label large, Title) | 3:1 | None |
+   | Non-text: controls, icons, status marks | 3:1 | None |
+   | Separator | none | Decorative: it marks a boundary, not a state, and carries no meaning |
+   | Scrim | none | Dims the content beneath it and marks nothing |
+   | Surfaces (background, raised, field, pressed, selected) | none | They are what every other member is measured on |
 
 4. **The red accent beside the failure red.** The brand red is an accent and never marks a failure, a
    status, a step or a message. Failure is told apart from the accent by its word, and by the octagon symbol
@@ -54,21 +56,18 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    drawn as an asset, outside the palette; no rule measures it.
    The primary button is neutral, not red, so the field error's octagon and outline are the only red near a field.
 
-5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Each
-   style scales with the phone's text size and has no cap; the label of a primary button has a floor and
-   never goes below its large-text size. Icons come from one open-licence set, scale with the text beside
-   them, and take a named member that meets the non-text target. Spacing comes from one scale. Paddings are
+5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come
+   from one open-licence set and take a named member that meets the non-text target. Spacing comes from one scale. Paddings are
    fixed steps, and heights follow from content and padding. Every touch target is at least 48 units square,
    including where its visible box is smaller. Outlines are drawn inside the box edge.
 
 6. **What every control guarantees.** Each control kind has a form for every state it can be in: default,
-   pressed, focused, disabled and busy. Every control has a name, a role and a state, and its visible label
-   is contained in its name. A tap runs only when the finger lifts inside the target. A disabled control
-   loses its fill, takes a dashed outline, keeps its label at the normal-text target and is announced as dimmed or disabled.
+   pressed, disabled and busy. Every control has a name and a role, which tests find it by, and its visible
+   label is contained in its name. A tap runs only when the finger lifts inside the target. A disabled control
+   loses its fill, takes a dashed outline and keeps its label at the normal-text target.
 
 7. **Busy controls.** A control bound to a running action shows its busy state at once. Its label stays and a
-   busy indicator appears at its leading edge. From one second, the task text replaces the label. The busy
-   state is a property of the control, read with its name and role on focus, and it is announced once.
+   busy indicator appears at its leading edge. From one second, the task text replaces the label.
 
 8. **Busy indicators and progress.** A busy indicator is drawn at a fixed size for its place, and a known
    progress value shows a determinate bar. No task in the first release reports progress.
@@ -80,53 +79,31 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.
 
-10. **Large text changes layout, never content.** At the largest text sizes, side-by-side elements stack, and
-    a row's status sits on its own line under its title. Unbreakable strings break at any character and are
-    never shortened. The app bar scrolls away when it would exceed a quarter of the available height. Every
-    screen is checked at the largest text size of each platform, at a width of 320 and in landscape.
+10. **Withdrawn.** It held the large-text layout rules.
 
-11. **Focus indicators.** On iOS the platform draws the focus indicator and the app draws none. On Android the
-    design system draws a ring on every control kind, so focus is visible with a hardware keyboard. The ring
-    meets the non-text target of its mode against the surface beneath it. It is never clipped, and a scrolling
-    container keeps the focused control in view. Focus moves before any announcement that comes with it.
-    When a prompt opens, focus goes to its title; when it closes, focus returns to its opener.
-    The text field does not yet draw this ring: its focus shows as the outline thickening from 1 to 2 units.
-    The rule holds; the field's conformance is pending.
+11. **Withdrawn.** It held the focus indicators.
 
-12. **Motion.** Motion is short and never blocks a tap. Under reduced motion it becomes a cross-fade or an
-    instant change. Reduced motion is the setting React Native 0.88.2 reads: Reduce Motion on iOS, and on
-    Android the transition animation scale at zero, which "Remove animations" sets. React Native does not read
-    the animator duration scale. Any other Android scale is not reduced motion. Nothing flashes, and no motion lasts over
-    five seconds, except a task indicator that stops when its task ends.
+12. **Motion.** Motion is short and never blocks a tap. Nothing flashes, and no motion lasts over five seconds,
+    except a task indicator that stops when its task ends.
 
 13. **Waiting is told in words after one second.** Before one second a busy control shows its indicator with
     its original label, and a loading area shows its indicator with no text. From one second the task text
-    is shown and spoken once. A reload that the app starts by itself shows and announces nothing until it
-    ends. The one-second delay is the one set for loading states in [adr-004](adr-004-multica-client.md).
+    is shown. A reload that the app starts by itself shows nothing until it ends. The one-second delay is the one set for loading states in [adr-004](adr-004-multica-client.md).
 
 14. **Content areas, lists, messages and prompts.** Each state of a screen has its own form: loading with
     nothing to show, refreshing with content, failed with and without content, empty, and dated. A message
-    stays until it is dismissed or resolved, and is announced once when it appears. Android announces it
-    through its live region. The live region is Android-only, so on iOS `message.tsx` announces it, and no
-    screen announces text that a message shows. Only a message that the
-    feature marks as dismissable has a dismiss control. A list's end has its own states for loading more,
+    stays until it is dismissed or resolved. Only a message that the feature marks as dismissable has a
+    dismiss control. A list's end has its own states for loading more,
     failure and reaching the end. A confirmation prompt is dismissed by Cancel, by the back gesture or button,
     by escape, and by a tap on its scrim, because cancelling changes nothing. The sign-in prompt is never a
     system dialog.
 
 15. **Input survives failures and the app's end.** A field whose step fails keeps its content and gains an
-    error message. A change of text size or appearance redraws in the new values without clearing any field or
+    error message. A change of appearance redraws in the new values without clearing any field or
     ending any busy state. After a return from the background, a busy state that ended shows its result or
     failure in its normal form.
 
-16. **Which phone setting selects increased contrast.** The app follows Android's high-contrast-text setting
-    and iOS's darker system colours. It does not follow Android 14's separate contrast level: no public API for
-    it was found in React Native 0.88.2, whose accessibility module reports only the older toggle. Following
-    that level would need a native module or a React Native version that exposes it. Whether 0.88.2 exposes it
-    is not verified. The change events come from React Native 0.88.2's accessibility module and are re-checked
-    on each React Native upgrade. Until a device run confirms that turning the setting on changes the palette
-    without a restart, the choice is recorded as unconfirmed. Android 16 and later show this setting as
-    "Outline text", and the system draws an outline behind text; the device run checks the name and the effect.
+16. **Withdrawn.** It held the phone setting that selected increased contrast.
 
 17. **Module boundary.** `src/design/` imports nothing from another module in `src/` and nothing from Effect.
     Application code reaches it through its public components only. The agent and step status vocabulary in
@@ -140,8 +117,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - Design-token JSON with a build tool: reopened when a second tool must read the tokens.
     - A Storybook-style tool: reopened when a screen is reviewed outside the app and the catalogue cannot serve.
     - Component-tier tokens: reopened when a second brand or theme needs them.
-    - An in-app theme or contrast choice: reopened when a requirement in a later PRD asks for one.
-    - A cap on text scaling: reopened only by a requirement that names a size limit.
+    - An in-app theme choice: reopened when a requirement in a later PRD asks for one.
 
 ## Consequences
 
@@ -149,15 +125,12 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
   document now resolve, and the dangling labels from the old record are replaced with plain words.
 - The rules are checked by tests and lint, not by this record. A value change is a code change; this record
   changes only when a rule changes.
-- Decision 16 is the only choice that a device run can overturn. Until one runs, the record says so.
-- Text scales with no cap, so the layout must absorb the largest sizes: decision 10 is a cost in design time
-  for every new screen.
-- Components that are shared across screens keep one accessible name and one state model, so a screen cannot
+- Components that are shared across screens keep one name, one role and one state model, so a screen cannot
   drop them without a failing check.
 
 ## References
 
-- [prd-007](prd-007-first-release-agents.md) - Source: the "Use one hand or a screen reader" acceptance check
-- [adr-004](adr-004-multica-client.md) - Source: the one-second delay before a loading state is announced
+- [prd-007](prd-007-first-release-agents.md) - Source: the "Use one hand" acceptance check
+- [adr-004](adr-004-multica-client.md) - Source: the one-second delay before a loading state shows its text
 - [adr-006](adr-006-multica-compatibility.md) - Source: colour values may follow Multica's, under its decision 5
 - [adr-014](adr-014-phone-storage.md) - Leads to: the phone's stored data, which the design system displays without storing

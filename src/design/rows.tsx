@@ -40,10 +40,8 @@ export const SelectableRow = ({
     <Control
       role="radio"
       name={subtitle === undefined ? title : `${title}, ${subtitle}`}
-      selected={selected}
       onPress={onPress}
       radius={0}
-      ringInset
       style={[styles.row, selected ? { backgroundColor: colors.selected } : undefined]}
     >
       <View style={styles.line}>
@@ -63,7 +61,7 @@ export const NavigationRow = ({
 }: {
   readonly title: string;
   readonly below?: ReactNode;
-  /** The accessible name, when the row's lines are more than its title and a string. */
+  /** The control's name, when the row's lines are more than its title and a string. */
   readonly name?: string;
   readonly onPress: () => void;
 }) => (
@@ -72,7 +70,6 @@ export const NavigationRow = ({
     name={name ?? (typeof below === 'string' ? `${title}, ${below}` : title)}
     onPress={onPress}
     radius={0}
-    ringInset
     style={styles.row}
   >
     <View style={styles.line}>
@@ -82,15 +79,11 @@ export const NavigationRow = ({
   </Control>
 );
 
-/** A label above its value, read as one element; a separator follows it. */
+/** A label above its value; a separator follows it. */
 export const DetailRow = ({ label, value }: { readonly label: string; readonly value: string }) => {
   const { colors } = useTheme();
   return (
-    <View
-      accessible
-      accessibilityLabel={`${label}, ${value}`}
-      style={[styles.detail, { borderBottomColor: colors.separator }]}
-    >
+    <View style={[styles.detail, { borderBottomColor: colors.separator }]}>
       <Text variant="subhead" color="textSecondary">
         {label}
       </Text>

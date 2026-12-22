@@ -6,11 +6,10 @@ import { LoaderCircle } from './icons';
 import type { Member } from './palette';
 import { space } from './space';
 import { Text } from './text';
-import { useTheme } from './theme';
 
 /**
  * Where a busy control or area is in its wait: not busy, busy for under the short delay, or busy past it, when its
- * task text shows and is spoken (adr-016 decision 13, adr-004 PAR-009).
+ * task text shows (adr-016 decision 13).
  */
 export type BusyPhase = 'idle' | 'early' | 'late';
 
@@ -25,14 +24,7 @@ export const useBusyPhase = (busy: boolean): BusyPhase => {
   return busy ? (late ? 'late' : 'early') : 'idle';
 };
 
-/**
- * What a busy control speaks: its original name, busy, then its task text once shown (adr-016 decision 7). One wording for
- * every control, so a change to it is made here.
- */
-export const busyAnnouncement = (name: string, taskText?: string) =>
-  taskText === undefined ? `${name}, busy` : `${name}, busy, ${taskText}`;
-
-/** An open ring that turns once a second, and stands still under reduced motion (adr-016 decision 8). Hidden itself. */
+/** An open ring that turns once a second (adr-016 decision 8). */
 export const BusyIndicator = ({
   size,
   color,
@@ -40,10 +32,8 @@ export const BusyIndicator = ({
   readonly size: IconSize;
   readonly color: Member;
 }) => {
-  const { reduceMotion } = useTheme();
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reduceMotion) return;
     const loop = Animated.loop(
       Animated.timing(turn, {
         toValue: 1,
@@ -54,10 +44,10 @@ export const BusyIndicator = ({
     );
     loop.start();
     return () => loop.stop();
-  }, [reduceMotion, turn]);
+  }, [turn]);
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
-    <Animated.View style={reduceMotion ? undefined : { transform: [{ rotate }] }}>
+    <Animated.View style={{ transform: [{ rotate }] }}>
       <Icon icon={LoaderCircle} size={size} color={color} />
     </Animated.View>
   );
@@ -86,8 +76,8 @@ export const TaskText = ({
 );
 
 /**
- * A wait with nothing else to show: its busy indicator at once, then its task text from the short delay, which the
- * caller announces (adr-016 decision 13). An `area` is a loading area, `space-12` from the top; a `line` is a list end or
+ * A wait with nothing else to show: its busy indicator at once, then its task text from the short delay (adr-016
+ * decision 13). An `area` is a loading area, `space-12` from the top; a `line` is a list end or
  * a refresh.
  */
 export const Waiting = ({

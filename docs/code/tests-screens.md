@@ -1,6 +1,6 @@
 ---
 name: "tests-screens"
-description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and accessible name, acting with userEvent, state matchers and a stub layer through wrapper. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
+description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and name, acting with userEvent, state matchers and a stub layer through wrapper. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
 type: "core"
 scope: "global"
 ---
@@ -37,17 +37,19 @@ opens it. It is never registered in `src/app/navigator.tsx`, where it would ship
 await renderApp({ initialUrl: '/fixtures/runs', routes: { 'fixtures/runs': RunListFixture } });
 ```
 
-## Query by role and accessible name
+## Query by role and name
 
-Query by role and accessible name first, by text second, by test id last. A role query finds a control the
-way a screen reader does, so it fails when a user relying on one could not find it. A control that cannot be
-found by role is an accessibility defect: fix the screen, give it a role and a name, not the test.
+Query by role and name first, by text second, by test id last. A role and a name are what the person sees of a
+control: what kind of control it is and what its label says. A query by them fails when either changes and
+survives a change of layout or style. A test id is invisible to the person and still passes when the label is
+gone. A control that cannot be found by role and name is fixed in the screen, given a role and a name, not
+worked around in the test.
 
 ```tsx
-// ✅ Good — fails if the button loses its accessible name.
+// ✅ Good — fails if the button loses its name.
 const retry = screen.getByRole('button', { name: 'Retry' });
 
-// ❌ Bad — passes for an icon with no label, which a screen reader announces as "button".
+// ❌ Bad — passes for an icon with no label, which the person cannot tell from any other button.
 const retry = screen.getByTestId('retry-button');
 ```
 
@@ -55,7 +57,7 @@ const retry = screen.getByTestId('retry-button');
 
 Act with `userEvent`: `userEvent.press`, `userEvent.type`. It goes through the same press and focus events a
 user produces, so a disabled or covered control does not respond. Assert state with the React Native Testing
-Library matchers, such as `toBeOnTheScreen`, `toBeDisabled` and `toHaveAccessibleName`, not by reading props.
+Library matchers, such as `toBeOnTheScreen`, `toBeDisabled` and `toHaveTextContent`, not by reading props.
 How to wait for what appears afterwards is in [tests-functions](tests-functions.md).
 
 ```tsx
@@ -92,7 +94,7 @@ await renderApp({ initialUrl: '/runs', wrapper: withRuns([queuedRun]) });
 
 - [ ] The test renders through the shared render helper with an initial URL, never a screen alone or a navigator of its own.
 - [ ] A test-only route is passed to the helper and is not registered in `src/app/navigator.tsx`.
-- [ ] Elements are queried by role and accessible name, then text, then test id; a control with no role is fixed in the screen.
+- [ ] Elements are queried by role and name, then text, then test id; a control with no role is fixed in the screen.
 - [ ] The test acts with `userEvent` and asserts state with the testing library's matchers.
 - [ ] A service reaches the screen as a stub layer through the helper's `wrapper` option.
 - [ ] No screen test touches the network.

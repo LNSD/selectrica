@@ -89,6 +89,9 @@ with a stated reason.
 This release is read-only. Manual and foreground refresh cover the check-in, so leave live connections,
 live indicators, editing agents and managing multiple active servers for later.
 
+Accessibility is out of scope for 0.0.1: screen-reader support, reduced motion, the phone's contrast
+setting and support for text sizes beyond the default wait for a later release.
+
 ## Acceptance
 
 - **Connect.** On Cloud and a self-hosted server, reach agents from a fresh install. Exercise both
@@ -98,9 +101,8 @@ live indicators, editing agents and managing multiple active servers for later.
   and retry online. Verify the workspace, statuses and timestamps throughout, including a late reply.
 - **Recover safely.** Expire a session, sign back in as the same and then a different account, cancel
   a server change and sign out offline. Check what remains visible and the revocation warning.
-- **Use one hand or a screen reader.** Complete setup, read statuses and refresh in light and dark,
-  at maximum text size, with increased contrast and with reduced motion. Follow system appearance. Keep focus visible, announce progress and failures,
-  and preserve contrast, full labels and 48-point targets. Use shared controls, Inter, open-licence
+- **Use one hand.** Complete setup, read statuses and refresh in light and dark. Follow system appearance.
+  Preserve contrast, full labels and 48-point targets. Use shared controls, Inter, open-licence
   icons, neutral surfaces and sparse selectrica red (`#f43c29`) accents. Colour alone never carries meaning.
 - **Upgrade.** Test both upgrade paths over an existing installation, including an interrupted sign-in.
   Verify the retained state and the notice for an incompatible build.

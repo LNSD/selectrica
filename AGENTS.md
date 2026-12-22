@@ -105,13 +105,10 @@ Check tiers: every change gets tier 0, and a device change adds tier 1 or tier 2
 |---|---|---|
 | 0 | `/code-format`, `/code-check` and the tests above | Every push, locally. Hand off without waiting for CI |
 | 1 | `/android-loop` on one build, checking only what the diff touches. Evidence for unchanged files stands, cited with the head it was taken at | Every return after the first device pass |
-| 2 | Full acceptance pass on the emulator with `/android-loop`: themes, contrast modes, text sizes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
+| 2 | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
 
-Tiers 1 and 2 use `just android-self-hosted` as the functional device journey: it runs with TalkBack off and reads
-every state from the screen. Its spoken checks are opt-in, through `just android-self-hosted-spoken`: run them for a
-change to announcements, live regions or accessibility roles, or when the issue asks for them. A failure of the
-spoken checks alone does not block a delivery that did not ask for them and is no reason to rerun the full pass:
-report it with a link to the issue that tracks it. VoiceOver, iOS and a physical phone are not part of any tier.
+Tiers 1 and 2 use `just android-self-hosted` as the functional device journey: it reads every state from the
+screen. iOS and a physical phone are not part of any tier.
 
 ## Workspace
 

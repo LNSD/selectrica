@@ -115,7 +115,7 @@ describe('fetchRun', () => {
 ## Distinguish a rendered screen from an installed app
 
 Put screen integration tests in `test/mobile/` as `*.test.tsx` for the `mobile` Vitest
-project. Render the real routes and providers, act through accessible controls and
+project. Render the real routes and providers, act on controls found by role and name and
 assert what appears on screen. Import test APIs from `vitest`. Keep `jest.*` out of test code.
 
 Use an Android journey under `test/android/` when the behavior depends on the installed

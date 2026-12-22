@@ -1,11 +1,9 @@
-import { Cause, DateTime, Duration, Option } from 'effect';
+import { Cause, DateTime, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useState } from 'react';
 
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
-import { parameters } from '../../client/parameters';
-import { useAnnounce } from '../../design/announce';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
@@ -96,13 +94,6 @@ export const FailureNotice = ({
   readonly staleTitle?: string;
 }) => {
   const { what, next } = failureMessage(failure);
-  // A stale notice appears over content TalkBack already shows, and TalkBack does not speak its live region then, so
-  // Android announces it once, as it reads.
-  useAnnounce(
-    Platform.OS === 'android' && staleTitle !== undefined
-      ? `${staleTitle} ${what} ${next}`
-      : undefined,
-  );
   return (
     <Message
       kind={staleTitle === undefined ? 'error' : 'warning'}
@@ -147,11 +138,6 @@ export const RequestView = <A,>({
   const loading = Option.isNone(content) && failure === undefined;
   const refreshing = isRefreshing(result);
   useRetryOnSignIn(failure?.kind === 'signed-out', gate.refreshUnlessWaiting);
-
-  useAnnounce(
-    loading ? loadingText : refreshing ? refreshingText : undefined,
-    Duration.toMillis(parameters.announceDelay),
-  );
 
   return (
     <View style={styles.states}>

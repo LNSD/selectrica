@@ -77,7 +77,7 @@ export const StatusLabel = ({ status }: { readonly status: AgentStatus }) => (
   </View>
 );
 
-/** One step of a step indicator, read as "Step n of N, name, state" (adr-016 decision 8b). */
+/** One step of a step indicator: "Step n of N", its name and its state (adr-016 decision 8b). */
 export const Step = ({
   index,
   count,
@@ -89,12 +89,7 @@ export const Step = ({
   readonly name: string;
   readonly state: StepState;
 }) => (
-  <View
-    accessible
-    accessibilityLabel={`Step ${index} of ${count}, ${name}, ${stepState[state].word}`}
-    accessibilityLiveRegion="polite"
-    style={styles.step}
-  >
+  <View testID={`step ${index}`} style={styles.step}>
     {state === 'running' ? (
       <BusyIndicator size={20} color="working" />
     ) : (

@@ -22,12 +22,12 @@ nix develop .#android -c just android-loop --once                       # one bo
 nix develop .#android -c just android-loop                              # again on every save; Ctrl-C stops
 nix develop .#android -c just android-loop --once --serial <serial>     # on a physical test device
 nix develop .#android -c just android-loop --once --flow home --profile # also time cold launches
-nix develop .#android -c just android-loop --once --flow catalogue      # the catalogue in four appearances
+nix develop .#android -c just android-loop --once --flow catalogue      # the catalogue in light and dark
 ```
 
-The loop's build sets `EXPO_PUBLIC_CATALOGUE=1`, so its release APK opens the design system's catalogue from About, and `EXPO_PUBLIC_TRACE=1`, so it writes the trace that [Read the app's trace](#read-the-apps-trace) describes; a store build, made without them, has neither. `--flow catalogue` runs the journey four times, setting the
-target with `android-appearance` before each pass: light, dark, text scale 2.0 and high contrast text, then the
-defaults again. Each pass leaves its screenshots, named after it, in its own evidence directory, which the summary
+The loop's build sets `EXPO_PUBLIC_CATALOGUE=1`, so its release APK opens the design system's catalogue from About, and `EXPO_PUBLIC_TRACE=1`, so it writes the trace that [Read the app's trace](#read-the-apps-trace) describes; a store build, made without them, has neither. `--flow catalogue` runs the journey twice, setting the
+target with `android-appearance` before each pass: light, then dark, then the
+default again. Each pass leaves its screenshots, named after it, in its own evidence directory, which the summary
 names on that pass's `android-test` step; a failed restore of the defaults is listed under the checks not run.
 
 A pass runs the gates and both test suites (as `mobile-loop` does), then acquires this worktree's target,
@@ -41,7 +41,7 @@ and left as it was; an emulator the loop booted is stopped when it exits, unless
 emulator and `arm64-v8a` for a physical device, and a record of another ABI is rebuilt.
 
 A task that also runs `just android-self-hosted` needs the debug APK: run the loop with `--mode debug --keep-target`, and the
-self-hosted journey reuses that build. The loop's debug journey needs Metro: set `adb reverse tcp:8081 tcp:$RCT_METRO_PORT` and start Metro on `RCT_METRO_PORT` first, as `/android-build` says. Stop that Metro before `just android-self-hosted`, which starts its own on the same port. That journey runs with TalkBack off; its spoken checks run only through `just android-self-hosted-spoken`, as `/android-test` says. Skip `--profile` there: a debug APK loads its JavaScript from Metro, so its
+self-hosted journey reuses that build. The loop's debug journey needs Metro: set `adb reverse tcp:8081 tcp:$RCT_METRO_PORT` and start Metro on `RCT_METRO_PORT` first, as `/android-build` says. Stop that Metro before `just android-self-hosted`, which starts its own on the same port. Skip `--profile` there: a debug APK loads its JavaScript from Metro, so its
 launch times say nothing about the app. Build release only when the task reports launch times or verifies the
 release APK.
 
@@ -58,8 +58,7 @@ Finish editing source before a `--once` pass. A pass builds from the tree as it 
 - Tier 1, every return after the first device pass: one `--once` pass with `--flow` set to the journey that
   covers the diff, on one build. Check by hand on that build only the screens the diff touches.
 - Tier 2, once per pull request and again only when shared code changed widely: one `--once --profile` pass,
-  then the full acceptance pass on the same build: each theme, contrast mode and text size, landscape, and the
-  cold launch the profile timed.
+  then the full acceptance pass on the same build: each theme, landscape, and the cold launch the profile timed.
 
 Evidence from an earlier pass stands for the files the diff leaves alone. Cite it with the head it was taken at
 and the files unchanged since, as listed by `git diff --name-only <that head> HEAD`.

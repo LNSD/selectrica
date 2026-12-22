@@ -182,7 +182,7 @@ record-exchanges *EXTRA_FLAGS:
     pnpm exec vitest run --project record {{EXTRA_FLAGS}}
 
 # Check setup, sign-in, the workspace list, GET /api/config and the request states on screen against a disposable
-# self-hosted server on this worktree's emulator, TalkBack off (vitest, device project). Needs the Android shell,
+# self-hosted server on this worktree's emulator (vitest, device project). Needs the Android shell,
 # `just android-start` and `just android-build debug`. Started by hand, never in CI; the evidence is under
 # .android-target/run/self-hosted/.
 # Uses DOCKER_HOST when set; otherwise it serves the dev shell's Podman on a socket of its own for the run.
@@ -203,12 +203,6 @@ android-self-hosted *EXTRA_FLAGS:
       export DOCKER_HOST="unix://$dir/podman.sock"
     fi
     pnpm exec vitest run --project device "$@"
-
-# The same journey with TalkBack on, also checking what it speaks for the request states; opt-in, see /android-test
-[group: 'android']
-[positional-arguments]
-android-self-hosted-spoken *EXTRA_FLAGS:
-    SELECTRICA_SPOKEN=1 just android-self-hosted "$@"
 
 # Report which source mutations no test catches, report-only (stryker run; --force for a full run)
 [group: 'test']
@@ -889,28 +883,23 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     finish pass
 
 
-# Set this worktree's target to one appearance the catalogue journey records: light, dark, text-scale-2,
-# high-contrast, or default to undo them all (Android shell)
+# Set this worktree's target to one appearance the catalogue journey records: light, dark, or default to undo it
+# (Android shell)
 [group: 'android']
 [script('bash')]
 android-appearance PASS:
     set -euo pipefail
-    # Each pass starts from the phone's defaults and changes one setting, read on API 37: the night mode
-    # (Settings > Display > Dark theme), the font scale (Font size) and Android's high contrast text, the
-    # setting that selects increased contrast (adr-016). The app follows each without a restart.
+    # Each pass starts from the phone's default and sets the night mode, read on API 37 (Settings > Display > Dark
+    # theme). The app follows it without a restart.
     [[ -f .android-target/target.env ]] || { echo "android-appearance: no target; run: just android-start" >&2; exit 3; }
     # shellcheck disable=SC1091
     source .android-target/target.env
     on() { adb -s "$ANDROID_SERIAL" shell "$@"; }
     on cmd uimode night no >/dev/null
-    on settings put system font_scale 1.0
-    on settings put secure high_text_contrast_enabled 0
     case {{quote(PASS)}} in
     light | default) ;;
     dark) on cmd uimode night yes >/dev/null ;;
-    text-scale-2) on settings put system font_scale 2.0 ;;
-    high-contrast) on settings put secure high_text_contrast_enabled 1 ;;
-    *) echo "android-appearance: PASS must be light, dark, text-scale-2, high-contrast or default" >&2; exit 2 ;;
+    *) echo "android-appearance: PASS must be light, dark or default" >&2; exit 2 ;;
     esac
 
 # Print the first failure in a JUnit report: its message attribute or, as Maestro 2 writes it, its text

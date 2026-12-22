@@ -9,7 +9,7 @@ scope: "module:design"
 
 ## Rule
 
-A screen draws through `src/design/`, so the 48 target, the accessible name, the scaling text and the measured
+A screen draws through `src/design/`, so the 48 target, the name and role, the themed text and the measured
 colours come with every control without anyone asking for them:
 
 - Text is the design system's `Text`, a control is one of its controls, a field is its `TextField`. A screen
@@ -34,7 +34,7 @@ A change to `src/design/` keeps its checks whole:
   <Button kind="secondary" label="Show all runs" onPress={showRuns} />
 </View>
 
-// ❌ Bad — no accessible name, no 48 target, a text that ignores the theme and a gap off the scale.
+// ❌ Bad — no role or name, no 48 target, a text that ignores the theme and a gap off the scale.
 <View style={{ gap: 10 }}>
   <Text style={{ color: '#666' }}>Runs</Text>
   <Pressable onPress={showRuns}><Text>Show all runs</Text></Pressable>

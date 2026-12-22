@@ -61,8 +61,8 @@ const TIMEOUT_MS: Record<string, number> = {
   'android-profile': 10 * 60_000,
 };
 // The appearances the catalogue journey is recorded in, in order (android-appearance).
-const CATALOGUE_PASSES = ['light', 'dark', 'text-scale-2', 'high-contrast'];
-// A pass scrolls every section, at text scale 2 well past android-test's default 300 s on a busy host.
+const CATALOGUE_PASSES = ['light', 'dark'];
+// A pass scrolls every section, which can run past android-test's default 300 s on a busy host.
 const CATALOGUE_TIMEOUT_S = '900';
 // CI runs these; the loop leaves them out to keep a pass short.
 const NOT_RUN = ['check-deps (CI only)', 'check-docs (CI only)', 'export (CI only)'];

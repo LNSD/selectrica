@@ -175,8 +175,8 @@ describe('switching', () => {
     await press('Workspace: Acme. Switch workspace');
     expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
     const shown = await screen.findByRole('radio', { name: 'Acme, Shown now' });
-    expect(shown).toBeSelected();
-    expect(screen.getByRole('radio', { name: 'Beta' })).not.toBeSelected();
+    expect(shown).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Beta' })).toBeOnTheScreen();
   });
 
   test('to another shows only that workspace, and Close returns unchanged', async () => {

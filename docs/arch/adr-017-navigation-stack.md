@@ -40,15 +40,7 @@ The reasons for the change, as the person using the app meets them:
    order of screens to be independent of how they are arranged on a wide screen. No wide layout is in the first
    release. A route table that is code can later place two screens side by side without moving files. That
    expo-router would block such a layout has not been shown.
-5. **Headers and the hardware keyboard.** A person using a hardware keyboard or switch access would reach the
-   app bar's buttons and move back through screens without touching the screen. Header buttons, header styles
-   and keyboard commands are set on the navigator directly, rather than through a router that wraps it. Focus is
-   already visible with a hardware keyboard on Android ([adr-016](adr-016-design-system.md) decision 11).
-   expo-router's `Stack` accepts the same header options today, and that it would limit keyboard commands has
-   not been verified. Whether keyboard and switch-access operation is in scope for the first release is an open
-   owner question on the design system's work, which this record does not answer; it is named here by what it
-   is, as the [arch](../__meta__/arch.md#4-cross-references) corpus cites no issue.
-6. **Screen tests without Jest.** The router's test library expects `jest-expo` ([Expo, testing][expo-testing])
+5. **Screen tests without Jest.** The router's test library expects `jest-expo` ([Expo, testing][expo-testing])
    and calls `jest.mock` and `jest.useFakeTimers` itself. The project's tests run on Vitest, so
    `vitest.config.ts` carries a compatibility layer for it, and must stop the fake clock from faking
    `queueMicrotask`, which Effect's scheduler uses, or the run exhausts its memory. `test/mobile/render-app.tsx`
@@ -64,8 +56,8 @@ and one app bar, which is what the app has today, and a sheet can be a screen of
 the flat shape by a rule; the difference left in reason 1 is that under expo-router adding a file can create a
 navigator, and under a declared stack it cannot.
 
-That leaves reasons 4, 5 and 6. Reasons 4 and 5 are possible advantages, not shown to be blocked under
-expo-router. Reason 6, with that part of reason 1, is what is shown to set the two options apart.
+That leaves reasons 4 and 5. Reason 4 is a possible advantage, not shown to be blocked under expo-router.
+Reason 5, with that part of reason 1, is what is shown to set the two options apart.
 
 ## Decision
 
@@ -135,16 +127,15 @@ expo-router. Reason 6, with that part of reason 1, is what is shown to set the t
 - **Web is not a target.** The `web` script, `react-native-web` and the `web` setting in `app.json` are removed
   with the router. The owner decided this on 2026-12-21: no requirement names a browser, and this record's
   promises, `selectrica://` links and Android back, cannot be checked there.
-- **Reasons 4 and 5 are not built.** No wide layout and no keyboard command ships with this change. They are why
-  the stack is declared; they are not delivered by it.
+- **Reason 4 is not built.** No wide layout ships with this change. It is one reason the stack is declared; it is
+  not delivered by it.
 - **What stays true.** The same screens, titles and app bar look. Every path listed in decision 3, in the build
-  it exists in, opens the same screen with the same back behaviour. A screen reader reads the app bar's title and
-  back button as before.
+  it exists in, opens the same screen with the same back behaviour.
 
 ## References
 
 - [prd-007](prd-007-first-release-agents.md) - Source: The release whose screens this navigator carries
-- [adr-016](adr-016-design-system.md) - Related: The app bar options and the focus ring on Android
+- [adr-016](adr-016-design-system.md) - Related: The app bar options
 - [AGENTS.md](../../AGENTS.md#tooling) - Source: The rule that an alternative to a standard tool needs a reason
 - [React Navigation, nesting navigators][rn-nesting] - Evidence: Each navigator's own options and headers
 - [React Navigation, static configuration][rn-static] - Evidence: One declaration with options and linking paths

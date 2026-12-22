@@ -39,7 +39,6 @@ export const WorkspaceBar = ({
     name={barName(workspace.name, shared ? workspace.slug : undefined)}
     onPress={onPress}
     radius={0}
-    ringInset
     style={styles.bar}
   >
     <View style={styles.line}>
@@ -77,12 +76,7 @@ export const DatedRow = ({
         taskText={refreshingText}
       />
     </View>
-    <RefreshButton
-      name={refreshWorkspacesName}
-      onPress={onRefresh}
-      busy={refreshing}
-      taskText={refreshingText}
-    />
+    <RefreshButton name={refreshWorkspacesName} onPress={onRefresh} busy={refreshing} />
   </View>
 );
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { contrast } from './contrast';
 import { colorsOf, exempt, type Mode, shownOn, surfaceNames, target } from './palette';
 
-const modes: ReadonlyArray<Mode> = ['L', 'LH', 'D', 'DH'];
+const modes: ReadonlyArray<Mode> = ['L', 'D'];
 
 describe('the palette', () => {
   test.each(modes)(
@@ -15,7 +15,7 @@ describe('the palette', () => {
             pair: `${member} on ${surface}`,
             ratio: contrast(colors[member], colors[surface]),
           }))
-          .filter(({ ratio }) => ratio < target(use, mode)),
+          .filter(({ ratio }) => ratio < target(use)),
       );
 
       expect(below).toEqual([]);
@@ -35,7 +35,6 @@ describe('the palette', () => {
 
   test('reproduces the contrast contract', () => {
     expect(contrast('#f43c29', '#ffffff')).toBeCloseTo(3.8, 2);
-    expect(contrast('#cb3222', '#eeeef0')).toBeCloseTo(4.51, 2);
     expect(contrast('#fafafa', '#18181b')).toBeCloseTo(16.97, 2);
     expect(contrast('#18181b', '#e4e4e7')).toBeCloseTo(13.96, 2);
   });

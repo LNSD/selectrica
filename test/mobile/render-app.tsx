@@ -26,7 +26,7 @@ export const openUrl = (path: string) => linkListener?.(`selectrica://${path.rep
  * reaches the modules they import. Timers are fake from here on.
  */
 export const renderApp = ({ initialUrl = '/', routes = {}, wrapper }: RenderAppOptions = {}) => {
-  // Screens wait on timers (the announce delay, a stated wait), which a test moves with vi.advanceTimersByTimeAsync.
+  // Screens wait on timers (the short delay, a stated wait), which a test moves with vi.advanceTimersByTimeAsync.
   vi.useFakeTimers();
   const Navigation = createStaticNavigation(
     rootStack(
