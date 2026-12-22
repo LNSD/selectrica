@@ -20,6 +20,7 @@ import {
   signInAgainLabel,
   tryAgainLabel,
 } from './messages';
+import { heldAt } from './retry';
 
 // The shared request states of adr-004 decision 26: loading, empty, failure with its next step, and refreshing,
 // rendered from the client's values, drawn with the design system's content states (adr-016 decision 14).
@@ -33,17 +34,6 @@ const shownFailure = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =
 /** Whether a refresh runs over content the screen already shows (FR-079). */
 export const isRefreshing = (result: AsyncResult.AsyncResult<unknown, ClientFailure>) =>
   result.waiting && Option.isSome(AsyncResult.value(result));
-
-/**
- * Whether a stated wait after a refusal for too many requests is still running (FR-083). `retryAt` comes from
- * Effect's default clock, which reads `Date.now`, so both sides use the same clock.
- */
-const pendingWait = (failure: Failure | undefined): Option.Option<DateTime.Utc> =>
-  failure?.kind === 'too-many-requests'
-    ? Option.filter(failure.retryAt, (at) =>
-        DateTime.isGreaterThan(at, DateTime.makeUnsafe(Date.now())),
-      )
-    : Option.none();
 
 /** The one way a screen asks for a read again: its refresh action and every try again go through it. */
 export interface RefreshGate {
@@ -62,7 +52,9 @@ export const useRefreshGate = (
   return {
     heldUntil,
     refreshUnlessWaiting: () => {
-      const wait = pendingWait(shownFailure(result));
+      // Read on each tap: nothing renders when the wait ends. `retryAt` comes from Effect's default clock, which
+      // reads `Date.now` too.
+      const wait = heldAt(shownFailure(result), DateTime.makeUnsafe(Date.now()));
       setHeldUntil(wait);
       if (Option.isNone(wait)) refresh();
     },
