@@ -1,3 +1,6 @@
+packages:
+  - packages/*
+
 # pnpm fails an install on an unreviewed build script. @parcel/watcher (pulled in by Expo)
 # ships prebuilt binaries as optional packages, so its build script is refused.
 # Testcontainers reaches the engine over its local socket, so ssh2 and its native cpu-features

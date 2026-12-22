@@ -12,7 +12,9 @@ An earlier journey's summary cannot explain a gate failure.
 
 ## Run the loop
 
-The runner is `scripts/android-loop.ts` in the code-test skill, beside `mobile-loop` and the driver both share.
+The code-test skill's `scripts/android-loop.ts` runs the Effect framework in `packages/android-runner`.
+A pass records the first failure and skips dependent steps. Interrupting a pass terminates its command group,
+restores any catalogue appearance change and releases only the target this loop started, unless kept.
 
 `android-loop` composes the steps of `/android-target`, `/android-build` and `/android-test` into one command,
 for a person editing or an agent checking a fix:
@@ -47,7 +49,7 @@ release APK.
 
 ## Wait on the command, not on a timer
 
-A `--once` pass usually takes several minutes, and up to the bounds below: 10 minutes per gate (five gates), 5 for the emulator boot (`ANDROID_BOOT_TIMEOUT`), 30 for the build, 10 for the profile, plus the journey. Without `--once` the loop never exits; use it only when a person is watching. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: the pass can fail at any step, and the sleep wastes the rest.
+A `--once` pass usually takes several minutes, and up to the bounds below: 10 minutes per gate (five gates), 5 per emulator boot attempt (`ANDROID_BOOT_TIMEOUT`, one retry), 30 for the build, 10 for the profile, plus the journey. Without `--once` the loop never exits; use it only when a person is watching. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: the pass can fail at any step, and the sleep wastes the rest.
 
 Finish editing source before a `--once` pass. A pass builds from the tree as it is, and an edit during the pass that can change the app (see `/android-build`) makes its build stale, so the journey then fails with `stale-build`.
 

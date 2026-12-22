@@ -1,0 +1,13 @@
+{
+  "name": "@selectrica/android-runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/android-loop.ts",
+    "./watch": "./src/watch.ts"
+  },
+  "dependencies": {
+    "effect": "^4.2.1"
+  }
+}

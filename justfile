@@ -194,6 +194,9 @@ android-self-hosted *EXTRA_FLAGS:
     [[ -f .android-target/target.env ]] || { echo "android-self-hosted: no target; run: just android-start" >&2; exit 1; }
     # shellcheck disable=SC1091
     source .android-target/target.env
+    [[ "$ANDROID_TARGET_KIND" == emulator ]] || { echo "android-self-hosted needs a disposable emulator" >&2; exit 1; }
+    serial=$ANDROID_SERIAL
+    {{android_lock}}
     if [[ -z "${DOCKER_HOST:-}" ]]; then
       dir=$(mktemp -d)
       podman system service --time=0 "unix://$dir/podman.sock" &
@@ -279,7 +282,7 @@ android-doctor:
     info "JAVA_HOME=$JAVA_HOME ($java_version)"
     info "ANDROID_HOME=$ANDROID_HOME"
     info "ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT:-unset}"
-    info "adb: $(adb version 2>/dev/null | head -n 1)"
+    info "adb: $({{adb}} version 2>/dev/null | head -n 1)"
     info "emulator: $(emulator -version 2>/dev/null | head -n 1)"
     info "maestro: $(MAESTRO_CLI_NO_ANALYTICS=1 maestro --version 2>/dev/null | tail -n 1)"
     info "node: $(node --version), pnpm: $(pnpm --version)"
@@ -401,7 +404,7 @@ android-doctor:
     # --- Devices ----------------------------------------------------------------------------
 
     section "Devices (needed to install or test, not to build)"
-    devices=$(adb devices 2>/dev/null | tail -n +2 | sed '/^$/d')
+    devices=$({{adb_probe}} devices 2>/dev/null | tail -n +2 | sed '/^$/d')
     if [[ -z "$devices" ]]; then
       info "no device or emulator attached"
     else
@@ -455,7 +458,7 @@ android-source-fingerprint:
     # The commit is left out, so committing or a docs-only commit keeps the APK valid.
     app_source=(
       .
-      ':(exclude)docs' ':(exclude).agents' ':(exclude).claude' ':(exclude).github' ':(exclude)test'
+      ':(exclude)packages/android-runner' ':(exclude)docs' ':(exclude).agents' ':(exclude).claude' ':(exclude).github' ':(exclude)test'
       ':(glob,exclude)**/*.md' ':(glob,exclude)**/*.test.ts' ':(glob,exclude)**/*.test.tsx'
       ':(exclude)LICENSE-*' ':(exclude)biome.json' ':(exclude)stryker.config.mjs'
       ':(exclude)vitest.config.ts' ':(exclude)vitest.mutation.config.ts'
@@ -631,10 +634,31 @@ _android-apk-cache-put FINGERPRINT APK REVISION:
     mv -T "$staging" "$entry" || rm -rf "$staging"
     ls -1dt "$cache"/*/ | tail -n +$((keep + 1)) | xargs --no-run-if-empty rm -rf
 
+adb := "timeout --foreground -k 2 30 adb"
+adb_probe := "timeout --foreground -k 2 10 adb"
+adb_transfer := "timeout --foreground -k 2 120 adb"
+
+# Hold the serial lock through the entire journey, including evidence collection.
+# Journey recipes call _android-install while they already hold this lock.
+android_lock := '''
+lock_root="${XDG_RUNTIME_DIR:-/tmp}/selectrica-android-ports"
+mkdir -p "$lock_root" || exit 8
+key=$(printf '%s' "$serial" | sha256sum | cut -d ' ' -f 1)
+exec 7>"$lock_root/device-$key" || exit 8
+flock -n 7 || { echo "Android target $serial is busy with another install or journey" >&2; exit 8; }
+'''
+
 # Install the APK that android-build made from this source on SERIAL and cold-launch it (Android shell)
 [group: 'android']
 [script('bash')]
 android-install SERIAL MODE="release":
+    set -euo pipefail
+    serial={{quote(SERIAL)}}
+    {{android_lock}}
+    just _android-install "$serial" {{quote(MODE)}}
+
+[script('bash')]
+_android-install SERIAL MODE:
     set -euo pipefail
     # Refuses, and changes nothing on the device, when the target is not one ready device,
     # when the APK is missing, altered or built from other source, or when installing would
@@ -657,26 +681,26 @@ android-install SERIAL MODE="release":
     # The digest ties the APK to its record, and android-build checked the record's app ID.
     app_id=$(field appId)
 
-    state=$(adb devices | awk -v serial="$serial" 'NR > 1 && $1 == serial { print $2 }')
+    state=$({{adb_probe}} devices | awk -v serial="$serial" 'NR > 1 && $1 == serial { print $2 }')
     case "$state" in
     device) ;;
-    "") refuse "no target $serial; attached: $(adb devices | awk 'NR > 1 && NF { printf "%s(%s) ", $1, $2 }')" ;;
+    "") refuse "no target $serial; attached: $({{adb_probe}} devices | awk 'NR > 1 && NF { printf "%s(%s) ", $1, $2 }')" ;;
     *) refuse "target $serial is $state, not ready; run just android-doctor for the remedy" ;;
     esac
 
     # -r keeps the app's data. A signature mismatch fails here instead of being
     # resolved by uninstalling, which would erase that data.
-    if ! result=$(adb -s "$serial" install -r "$apk" 2>&1); then
+    if ! result=$({{adb_transfer}} -s "$serial" install -r "$apk" 2>&1); then
       echo "$result" >&2
       refuse "install failed on $serial; if the installed $app_id has another signature, uninstall it yourself"
     fi
-    adb -s "$serial" shell pm path "$app_id" | grep -q . || refuse "$app_id is not installed on $serial after install"
+    {{adb}} -s "$serial" shell pm path "$app_id" | grep -q . || refuse "$app_id is not installed on $serial after install"
 
     # -S stops a running copy first, so this is a cold launch of what was just installed.
-    launch=$(adb -s "$serial" shell am start -W -S -n "$app_id/.MainActivity")
+    launch=$({{adb}} -s "$serial" shell am start -W -S -n "$app_id/.MainActivity")
     grep -q '^Status: ok' <<<"$launch" || { echo "$launch" >&2; refuse "launch of $app_id on $serial failed"; }
     sleep 3
-    pid=$(adb -s "$serial" shell pidof "$app_id" || true)
+    pid=$({{adb}} -s "$serial" shell pidof "$app_id" || true)
     [[ -n "$pid" ]] || refuse "$app_id exited within 3 s of launch on $serial; see: adb -s $serial logcat -d"
     echo "installed $apk ($(field revision), dirty: $(field dirty)) as $app_id on $serial, running as pid $pid"
 
@@ -740,10 +764,11 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     source .android-target/target.env
     serial=$ANDROID_SERIAL
     kind=$ANDROID_TARGET_KIND
+    {{android_lock}}
     # The target and build checks below mirror android-install's refusals. android-install exits
     # 1 for every refusal, so they are repeated here only to name the outcome (no-target or
     # stale-build) before installing. A change to either rule there must be made here too.
-    state=$(adb devices | awk -v s="$serial" '$1 == s { print $2 }')
+    state=$({{adb_probe}} devices | awk -v s="$serial" '$1 == s { print $2 }')
     [[ "$state" == device ]] || finish no-target "$serial is ${state:-absent}, not ready" "run: just android-status"
     if [[ "$network" == offline && "$kind" != emulator ]]; then
       finish usage "NETWORK=offline needs this worktree's emulator; it does not change a physical device's network"
@@ -764,12 +789,12 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     mkdir -p "$ANDROID_RUN_DIR/tests"
     run_dir=$(mktemp -d "$ANDROID_RUN_DIR/tests/$(date -u +%Y%m%dT%H%M%SZ)-$flow_name-XXXX")
     # The device clock in the form logcat -T accepts; the backslash keeps the space through adb shell.
-    device_start=$(adb -s "$serial" shell date +'%m-%d\ %H:%M:%S.000' | tr -d '\r')
+    device_start=$({{adb}} -s "$serial" shell date +'%m-%d\ %H:%M:%S.000' | tr -d '\r')
 
     restore_network_if_changed() {
       if [[ "$restore_network" == 1 ]]; then
-        adb -s "$serial" shell svc wifi enable >/dev/null 2>&1
-        adb -s "$serial" shell svc data enable >/dev/null 2>&1
+        {{adb}} -s "$serial" shell svc wifi enable >/dev/null 2>&1
+        {{adb}} -s "$serial" shell svc data enable >/dev/null 2>&1
       fi
     }
 
@@ -780,16 +805,16 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       [[ -n "$outcome" ]] || outcome=infrastructure
       restore_network_if_changed
       # The screen as the run left it, also when Maestro stopped before its own screenshot.
-      adb -s "$serial" exec-out screencap -p >"$run_dir/last-screen.png" 2>/dev/null || rm -f "$run_dir/last-screen.png"
+      {{adb}} -s "$serial" exec-out screencap -p >"$run_dir/last-screen.png" 2>/dev/null || rm -f "$run_dir/last-screen.png"
       # Only the app's own lines since the run began, bounded, with credential-looking values
       # masked. Other apps' lines and the device's are not collected.
-      uid=$(adb -s "$serial" shell pm list packages -U "$app_id" 2>/dev/null | sed -nE "s/^package:$app_id uid:([0-9]+).*/\1/p" | tr -d '\r')
+      uid=$({{adb}} -s "$serial" shell pm list packages -U "$app_id" 2>/dev/null | sed -nE "s/^package:$app_id uid:([0-9]+).*/\1/p" | tr -d '\r')
       if [[ -n "$uid" ]]; then
         # The app's spans and logs for this run, one JSON record per line, from a build with the trace in
         # (android-build's EXPO_PUBLIC_TRACE). The device keeps them only in its log, which Android bounds.
-        adb -s "$serial" logcat -d -v raw -T "$device_start" --uid "$uid" 2>/dev/null |
+        {{adb}} -s "$serial" logcat -d -v raw -T "$device_start" --uid "$uid" 2>/dev/null |
           sed -n 's/^.*selectrica-trace //p' >"$run_dir/trace.jsonl"
-        adb -s "$serial" logcat -d -v threadtime -T "$device_start" --uid "$uid" 2>/dev/null |
+        {{adb}} -s "$serial" logcat -d -v threadtime -T "$device_start" --uid "$uid" 2>/dev/null |
           grep -v 'selectrica-trace ' |
           tail -n 500 |
           sed -E -e 's/(bearer )[^ ,;"]+/\1<redacted>/Ig' \
@@ -823,19 +848,26 @@ android-test FLOW="home" MODE="release" NETWORK="online":
 
     # --- Install the build and prove the device holds that exact APK ------------------------
 
-    just android-install "$serial" "$mode" >"$run_dir/install.log" 2>&1 ||
+    just _android-install "$serial" "$mode" >"$run_dir/install.log" 2>&1 ||
       finish infrastructure "install failed; read $run_dir/install.log"
-    installed=$(adb -s "$serial" shell pm path "$app_id" | sed -n 's/^package://p' | head -n 1 | tr -d '\r')
-    adb -s "$serial" pull "$installed" "$run_dir/installed.apk" >/dev/null 2>&1 ||
+    installed=$({{adb}} -s "$serial" shell pm path "$app_id" | sed -n 's/^package://p' | head -n 1 | tr -d '\r')
+    {{adb_transfer}} -s "$serial" pull "$installed" "$run_dir/installed.apk" >/dev/null 2>&1 ||
       finish infrastructure "could not read back the installed APK from $serial"
     if [[ "$(sha256sum "$run_dir/installed.apk" | cut -d ' ' -f 1)" != "$(field sha256)" ]]; then
       finish stale-build "the APK on $serial is not the $mode build of this source"
     fi
     rm -f "$run_dir/installed.apk"
 
+    # These journeys start at setup. Never erase a physical device or a stale target's data.
+    if [[ "$kind" == emulator && ( "$flow_name" == home || "$flow_name" == catalogue ) ]]; then
+      just android-status >/dev/null || finish no-target "cannot verify this worktree's emulator"
+      {{adb}} -s "$serial" shell pm clear "$app_id" | grep -q '^Success' ||
+        finish infrastructure "could not reset $app_id on $serial"
+    fi
+
     if [[ "$network" == offline ]]; then
       restore_network=1
-      if ! adb -s "$serial" shell svc wifi disable || ! adb -s "$serial" shell svc data disable; then
+      if ! {{adb}} -s "$serial" shell svc wifi disable || ! {{adb}} -s "$serial" shell svc data disable; then
         finish infrastructure "could not take $serial offline"
       fi
     fi
@@ -844,7 +876,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
 
     # Retried once, and only when Maestro could not reach the device: an assertion is never retried.
     for attempt in 1 2; do
-      timeout "$flow_timeout" maestro --device "$serial" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
+      timeout --foreground -k 5 "$flow_timeout" maestro --device "$serial" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
         --format junit --output "$run_dir/report.xml" --test-output-dir "$run_dir/maestro" \
         >"$run_dir/maestro.log" 2>&1
       maestro_status=$?
@@ -866,16 +898,16 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     #    app on purpose (a share sheet, a browser) must end back in it, or this reads as a crash.
     # 4. A failure with no report means Maestro itself failed, not the app.
     # 5. Only then is a failure the app's screen being wrong.
-    target_state=$(adb -s "$serial" get-state 2>/dev/null || true)
+    target_state=$({{adb}} -s "$serial" get-state 2>/dev/null || true)
     if [[ "$target_state" != device ]]; then
       finish no-target "$serial went away during $flow_name (${target_state:-absent})" "run: just android-status"
     fi
-    crashed=$(adb -s "$serial" logcat -d -b crash -T "$device_start" 2>/dev/null | grep -c "Process: $app_id" || true)
+    crashed=$({{adb}} -s "$serial" logcat -d -b crash -T "$device_start" 2>/dev/null | grep -c "Process: $app_id" || true)
     if [[ "$crashed" != 0 ]]; then
       finish crash "$app_id crashed during $flow_name; read $run_dir/logcat.txt"
     elif [[ "$maestro_status" == 124 ]]; then
       finish timeout "$flow_name did not finish within ${flow_timeout}s (ANDROID_TEST_TIMEOUT); see $run_dir/last-screen.png"
-    elif [[ "$maestro_status" != 0 ]] && [[ -z "$(adb -s "$serial" shell pidof "$app_id" | tr -d '\r')" ]]; then
+    elif [[ "$maestro_status" != 0 ]] && [[ -z "$({{adb}} -s "$serial" shell pidof "$app_id" | tr -d '\r')" ]]; then
       finish crash "$app_id is not running after $flow_name failed; read $run_dir/logcat.txt"
     elif [[ "$maestro_status" != 0 && ! -s "$run_dir/report.xml" ]]; then
       finish infrastructure "Maestro failed without a report; read $run_dir/maestro.log"
@@ -898,7 +930,7 @@ android-appearance PASS:
     [[ -f .android-target/target.env ]] || { echo "android-appearance: no target; run: just android-start" >&2; exit 3; }
     # shellcheck disable=SC1091
     source .android-target/target.env
-    on() { adb -s "$ANDROID_SERIAL" shell "$@"; }
+    on() { {{adb}} -s "$ANDROID_SERIAL" shell "$@"; }
     on cmd uimode night no >/dev/null
     case {{quote(PASS)}} in
     light | default) ;;
@@ -944,7 +976,7 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
 
     launch_ms() {
       local out
-      out=$(adb shell am start -W -S -n "$app_id/.MainActivity" 2>&1 | tr -d '\r') || true
+      out=$({{adb}} shell am start -W -S -n "$app_id/.MainActivity" 2>&1 | tr -d '\r') || true
       if grep -q '^Status: ok' <<<"$out"; then
         sed -nE 's/^TotalTime: ([0-9]+)$/\1/p' <<<"$out"
       fi
@@ -957,7 +989,7 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
       samples+=("${ms:-null}")
       echo "launch $i/$runs: ${ms:-missing}${ms:+ ms}"
     done
-    adb shell am force-stop "$app_id"
+    {{adb}} shell am force-stop "$app_id"
 
     timed=$(printf '%s\n' "${samples[@]}" | grep -E '^[0-9]+$' | sort -n || true)
     count=$(grep -c . <<<"$timed" || true)
@@ -1033,28 +1065,28 @@ android-trace MODE="release" DURATION="10":
     clean_up() {
       local exit_status=$?
       trap - EXIT INT TERM
-      [[ -n "$tracer" ]] && adb shell kill "$tracer" >/dev/null 2>&1 || true
-      adb shell rm -f "$remote" >/dev/null 2>&1 || true
+      [[ -n "$tracer" ]] && {{adb}} shell kill "$tracer" >/dev/null 2>&1 || true
+      {{adb}} shell rm -f "$remote" >/dev/null 2>&1 || true
       exit "$exit_status"
     }
     trap clean_up EXIT
     trap 'exit 130' INT TERM
 
-    adb shell am force-stop "$app_id"
+    {{adb}} shell am force-stop "$app_id"
     # --background returns before tracing is live, which would miss the start of the launch.
     # --background-wait (Android 14, API 34) returns once it is; older devices get a fixed wait.
-    sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+    sdk=$({{adb}} shell getprop ro.build.version.sdk | tr -d '\r')
     if ((sdk >= 34)); then background=--background-wait; else background=--background; fi
-    tracer=$(adb shell perfetto "$background" --txt -o "$remote" -t "{{DURATION}}s" -b 32mb \
+    tracer=$({{adb}} shell perfetto "$background" --txt -o "$remote" -t "{{DURATION}}s" -b 32mb \
       -a "$app_id" sched freq idle am wm gfx view binder_driver dalvik | tr -d '\r')
     [[ "$tracer" =~ ^[0-9]+$ ]] || { echo "android-trace: perfetto did not start: $tracer" >&2; exit 1; }
     [[ "$background" == --background-wait ]] || sleep 2
-    adb shell am start -W -n "$app_id/.MainActivity" | tr -d '\r' | grep -E '^(Status|TotalTime)'
+    {{adb}} shell am start -W -n "$app_id/.MainActivity" | tr -d '\r' | grep -E '^(Status|TotalTime)'
     # Perfetto writes the file when its duration ends.
-    while adb shell kill -0 "$tracer" 2>/dev/null; do sleep 1; done
+    while {{adb}} shell kill -0 "$tracer" 2>/dev/null; do sleep 1; done
     # perfetto has exited; clean_up must not kill a PID the device may have reused.
     tracer=""
-    adb pull "$remote" "$profile_dir/$name" >/dev/null
+    {{adb_transfer}} pull "$remote" "$profile_dir/$name" >/dev/null
     ls -1t "$profile_dir"/*.perfetto-trace | tail -n +6 | xargs --no-run-if-empty rm -f
     echo "trace: $profile_dir/$name ($kind); open it in https://ui.perfetto.dev"
 
@@ -1074,11 +1106,11 @@ _android-profile-target MODE CALLER:
     field() { node -p "require('./$record').$1"; }
     [[ "$(field fingerprint)" == "$(just android-fingerprint {{MODE}} "$(field abi)")" ]] ||
       refuse "the {{MODE}} build is not of this source; run: just android-build {{MODE}} and android-install"
-    [[ "$(adb get-state 2>/dev/null)" == device ]] || refuse "$ANDROID_SERIAL is not ready; run: just android-status"
+    [[ "$({{adb}} get-state 2>/dev/null)" == device ]] || refuse "$ANDROID_SERIAL is not ready; run: just android-status"
     app_id=$(field appId)
-    installed=$(adb shell pm path "$app_id" | tr -d '\r' | sed -n 's/^package://p' | head -n 1)
+    installed=$({{adb}} shell pm path "$app_id" | tr -d '\r' | sed -n 's/^package://p' | head -n 1)
     [[ -n "$installed" ]] || refuse "$app_id is not installed; run: just android-install $ANDROID_SERIAL {{MODE}}"
-    [[ "$(adb shell sha256sum "$installed" | cut -d ' ' -f 1)" == "$(field sha256)" ]] ||
+    [[ "$({{adb}} shell sha256sum "$installed" | cut -d ' ' -f 1)" == "$(field sha256)" ]] ||
       refuse "the installed $app_id is not this {{MODE}} build; run: just android-install $ANDROID_SERIAL {{MODE}}"
 
     # Only a release build on a physical device measures the app; anything else is diagnostic.
@@ -1090,8 +1122,8 @@ _android-profile-target MODE CALLER:
       cat .android-target/target.env
       printf 'record=%q\n' "$record"
       printf 'app_id=%q\nkind=%q\nprofile_dir=%q\n' "$app_id" "$kind" "$profile_dir"
-      printf 'model=%q\n' "$(adb shell getprop ro.product.manufacturer | tr -d '\r') $(adb shell getprop ro.product.model | tr -d '\r')"
-      printf 'os=%q\n' "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"
+      printf 'model=%q\n' "$({{adb}} shell getprop ro.product.manufacturer | tr -d '\r') $({{adb}} shell getprop ro.product.model | tr -d '\r')"
+      printf 'os=%q\n' "Android $({{adb}} shell getprop ro.build.version.release | tr -d '\r') (API $({{adb}} shell getprop ro.build.version.sdk | tr -d '\r'))"
     } >"$env_file"
     echo "$env_file"
 
@@ -1161,7 +1193,7 @@ _android-target ACTION SERIAL="":
 
     # The ADB state of one serial: device, unauthorized, offline, or absent.
     adb_state() {
-      adb devices | awk -v s="$1" '$1 == s { print $2; found = 1 } END { if (!found) print "absent" }'
+      {{adb_probe}} devices | awk -v s="$1" '$1 == s { print $2; found = 1 } END { if (!found) print "absent" }'
     }
 
     is_alive() { [[ -n "$1" ]] && kill -0 "$1" 2>/dev/null; }
@@ -1240,7 +1272,7 @@ _android-target ACTION SERIAL="":
       if load_target && [[ "$ANDROID_TARGET_KIND" == emulator ]]; then
         pid=$(owned_emulator_pid || true)
         if [[ -n "$pid" ]]; then
-          adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+          {{adb_probe}} -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
           for _ in $(seq 20); do is_alive "$pid" || break; sleep 1; done
           is_alive "$pid" && kill "$pid" 2>/dev/null || true
           echo "stopped emulator $ANDROID_SERIAL (pid $pid)"
@@ -1256,6 +1288,7 @@ _android-target ACTION SERIAL="":
       # Exported and shell-quoted, so `source target.env` hands them to adb and Metro.
       {
         printf 'export ANDROID_SERIAL=%q\n' "$1"
+        printf 'export ANDROID_TARGET_OWNER=%q\n' "${ANDROID_LOOP_OWNER:-}"
         printf 'export ANDROID_TARGET_KIND=%q\n' "$2"
         printf 'export ANDROID_EMULATOR_PORT=%q\n' "$3"
         printf 'export ANDROID_EMULATOR_PID=%q\n' "$4"
@@ -1268,23 +1301,31 @@ _android-target ACTION SERIAL="":
       mv "$TARGET_ENV.tmp" "$TARGET_ENV"
     }
 
+    # An unresponsive adb must not outlive the remaining boot budget.
+    boot_probe() {
+      local remaining=$((deadline - SECONDS))
+      ((remaining > 0)) || return 1
+      if ((remaining > 5)); then remaining=5; fi
+      timeout --foreground -s KILL "$remaining" adb "$@"
+    }
+
     wait_for_boot() {
-      local serial=$1 pid=$2 deadline=$((SECONDS + BOOT_TIMEOUT)) state booted
+      local serial=$1 pid=$2 deadline=$((SECONDS + BOOT_TIMEOUT)) state=unknown booted
       while ((SECONDS < deadline)); do
         if [[ -n "$pid" ]] && ! is_alive "$pid"; then
           tail -n 20 "$LOG_DIR/emulator.log" >&2 || true
-          die "the emulator exited during boot" "read $LOG_DIR/emulator.log" "run: just android-doctor"
+          echo "the emulator exited during boot" >&2
+          return 1
         fi
-        state=$(adb_state "$serial")
+        state=$(boot_probe -s "$serial" get-state 2>/dev/null) || state=unavailable
         if [[ "$state" == device ]]; then
-          booted=$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+          booted=$(boot_probe -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') || booted=""
           [[ "$booted" == 1 ]] && return 0
         fi
-        sleep 2
+        if ((SECONDS < deadline)); then sleep 1; fi
       done
-      tail -n 20 "$LOG_DIR/emulator.log" >&2 || true
-      die "$serial was not booted after ${BOOT_TIMEOUT}s (last ADB state: $state)" \
-        "read $LOG_DIR/emulator.log" "raise ANDROID_BOOT_TIMEOUT on a slow host"
+      echo "$serial was not booted after ${BOOT_TIMEOUT}s (last ADB state: $state)" >&2
+      return 1
     }
 
     start_device() {
@@ -1298,7 +1339,7 @@ _android-target ACTION SERIAL="":
       unauthorized) die "$serial is unauthorized" "unlock it and accept the USB debugging prompt for this computer, then retry" ;;
       offline) die "$serial is offline" "reconnect the cable or re-enable USB debugging, then retry" ;;
       *)
-        die "$serial is not attached" "attached: $(adb devices | tail -n +2 | awk 'NF { printf "%s(%s) ", $1, $2 }')" \
+        die "$serial is not attached" "attached: $({{adb_probe}} devices | tail -n +2 | awk 'NF { printf "%s(%s) ", $1, $2 }')" \
           "pass one serial from that list: just android-start <serial>"
         ;;
       esac
@@ -1336,15 +1377,42 @@ _android-target ACTION SERIAL="":
       port=$(reserve_free_port 5554 5584 2) || die "no free emulator port pair in 5554-5585"
       metro=$(reserve_free_port 8090 8189 1) || die "no free Metro port in 8090-8189"
 
-      ANDROID_AVD_HOME="$AVD_HOME" setsid emulator -avd "$AVD_NAME" -port "$port" \
-        -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect \
-        >"$LOG_DIR/emulator.log" 2>&1 </dev/null &
-      pid=$!
-      # Recorded before the wait, so an interrupted boot is stopped by the trap or by the next start.
-      write_target "emulator-$port" emulator "$port" "$pid" "$metro"
-      echo "booting emulator-$port (pid $pid, metro port $metro), up to ${BOOT_TIMEOUT}s; log: $LOG_DIR/emulator.log"
-      wait_for_boot "emulator-$port" "$pid"
-      echo "emulator-$port is booted"
+      # Serialize allocation until the emulator PID is published. A crashed worker's
+      # slot becomes free when its emulator exits, even if android-stop never ran.
+      exec 8>"$LOCK_ROOT/.slots"
+      flock -w 5 8 || die "emulator slot allocation is busy"
+      local slot owner
+      for slot in "$LOCK_ROOT/slot-1" "$LOCK_ROOT/slot-2"; do
+        owner=$(cat "$slot" 2>/dev/null || true)
+        if ! is_alive "$owner"; then break; fi
+      done
+      if is_alive "$owner"; then die "both emulator slots are busy" "retry when a journey finishes"; fi
+
+      for attempt in 1 2; do
+        ANDROID_AVD_HOME="$AVD_HOME" setsid emulator -avd "$AVD_NAME" -port "$port" 6>&- 8>&- \
+          -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect \
+          >"$LOG_DIR/emulator.log" 2>&1 </dev/null &
+        pid=$!
+        write_target "emulator-$port" emulator "$port" "$pid" "$metro"
+        echo "$pid" >"$slot"
+        flock -u 8
+        echo "booting emulator-$port (attempt $attempt, pid $pid, up to ${BOOT_TIMEOUT}s)"
+        if wait_for_boot "emulator-$port" "$pid"; then
+          echo "emulator-$port is booted"
+          return 0
+        fi
+        if [[ "$attempt" == 2 ]]; then die "emulator boot failed twice" "read $LOG_DIR/emulator.log"; fi
+        flock -w 5 8 || die "emulator slot allocation is busy"
+        [[ "$(cat "$slot")" == "$pid" ]] || die "emulator slot was reclaimed"
+        if load_target && owned_emulator_pid >/dev/null; then
+          kill -KILL "$pid" 2>/dev/null || true
+        fi
+        if is_alive "$pid"; then
+          for _ in {1..20}; do is_alive "$pid" || break; sleep 0.1; done
+          if is_alive "$pid"; then die "previous emulator is still running"; fi
+        fi
+        mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-first.log"
+      done
     }
 
     clean_up_failed_start() {
@@ -1356,8 +1424,16 @@ _android-target ACTION SERIAL="":
       exit "$exit_status"
     }
 
+    # Serialize lifecycle changes so two starts cannot claim the same AVD or
+    # replace the ownership record between a stop's check and cleanup.
+    if [[ "$ACTION" != status ]]; then
+      mkdir -p "$RUN_DIR"
+      exec 6>"$RUN_DIR/lifecycle.lock"
+      flock -n 6 || die "another target lifecycle command is running in this worktree"
+    fi
     case "$ACTION" in
     start)
+      [[ "$BOOT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "ANDROID_BOOT_TIMEOUT must be positive whole seconds"
       mkdir -p "$LOG_DIR" "$RUN_DIR"
       if load_target; then
         if [[ "$ANDROID_TARGET_KIND" == device || -n "$(owned_emulator_pid || true)" ]]; then
@@ -1381,11 +1457,14 @@ _android-target ACTION SERIAL="":
         die "the emulator of $ANDROID_SERIAL is not running" "run: just android-start, which cleans up first"
       fi
       [[ "$state" == device ]] || die "$ANDROID_SERIAL is $state" "run: just android-doctor"
-      booted=$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+      booted=$({{adb_probe}} -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
       [[ "$booted" == 1 ]] || die "$ANDROID_SERIAL is attached but not booted"
       echo "ready: $ANDROID_SERIAL"
       ;;
     stop)
+      if [[ -n "${ANDROID_LOOP_OWNER:-}" ]]; then
+        load_target && [[ "${ANDROID_TARGET_OWNER:-}" == "$ANDROID_LOOP_OWNER" ]] || exit 0
+      fi
       if [[ ! -f "$TARGET_ENV" ]]; then
         release_ports
         echo "this worktree has no target"

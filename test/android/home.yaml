@@ -1,5 +1,4 @@
 # Cold-launches the installed app and checks it opens on first-run setup, under the app bar title.
-# It keeps the app's data: no clearState, so the journey changes nothing it cannot undo.
 appId: ${APP_ID}
 ---
 - launchApp:

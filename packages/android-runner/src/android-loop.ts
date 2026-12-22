@@ -1,0 +1,180 @@
+import { Cause, Clock, Data, Effect, Exit, Queue, Schema } from 'effect';
+import { runJourney } from './android-journey.ts';
+import {
+  just,
+  type StepRunner,
+  type Summary,
+  saveSummary,
+  summaryPath,
+  timed,
+} from './android-pass.ts';
+import { runCommand } from './android-process.ts';
+import { makeTarget, type Target } from './android-target.ts';
+import { GATES, watchSources } from './watch.ts';
+
+const Options = Schema.Struct({
+  once: Schema.Boolean,
+  mode: Schema.Literals(['debug', 'release']),
+  flow: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/)),
+  profile: Schema.Boolean,
+  serial: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.:-]*$/)),
+  'keep-target': Schema.Boolean,
+});
+type Options = typeof Options.Type;
+const decodeOptions = Schema.decodeUnknownEffect(Options, { errors: 'all' });
+
+class WatchFailed extends Data.TaggedError('WatchFailed')<{ readonly cause: unknown }> {}
+
+class SourceUnavailable extends Data.TaggedError('SourceUnavailable')<{
+  readonly command: string;
+}> {}
+
+const source = Effect.gen(function* () {
+  const limits = { timeoutMs: 60_000, quiet: true };
+  const revision = yield* runCommand('git', ['rev-parse', 'HEAD'], limits);
+  if (revision.exitCode !== 0 || !revision.stdout.trim()) {
+    return yield* new SourceUnavailable({ command: 'git rev-parse HEAD' });
+  }
+  const changes = yield* runCommand('git', ['status', '--porcelain'], limits);
+  if (changes.exitCode !== 0) return yield* new SourceUnavailable({ command: 'git status' });
+  const fingerprint = yield* runCommand('just', ['android-source-fingerprint'], limits);
+  if (fingerprint.exitCode !== 0 || !fingerprint.stdout.trim()) {
+    return yield* new SourceUnavailable({ command: 'just android-source-fingerprint' });
+  }
+  return {
+    revision: revision.stdout.trim(),
+    dirty: changes.stdout.trim() !== '',
+    sourceFingerprint: fingerprint.stdout.trim(),
+  };
+});
+
+function pass(options: Options, target: Target, saves: Queue.Queue<void>) {
+  return Effect.gen(function* () {
+    const started = yield* Clock.currentTimeMillis;
+    const identity = yield* source;
+    const summary: Summary = {
+      status: 'running',
+      startedAt: new Date(started).toISOString(),
+      ...identity,
+      flow: options.flow,
+      mode: options.mode,
+      artifacts: {},
+      steps: [],
+      skipped: ['check-deps (CI only)', 'check-docs (CI only)', 'export (CI only)'],
+    };
+    if (!options.profile) summary.skipped.push('android-profile (not requested; pass --profile)');
+    const file = summaryPath(summary);
+    yield* saveSummary(summary);
+
+    const step: StepRunner = (name, run) =>
+      Effect.gen(function* () {
+        const superseded = (yield* Queue.size(saves)) > 0;
+        if (summary.firstFailure || superseded) {
+          summary.skipped.push(
+            `${name} (${superseded ? 'superseded by a save' : 'an earlier step failed'})`,
+          );
+          return;
+        }
+        console.log(`android-loop: ${name}`);
+        const before = yield* Clock.currentTimeMillis;
+        const result = yield* run;
+        const entry: Summary['steps'][number] = {
+          step: name,
+          outcome: result.outcome ?? (result.exitCode === 0 ? 'passed' : 'failed'),
+          exitCode: result.exitCode,
+          durationMs: (yield* Clock.currentTimeMillis) - before,
+          ...(result.detail ? { detail: result.detail } : {}),
+          ...(result.evidence ? { evidence: result.evidence } : {}),
+        };
+        summary.steps.push(entry);
+        if (entry.exitCode !== 0) summary.firstFailure = entry;
+        yield* saveSummary(summary);
+      });
+
+    const steps = Effect.gen(function* () {
+      for (const gate of GATES) yield* step(gate, just([gate], 600_000).pipe(Effect.map(timed)));
+      yield* step(
+        'android-target',
+        Effect.gen(function* () {
+          const result = yield* target.acquire;
+          if (result.target) summary.target = result.target;
+          return result;
+        }),
+      );
+      yield* runJourney(summary, options, step);
+      return summary.firstFailure?.exitCode ?? 0;
+    });
+
+    return yield* steps.pipe(
+      Effect.onExit((exit) =>
+        Effect.gen(function* () {
+          const failed = summary.firstFailure;
+          if (Exit.isFailure(exit))
+            summary.status = Cause.hasInterruptsOnly(exit.cause) ? 'interrupted' : 'failed';
+          else if (failed) summary.status = 'failed';
+          else if ((yield* Queue.size(saves)) > 0) summary.status = 'superseded';
+          else summary.status = 'passed';
+          summary.durationMs = (yield* Clock.currentTimeMillis) - started;
+          yield* saveSummary(summary);
+          const where = failed
+            ? ` at ${failed.step} (${failed.detail ?? `exit ${failed.exitCode}`})`
+            : '';
+          console.log(
+            `android-loop: ${summary.status}${where} in ${summary.durationMs} ms; summary: ${file}`,
+          );
+        }),
+      ),
+    );
+  });
+}
+
+// A single pending save replaces the current pass at the next step boundary.
+// The target lives across passes and is released after the last step has unwound.
+export function runAndroidLoop(input: unknown) {
+  return Effect.gen(function* () {
+    const options = yield* decodeOptions(input);
+    const target = yield* makeTarget(options.serial, options['keep-target']);
+    const saves = yield* Queue.sliding<void>(1);
+    const run = pass(options, target, saves).pipe(
+      Effect.catchTag('SourceUnavailable', ({ command }) =>
+        Effect.sync(() => {
+          console.error(`android-loop: could not identify the source with ${command}`);
+          return 1;
+        }),
+      ),
+    );
+    if (options.once) return yield* run;
+
+    yield* Effect.acquireRelease(
+      Effect.try({
+        try: () => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const close = watchSources(() => {
+            clearTimeout(timer);
+            timer = setTimeout(() => Queue.offerUnsafe(saves, undefined), 250);
+          });
+          return () => {
+            clearTimeout(timer);
+            close();
+          };
+        },
+        catch: (cause) => new WatchFailed({ cause }),
+      }),
+      (close) => Effect.sync(close),
+    );
+
+    while (true) {
+      yield* run;
+      console.log('android-loop: waiting for a save; Ctrl-C stops the loop and its emulator');
+      yield* Queue.take(saves);
+    }
+  }).pipe(
+    Effect.scoped,
+    Effect.catchTag('SchemaError', (error) =>
+      Effect.sync(() => {
+        console.error(`android-loop: invalid input: ${error.message}`);
+        return 2;
+      }),
+    ),
+  );
+}

@@ -1,7 +1,7 @@
 # Opens the design system's catalogue from setup, through About, and screenshots each section in turn. It needs the build
 # android-loop makes with EXPO_PUBLIC_CATALOGUE=1; android-loop --flow catalogue runs it once per appearance (light,
 # dark) and passes that name as PASS. Foundations is long, so each scroll may take up to two minutes. The last
-# section ends the page, so it is scrolled to without centring. It keeps the app's data.
+# section ends the page, so it is scrolled to without centring.
 appId: ${APP_ID}
 ---
 - launchApp:

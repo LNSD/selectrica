@@ -9,8 +9,9 @@ allowed-tools: Bash(nix develop .#android -c just android-test*) Bash(nix develo
 A journey is a [Maestro](https://maestro.dev) flow in `test/android/`. It drives the installed app as a user would
 and asserts what is on the screen. `home` cold-launches the app and checks that it opens on setup; `catalogue` opens
 the design system's catalogue through About and screenshots each section, and needs a build with the catalogue
-(`/android-loop --flow catalogue` makes one). Journeys are added as screens gain controls. They keep the app's data:
-no step clears it.
+(`/android-loop --flow catalogue` makes one). On this worktree's emulator, both journeys clear the app's data after verifying
+the installed APK so they start at setup. On a physical test device they preserve data and require setup to
+be visible already. A concurrent install or journey on the same serial fails with infrastructure status 8.
 
 Keep the journey command's log under `.android-target/run/`. A stale build can leave only the refusal
 in that log. For a missing UI dump, report `dump not found` and inspect the same run's
