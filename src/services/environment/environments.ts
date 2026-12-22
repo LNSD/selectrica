@@ -12,6 +12,7 @@ import {
 import { KeyValueStore } from 'effect/persistence';
 import { cloudUrl, Server } from '../../client/server';
 import { randomHex } from '../../client/transport';
+import { credentialsIn, type SecretName, type SignInDetails } from './credentials';
 import {
   clearEnvironment,
   Environment,
@@ -22,7 +23,9 @@ import {
   StorageFailure,
   storageSpan,
 } from './record';
-import { type SecretFailure, SecretStore, tracedSecrets } from './secrets';
+import { type SecretFailure, SecretStore } from './secrets';
+
+export type { SignInDetails, SignInKind } from './credentials';
 
 /**
  * What stored data belongs to (adr-014 decisions 10 and 14): a server, then an account on it, then a workspace of
@@ -31,19 +34,6 @@ import { type SecretFailure, SecretStore, tracedSecrets } from './secrets';
 export interface Stamp {
   readonly environment: EnvironmentKey;
   readonly account?: { readonly id: string; readonly workspace?: string };
-}
-
-/**
- * How a sign-in was made: a session returned for an emailed code, which is renewed, or a pasted personal access token,
- * which is not and is withdrawn at sign-out (adr-014 decisions 2 to 5 and 11).
- */
-export const SignInKind = Schema.Literals(['session', 'token']);
-export type SignInKind = typeof SignInKind.Type;
-
-/** What is known of a sign-in besides its secret: how it was made and the server-issued account it signs in. */
-export interface SignInDetails {
-  readonly kind: SignInKind;
-  readonly account: string;
 }
 
 /** A sign-in on a server and its credential, read from the protected store. */
@@ -59,6 +49,10 @@ export class NothingStaged extends Data.TaggedError('NothingStaged') {}
  * The active server, its staged replacement and their sign-ins (adr-014 decisions 1, 6, 8 and 9). It is the only
  * place the app's server is chosen: it points the client's `Server` at the active one, and `Server` keeps only the
  * address and the scope of the requests made against it.
+ *
+ * It alone holds the lock and decides the order of writes and what a restart recovers, for the servers and their
+ * sign-ins together, because a change of server retires its sign-in too. `credentials.ts` only says where a sign-in
+ * is stored.
  */
 export class Environments extends Context.Service<
   Environments,
@@ -146,17 +140,6 @@ type Index = typeof Index.Type;
 const emptyIndex: Index = { active: Option.none(), pending: Option.none(), retiring: [] };
 const indexKey = 'environments';
 
-// `kind` and `account` arrived after the first format, which only setup could write and never did; a reference
-// without them is read as a sign-in that cannot be used, so it opens signed-out recovery.
-const SignInReference = Schema.Struct({
-  id: Schema.String,
-  kind: Schema.optionalKey(SignInKind),
-  account: Schema.optionalKey(Schema.String),
-});
-const signInKey = (environment: EnvironmentKey) => `${environmentPrefix(environment)}sign-in`;
-/** Binds a secret to its server and sign-in (decision 1). */
-const secretId = (environment: EnvironmentKey, signIn: string) => `${environment}/${signIn}`;
-
 const stampPrefix = ({ environment, account }: Stamp) =>
   environmentPrefix(environment) +
   (account === undefined ? '' : `account/${account.id}/`) +
@@ -179,11 +162,10 @@ export const layer = Layer.effect(
   Environments,
   Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
-    const secrets = tracedSecrets(yield* SecretStore);
+    const credentials = credentialsIn(store, yield* SecretStore);
     const server = yield* Server;
     const lock = Semaphore.makeUnsafe(1);
     const indexRecord = records(store, Index);
-    const signIns = records(store, SignInReference);
     const index = yield* Ref.make(
       Option.getOrElse(yield* indexRecord.get(indexKey), () => emptyIndex),
     );
@@ -202,16 +184,14 @@ export const layer = Layer.effect(
     // next start tries again.
     const discardOrphans = Effect.gen(function* () {
       const current = yield* Ref.get(index);
-      const kept = new Set<string>();
+      const kept: Array<SecretName> = [];
       for (const environment of [current.active, current.pending]) {
         if (Option.isNone(environment)) continue;
         const { key } = environment.value;
-        const reference = yield* signIns.get(signInKey(key));
-        if (Option.isSome(reference)) kept.add(secretId(key, reference.value.id));
+        const reference = yield* credentials.reference(key);
+        if (Option.isSome(reference)) kept.push({ environment: key, signIn: reference.value.id });
       }
-      for (const id of yield* secrets.ids) {
-        if (!kept.has(id)) yield* secrets.remove(id);
-      }
+      yield* credentials.removeSecretsExcept(kept);
     }).pipe(Effect.catchTag('SecretFailure', () => Effect.void));
 
     // Removes retired keys' data, then drops them from the index. The index is written last, so an interruption
@@ -298,8 +278,8 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             if (!isActiveOrStaged(environment, yield* Ref.get(index))) return Option.none();
             const id = yield* randomHex;
-            yield* secrets.set(secretId(environment, id), secret);
-            yield* signIns.set(signInKey(environment), { id, ...details });
+            yield* credentials.setSecret({ environment, signIn: id }, secret);
+            yield* credentials.setReference(environment, { id, ...details });
             yield* discardOrphans;
             return Option.some(id);
           }),
@@ -308,19 +288,19 @@ export const layer = Layer.effect(
         lock.withPermits(1)(
           Effect.gen(function* () {
             if (!isActiveOrStaged(environment, yield* Ref.get(index))) return false;
-            const reference = yield* signIns.get(signInKey(environment));
+            const reference = yield* credentials.reference(environment);
             if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
-            yield* secrets.set(secretId(environment, signIn), secret);
+            yield* credentials.setSecret({ environment, signIn }, secret);
             return true;
           }),
         ),
       endSignIn: (environment, signIn) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
-            const reference = yield* signIns.get(signInKey(environment));
+            const reference = yield* credentials.reference(environment);
             if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
-            yield* signIns.remove(signInKey(environment));
-            yield* secrets.remove(secretId(environment, signIn));
+            yield* credentials.removeReference(environment);
+            yield* credentials.removeSecret({ environment, signIn });
             return true;
           }),
         ),
@@ -329,11 +309,11 @@ export const layer = Layer.effect(
         clear({ environment, account: { id: account, workspace } }),
       signedIn: (environment) =>
         Effect.gen(function* () {
-          const reference = yield* signIns.get(signInKey(environment));
+          const reference = yield* credentials.reference(environment);
           if (Option.isNone(reference)) return Option.none();
           const { id, kind, account } = reference.value;
           if (kind === undefined || account === undefined) return Option.none();
-          const secret = yield* secrets.get(secretId(environment, id));
+          const secret = yield* credentials.secret({ environment, signIn: id });
           return Option.map(secret, (value): SignIn => ({ id, kind, account, secret: value }));
         }),
       records: (stamp, schema) => {

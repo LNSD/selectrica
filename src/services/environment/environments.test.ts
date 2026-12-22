@@ -1,5 +1,15 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Effect, Fiber, Layer, Option, Redacted, Schema, type Scope } from 'effect';
+import {
+  Context,
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Redacted,
+  Schema,
+  type Scope,
+} from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import * as Server from '../../client/server';
 import { testRecording } from '../../client/test-transport';
@@ -31,6 +41,11 @@ const listCopy = (environments: Environments['Service'], stamp: Stamp) =>
 
 const saveCopy = (environments: Environments['Service'], stamp: Stamp, value: string) =>
   environments.records(stamp, Schema.String).set('agents', value);
+
+const secretOf = (environments: Environments['Service'], environment: EnvironmentKey) =>
+  Effect.map(environments.signedIn(environment), (signIn) =>
+    Option.getOrUndefined(Option.map(signIn, ({ secret }) => Redacted.value(secret))),
+  );
 
 const inSharedWorkspace = (environment: EnvironmentKey): Stamp => ({
   environment,
@@ -378,6 +393,238 @@ describe('the sign-in on a server', () => {
 
         //* Then
         expect(yield* (yield* SecretStore).ids).toEqual([`${a.key}/${second}`]);
+      }),
+    ),
+  );
+
+  it.effect('stays the previous one when a new sign-in is interrupted before its reference', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const secrets = yield* SecretStore;
+        const first = Option.getOrThrow(
+          yield* environments.signIn(a.key, Redacted.make('mul_first'), details),
+        );
+        const store = yield* KeyValueStore.KeyValueStore;
+        const reached = yield* Deferred.make<void>();
+        const stalling = KeyValueStore.make({
+          ...store,
+          set: (key, value) =>
+            key === `${environmentPrefix(a.key)}sign-in`
+              ? Effect.andThen(Deferred.succeed(reached, undefined), Effect.never)
+              : store.set(key, value),
+        });
+        const stalled = yield* Effect.provideService(start, KeyValueStore.KeyValueStore, stalling);
+        const second = yield* Effect.forkChild(
+          stalled.environments.signIn(a.key, Redacted.make('mul_second'), details),
+        );
+        yield* Deferred.await(reached);
+        const written = yield* secrets.ids;
+
+        //* When
+        yield* Fiber.interrupt(second);
+        const restarted = yield* start;
+
+        //* Then
+        expect(written).toHaveLength(2);
+        expect(yield* secretOf(restarted.environments, a.key)).toBe('mul_first');
+        expect(yield* secrets.ids).toEqual([`${a.key}/${first}`]);
+      }),
+    ),
+  );
+
+  it.effect('stays the previous one when the protected store refuses the new secret', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const secrets = yield* SecretStore;
+        yield* environments.signIn(a.key, Redacted.make('mul_first'), details);
+        const refusing = SecretStore.of({
+          ...secrets,
+          set: () => Effect.fail(new SecretFailure({ cause: 'locked' })),
+        });
+        const refused = yield* Effect.provideService(start, SecretStore, refusing);
+
+        //* When
+        const failure = yield* Effect.flip(
+          refused.environments.signIn(a.key, Redacted.make('mul_second'), details),
+        );
+
+        //* Then
+        expect(failure._tag).toBe('SecretFailure');
+        expect(yield* secretOf(environments, a.key)).toBe('mul_first');
+      }),
+    ),
+  );
+
+  it.effect('stays on the active server when the switch to a replacement cannot be written', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_a'), details);
+        const b = yield* environments.stage(serverB);
+        yield* environments.signIn(b.key, Redacted.make('mul_b'), details);
+        const store = yield* KeyValueStore.KeyValueStore;
+        const failing = KeyValueStore.make({
+          ...store,
+          set: () =>
+            Effect.fail(
+              new KeyValueStore.KeyValueStoreError({ method: 'set', message: 'disk full' }),
+            ),
+        });
+        const interrupted = yield* Effect.provideService(
+          start,
+          KeyValueStore.KeyValueStore,
+          failing,
+        );
+
+        //* When
+        yield* Effect.flip(interrupted.environments.commit);
+        const restarted = yield* start;
+
+        //* Then
+        expect(yield* restarted.environments.active).toEqual(Option.some(a));
+        expect(yield* secretOf(restarted.environments, a.key)).toBe('mul_a');
+      }),
+    ),
+  );
+
+  it.effect('is not overwritten by the late renewal of an earlier one', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const first = Option.getOrThrow(
+          yield* environments.signIn(a.key, Redacted.make('mul_first'), details),
+        );
+        yield* environments.signIn(a.key, Redacted.make('mul_second'), details);
+
+        //* When
+        const saved = yield* environments.renew(a.key, first, Redacted.make('mul_late'));
+
+        //* Then
+        expect(saved).toBe(false);
+        expect(yield* secretOf(environments, a.key)).toBe('mul_second');
+        expect(yield* (yield* SecretStore).ids).toHaveLength(1);
+      }),
+    ),
+  );
+
+  it.effect('is not ended by the late refusal of an earlier one', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const first = Option.getOrThrow(
+          yield* environments.signIn(a.key, Redacted.make('mul_first'), details),
+        );
+        yield* environments.signIn(a.key, Redacted.make('mul_second'), details);
+
+        //* When
+        const ended = yield* environments.endSignIn(a.key, first);
+
+        //* Then
+        expect(ended).toBe(false);
+        expect(yield* secretOf(environments, a.key)).toBe('mul_second');
+      }),
+    ),
+  );
+
+  it.effect('is not ended by a late refusal that overlaps a new sign-in', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const first = Option.getOrThrow(
+          yield* environments.signIn(a.key, Redacted.make('mul_first'), details),
+        );
+        const store = yield* KeyValueStore.KeyValueStore;
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const holding = KeyValueStore.make({
+          ...store,
+          remove: (key) =>
+            key === `${environmentPrefix(a.key)}sign-in`
+              ? Deferred.succeed(reached, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.andThen(store.remove(key)),
+                )
+              : store.remove(key),
+        });
+        const held = yield* Effect.provideService(start, KeyValueStore.KeyValueStore, holding);
+        const ending = yield* Effect.forkChild(held.environments.endSignIn(a.key, first));
+        yield* Deferred.await(reached);
+
+        //* When
+        // Started at once, so without the lock it would save its reference before the held removal.
+        const signingIn = yield* Effect.forkChild(
+          held.environments.signIn(a.key, Redacted.make('mul_second'), details),
+          { startImmediately: true },
+        );
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(ending);
+        yield* Fiber.join(signingIn);
+
+        //* Then
+        expect(yield* secretOf(held.environments, a.key)).toBe('mul_second');
+      }),
+    ),
+  );
+
+  it.effect('keeps its secret when its reference cannot be read at start', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_current'), details);
+        const store = yield* KeyValueStore.KeyValueStore;
+        const failing = KeyValueStore.make({
+          ...store,
+          get: (key) =>
+            key === `${environmentPrefix(a.key)}sign-in`
+              ? Effect.fail(
+                  new KeyValueStore.KeyValueStoreError({ method: 'get', message: 'unreadable' }),
+                )
+              : store.get(key),
+        });
+
+        //* When
+        yield* Effect.exit(Effect.provideService(start, KeyValueStore.KeyValueStore, failing));
+        const restarted = yield* start;
+
+        //* Then
+        expect(yield* secretOf(restarted.environments, a.key)).toBe('mul_current');
+      }),
+    ),
+  );
+
+  it.effect('stays ended when its secret could not be removed, which the next start does', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const secrets = yield* SecretStore;
+        const signIn = Option.getOrThrow(
+          yield* environments.signIn(a.key, Redacted.make('mul_current'), details),
+        );
+        const refusing = SecretStore.of({
+          ...secrets,
+          remove: () => Effect.fail(new SecretFailure({ cause: 'locked' })),
+        });
+        const refused = yield* Effect.provideService(start, SecretStore, refusing);
+        yield* Effect.flip(refused.environments.endSignIn(a.key, signIn));
+        const left = yield* secrets.ids;
+
+        //* When
+        const restarted = yield* start;
+
+        //* Then
+        expect(left).toEqual([`${a.key}/${signIn}`]);
+        expect(yield* restarted.environments.signedIn(a.key)).toEqual(Option.none());
+        expect(yield* secrets.ids).toEqual([]);
       }),
     ),
   );
