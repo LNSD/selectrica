@@ -1,7 +1,7 @@
 ---
 name: android-profile
-description: Time the Android app's cold launch over repeated runs and record a Perfetto trace of a slow launch. Use for any Android startup performance claim, to compare launch time between two revisions, or when asked to profile or trace the app on a device. Needs the Android shell, a target and the current build installed (android-target, android-build)
-allowed-tools: Bash(nix develop .#android -c just android-profile*) Bash(nix develop .#android -c just android-trace*)
+description: Time the Android app's cold launch over repeated runs against its budget, compare two revisions, check the bundle size budget and record a Perfetto trace of a slow launch. Use for any Android startup or bundle size claim, to compare launch time between two revisions, to change a performance budget, or when asked to profile or trace the app on a device. Needs the Android shell, a target and the current build installed (android-target, android-build)
+allowed-tools: Bash(nix develop .#android -c just android-profile*) Bash(nix develop .#android -c just android-trace*) Bash(nix develop -c just android-profile-compare*) Bash(nix develop -c just check-bundle-size*)
 ---
 
 # Android Profile
@@ -13,6 +13,8 @@ on it through `/android-build`.
 nix develop .#android -c just android-profile               # release build, 10 timed launches after 1 warmup
 nix develop .#android -c just android-profile release 20 2  # MODE RUNS WARMUP
 nix develop .#android -c just android-trace                 # one Perfetto trace of a cold launch
+nix develop -c just android-profile-compare BASE.json CANDIDATE.json  # two reports side by side
+nix develop -c just check-bundle-size                       # the Android bundle against its budget
 ```
 
 ## Launch timing
@@ -24,11 +26,48 @@ median. A launch that reports no time is a `null` sample, and makes the run fail
 
 - A report is a `measurement` only for a release build on a physical device; on an emulator or a debug build it is a
   `diagnostic`. Say which in any claim.
-- Compare two revisions with the same target, mode, runs and warmup. There is no pass or fail threshold yet.
+
+## Budgets
+
+Both budgets live in `perf-budgets.json` at the repository root. It is outside the build fingerprint, so changing it
+needs no rebuild.
+
+| Budget | Key | Checked by | Fails when |
+|---|---|---|---|
+| Cold launch | `launch.medianMs`, for `launch.target` and `launch.mode` | `android-profile` | the median of a conclusive run is over it |
+| Android bundle | `androidBundleBytes` | `check-bundle-size`, in CI on every pull request (`test` workflow, `bundle` job) | the Hermes bundle `expo export` writes for Android is larger |
+
+- The launch budget holds for a **release build on an emulator** (`launch.target` `emulator`, `launch.mode`
+  `release`): no physical device runs in this loop. On any other target or mode `android-profile` prints that the
+  budget was not checked and fails only for a missing sample. The value sits above the spread of medians measured on
+  the worktree emulator: on a shared host, eight reports of one build had medians from 578 to 664.5 ms. A slower host
+  can need a new measurement before it holds.
+- A missing sample still fails the run as inconclusive, before the budget is read.
+- The bundle budget leaves about 5% over the size when it was set. A change that grows the bundle past it is
+  refused until it shrinks, or the budget is raised.
+
+To change a budget, measure first: five `android-profile release 20 2` runs on the budget's target class for the
+launch, or `check-bundle-size` for the bundle. Edit the value in `perf-budgets.json` in the pull request that needs
+it, and say in that pull request why it is raised, with the measurements. The release PRD names the file and repeats
+no value.
+
+## Compare two revisions
+
+Profile each revision with the same target, mode, runs and warmup, each from its own build, then pass both reports
+to `android-profile-compare`. It refuses reports that differ in any of those or in the device, and fails as
+inconclusive when either has a missing sample. It prints each median, its interquartile range and range, and the
+difference beside the noise between runs, the larger interquartile range. It names no winner: the medians of one
+build vary between reports by more than that range (see [Budgets](#budgets)), so a difference of that size needs
+repeated reports on both sides.
 
 ## Trace a slow launch
 
 `android-trace` records a bounded Perfetto trace of one cold launch and pulls it into `.android-target/profile/`;
 open it in [ui.perfetto.dev](https://ui.perfetto.dev). Only the five newest traces are kept, and an interrupted
-trace is stopped and deleted on the device. The home screen has no interaction yet, so there is no frame-timing
-workload.
+trace is stopped and deleted on the device.
+
+## Frame timing
+
+`just android-self-hosted` (`/android-test`) scrolls the workspace switcher after adding 40 workspaces, five flings down
+and five up, and writes the slow and frozen frame counts from `dumpsys gfxinfo` to `frames.json` in its evidence
+directory. It is report-only and a diagnostic: the journey runs a debug build bundled by Metro on the emulator.

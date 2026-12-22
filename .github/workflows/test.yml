@@ -2,7 +2,8 @@
 #
 # unit:     the TypeScript and Effect logic (just test).
 # mobile:   the app's real React Navigation screens render and behave (just test-mobile).
-# bundle:   the app bundles for every platform (just export).
+# bundle:   the app bundles for every platform (just export), and the Android bundle is within its size budget in
+#           perf-budgets.json (just check-bundle-size).
 # claim:    every owed outcome has a recorded exchange at both bounds (just check-claim). On a semver tag a
 #           missing one fails the job, the release gate; elsewhere it is a warning (adr-006 decision 13).
 # bounds:   a Multica server at each bound of multica-releases.json starts and is healthy, on Podman
@@ -78,6 +79,9 @@ jobs:
 
       - name: Bundle the app for every platform
         run: nix develop -c just export
+
+      - name: Check the Android bundle size against its budget
+        run: nix develop -c just check-bundle-size
 
   # Not a merge requirement (adr-006 decision 13): an unmet claim blocks a release, not a merge. So the job fails
   # only on a semver tag; anywhere else an unmet claim is a warning, and the check step's own outcome still shows

@@ -60,6 +60,26 @@ check-deps:
 export *EXTRA_FLAGS:
     pnpm exec expo export --platform all {{EXTRA_FLAGS}}
 
+# Fail when the Android JavaScript bundle is larger than its budget in perf-budgets.json (expo export)
+[group: 'check']
+[script('bash')]
+check-bundle-size:
+    set -euo pipefail
+    # The budget is the Hermes bytecode file `expo export` writes for Android: what the APK carries
+    # and an update downloads. The export goes to a directory of its own, so no stale dist/ is read.
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    pnpm exec expo export --platform android --output-dir "$out" >/dev/null
+    bundle=$(find "$out/_expo/static/js/android" -name '*.hbc' -o -name '*.js' | head -n 1)
+    [[ -n "$bundle" ]] || { echo "check-bundle-size: expo export wrote no Android bundle" >&2; exit 1; }
+    bytes=$(stat -c %s "$bundle")
+    budget=$(node -p "require('./perf-budgets.json').androidBundleBytes")
+    echo "Android bundle: $bytes bytes; budget: $budget bytes ($((bytes * 100 / budget))%)"
+    if ((bytes > budget)); then
+      echo "check-bundle-size: the Android bundle is $((bytes - budget)) bytes over its budget in perf-budgets.json" >&2
+      exit 1
+    fi
+
 # Fail when a part of the server's contract in src/client/ has no recorded Multica release (adr-004 decision 29)
 [group: 'check']
 check-releases:
@@ -441,7 +461,7 @@ android-source-fingerprint:
       ':(glob,exclude)**/*.md' ':(glob,exclude)**/*.test.ts' ':(glob,exclude)**/*.test.tsx'
       ':(exclude)LICENSE-*' ':(exclude)biome.json' ':(exclude)stryker.config.mjs'
       ':(exclude)vitest.config.ts' ':(exclude)vitest.mutation.config.ts'
-      ':(exclude)multica-releases.json' ':(exclude).editorconfig' ':(exclude).envrc'
+      ':(exclude)multica-releases.json' ':(exclude)perf-budgets.json' ':(exclude).editorconfig' ':(exclude).envrc'
     )
     # sort -zu: a path can be listed more than once, e.g. when it has merge conflicts.
     # The deleted branch: --cached still lists a tracked file deleted from the worktree.
@@ -970,6 +990,24 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
       echo "android-profile: $missing of $runs launches gave no time; the result is inconclusive" >&2
       exit 1
     fi
+    # The launch budget in perf-budgets.json holds only on its own target class and build mode;
+    # anywhere else the median is reported and nothing fails.
+    budget() { node -p "require('./perf-budgets.json').launch.$1"; }
+    if [[ "$ANDROID_TARGET_KIND" != "$(budget target)" || "{{MODE}}" != "$(budget mode)" ]]; then
+      echo "budget: not checked; it holds for mode $(budget mode) on target $(budget target), this run is {{MODE}} on $ANDROID_TARGET_KIND"
+      exit 0
+    fi
+    limit=$(budget medianMs)
+    if awk -v m="$median" -v l="$limit" 'BEGIN { exit !(m > l) }'; then
+      echo "android-profile: the median, $median ms, is over the launch budget of $limit ms in perf-budgets.json" >&2
+      exit 1
+    fi
+    echo "budget: median $median ms, within the launch budget of $limit ms"
+
+# Compare two android-profile reports, BASE and CANDIDATE, of two revisions on the same target, mode, runs and warmup
+[group: 'android']
+android-profile-compare BASE CANDIDATE:
+    node .agents/skills/android-profile/scripts/profile-compare.ts {{quote(BASE)}} {{quote(CANDIDATE)}}
 
 # Record one Perfetto trace of a cold launch, to inspect a slow run in ui.perfetto.dev (Android shell)
 [group: 'android']

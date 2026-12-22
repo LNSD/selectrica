@@ -1,0 +1,8 @@
+{
+  "launch": {
+    "target": "emulator",
+    "mode": "release",
+    "medianMs": 800
+  },
+  "androidBundleBytes": 7600000
+}
