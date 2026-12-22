@@ -84,14 +84,14 @@ const ErrorBody = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
 });
 
-const decodeErrorBody = Schema.decodeUnknownOption(ErrorBody);
+const decodeErrorBody = Schema.decodeUnknownEffect(ErrorBody, { errors: 'all' });
 
-// The body is read as JSON whatever its Content-Type; a body that cannot be read leaves the status to decide.
+// The body is read as JSON whatever its Content-Type; a body that cannot be read or decoded leaves the status to
+// decide, and what was wrong with it goes no further.
 const readCode = (response: HttpClientResponse.HttpClientResponse) =>
   response.json.pipe(
-    Effect.map((body) =>
-      Option.flatMap(decodeErrorBody(body), (decoded) => Option.fromUndefinedOr(decoded.code)),
-    ),
+    Effect.flatMap(decodeErrorBody),
+    Effect.map(({ code }) => Option.fromUndefinedOr(code)),
     Effect.orElseSucceed(() => Option.none<string>()),
   );
 

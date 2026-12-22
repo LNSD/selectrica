@@ -101,7 +101,8 @@ const Frame = Schema.Struct({
 });
 type Frame = typeof Frame.Type;
 
-const decodeFrame = Schema.decodeUnknownOption(Frame);
+// Decoded synchronously: a frame that does not decode goes to the consumer as it came, whatever the reason.
+const decodeFrame = Schema.decodeUnknownOption(Frame, { errors: 'all' });
 
 /** @server since Multica v0.1.28 */
 const authAckType = 'auth_ack';

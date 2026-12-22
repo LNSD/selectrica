@@ -50,6 +50,11 @@ const rows: ReadonlyArray<readonly [string, Answer, Failure]> = [
     { kind: 'signed-out', nextStep: 'sign-in-again' },
   ],
   [
+    'a 401 has an error body that does not decode',
+    () => json(401, { error: 'account deleted', code: ['account_deleted'] }),
+    { kind: 'signed-out', nextStep: 'sign-in-again' },
+  ],
+  [
     'the account is not allowed on this server',
     () => json(403, { error: 'access not allowed', code: 'access_not_allowed' }),
     { kind: 'not-allowed', reason: 'not-allowed-on-server', nextStep: 'none' },
@@ -87,6 +92,11 @@ const rows: ReadonlyArray<readonly [string, Answer, Failure]> = [
   [
     'a 403 carries no code',
     () => json(403, { error: 'forbidden' }),
+    { kind: 'not-allowed', reason: 'role', nextStep: 'none' },
+  ],
+  [
+    'a 403 has an error body that does not decode',
+    () => json(403, { error: 'access not allowed', code: ['access_not_allowed'] }),
     { kind: 'not-allowed', reason: 'role', nextStep: 'none' },
   ],
   [

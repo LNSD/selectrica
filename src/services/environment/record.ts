@@ -47,7 +47,7 @@ export const records = <A, I>(
   const format = Schema.fromJsonString(
     Schema.Struct({ version: Schema.Literal(1), value: schema }),
   );
-  const decode = Schema.decodeUnknownEffect(format);
+  const decode = Schema.decodeUnknownEffect(format, { errors: 'all' });
   const encode = Schema.encodeEffect(format);
   return {
     get: (key) =>
