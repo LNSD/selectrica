@@ -268,9 +268,9 @@ const writeAppPreferences = (entries: string) => {
 };
 
 /**
- * The device's animation scales. The tree cannot be read while the busy ring turns (uiautomator finds no idle state),
- * so the run, which reads the loading and refreshing states from the tree, sets them to 0 for its length: the ring
- * then stands still.
+ * The device's animation scales, 0 for the length of the run: the tree cannot be read while something moves
+ * (uiautomator finds no idle state). The busy ring turns whatever the scales, so Metro serves the app with
+ * EXPO_PUBLIC_STILL_BUSY_RING=1, which holds it still while the run reads the loading and refreshing states.
  */
 const animationScales = [
   'window_animation_scale',
@@ -321,7 +321,7 @@ describe('the app against a self-hosted server', () => {
     metro = spawn('pnpm', ['exec', 'expo', 'start', '--port', metroPort, '--clear'], {
       detached: true,
       stdio: 'ignore',
-      env: { ...process.env, CI: '1' },
+      env: { ...process.env, CI: '1', EXPO_PUBLIC_STILL_BUSY_RING: '1' },
     });
     for (let tries = 0; ; tries++) {
       const status = await fetch(`http://localhost:${metroPort}/status`).then(

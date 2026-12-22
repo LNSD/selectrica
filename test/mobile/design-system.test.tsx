@@ -1,6 +1,8 @@
 import { act, screen, userEvent } from '@testing-library/react-native';
 import { useState } from 'react';
-import { describe, expect, test, vi } from 'vitest';
+import { Animated } from 'react-native';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { Waiting } from '../../src/design/busy';
 import { Button } from '../../src/design/button';
 import { Text } from '../../src/design/text';
 import { renderApp } from './render-app';
@@ -56,6 +58,56 @@ describe('a busy button', () => {
 
     //* Then
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the busy ring', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const renderWaiting = () =>
+    renderApp({
+      initialUrl: '/fixtures/waiting',
+      routes: { 'fixtures/waiting': () => <Waiting mode="area" text="Loading agents" /> },
+    });
+
+  test('turns while a person waits', async () => {
+    //* Given
+    const loop = vi.spyOn(Animated, 'loop');
+
+    //* When
+    await renderWaiting();
+
+    //* Then
+    expect(loop).toHaveBeenCalledTimes(1);
+  });
+
+  test('stands still when the device journey asks for it', async () => {
+    //* Given
+    vi.stubEnv('EXPO_PUBLIC_STILL_BUSY_RING', '1');
+    const loop = vi.spyOn(Animated, 'loop');
+
+    //* When
+    await renderWaiting();
+
+    //* Then
+    expect(loop).not.toHaveBeenCalled();
+  });
+
+  test('turns in a release build whatever the flag', async () => {
+    //* Given
+    vi.stubGlobal('__DEV__', false);
+    vi.stubEnv('EXPO_PUBLIC_STILL_BUSY_RING', '1');
+    const loop = vi.spyOn(Animated, 'loop');
+
+    //* When
+    await renderWaiting();
+
+    //* Then
+    expect(loop).toHaveBeenCalledTimes(1);
   });
 });
 
