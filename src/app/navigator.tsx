@@ -115,11 +115,9 @@ const screens = {
   },
 };
 
-/** The root stack, with `extra` screens only the screen tests add. */
-export const rootStack = <
-  Extra extends Record<string, { screen: ComponentType; linking: string }> = Record<never, never>,
->(
-  extra: Extra = {} as Extra,
+/** The root stack, with `extra` screens only the screen tests add; the app itself passes none. */
+export const rootStack = <Extra extends Record<string, { screen: ComponentType; linking: string }>>(
+  extra: Extra,
 ) =>
   createNativeStackNavigator({
     initialRouteName: 'Home',
@@ -127,7 +125,7 @@ export const rootStack = <
     screens: { ...screens, ...extra },
   });
 
-const RootStack = rootStack();
+const RootStack = rootStack({});
 
 type RootParamListOf = StaticParamList<typeof RootStack>;
 

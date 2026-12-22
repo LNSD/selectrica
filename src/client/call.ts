@@ -9,7 +9,12 @@ import {
   Schedule,
   Schema,
 } from 'effect';
-import { HttpClient, type HttpClientError, HttpClientRequest } from 'effect/http';
+import {
+  HttpClient,
+  type HttpClientError,
+  HttpClientRequest,
+  type HttpClientResponse,
+} from 'effect/http';
 import { Credential, RefusedCredential } from './credential';
 import {
   ClientFailure,
@@ -49,18 +54,23 @@ interface CallOptions {
   readonly userEntered: boolean;
 }
 
+/** Reads a successful reply as JSON and decodes it with `schema`. */
+const decoded =
+  <A>(schema: Schema.Decoder<A>) =>
+  (response: HttpClientResponse.HttpClientResponse) =>
+    Effect.flatMap(response.json, Schema.decodeUnknownEffect(schema, { errors: 'all' }));
+
 /**
- * Runs a request and decodes its reply (adr-004 decisions 6 to 8 and 11). `none` as the schema reads no body, for
- * a reply that has none.
+ * Runs a request and yields what `readReply` makes of its successful reply (adr-004 decisions 6 to 8 and 11).
  *
  * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt of a repeat-safe
  * request is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure` and is kept as the last failure.
  * The call runs in the current server's scope: when the server changes, it is interrupted and yields no result.
  * Interrupting the caller interrupts the call.
  */
-const run = <A>(
+const run = <A, E>(
   request: HttpClientRequest.HttpClientRequest,
-  schema: Schema.Decoder<A> | 'none',
+  readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
   options: CallOptions,
 ) =>
   Effect.gen(function* () {
@@ -92,9 +102,7 @@ const run = <A>(
 
     const call = Effect.gen(function* () {
       const response = yield* client.execute(HttpClientRequest.prependUrl(request, session.url));
-      if (schema === 'none') return undefined as A;
-      const body = yield* response.json;
-      return yield* Schema.decodeUnknownEffect(schema, { errors: 'all' })(body);
+      return yield* readReply(response);
     }).pipe(
       Effect.catch((error) =>
         Effect.flatMap(classify(error, context), ({ failure, status }) => fail(failure, status)),
@@ -121,7 +129,7 @@ const run = <A>(
 
 /** Runs a request that only reads data, repeating a failed attempt (decision 8). */
 export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
-  run(request, schema, { repeat: true, userEntered: false });
+  run(request, decoded(schema), { repeat: true, userEntered: false });
 
 /**
  * Sends a request that is not repeat-safe, once, within the same wait limit. `userEntered` says whether the user
@@ -129,9 +137,15 @@ export const read = <A>(request: HttpClientRequest.HttpClientRequest, schema: Sc
  */
 export const send = <A>(
   request: HttpClientRequest.HttpClientRequest,
-  schema: Schema.Decoder<A> | 'none',
+  schema: Schema.Decoder<A>,
   { userEntered }: { readonly userEntered: boolean },
-) => run(request, schema, { repeat: false, userEntered });
+) => run(request, decoded(schema), { repeat: false, userEntered });
+
+/** `send` for a request whose successful reply carries nothing to read: its body is ignored, whatever it holds. */
+export const sendIgnoringBody = (
+  request: HttpClientRequest.HttpClientRequest,
+  { userEntered }: { readonly userEntered: boolean },
+) => run(request, () => Effect.void, { repeat: false, userEntered });
 
 /**
  * Sends the credential as `Authorization: Bearer`, kept redacted.

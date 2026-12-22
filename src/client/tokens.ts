@@ -1,7 +1,7 @@
 import type { Redacted } from 'effect';
 import { Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
-import { authorizationHeader, read, send } from './call';
+import { authorizationHeader, read, sendIgnoringBody } from './call';
 
 /**
  * One personal access token of the account, never the token itself: only what withdrawal reads (adr-014 decision 11).
@@ -29,11 +29,10 @@ export const listTokens = (credential: Redacted.Redacted<string>) =>
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const deleteToken = (credential: Redacted.Redacted<string>, id: string) =>
-  send(
+  sendIgnoringBody(
     authorizationHeader(
       HttpClientRequest.delete(`/api/tokens/${encodeURIComponent(id)}`),
       credential,
     ),
-    'none',
     { userEntered: false },
   );
