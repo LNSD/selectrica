@@ -11,6 +11,7 @@ export type Surface = (typeof surfaceNames)[number];
 type ByMode = { readonly [M in Mode]: string };
 
 const surfaces = {
+  // The launch screen repeats these two in app.json, so a start does not flash another colour: change both together.
   background: { L: '#ffffff', D: '#101013' },
   raised: { L: '#ffffff', D: '#212124' },
   field: { L: '#ffffff', D: '#17171a' },
