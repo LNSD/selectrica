@@ -6,7 +6,6 @@ import {
   Effect,
   Layer,
   Option,
-  Redacted,
   Ref,
   type Scope,
   Stream,
@@ -24,6 +23,7 @@ import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
 import * as Environments from './environment/environments';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
+import { signInHere } from './test-sign-in';
 import { awayLimit, layer as choiceLayer, WorkspaceChoice } from './workspace';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
@@ -62,8 +62,9 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>) =>
     const environments = Context.get(services, Environments.Environments);
     yield* environments.stage(testServerUrl);
     yield* environments.commit;
-    yield* Context.get(services, Session).complete(Redacted.make('mul_alice'), 'token', alice);
+    yield* signInHere(services, 'mul_alice', 'token', alice);
     return {
+      services,
       choice: Context.get(services, WorkspaceChoice),
       agents: Context.get(services, AgentList),
       session: Context.get(services, Session),
@@ -203,7 +204,7 @@ describe('the agent list', () => {
         const refused = yield* until(app.agents, () => true);
 
         //* When
-        yield* app.session.complete(Redacted.make('mul_alice_2'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
         yield* settle;
 
         //* Then

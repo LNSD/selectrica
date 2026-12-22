@@ -12,7 +12,6 @@ import {
   Stream,
 } from 'effect';
 import { TestClock } from 'effect/testing';
-import { Credential } from './credential';
 import {
   backoffDelay,
   LiveConnection,
@@ -28,6 +27,7 @@ import { fakeSockets } from './test-socket';
 import {
   type Answer,
   clientLayer,
+  credentialFrom,
   json,
   recordedRefusals,
   testServerUrl,
@@ -51,10 +51,19 @@ const jitterAt = (end: 'low' | 'high') =>
     nextDoubleUnsafe: () => (end === 'low' ? 0 : 0.999999999),
   });
 
+type StoredToken = Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
+
 /** The live connection over fake sockets, with a test server answering the classifying request. */
 const setup = (
   answer: Answer = () => json(200, []),
-  { url = testServerUrl }: { readonly url?: string } = {},
+  {
+    url = testServerUrl,
+    readToken = (stored) => stored,
+  }: {
+    readonly url?: string;
+    /** How the phone reads the stored token; a test may hold the read. */
+    readonly readToken?: (stored: StoredToken) => StoredToken;
+  } = {},
 ) =>
   Effect.gen(function* () {
     // The credential the client reads; a test may take it away.
@@ -72,7 +81,7 @@ const setup = (
       {
         url,
         refused: recordedRefusals(refusals),
-        credential: Layer.succeed(Credential, { current: Ref.get(token) }),
+        credential: credentialFrom(readToken(Ref.get(token))),
       },
     );
     const services = Layer.mergeAll(
@@ -728,6 +737,27 @@ describe('the live connection', () => {
       yield* advance(Duration.minutes(2));
       expect(t.sockets.all.length).toBe(1);
     }).pipe(jitterAt('low'), Effect.scoped),
+  );
+
+  it.effect('sends no token when the server changes while the token is being read', () =>
+    Effect.gen(function* () {
+      //* Given
+      let changeServer: Effect.Effect<void> = Effect.void;
+      const t = yield* setup(undefined, {
+        // The server changes as the read ends, before the connection can use the token.
+        readToken: (stored) => Effect.tap(stored, () => Effect.suspend(() => changeServer)),
+      });
+      yield* settle;
+      changeServer = t.server.change(testServerUrl);
+
+      //* When
+      yield* t.live.open('ws-1');
+      yield* settle;
+
+      //* Then
+      expect(t.sockets.all).toHaveLength(0);
+      expect(yield* t.state).toBeUndefined();
+    }).pipe(Effect.scoped),
   );
 
   it.effect('a redial with no credential stops as signed out, with one prompt and no dial', () =>

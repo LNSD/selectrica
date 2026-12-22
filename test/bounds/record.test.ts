@@ -8,10 +8,9 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readAgents } from '../../src/client/agents';
-import { Credential } from '../../src/client/credential';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
-import { clientServices } from '../../src/client/test-transport';
+import { clientServices, credentialFrom, credentialHere } from '../../src/client/test-transport';
 import { deleteToken } from '../../src/client/tokens';
 import { calls, recordedCode, recordedEmail } from '../exchanges/calls';
 import type { CredentialKind, Exchange } from '../exchanges/exchange';
@@ -60,11 +59,9 @@ const sendCall = async (
   const http = FetchHttpClient.layer.pipe(
     Layer.provide(Layer.succeed(FetchHttpClient.Fetch, capturing)),
   );
-  const credential = Layer.succeed(Credential, {
-    current: Effect.succeed(
-      token === undefined ? Option.none() : Option.some(Redacted.make(token)),
-    ),
-  });
+  const credential = credentialFrom(
+    Effect.succeed(token === undefined ? Option.none() : Option.some(Redacted.make(token))),
+  );
   const exit = await Effect.runPromiseExit(
     Effect.provide(call, clientServices(http, { url, credential, os })),
   );
@@ -365,7 +362,9 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
         if (own.length === 1 && only !== undefined) {
           const withdrawn = await sendCall(
             server.url,
-            deleteToken(Redacted.make(pasted), only.id),
+            Effect.flatMap(credentialHere(pasted), (credential) =>
+              deleteToken(credential, only.id),
+            ),
             pasted,
           );
           await record(

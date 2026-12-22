@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
-import { DateTime, Duration, Effect, Exit, Fiber, Layer, Option, Redacted, Schema } from 'effect';
+import { DateTime, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { renewSession } from './account';
@@ -13,6 +13,7 @@ import { fakeSignals } from './test-signals';
 import {
   type Answer,
   clientLayer,
+  credentialHere,
   fixedCredential,
   json,
   testServerUrl,
@@ -202,7 +203,7 @@ describe('the record of a request', () => {
     Effect.gen(function* () {
       //* When
       const kept = yield* Effect.andThen(
-        renewSession(testServerUrl, Redacted.make('session')),
+        Effect.flatMap(credentialHere('session'), renewSession),
         entries,
       ).pipe(Effect.provide(clientLayer(() => json(401, {}))));
 
@@ -307,8 +308,8 @@ describe('the record', () => {
           const kept = yield* Effect.gen(function* () {
             yield* Effect.exit(readWorkspaces);
             yield* Effect.exit(verifyCode(secrets.email, secrets.code));
-            yield* Effect.exit(deleteToken(Redacted.make(secrets.token), secrets.tokenId));
-            yield* renewSession(testServerUrl, Redacted.make(secrets.session));
+            yield* Effect.exit(deleteToken(yield* credentialHere(secrets.token), secrets.tokenId));
+            yield* renewSession(yield* credentialHere(secrets.session));
             return yield* entries;
           }).pipe(
             Effect.provide(

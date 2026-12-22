@@ -3,6 +3,7 @@ import {
   Context,
   Deferred,
   Effect,
+  Exit,
   Fiber,
   Layer,
   Option,
@@ -35,6 +36,7 @@ import {
   layerMemory as secretsInMemory,
 } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
+import { signInHere } from './test-sign-in';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
 const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
@@ -87,7 +89,7 @@ const signedIn = (
     const app = yield* start(answer, signals);
     yield* app.environments.stage(testServerUrl);
     yield* app.environments.commit;
-    expect(yield* app.session.complete(Redacted.make(secret), kind, account)).toBe('signed-in');
+    expect(yield* signInHere(app.services, secret, kind, account)).toBe('signed-in');
     return app;
   });
 
@@ -96,7 +98,62 @@ const view = (app: App) => Effect.map(Stream.runHead(app.session.view), Option.g
 const currentSecret = (app: App) =>
   Effect.map(
     Context.get(app.services, Credential).current,
-    Option.map((secret) => Redacted.value(secret)),
+    Option.map(({ secret }) => Redacted.value(secret)),
+  );
+
+/** The credential a request would be sent under now. */
+const issued = (app: App) =>
+  Effect.map(Context.get(app.services, Credential).current, Option.getOrThrow);
+
+/** Replaces the active server, as setup's Continue does. */
+const replaceServer = (app: App, url: string) =>
+  Effect.andThen(app.environments.stage(url), app.environments.commit);
+
+/**
+ * Restarts the app signed in to the test server, with nothing read from the protected store yet. After `readsBefore`
+ * more reads, the next read of a secret takes its value, completes `reading` and waits for `resume`; the reads after it do not wait.
+ */
+const restartedWithPausedRead = (
+  answer: Answer,
+  kind: Environments.SignInKind,
+  secret = pasted,
+  readsBefore = 0,
+) =>
+  Effect.gen(function* () {
+    // Its own scope ends the first run, so nothing it started sends anything later.
+    yield* Effect.scoped(signedIn(answer, kind, alice, secret));
+    const store = yield* SecretStore;
+    const reading = yield* Deferred.make<void>();
+    const resume = yield* Deferred.make<void>();
+    // The start reads twice, to show the session and to renew it: both fail, which keeps the sign-in and caches none.
+    const startReads = 2;
+    const started = yield* Deferred.make<void>();
+    let reads = 0;
+    const app = yield* start(answer).pipe(
+      Effect.provideService(SecretStore, {
+        ...store,
+        get: (name) => {
+          reads += 1;
+          if (reads <= startReads)
+            return Effect.andThen(
+              reads === startReads ? Deferred.succeed(started, undefined) : Effect.void,
+              Effect.fail({ _tag: 'SecretFailure', cause: 'locked' } as unknown as SecretFailure),
+            );
+          if (reads !== startReads + readsBefore + 1) return store.get(name);
+          return Effect.tap(store.get(name), () =>
+            Effect.andThen(Deferred.succeed(reading, undefined), Deferred.await(resume)),
+          );
+        },
+      }),
+    );
+    yield* Deferred.await(started);
+    return { app, reading, resume };
+  });
+
+/** What was sent carrying the secret, in any header. */
+const carrying = (sent: ReadonlyArray<HttpClientRequest.HttpClientRequest>, secret: string) =>
+  sent.filter(({ headers }) =>
+    Object.values({ ...headers }).some((value) => value.includes(secret)),
   );
 
 /** A copy stored for the account, as a screen would keep one (adr-014 decision 10). */
@@ -216,6 +273,224 @@ describe('a change of server', () => {
       }),
     ),
   );
+
+  const replacements = [
+    ['another address', 'https://other.test'],
+    ['the same address', testServerUrl],
+  ] as const;
+
+  it.effect.each(replacements)(
+    'to %s sends nothing for a request whose secret was still being read',
+    ([, url]) =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const server = serverWith({ 'GET /api/workspaces': workspaces });
+          const { app, reading, resume } = yield* restartedWithPausedRead(server.answer, 'token');
+          const request = yield* Effect.forkChild(Effect.provide(readWorkspaces, app.services));
+          yield* Deferred.await(reading);
+
+          //* When
+          yield* replaceServer(app, url);
+          yield* signInHere(app.services, 'mul_replacement', 'token', bob);
+          yield* Deferred.succeed(resume, undefined);
+          const exit = yield* Fiber.await(request);
+
+          //* Then
+          expect(carrying(server.sent, pasted)).toEqual([]);
+          expect(Exit.hasInterrupts(exit)).toBe(true);
+          expect(yield* currentSecret(app)).toEqual(Option.some('mul_replacement'));
+        }),
+      ),
+  );
+
+  it.effect('sends no session to renew when its secret was still being read', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({ 'GET /api/me': () => json(200, alice) });
+        const { app, reading, resume } = yield* restartedWithPausedRead(
+          server.answer,
+          'session',
+          'session-one',
+        );
+        const before = server.sent.length;
+        const renewal = yield* Effect.forkChild(app.session.renew);
+        yield* Deferred.await(reading);
+
+        //* When
+        yield* replaceServer(app, testServerUrl);
+        yield* Deferred.succeed(resume, undefined);
+        yield* Fiber.join(renewal);
+
+        //* Then
+        expect(carrying(server.sent.slice(before), 'session-one')).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('stops a renewal in flight and keeps the new sign-in', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const asked = yield* Deferred.make<void>();
+        const stopped = yield* Deferred.make<void>();
+        const server = serverWith({
+          'GET /api/me': () =>
+            Effect.andThen(Deferred.succeed(asked, undefined), Effect.never).pipe(
+              Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+            ),
+        });
+        const app = yield* signedIn(server.answer, 'session', alice, 'session-one');
+        const renewal = yield* Effect.forkChild(app.session.renew);
+        yield* Deferred.await(asked);
+
+        //* When
+        yield* replaceServer(app, testServerUrl);
+        yield* signInHere(app.services, 'session-new', 'session', alice);
+        yield* Deferred.await(stopped);
+        const exit = yield* Fiber.await(renewal);
+
+        //* Then
+        expect(exit).toStrictEqual(Exit.void);
+        expect(yield* currentSecret(app)).toEqual(Option.some('session-new'));
+      }),
+    ),
+  );
+
+  it.effect('sends no token to withdraw when its secret was still being read', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({
+          'GET /api/tokens': () => json(200, []),
+          'GET /api/me': () => json(200, alice),
+        });
+        const { app, reading, resume } = yield* restartedWithPausedRead(
+          server.answer,
+          'token',
+          pasted,
+          // Sign-out reads it once to learn the account; the read held is the one the withdrawal uses.
+          1,
+        );
+        const signingOut = yield* Effect.forkChild(app.session.signOut);
+        yield* Deferred.await(reading);
+
+        //* When
+        yield* replaceServer(app, testServerUrl);
+        yield* Deferred.succeed(resume, undefined);
+        yield* Fiber.await(signingOut);
+
+        //* Then
+        expect(carrying(server.sent, pasted)).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('stops a request in flight, whose late refusal leaves the new sign-in', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const asked = yield* Deferred.make<void>();
+        const answered = yield* Deferred.make<void>();
+        const server = serverWith({
+          'GET /api/workspaces': () =>
+            Effect.andThen(Deferred.succeed(asked, undefined), Deferred.await(answered)).pipe(
+              Effect.as(refused()),
+            ),
+        });
+        const app = yield* signedIn(server.answer, 'token');
+        const request = yield* Effect.forkChild(Effect.provide(readWorkspaces, app.services));
+        yield* Deferred.await(asked);
+
+        //* When
+        yield* replaceServer(app, testServerUrl);
+        yield* signInHere(app.services, pasted, 'token', alice);
+        yield* Deferred.succeed(answered, undefined);
+        const exit = yield* Fiber.await(request);
+
+        //* Then
+        expect(Exit.hasInterrupts(exit)).toBe(true);
+        expect(yield* view(app)).toMatchObject({ status: 'signed-in', account: alice });
+        expect(yield* promptOpen(app)).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('keeps a new sign-in with the same token when the old refusal is told late', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* signedIn(serverWith({}).answer, 'token');
+        const old = yield* issued(app);
+        yield* replaceServer(app, testServerUrl);
+        yield* signInHere(app.services, pasted, 'token', alice);
+
+        //* When
+        yield* Context.get(app.services, RefusedCredential).signal(Option.some(old));
+
+        //* Then
+        expect(yield* currentSecret(app)).toEqual(Option.some(pasted));
+        expect(yield* view(app)).toMatchObject({ status: 'signed-in', account: alice });
+        expect(yield* promptOpen(app)).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect.each(replacements)(
+    'to %s opens no prompt for a refusal still being handled',
+    ([, url]) =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const { app, reading, resume } = yield* restartedWithPausedRead(
+            serverWith({}).answer,
+            'token',
+          );
+          const server = yield* Context.get(app.services, Server).current;
+          const handling = yield* Effect.forkChild(
+            Context.get(app.services, RefusedCredential).signal(
+              Option.some({ secret: Redacted.make(pasted), server }),
+            ),
+          );
+          yield* Deferred.await(reading);
+
+          //* When
+          yield* replaceServer(app, url);
+          yield* Deferred.succeed(resume, undefined);
+          yield* Fiber.join(handling);
+          yield* signInHere(app.services, 'mul_replacement', 'token', bob);
+
+          //* Then
+          expect(yield* promptOpen(app)).toBe(false);
+          expect(yield* currentSecret(app)).toEqual(Option.some('mul_replacement'));
+          expect(yield* view(app)).toMatchObject({ status: 'signed-in', account: bob });
+        }),
+      ),
+  );
+
+  it.effect('saves no sign-in the previous server accepted', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* signedIn(serverWith({}).answer, 'token');
+        const { server: previous } = yield* issued(app);
+        yield* replaceServer(app, testServerUrl);
+
+        //* When
+        const completion = yield* app.session.complete(
+          Redacted.make('mul_late'),
+          'token',
+          alice,
+          previous,
+        );
+
+        //* Then
+        expect(completion).toBe('stale');
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
 });
 
 describe('a refused credential', () => {
@@ -272,8 +547,9 @@ describe('a refused credential', () => {
         const app = yield* signedIn(server.answer, 'token');
 
         //* When
+        const { server: on } = yield* issued(app);
         yield* Context.get(app.services, RefusedCredential).signal(
-          Option.some(Redacted.make('mul_older')),
+          Option.some({ secret: Redacted.make('mul_older'), server: on }),
         );
 
         //* Then
@@ -315,7 +591,7 @@ describe('signing in again', () => {
         yield* Effect.flip(Effect.provide(readWorkspaces, app.services));
 
         //* When
-        yield* app.session.complete(Redacted.make('mul_renewedpaste'), 'token', alice);
+        yield* signInHere(app.services, 'mul_renewedpaste', 'token', alice);
 
         //* Then
         expect(yield* (yield* copyOf(app, alice.id)).get('agents')).toEqual(
@@ -336,7 +612,7 @@ describe('signing in again', () => {
         yield* Effect.flip(Effect.provide(readWorkspaces, app.services));
 
         //* When
-        yield* app.session.complete(Redacted.make('mul_bobspasted'), 'token', bob);
+        yield* signInHere(app.services, 'mul_bobspasted', 'token', bob);
 
         //* Then
         expect(yield* (yield* copyOf(app, alice.id)).get('agents')).toEqual(Option.none());
@@ -580,7 +856,7 @@ describe('a start with a sign-out left unfinished', () => {
 
         //* When
         const completing = yield* Effect.forkChild(
-          restarted.session.complete(Redacted.make('mul_newsignin00'), 'token', alice),
+          signInHere(restarted.services, 'mul_newsignin00', 'token', alice),
         );
         yield* TestClock.adjust(parameters.waitLimit);
         yield* TestClock.adjust(parameters.waitLimit);
@@ -802,7 +1078,7 @@ describe('the sign-in draft', () => {
         //* When
         const restarted = yield* start(server.answer);
         const kept = yield* restarted.session.draft;
-        yield* restarted.session.complete(Redacted.make('session-one'), 'session', alice);
+        yield* signInHere(restarted.services, 'session-one', 'session', alice);
 
         //* Then
         expect(kept).toEqual(Option.some({ email: alice.email, requestedAt: 1000 }));

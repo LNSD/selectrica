@@ -12,7 +12,7 @@ import {
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import type { AccountId } from '../../client/account';
-import { cloudUrl, Server } from '../../client/server';
+import { cloudUrl, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
 import type { WorkspaceId } from '../../client/workspaces';
 import { credentialsIn, type SecretName, type SignInDetails } from './credentials';
@@ -56,6 +56,12 @@ export interface SignIn extends SignInDetails {
   readonly secret: Redacted.Redacted<string>;
 }
 
+/** The active server with the client's session on it, read together. */
+export interface ActiveSession {
+  readonly environment: EnvironmentKey;
+  readonly server: ServerSession;
+}
+
 /** `commit` was called with no replacement staged. */
 export class NothingStaged extends Data.TaggedError('NothingStaged') {}
 
@@ -72,6 +78,11 @@ export class Environments extends Context.Service<
   Environments,
   {
     readonly active: Effect.Effect<Option.Option<Environment>>;
+    /**
+     * The active server and the client's session on it, never one of each side of a change of server: it waits for a
+     * change under way to finish. What is read for the server is sent on this session only.
+     */
+    readonly activeSession: Effect.Effect<Option.Option<ActiveSession>>;
     readonly pending: Effect.Effect<Option.Option<Environment>>;
     /** Stages a replacement under a new key; an earlier staged one is discarded. The active server is untouched. */
     readonly stage: (url: string) => Effect.Effect<Environment, StorageFailure>;
@@ -249,6 +260,13 @@ export const layer = Layer.effect(
 
     return Environments.of({
       active: Effect.map(Ref.get(index), (current) => current.active),
+      activeSession: lock.withPermits(1)(
+        Effect.gen(function* () {
+          const { active } = yield* Ref.get(index);
+          const session = yield* server.current;
+          return Option.map(active, ({ key }) => ({ environment: key, server: session }));
+        }),
+      ),
       pending: Effect.map(Ref.get(index), (current) => current.pending),
       stage: (url) =>
         lock.withPermits(1)(

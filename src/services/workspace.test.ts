@@ -6,7 +6,6 @@ import {
   Effect,
   Layer,
   Option,
-  Redacted,
   Schema,
   type Scope,
   Stream,
@@ -21,6 +20,7 @@ import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
+import { signInHere } from './test-sign-in';
 import { awayLimit, layer as choiceLayer, WorkspaceChoice, type WorkspaceView } from './workspace';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
@@ -43,6 +43,7 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>) =>
     yield* environments.commit;
     return {
       environments,
+      services,
       session: Context.get(services, Session),
       choice: Context.get(services, WorkspaceChoice),
     };
@@ -83,11 +84,11 @@ describe('the workspace choice', () => {
             : json(200, [workspace('shared'), workspace('bob-2')]);
         };
         const app = yield* start(answer);
-        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
         yield* until(app.choice, (view) => view.status === 'ready' && view.refreshing);
 
         //* When
-        yield* app.session.complete(Redacted.make('mul_bob'), 'token', bob);
+        yield* signInHere(app.services, 'mul_bob', 'token', bob);
         const bobs = yield* until(
           app.choice,
           (view) => view.status === 'ready' && Option.isSome(view.snapshot),
@@ -112,7 +113,7 @@ describe('the workspace choice', () => {
         //* Given
         let listed = [workspace('lost'), workspace('kept'), workspace('other')];
         const app = yield* start(() => json(200, listed));
-        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
         const showing = (count: number) =>
           until(
             app.choice,
@@ -154,14 +155,14 @@ describe('the workspace choice', () => {
           return calls === 1 ? json(200, [workspace('alice-1')]) : Effect.never;
         };
         const app = yield* start(answer);
-        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
         yield* until(
           app.choice,
           (view) => view.status === 'ready' && Option.isSome(chosenIn(view)),
         );
 
         //* When
-        yield* app.session.complete(Redacted.make('mul_bob'), 'token', bob);
+        yield* signInHere(app.services, 'mul_bob', 'token', bob);
         yield* settle;
 
         //* Then
@@ -194,9 +195,9 @@ describe('the workspace choice', () => {
         const app = yield* start(answer).pipe(
           Effect.provideService(KeyValueStore.KeyValueStore, slow),
         );
-        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
         yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
-        yield* app.session.complete(Redacted.make('mul_bob'), 'token', bob);
+        yield* signInHere(app.services, 'mul_bob', 'token', bob);
         yield* settle;
 
         //* When
@@ -229,7 +230,7 @@ describe('the workspace choice', () => {
         yield* store.set(`${prefix}workspace/chosen`, '{"version":1,"value":{"id":"w-2"}}');
 
         //* When
-        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
         const shown = yield* until(app.choice, (view) => view.status === 'ready');
         yield* app.choice.choose(WorkspaceId.make('w-1'));
 
@@ -254,7 +255,7 @@ describe('the workspace choice', () => {
           return json(200, [workspace(`list-${calls}`), workspace('other')]);
         };
         const app = yield* start(answer, signals.layer);
-        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
         yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
         const away = (duration: Duration.Duration) =>
           Effect.gen(function* () {

@@ -21,7 +21,7 @@ import { Credential, RefusedCredential } from './credential';
 import { accessNotAllowedCode, accountDeletedCode, type Failure } from './failure';
 import { decideFrame, type Frame, type FrameDecision } from './live-frame';
 import { parameters } from './parameters';
-import { Server } from './server';
+import { runOn, Server } from './server';
 import type { ClientServices } from './services';
 import { appMoves, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
@@ -450,14 +450,15 @@ export const layer = Layer.effect(
             yield* refused.signal(sentUnder);
             return yield* stop('signed-out');
           }
-          const session = yield* server.current;
+          // Dialled on the session the credential belongs to; a change of server closes the connection with it.
+          const { secret, server: session } = sentUnder.value;
           const ended = (reason: LiveEndReason) =>
             Effect.flatMap(DateTime.now, (at) =>
               session.activity.add({ _tag: 'LiveConnectionEnded', at, reason }),
             );
-          const end = yield* connectOnce({
+          const connection = connectOnce({
             url: dialUrl(session.url, workspaceId, identity),
-            token: sentUnder.value,
+            token: secret,
             consumer,
             onAccepted: accepted,
             link,
@@ -466,6 +467,7 @@ export const layer = Layer.effect(
             Effect.provideService(Socket.WebSocketConstructor, makeSocket),
             Effect.onInterrupt(() => ended('closed-by-app')),
           );
+          const end = yield* runOn(session, connection);
           yield* ended(end.reason);
           if (end.acked) {
             attempt = 0;
