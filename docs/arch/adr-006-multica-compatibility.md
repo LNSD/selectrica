@@ -20,9 +20,10 @@ status: "proposed"
 >
 > Owner exception, 2026-12-22, extending the one above to the installed app: the phone shows the app under the name
 > Multica, the app icon is the README's logo, and the launch screen shows that logo with the name Multica under it,
-> in lettering drawn for selectrica and not taken from upstream. Only those: the project, the package, the
-> URL scheme and every screen inside the app keep selectrica's own name and carry no logo, and the about screen
-> still carries the statement of decisions 6 and 7.
+> in lettering drawn for selectrica and not taken from upstream. The welcome page, which asks where the person's
+> Multica is, also shows that logo. Only those: the project, the package, the URL scheme and every screen inside the
+> app keep selectrica's own name, no other screen carries the logo, and the about screen still carries the statement
+> of decisions 6 and 7.
 >
 > Amendment, 2026-12-20, not yet accepted: decisions 22 to 25, and each bullet marked **Amendment** in decisions 4
 > and 13, were added after that acceptance. Each carries its own basis; those marked Proposed wait for the owner.
@@ -802,7 +803,7 @@ in this record.
 - [ ] No upstream code, test, wording, translation string or asset is copied, and no file is ported line by line
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
 - [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except, under
-  the owner exceptions, the README title and logo, the launcher name, the app icon and the launch screen
+  the owner exceptions, the README title and logo, the launcher name, the app icon, the launch screen and the welcome page's logo
 - [ ] The README and the about screen carry the independence statement with the upstream link
 - [ ] Every release named is a published, non-draft, non-prerelease GitHub release, written with tag and full
   commit SHA

@@ -73,6 +73,18 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    `selectrica://` with no path opens home. A path that matches no screen opens home. The router's own screen
    for an unmatched route is not kept. Today expo-router answers an unknown path with that screen; this is
    reported in review and has not been observed on a device.
+   First-run setup has two pages. `/setup` is the welcome page, which home shows in place on a fresh install, and
+   `/setup/self-hosted` is the page for a self-hosted server's address. Back goes one page:
+
+   | From | Back goes to |
+   |---|---|
+   | Welcome | Out of the app on a first run, or the screen that opened it |
+   | Self-hosted server | Welcome |
+   | Sign-in, after Multica Cloud | Welcome |
+   | Sign-in, after a self-hosted server | The server page, with its passed check still shown |
+
+   A start with a self-hosted address kept and no sign-in yet opens the server page over welcome, so Back is the
+   same as before the restart. A cold link to the server page shows it over nothing, and Back leaves the app.
 4. **Back is unchanged where the screen is.** Android's system back and the app bar's back button take the
    person to the same screen from every screen as they do today. After a cold start from a link, back does what
    it does today for each path that opens the same screen before and after the change: `/` in a release build,

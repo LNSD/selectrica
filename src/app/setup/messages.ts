@@ -1,5 +1,9 @@
+import { Option } from 'effect';
 import type { AddressProblem } from './address';
-import type { Problem, StepId } from './check';
+import type { Checked, Problem, StepId } from './check';
+
+/** The steps of connecting to a self-hosted server, as the step line names them. */
+export const selfHostedSteps = ['Server', 'Email', 'Code'] as const;
 
 export const stepNames: { readonly [S in StepId]: string } = {
   reach: 'Reachability',
@@ -76,6 +80,29 @@ export const problemText = (problem: Problem): { readonly title: string; readonl
     case 'timed-out':
       return tookTooLong;
   }
+};
+
+/** The version a checked server reports, or that it reports none. */
+export const versionText = ({ version }: Checked) =>
+  Option.match(version, {
+    onNone: () => 'Multica, version not reported',
+    onSome: (reported) => `Multica ${reported}`,
+  });
+
+/** What a passed check found out at each step. */
+export const passedFacts = (checked: Checked): { readonly [S in StepId]?: string } => ({
+  secure: checked.root.scheme === 'https' ? 'Encrypted with HTTPS' : 'Plain HTTP',
+  identify: versionText(checked),
+});
+
+/** What the failed step saw, where the cause above the checks does not already say it. */
+export const failedFact = (problem: Problem) =>
+  problem.step === 'reach' ? 'No answer from the server' : undefined;
+
+export const notSaved = {
+  title: "Couldn't save the server",
+  cloud: "This phone couldn't store your choice. Nothing was changed.",
+  checked: "The check passed, but this phone couldn't store the address. Nothing was changed.",
 };
 
 export const notEncryptedText = {

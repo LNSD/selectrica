@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
+import { cloudUrl } from '../../client/server';
 import { Environments } from '../../services/environment/environments';
 import { records } from '../../services/environment/record';
 
@@ -11,7 +12,7 @@ const drafts = Effect.gen(function* () {
 });
 
 /** The address the person typed and has not yet remembered, kept across restarts (adr-014 decision 16). */
-export const loadDraft = Effect.flatMap(drafts, (stored) => stored.get(draftKey)).pipe(
+const loadDraft = Effect.flatMap(drafts, (stored) => stored.get(draftKey)).pipe(
   Effect.orElseSucceed(() => Option.none<string>()),
 );
 
@@ -21,16 +22,24 @@ export const saveDraft = (text: string) =>
     text.trim() === '' ? stored.remove(draftKey) : stored.set(draftKey, text),
   ).pipe(Effect.ignore);
 
-/** The server remembered on this phone, if any: the address the client is on. */
-export const rememberedUrl = Effect.gen(function* () {
+/**
+ * The self-hosted address to show again: the one typed and not yet remembered, else the server remembered on this
+ * phone; empty when there is neither. Multica Cloud has no address to type.
+ */
+export const keptAddress = Effect.gen(function* () {
+  const draft = yield* loadDraft;
+  if (Option.isSome(draft)) return draft.value;
   const active = yield* (yield* Environments).active;
-  return Option.map(active, (environment) => environment.url);
+  return Option.match(active, {
+    onNone: () => '',
+    onSome: ({ url }) => (url === cloudUrl ? '' : url),
+  });
 });
 
 /**
- * Remembers a checked server on **Continue**: it becomes the one active server and the client moves to it
- * (adr-014 decision 6), and the typed address is no longer kept as a draft. Choosing the server already
- * remembered changes nothing.
+ * Remembers the chosen server, Multica Cloud at the tap or a checked one on **Continue**: it becomes the one active
+ * server and the client moves to it (adr-014 decision 6), and the typed address is no longer kept as a draft.
+ * Choosing the server already remembered changes nothing.
  */
 export const remember = (url: string) =>
   Effect.gen(function* () {

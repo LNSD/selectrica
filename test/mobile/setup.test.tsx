@@ -4,7 +4,7 @@ import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { setupLimit } from '../../src/app/setup/check';
-import { typingPause } from '../../src/app/setup/screen';
+import { typingPause } from '../../src/app/setup/self-hosted';
 import {
   type Answer,
   appClientLayer,
@@ -43,7 +43,22 @@ const multicaAt = (root: string, version?: string) => {
   stub.answers.set(`${root}/readyz`, () => json(200, { status: 'ok', checks: {} }));
 };
 
-const openSetup = () => renderApp({ initialUrl: '/', wrapper: withStub });
+const openWelcome = () => renderApp({ initialUrl: '/', wrapper: withStub });
+
+const cloud = { name: 'Multica Cloud, multica.ai' };
+const selfHosted = { name: 'Self-hosted, A server you or your team run' };
+
+/** Opens a fresh install and goes to the server step, as a tap on Self-hosted does. */
+const openServerStep = async () => {
+  await openWelcome();
+  await userEvent.press(await screen.findByRole('button', selfHosted));
+};
+
+/** A phone restarted with `address` typed and never continued with. */
+const keptDraft = (address: string) =>
+  AsyncStorage.setItem('setup/address', JSON.stringify({ version: 1, value: address }));
+
+const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
 const typeAddress = async (text: string) =>
   userEvent.type(await screen.findByLabelText('Server address'), text);
@@ -71,32 +86,68 @@ beforeEach(() => {
 });
 
 describe('first-run setup', () => {
-  test('sends nothing before the person chooses', async () => {
-    await openSetup();
+  test('asks where Multica is, and sends nothing before the person chooses', async () => {
+    await openWelcome();
 
-    expect(await screen.findByRole('button', { name: 'Use Multica Cloud' })).toBeOnTheScreen();
+    expect(await screen.findByText('Where is your Multica?')).toBeOnTheScreen();
+    expect(screen.getByRole('button', cloud)).toBeOnTheScreen();
+    expect(screen.getByRole('button', selfHosted)).toBeOnTheScreen();
     await pause(Duration.toMillis(setupLimit));
     expect(stub.asked).toEqual([]);
   });
 
-  test('checks Cloud in place and opens sign-in on that server', async () => {
-    multicaAt('https://api.multica.ai');
-    await openSetup();
+  test('opens sign-in on Cloud at the tap, unchecked, and Back returns to Welcome', async () => {
+    await openWelcome();
 
-    await userEvent.press(await screen.findByRole('button', { name: 'Use Multica Cloud' }));
+    await userEvent.press(await screen.findByRole('button', cloud));
 
     expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
-    expect(stub.asked).toEqual([
-      'https://api.multica.ai/api/config',
-      'https://api.multica.ai/readyz',
-    ]);
-    // No credential is sent during setup (adr-014 decision 7).
+    await pause(Duration.toMillis(setupLimit));
+    expect(stub.asked).toEqual([]);
+
+    await act(async () => navigation.goBack());
+    expect(await screen.findByText('Where is your Multica?')).toBeOnTheScreen();
+  });
+
+  test('starts Self-hosted afresh after Cloud was chosen, whatever was typed before', async () => {
+    await openServerStep();
+    await typeAddress('multica.example.com');
+    await act(async () => navigation.goBack());
+    await userEvent.press(await screen.findByRole('button', cloud));
+    await screen.findByText('Sign in to https://api.multica.ai');
+    await act(async () => navigation.goBack());
+
+    await userEvent.press(await screen.findByRole('button', selfHosted));
+
+    expect(await screen.findByLabelText('Server address')).toHaveDisplayValue('');
+  });
+
+  test('stays on Welcome and offers to try again when the choice of Cloud cannot be stored', async () => {
+    await openWelcome();
+    const store = vi.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+
+    await userEvent.press(await screen.findByRole('button', cloud));
+    expect(await screen.findByText("Couldn't save the server")).toBeOnTheScreen();
+
+    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    store.mockRestore();
+  });
+
+  test('checks at once on Check address, without waiting for the pause', async () => {
+    multicaAt('https://multica.example.com');
+    await openServerStep();
+    expect(await screen.findByRole('button', { name: 'Check address' })).toBeDisabled();
+
+    await typeAddress('multica.example.com');
+    await userEvent.press(screen.getByRole('button', { name: 'Check address' }));
+
+    expect(await screen.findByText('Multica found')).toBeOnTheScreen();
   });
 
   test('checks a typed address after the pause, shows the final address and version, and keeps it on Continue', async () => {
     multicaAt('https://multica.example.com', 'v0.17.0');
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('multica.example.com/some/page');
     await pause(typingPause - 100);
@@ -105,7 +156,7 @@ describe('first-run setup', () => {
 
     expect(await screen.findByText('https://multica.example.com')).toBeOnTheScreen();
     expect(screen.getByText('Multica v0.17.0')).toBeOnTheScreen();
-    expect(await step(2, 'Connection security', 'Passed')).toBeOnTheScreen();
+    expect(await step(2, 'Connection security', 'Passed. Encrypted with HTTPS')).toBeOnTheScreen();
 
     await userEvent.press(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
@@ -113,6 +164,7 @@ describe('first-run setup', () => {
     // Back from sign-in restores the checked address; leaving and returning finds the client on that server.
     await act(async () => navigation.goBack());
     expect(await screen.findByText('Multica v0.17.0')).toBeOnTheScreen();
+    expect(stub.asked).toHaveLength(2);
     expect(screen.getByLabelText('Server address')).toHaveDisplayValue(
       'multica.example.com/some/page',
     );
@@ -122,7 +174,7 @@ describe('first-run setup', () => {
 
   test('shows each step of a check once, in the order it runs', async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('multica.example.com');
     await pause(typingPause);
@@ -130,14 +182,14 @@ describe('first-run setup', () => {
 
     const steps = screen.getAllByTestId(/^step \d+$/);
     expect(steps).toHaveLength(3);
-    expect(steps[0]).toHaveTextContent('Step 1 of 3ReachabilityPassed');
-    expect(steps[1]).toHaveTextContent('Step 2 of 3Connection securityPassed');
-    expect(steps[2]).toHaveTextContent('Step 3 of 3Multica identityPassed');
+    expect(steps[0]).toHaveTextContent('ReachabilityPassed');
+    expect(steps[1]).toHaveTextContent('Connection securityPassed. Encrypted with HTTPS');
+    expect(steps[2]).toHaveTextContent('Multica identityPassed. Multica, version not reported');
   });
 
   test('remembers a checked server only on Continue', async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     const continueButton = await screen.findByRole('button', { name: 'Continue' });
@@ -159,7 +211,7 @@ describe('first-run setup', () => {
         }),
     );
     multicaAt('https://api.example.com');
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('multica.example.com');
     await pause(typingPause);
@@ -169,26 +221,29 @@ describe('first-run setup', () => {
 
   test('warns before sign-in over an allowed unencrypted private connection', async () => {
     multicaAt('http://100.64.0.2:8080');
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('100.64.0.2:8080');
     await pause(typingPause);
 
-    expect(await step(2, 'Connection security', 'Not encrypted')).toBeOnTheScreen();
-    expect(screen.getByText("This connection isn't encrypted")).toBeOnTheScreen();
+    expect(await step(2, 'Connection security', 'Not encrypted. Plain HTTP')).toBeOnTheScreen();
+    expect(screen.getByText(/could read what you send, sign-in included/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await userEvent.press(screen.getByRole('button', { name: 'Continue without encryption' }));
+    expect(await screen.findByText('Sign in to http://100.64.0.2:8080')).toBeOnTheScreen();
   });
 });
 
 describe('a failed check', () => {
   test('names reachability when the server does not answer in time', async () => {
     stub.answers.set('https://multica.example.com/api/config', () => Effect.never);
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
 
     await pause(Duration.toMillis(setupLimit) + 100);
 
-    expect(await step(1, 'Reachability', 'Failed')).toBeOnTheScreen();
+    expect(await step(1, 'Reachability', 'Failed. No answer from the server')).toBeOnTheScreen();
   });
 
   test('reports not ready when readiness answers late but within the limit', async () => {
@@ -196,7 +251,7 @@ describe('a failed check', () => {
     stub.answers.set('https://multica.example.com/readyz', () =>
       Effect.as(Effect.sleep('1 second'), json(503, { status: 'unhealthy' })),
     );
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
 
@@ -206,7 +261,7 @@ describe('a failed check', () => {
   });
 
   test('names a certificate or plain HTTP when an HTTPS address cannot be reached', async () => {
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('https://100.64.0.2:8080');
     await pause(typingPause);
@@ -218,7 +273,7 @@ describe('a failed check', () => {
 
   test('offers to save again when storing the server fails', async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     const store = vi.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
@@ -242,7 +297,7 @@ describe('a failed check', () => {
   };
   const continueOnChecked = async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     const save = holdNextSave();
@@ -265,12 +320,14 @@ describe('a failed check', () => {
     store.mockRestore();
   });
 
-  test('offers no Multica Cloud while a save is pending', async () => {
+  test('opens no sign-in over Welcome when the person goes back during a save', async () => {
     const { held, store } = await continueOnChecked();
 
-    expect(screen.getByRole('button', { name: 'Use Multica Cloud' })).toBeDisabled();
+    await act(async () => navigation.goBack());
     await act(async () => held.resolve());
-    expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
+    await pause(1000);
+
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
     store.mockRestore();
   });
 
@@ -287,22 +344,16 @@ describe('a failed check', () => {
     store.mockRestore();
   });
 
-  test.each<[string, () => Promise<void>]>([
-    ['editing the address', () => typeAddress('x')],
-    [
-      'choosing Multica Cloud',
-      () => userEvent.press(screen.getByRole('button', { name: 'Use Multica Cloud' })),
-    ],
-  ])('clears a failed save on %s', async (_, change) => {
+  test('clears a failed save on editing the address', async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     const store = vi.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
     await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
     expect(await screen.findByText("Couldn't save the server")).toBeOnTheScreen();
 
-    await change();
+    await typeAddress('x');
 
     expect(screen.queryByText("Couldn't save the server")).toBeNull();
     store.mockRestore();
@@ -313,7 +364,7 @@ describe('a failed check', () => {
       'reachability',
       'multica.example.com',
       () => {},
-      [1, 'Reachability', 'Failed'],
+      [1, 'Reachability', 'Failed. No answer from the server'],
       "Couldn't reach the server",
     ],
     [
@@ -352,7 +403,7 @@ describe('a failed check', () => {
     ],
   ])('names the step that failed: %s', async (_, address, given, failed, title) => {
     given();
-    await openSetup();
+    await openServerStep();
 
     await typeAddress(address);
     await pause(typingPause);
@@ -368,7 +419,7 @@ describe('a failed check', () => {
       () =>
         new Response(null, { status: 302, headers: { location: 'http://10.0.0.2/api/config' } }),
     );
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('multica.example.com');
     await pause(typingPause);
@@ -380,7 +431,7 @@ describe('a failed check', () => {
   });
 
   test('retries without retyping', async () => {
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     expect(await screen.findByText("Couldn't reach the server")).toBeOnTheScreen();
@@ -394,7 +445,7 @@ describe('a failed check', () => {
 
   test('can be cancelled while it runs, then retried', async () => {
     stub.answers.set('https://multica.example.com/api/config', () => Effect.never);
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
 
@@ -407,7 +458,7 @@ describe('a failed check', () => {
   });
 
   test('names a malformed address under the field and sends nothing', async () => {
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('http://example.com');
     await pause(typingPause);
@@ -424,7 +475,7 @@ describe('a failed check', () => {
 describe('editing the address', () => {
   test('editing a checked address withdraws Continue at once', async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
@@ -440,7 +491,7 @@ describe('editing the address', () => {
       Effect.as(Effect.sleep(Duration.seconds(3)), json(200, config('v-first'))),
     );
     stub.answers.set('https://second.example.com/api/config', () => json(200, {}));
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('first.example.com');
     await pause(typingPause);
@@ -455,7 +506,7 @@ describe('editing the address', () => {
 
   test('restoring the text of a checked address sends nothing', async () => {
     multicaAt('https://multica.example.com');
-    await openSetup();
+    await openServerStep();
     await typeAddress('multica.example.com');
     await pause(typingPause);
     expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
@@ -470,36 +521,37 @@ describe('editing the address', () => {
   });
 
   test('keeps a typed address on the phone as it is typed', async () => {
-    await openSetup();
+    await openServerStep();
 
     await typeAddress('multica.example.com');
 
     expect(await AsyncStorage.getItem('setup/address')).toContain('multica.example.com');
   });
 
-  test('shows a kept address after a restart, and sends nothing until asked', async () => {
-    await AsyncStorage.setItem(
-      'setup/address',
-      JSON.stringify({ version: 1, value: 'multica.example.com' }),
-    );
-    await openSetup();
+  test('reopens the server step after a restart, over Welcome, and sends nothing until asked', async () => {
+    await keptDraft('multica.example.com');
+    await openWelcome();
 
     expect(await screen.findByLabelText('Server address')).toHaveDisplayValue(
       'multica.example.com',
     );
+    expect(routes()).toEqual(['Setup', 'SelfHosted']);
     await pause(Duration.toMillis(setupLimit));
     expect(stub.asked).toEqual([]);
 
     multicaAt('https://multica.example.com');
-    await userEvent.press(screen.getByRole('button', { name: 'Check this address' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Check address' }));
     expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
+
+    await act(async () => navigation.goBack());
+    expect(await screen.findByText('Where is your Multica?')).toBeOnTheScreen();
   });
 });
 
 test('About is reachable before the first connection', async () => {
-  await openSetup();
+  await openWelcome();
 
-  await userEvent.press(await screen.findByRole('button', { name: 'About selectrica' }));
+  await userEvent.press(await screen.findByRole('button', { name: 'About this app' }));
 
   expect(
     await screen.findByText(

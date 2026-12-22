@@ -1,0 +1,69 @@
+import { useNavigation } from '@react-navigation/native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { cloudUrl } from '../../client/server';
+import { Button } from '../../design/button';
+import { ChoiceCard } from '../../design/choice-card';
+import { Message } from '../../design/message';
+import { NavigationRow } from '../../design/rows';
+import { space } from '../../design/space';
+import { Text } from '../../design/text';
+import { useConnect } from './connect';
+import { notSaved } from './messages';
+
+const logo = require('../../../assets/images/logo-rounded.png');
+
+/**
+ * Where a fresh install opens: one question, answered with one tap (prd-007, "Connect and sign in"). Multica Cloud is
+ * the server from the tap and opens sign-in unchecked; Self-hosted opens the server step. Nothing is sent from here.
+ */
+export const WelcomeScreen = () => {
+  const navigation = useNavigation();
+  const { saving, unsaved, connect, clearUnsaved } = useConnect();
+  return (
+    <ScrollView contentContainerStyle={styles.content}>
+      <Image source={logo} style={styles.logo} accessibilityLabel="Multica" />
+      <View style={styles.question}>
+        <Text variant="heading">Connect to Multica</Text>
+        <Text>Where is your Multica?</Text>
+      </View>
+      <View style={styles.choices}>
+        <ChoiceCard
+          symbol="cloud"
+          title="Multica Cloud"
+          line="multica.ai"
+          disabled={saving}
+          onPress={() => connect(cloudUrl)}
+        />
+        <ChoiceCard
+          symbol="server"
+          title="Self-hosted"
+          line="A server you or your team run"
+          disabled={saving}
+          onPress={() => {
+            clearUnsaved();
+            navigation.navigate('SelfHosted');
+          }}
+        />
+        <Text variant="footnote" color="textSecondary">
+          Nothing is sent until you choose.
+        </Text>
+      </View>
+      {unsaved === undefined ? null : (
+        <Message
+          kind="error"
+          title={notSaved.title}
+          body={notSaved.cloud}
+          actions={<Button kind="secondary" label="Try again" onPress={() => connect(unsaved)} />}
+        />
+      )}
+      <NavigationRow title="About this app" onPress={() => navigation.navigate('About')} />
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  content: { padding: space[4], gap: space[6] },
+  logo: { width: 64, height: 64 },
+  question: { gap: space[1] },
+  choices: { gap: space[3] },
+});

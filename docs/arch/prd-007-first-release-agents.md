@@ -17,13 +17,14 @@ Opening the app should answer that question even on a train with no signal.
 ### Connect and sign in
 
 Until the first connection, every entry point opens setup. About remains reachable here, even after a failed check. Send nothing until the person chooses.
-Put Multica Cloud first. Check it in place and open sign-in on success. For self-hosting, use one
+Ask where the person's Multica is, with one button for each answer. Put Multica Cloud first. It opens sign-in
+directly, unchecked, and the first request is the one sign-in makes. For self-hosting, use one
 screen for the API address, progress and corrections. Check after a 700 ms pause, show the final
 address and reported version, and remember it only on **Continue**. Keep the action above the keyboard.
-Back from first sign-in restores the server choice or checked address.
+Back from first sign-in returns to the server choice on Cloud, or to the checked address.
 Editing cancels the previous check. Restoring text sends nothing.
 
-Show reachability, connection security and Multica identity in order. Allow cancel and retry.
+For a self-hosted server show reachability, connection security and Multica identity in order. Allow cancel and retry.
 Name the failed step and give a useful fix. Never send credentials during setup or silently downgrade
 a secure connection. Warn before sign-in over an allowed unencrypted private connection.
 
@@ -121,4 +122,3 @@ Should every subsequent release upload a store build, or only releases requiring
 ## References
 
 - [Phone experience](../../AGENTS.md#the-goal-the-experience-on-a-phone) — Speed, recovery and one-handed use
-- [Welcome storyboard](adr-013-welcome-screen/storyboard-light.svg) and [dark version](adr-013-welcome-screen/storyboard-dark.svg) — Flow examples. The earlier red button predates the neutral control direction.

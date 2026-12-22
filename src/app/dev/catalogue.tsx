@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
+import { ChoiceCard } from '../../design/choice-card';
 import { DatedLine } from '../../design/dated-line';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link } from '../../design/link';
@@ -9,7 +10,8 @@ import { Message } from '../../design/message';
 import { shownOn } from '../../design/palette';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { space } from '../../design/space';
-import { StatusLabel, Step } from '../../design/status';
+import { Checks, StatusLabel } from '../../design/status';
+import { StepLine } from '../../design/step-line';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { useTheme } from '../../design/theme';
@@ -146,6 +148,14 @@ const Catalogue = () => {
           />
         </View>
         <DetailRow label="Server version" value="v0.4.2" />
+        <ChoiceCard symbol="cloud" title="Multica Cloud" line="multica.ai" onPress={() => {}} />
+        <ChoiceCard
+          symbol="server"
+          title="Self-hosted"
+          line="A server your team runs"
+          onPress={() => {}}
+          disabled
+        />
       </Section>
 
       <Section title="Statuses">
@@ -158,12 +168,24 @@ const Catalogue = () => {
       </Section>
 
       <Section title="Steps">
-        <Step index={1} count={6} name="Reach the server" state="passed" />
-        <Step index={2} count={6} name="Secure connection" state="not-encrypted" />
-        <Step index={3} count={6} name="Read the version" state="running" />
-        <Step index={4} count={6} name="Check the version" state="waiting" />
-        <Step index={5} count={6} name="Sign-in methods" state="failed" />
-        <Step index={6} count={6} name="Workspaces" state="not-run" />
+        <StepLine steps={['Server', 'Email', 'Code']} active={0} />
+        <StepLine steps={['Server', 'Email', 'Code']} active={2} />
+        <Checks
+          title="Checks"
+          steps={[
+            { name: 'Reach the server', state: 'passed' },
+            { name: 'Secure connection', state: 'not-encrypted', fact: 'Plain HTTP' },
+            { name: 'Read the version', state: 'running' },
+            { name: 'Check the version', state: 'waiting' },
+          ]}
+        />
+        <Checks
+          title="Failed checks"
+          steps={[
+            { name: 'Sign-in methods', state: 'failed', fact: 'No answer from the server' },
+            { name: 'Workspaces', state: 'not-run' },
+          ]}
+        />
       </Section>
 
       <Section title="Messages">
@@ -178,6 +200,9 @@ const Catalogue = () => {
           title="Offline"
           body="Showing agents from 09:41. They may have changed."
         />
+        <Message kind="success" title="Multica found">
+          <Text variant="headline">https://multica.example.com</Text>
+        </Message>
         <Message kind="notice" body="Code sent to you@example.com." />
         <Message
           kind="notice"
