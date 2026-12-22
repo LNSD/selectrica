@@ -1,6 +1,6 @@
 ---
 name: "tests-functions"
-description: "Vitest and Effect test titles, Given–When–Then (GWT) markers, independent cases, fixture scope and deterministic time. Load when writing, naming or reviewing a test case, sharing setup or testing scheduled work"
+description: "Vitest and Effect test titles, Given–When–Then (GWT) markers, independent cases, fixture scope and deterministic time and concurrency. Load when writing, naming or reviewing a test case, sharing setup or testing scheduled work"
 type: "core"
 scope: "global"
 ---
@@ -82,6 +82,11 @@ For a retry, timeout or debounce, use the test clock provided by `it.effect`. Fo
 waiting effect, advance `TestClock` by the interval under test and join the fiber to
 observe the result. A real sleep makes the test depend on machine load.
 
+Control ordering with `Deferred` when testing a race. Have the substitute signal when
+it reaches the contested step and wait on a second signal. Perform the competing
+action, release the waiting step and join the fiber before checking the final state.
+A clock advance alone cannot prove which write ran first.
+
 For a screen update, await the element that should appear.
 
 Use Effect's `it.live` only when the real service itself matters, such as a check of the
@@ -96,6 +101,7 @@ and the availability of a live Multica server.
 - [ ] One action produces the result, and every assertion checks the behavior in the title.
 - [ ] Each scenario runs independently, with fresh mutable state and cleanup on failure.
 - [ ] Scheduled work uses the test clock, and waits end on an observable outcome.
+- [ ] A race test establishes the contested ordering and observes both operations settling.
 
 ## References
 
