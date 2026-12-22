@@ -1,11 +1,11 @@
 import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AppState, DeviceEventEmitter, StyleSheet } from 'react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { type ToastOptions, useToast } from '../../src/design/toast';
 import { navigation, renderApp } from './render-app';
 
-// The toast of adr-016 decision 19: when it leaves, what replaces it and what cannot be written. Where it sits and
-// what a tap beneath it reaches are the device's to show.
+// The toast of adr-016 decision 19: when it leaves, what replaces it, what lifts it and what cannot be written. Where
+// it sits on the glass and what a tap beneath it reaches are the device's to show.
 
 let raise: ReturnType<typeof useToast>;
 
@@ -22,6 +22,25 @@ const show = (words: string, options?: ToastOptions) => act(() => raise(words, o
 const wait = async (milliseconds: number) => {
   for (let passed = 0; passed < milliseconds; passed += 50)
     await act(() => vi.advanceTimersByTimeAsync(50));
+};
+
+/** How far from the bottom of the screen the toast with these words is held. */
+const heldAt = (words: string) => {
+  let view: ReturnType<typeof screen.getByText> | null = screen.getByText(words);
+  while (view !== null) {
+    const { bottom } = StyleSheet.flatten(view.props.style) ?? {};
+    if (typeof bottom === 'number') return bottom;
+    view = view.parent;
+  }
+  throw new Error(`"${words}" is not held to the bottom.`);
+};
+
+/** Goes to a screen with a pinned button, 64 high from its top edge to the bottom of what holds it. */
+const openPinned = async () => {
+  await act(() => navigation.navigate('SelfHosted'));
+  const button = await screen.findByRole('button', { name: 'Check address' });
+  if (button.parent === null) throw new Error('The pinned button has nothing around it.');
+  await fireEvent.layout(button.parent, { width: 300, height: 64 });
 };
 
 /** Past the entrance or the exit, whichever is under way. */
@@ -140,6 +159,57 @@ describe('a toast', () => {
     //* Then
     expect(screen.getByText('Multica on GitHub')).toBeOnTheScreen();
     expect(screen.getByText('Signed in')).toBeOnTheScreen();
+  });
+
+  test('is lifted by a pinned button, and comes back down on a screen without one', async () => {
+    //* Given
+    await renderRaiser();
+    await show("Couldn't copy", { kind: 'error' });
+    const alone = heldAt("Couldn't copy");
+
+    //* When
+    await openPinned();
+    const overButton = heldAt("Couldn't copy");
+    await act(() => navigation.navigate('About'));
+
+    //* Then
+    expect(overButton).toBe(alone + 64);
+    expect(heldAt("Couldn't copy")).toBe(alone);
+  });
+
+  test('comes back down when the person goes back from a pinned button', async () => {
+    //* Given
+    await renderRaiser();
+    await show("Couldn't copy", { kind: 'error' });
+    const alone = heldAt("Couldn't copy");
+    await openPinned();
+    const overButton = heldAt("Couldn't copy");
+
+    //* When
+    await act(() => navigation.goBack());
+
+    //* Then
+    expect(overButton).toBe(alone + 64);
+    expect(heldAt("Couldn't copy")).toBe(alone);
+  });
+
+  test('stays above a pinned button while the keyboard is open, and comes down with it', async () => {
+    //* Given
+    await renderRaiser();
+    await show("Couldn't copy", { kind: 'error' });
+    const alone = heldAt("Couldn't copy");
+    await openPinned();
+
+    //* When
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+    const overKeyboard = heldAt("Couldn't copy");
+    await act(() => DeviceEventEmitter.emit('keyboardDidHide'));
+
+    //* Then
+    expect(overKeyboard).toBe(alone + 300 + 64);
+    expect(heldAt("Couldn't copy")).toBe(alone + 64);
   });
 
   test('is not shown again after the background when it is timed', async () => {

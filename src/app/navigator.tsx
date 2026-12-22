@@ -35,7 +35,7 @@ import { WelcomeScreen as Setup } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
 import SignIn from './sign-in/screen';
-import { TitleBarReport, Toasts } from './toasts';
+import { ScreenEdgesReport, Toasts } from './toasts';
 import Workspace from './workspace/screen';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
 
@@ -127,7 +127,7 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
   createNativeStackNavigator({
     initialRouteName: 'Home',
     screenOptions,
-    screenLayout: ({ children }) => <TitleBarReport>{children}</TitleBarReport>,
+    screenLayout: ({ children }) => <ScreenEdgesReport>{children}</ScreenEdgesReport>,
     screens: { ...screens, ...extra },
   });
 

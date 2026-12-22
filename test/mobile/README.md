@@ -29,4 +29,4 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Paged lists](paged-lists.test.tsx): two test-only paging styles scrolled to their ends with one failed part,
   items shifted between parts, and a refresh three parts down.
 - [Toast](toast.test.tsx): the app's toasts over a test-only route: leaving by itself, by a tap and after being held, one replacing
-  another, one that stays beside one that is timed, a change of screen, the background, and the options the types refuse.
+  another, one that stays beside one that is timed, a pinned button and the keyboard lifting it, a change of screen, the background, and the options the types refuse.
