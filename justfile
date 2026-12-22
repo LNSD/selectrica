@@ -696,13 +696,9 @@ _android-install SERIAL MODE:
     fi
     {{adb}} -s "$serial" shell pm path "$app_id" | grep -q . || refuse "$app_id is not installed on $serial after install"
 
-    # -S stops a running copy first, so this is a cold launch of what was just installed.
-    launch=$({{adb}} -s "$serial" shell am start -W -S -n "$app_id/.MainActivity")
-    grep -q '^Status: ok' <<<"$launch" || { echo "$launch" >&2; refuse "launch of $app_id on $serial failed"; }
-    sleep 3
-    pid=$({{adb}} -s "$serial" shell pidof "$app_id" || true)
-    [[ -n "$pid" ]] || refuse "$app_id exited within 3 s of launch on $serial; see: adb -s $serial logcat -d"
-    echo "installed $apk ($(field revision), dirty: $(field dirty)) as $app_id on $serial, running as pid $pid"
+    echo "installed $apk ($(field revision), dirty: $(field dirty)) as $app_id on $serial"
+    # Waits for a slow first launch, and names the cause and keeps evidence when the app does not open.
+    node packages/android-runner/src/android-launch.ts "$serial" "$app_id"
 
 # Run the Maestro journey test/android/FLOW.yaml on this worktree's target, with evidence (Android shell)
 [group: 'android']
@@ -808,6 +804,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       {{adb}} -s "$serial" exec-out screencap -p >"$run_dir/last-screen.png" 2>/dev/null || rm -f "$run_dir/last-screen.png"
       # Only the app's own lines since the run began, bounded, with credential-looking values
       # masked. Other apps' lines and the device's are not collected.
+      # packages/android-runner/src/android-launch.ts masks a failed launch's log by the same rule. Change both together.
       uid=$({{adb}} -s "$serial" shell pm list packages -U "$app_id" 2>/dev/null | sed -nE "s/^package:$app_id uid:([0-9]+).*/\1/p" | tr -d '\r')
       if [[ -n "$uid" ]]; then
         # The app's spans and logs for this run, one JSON record per line, from a build with the trace in

@@ -28,7 +28,7 @@ android-install: dist/android/selectrica-release.apk was built from <revision> (
 
 ## Wait on the command, not on a timer
 
-`android-build` usually takes several minutes, and longer on a cold Gradle cache; `android-loop` bounds it at 30 minutes. `android-install` takes under a minute. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
+`android-build` usually takes several minutes, and longer on a cold Gradle cache; `android-loop` bounds it at 30 minutes. `android-install` usually takes under a minute, and up to a minute more when the app is slow to open. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
 
 ## Build and install
 
@@ -49,7 +49,22 @@ dirty, a fingerprint of the source including uncommitted changes, the build mode
 digest. Use release mode for anything you report as verified.
 
 `android-install` takes the target's serial and has no default. It installs over the existing app, keeping its
-data, then cold-launches the app and fails if it is not running a few seconds later.
+data, then cold-launches the app and prints how long it took to appear. A launch slower than Android's own
+10 second wait passes, marked as slow, when the app appears within 60 seconds and keeps running.
+
+## When the launch fails
+
+The app stays installed, with its data. The last lines name the cause and the directory under
+`.android-target/run/launch/` that holds `screen.png` and `logcat.txt`, the app's own lines with credential-like
+values masked. There is no `logcat.txt` when the app never started, and neither file when ADB is gone.
+
+| Cause | What it means |
+|---|---|
+| `launch refused` | Android did not start the app; its answer follows |
+| `crashed` | The app's process ended; the exception or Android's reason follows |
+| `showing an error screen` | React Native's error screen, with its first line. `Unable to load script` in a debug build means Metro is not reachable: see [Edit with Metro](#edit-with-metro) |
+| `never displayed` | The app showed nothing in 60 seconds, and nothing says it crashed. A phone with its screen off ends here too |
+| `adb stopped answering` | The device or ADB went away, so this says nothing about the app: check `/android-target` status |
 
 ## When install refuses
 
