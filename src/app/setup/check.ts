@@ -202,6 +202,14 @@ export const check = (root: ApiRoot): Stream.Stream<Progress, never, HttpClient.
               return Effect.fail(new SetupFailed({ problem }));
             }),
         }),
+        // The step and reason a failed check stopped at, beside its duration.
+        Effect.tapError(({ problem }) =>
+          Effect.annotateCurrentSpan({
+            'setup.step': problem.step,
+            'setup.reason': problem.reason,
+          }),
+        ),
+        Effect.withSpan('setup.check'),
         Effect.catchTag('SetupFailed', ({ problem }) =>
           Effect.succeed<Progress>({ _tag: 'Failed', problem }),
         ),

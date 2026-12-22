@@ -104,7 +104,14 @@ const setup = (
     const context = yield* Layer.build(Layer.provideMerge(liveLayer, services)).pipe(
       Effect.provideService(Clock.Clock, wallClock),
     );
-    const live = Context.get(context, LiveConnection);
+    const connection = Context.get(context, LiveConnection);
+    // Run in the client's services, as the app runs them, so what they do is recorded for a failing test.
+    const live = {
+      ...connection,
+      open: (workspaceId: string) => Effect.provideContext(connection.open(workspaceId), context),
+      close: Effect.provideContext(connection.close, context),
+      signedIn: Effect.provideContext(connection.signedIn, context),
+    };
     const server = Context.get(context, Server);
     const seen: Array<Option.Option<LiveState>> = [];
     yield* Effect.forkScoped(

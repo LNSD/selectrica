@@ -25,7 +25,7 @@ nix develop .#android -c just android-loop --once --flow home --profile # also t
 nix develop .#android -c just android-loop --once --flow catalogue      # the catalogue in four appearances
 ```
 
-The loop's build sets `EXPO_PUBLIC_CATALOGUE=1`, so its release APK opens the design system's catalogue from About; a store build, made without it, has none. `--flow catalogue` runs the journey four times, setting the
+The loop's build sets `EXPO_PUBLIC_CATALOGUE=1`, so its release APK opens the design system's catalogue from About, and `EXPO_PUBLIC_TRACE=1`, so it writes the trace that [Read the app's trace](#read-the-apps-trace) describes; a store build, made without them, has neither. `--flow catalogue` runs the journey four times, setting the
 target with `android-appearance` before each pass: light, dark, text scale 2.0 and high contrast text, then the
 defaults again. Each pass leaves its screenshots, named after it, in its own evidence directory, which the summary
 names on that pass's `android-test` step; a failed restore of the defaults is listed under the checks not run.
@@ -76,6 +76,31 @@ the first failing step's status: the `/android-test` table for the journey, 3 wh
 acquired, 130 on Ctrl-C. An `interrupted` pass, or one left `running` by Ctrl-C, is no result: a step that
 failed with it was stopped by the signal. The gates, the build and the profile are bounded at 10, 30 and 10
 minutes.
+
+## Read the app's trace
+
+The loop's build writes the app's spans and logs to the device's log, and `android-test` keeps those of the run
+in the journey's evidence directory as `trace.jsonl`; its `summary.json` says whether the build had the trace in
+(`build.trace`). The device holds the records only in its log, which Android bounds. Each line is one JSON
+record:
+
+- A span: `type` `span`, its `name` (`client GET /api/workspaces`, `live.connection`, `storage.get`,
+  `secrets.set`, `setup.check`, `sign-in.check-code`, `session.renew`), `trace`, `span` and `parent` IDs,
+  `start`, `durationMs`, and `outcome`: `ok`, `failed`, `interrupted` or `defect`. A failed span names its
+  `failure`: the kind the user was told, such as `took-too-long`, or the error's tag. `attributes` holds plain
+  values only, such as `storage.key` or `http.response.status_code`. A `live.connection` that ended on its own
+  is `failed`, with why in `live.end`, such as `closed`, `took-too-long` or `signed-out`.
+- A log: `type` `log`, `at`, `level`, `message`, and the `span` it was written in.
+
+Lines are in the order operations ended, so a span follows its children. Start from the last failed span and
+follow `parent` up:
+
+```bash
+jq -c 'select(.outcome != "ok" and .outcome != null)' <evidence>/trace.jsonl
+jq -r 'select(.type == "span") | "\(.durationMs)\t\(.name)"' <evidence>/trace.jsonl | sort -rn | head
+```
+
+No record holds a credential, an emailed code or a reply body.
 
 ## Report and replay a result
 

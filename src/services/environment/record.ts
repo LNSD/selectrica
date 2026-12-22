@@ -28,6 +28,10 @@ export interface Records<A> {
   readonly remove: (key: string) => Effect.Effect<void, StorageFailure>;
 }
 
+/** A span for one read or write of app storage, naming the key and never the value. */
+export const storageSpan = (name: string, key: string) =>
+  Effect.withSpan(name, { attributes: { 'storage.key': key } });
+
 /** Where an unreadable record is moved, in the same store, so it is kept for diagnosis and never read again. */
 const unreadable = (key: string) => `unreadable/${key}`;
 
@@ -52,16 +56,20 @@ export const records = <A, I>(
         if (raw === undefined) return Option.none();
         const decoded = yield* Effect.option(decode(raw));
         if (Option.isNone(decoded)) {
+          yield* Effect.logWarning('unreadable record set aside');
           yield* store.set(unreadable(key), raw);
           yield* store.remove(key);
         }
+        yield* Effect.annotateCurrentSpan('storage.found', Option.isSome(decoded));
         return Option.map(decoded, ({ value }) => value);
-      }).pipe(Effect.mapError(storageFailure)),
+      }).pipe(Effect.mapError(storageFailure), storageSpan('storage.get', key)),
     set: (key, value) =>
       Effect.flatMap(encode({ version: 1, value }), (raw) => store.set(key, raw)).pipe(
         Effect.mapError(storageFailure),
+        storageSpan('storage.set', key),
       ),
-    remove: (key) => store.remove(key).pipe(Effect.mapError(storageFailure)),
+    remove: (key) =>
+      store.remove(key).pipe(Effect.mapError(storageFailure), storageSpan('storage.remove', key)),
   };
 };
 
@@ -70,4 +78,6 @@ export const environmentPrefix = (key: EnvironmentKey) => `environment/${key}/`;
 
 /** Removes everything stored for a server in app storage (adr-014 decision 9). */
 export const clearEnvironment = (store: KeyValueStore.KeyValueStore, key: EnvironmentKey) =>
-  store.clearPrefix(environmentPrefix(key)).pipe(Effect.mapError(storageFailure));
+  store
+    .clearPrefix(environmentPrefix(key))
+    .pipe(Effect.mapError(storageFailure), storageSpan('storage.clear', environmentPrefix(key)));

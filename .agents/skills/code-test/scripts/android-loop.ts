@@ -249,9 +249,9 @@ async function pass(): Promise<number> {
   // The digest a current build's record carries: the source for release, the native inputs for debug.
   let fingerprint: string | undefined;
   await step('android-build', async () => {
-    // Reuse the APK only when its record names this exact fingerprint and ABI and holds the catalogue; android-test
-    // re-checks its digest. The loop's build opens the design system's catalogue, so the catalogue journey needs no
-    // hand edit.
+    // Reuse the APK only when its record names this exact fingerprint and ABI and holds the catalogue and the trace;
+    // android-test re-checks its digest. The loop's build opens the design system's catalogue, so the catalogue
+    // journey needs no hand edit, and writes the app's trace, which android-test keeps in each journey's evidence.
     const record = readRecord(recordPath);
     try {
       fingerprint = output('just', ['android-fingerprint', options.mode, abi]);
@@ -262,6 +262,7 @@ async function pass(): Promise<number> {
       record?.fingerprint === fingerprint &&
       record.abi === abi &&
       record.catalogue === true &&
+      record.trace === true &&
       existsSync(String(record.apk))
     ) {
       return { exitCode: 0, outcome: 'reused', detail: `built from ${record.revision}` };
@@ -269,6 +270,7 @@ async function pass(): Promise<number> {
     return timed(
       await just(['android-build', options.mode, abi], TIMEOUT_MS['android-build'], {
         EXPO_PUBLIC_CATALOGUE: '1',
+        EXPO_PUBLIC_TRACE: '1',
       }),
     );
   });

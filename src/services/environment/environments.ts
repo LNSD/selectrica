@@ -20,8 +20,9 @@ import {
   type Records,
   records,
   StorageFailure,
+  storageSpan,
 } from './record';
-import { type SecretFailure, SecretStore } from './secrets';
+import { type SecretFailure, SecretStore, tracedSecrets } from './secrets';
 
 /**
  * What stored data belongs to (adr-014 decisions 10 and 14): a server, then an account on it, then a workspace of
@@ -184,7 +185,7 @@ export const layer = Layer.effect(
   Environments,
   Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
-    const secrets = yield* SecretStore;
+    const secrets = tracedSecrets(yield* SecretStore);
     const server = yield* Server;
     const lock = Semaphore.makeUnsafe(1);
     const indexRecord = records(store, Index);
@@ -195,6 +196,13 @@ export const layer = Layer.effect(
 
     const save = (next: Index) =>
       Effect.andThen(indexRecord.set(indexKey, next), Ref.set(index, next));
+
+    const clear = (stamp: Stamp) => {
+      const prefix = stampPrefix(stamp);
+      return store
+        .clearPrefix(prefix)
+        .pipe(Effect.mapError(storageFailure), storageSpan('storage.clear', prefix));
+    };
 
     // Removes every secret no active or staged sign-in refers to. A protected store that fails is left alone; the
     // next start tries again.
@@ -322,14 +330,9 @@ export const layer = Layer.effect(
             return true;
           }),
         ),
-      clearAccount: (environment, account) =>
-        store
-          .clearPrefix(stampPrefix({ environment, account: { id: account } }))
-          .pipe(Effect.mapError(storageFailure)),
+      clearAccount: (environment, account) => clear({ environment, account: { id: account } }),
       clearWorkspace: (environment, account, workspace) =>
-        store
-          .clearPrefix(stampPrefix({ environment, account: { id: account, workspace } }))
-          .pipe(Effect.mapError(storageFailure)),
+        clear({ environment, account: { id: account, workspace } }),
       signedIn: (environment) =>
         Effect.gen(function* () {
           const reference = yield* signIns.get(signInKey(environment));

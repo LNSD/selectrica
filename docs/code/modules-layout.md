@@ -17,8 +17,9 @@ feature keeps between screens runs in a plain test, without a phone.
 | `src/app/` | The navigator, the start screens and the screen bindings shared by features, such as the session atoms and the retry hook | Anything below |
 | `src/app/<feature>/` | One feature's screens, their parts, view atoms, messages and checks; shared request UI lives in `src/app/request-state/` | `src/app/`, other features, and anything below |
 | `src/app/dev/` | Development screens | As a feature |
-| `src/runtime/` | The phone adapters (fetch, storage, secure storage, app state) and the one runtime that provides them to the services and the client | `src/services/`, `src/client/`, the phone; never `src/app/` |
+| `src/runtime/` | The phone adapters (fetch, storage, secure storage, app state) and the one runtime that provides them to the services and the client | `src/services/`, `src/client/`, `src/trace/`, the phone; never `src/app/` |
 | `src/services/` | Effect services that outlive a screen: the session, the workspace choice, the saved environments | `src/client/`, other services, Effect and libraries that run without a phone |
+| `src/trace/` | The tracer and logger that record the app's spans and logs, provided by `src/runtime/` | `src/client/` and Effect |
 | `src/client/` | The Multica API client | Only itself and Effect ([module-client-boundary](module-client-boundary.md)) |
 | `src/design/` | Components and tokens | Only itself ([module-design](module-design.md)) |
 

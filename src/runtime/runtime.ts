@@ -10,6 +10,7 @@ import * as Environments from '../services/environment/environments';
 import type { SecretStore } from '../services/environment/secrets';
 import * as Session from '../services/session';
 import * as WorkspaceChoice from '../services/workspace';
+import * as Trace from '../trace/trace';
 import { identityLayer, noRedirectLayer, signalsLayer } from './device';
 import * as DeviceSecrets from './device-secrets';
 import * as DeviceStore from './device-store';
@@ -45,7 +46,7 @@ export const appServices = (
   WorkspaceChoice.layer.pipe(
     Layer.provideMerge(Session.layer),
     Layer.provideMerge(Environments.layer),
-    Layer.provideMerge(Layer.mergeAll(client, store, secrets)),
+    Layer.provideMerge(Layer.mergeAll(client, store, secrets, Trace.layer)),
     Layer.orDie,
   );
 

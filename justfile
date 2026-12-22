@@ -511,6 +511,12 @@ android-build MODE="release" ABI="x86_64":
     # build for the catalogue journey; the record says whether it is in. A store build never sets it.
     catalogue=false
     [[ "${EXPO_PUBLIC_CATALOGUE:-}" == 1 ]] && catalogue=true
+    # EXPO_PUBLIC_TRACE=1, the default here, makes the app write its spans and logs to the device's log, where
+    # android-test collects them into the run's evidence; EXPO_PUBLIC_TRACE=0 builds without it. A store build never
+    # sets it, so it records nothing. The record says whether the trace is in.
+    export EXPO_PUBLIC_TRACE="${EXPO_PUBLIC_TRACE:-1}"
+    trace=false
+    [[ "$EXPO_PUBLIC_TRACE" == 1 ]] && trace=true
     case "{{MODE}}" in
     release) variant=Release ;;
     debug) variant=Debug ;;
@@ -552,6 +558,7 @@ android-build MODE="release" ABI="x86_64":
       "mode": "{{MODE}}",
       "abi": "{{ABI}}",
       "catalogue": $catalogue,
+      "trace": $trace,
       "appId": "$app_id",
       "apk": "$apk",
       "sha256": "$(sha256sum "$apk" | cut -d ' ' -f 1)"
@@ -683,8 +690,8 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     # Installs the APK android-build made from this source on the target android-start
     # selected, runs one journey, and leaves its evidence in a new directory under
     # .android-target/run/tests/: summary.json, the Maestro report and output, the last
-    # screen and the app's own logcat lines. NETWORK=offline runs it with Wi-Fi and mobile
-    # data off, on an emulator only, and turns them back on afterwards. ANDROID_TEST_PASS, which
+    # screen, the app's own logcat lines and its trace (trace.jsonl). NETWORK=offline runs it
+    # with Wi-Fi and mobile data off, on an emulator only, and turns them back on afterwards. ANDROID_TEST_PASS, which
     # android-loop sets per catalogue pass, is the journey's PASS and names its screenshots.
     #
     # The exit status names what failed, so a broken setup never reads as a failing app:
@@ -780,7 +787,12 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       # masked. Other apps' lines and the device's are not collected.
       uid=$(adb -s "$serial" shell pm list packages -U "$app_id" 2>/dev/null | sed -nE "s/^package:$app_id uid:([0-9]+).*/\1/p" | tr -d '\r')
       if [[ -n "$uid" ]]; then
+        # The app's spans and logs for this run, one JSON record per line, from a build with the trace in
+        # (android-build's EXPO_PUBLIC_TRACE). The device keeps them only in its log, which Android bounds.
+        adb -s "$serial" logcat -d -v raw -T "$device_start" --uid "$uid" 2>/dev/null |
+          sed -n 's/^.*selectrica-trace //p' >"$run_dir/trace.jsonl"
         adb -s "$serial" logcat -d -v threadtime -T "$device_start" --uid "$uid" 2>/dev/null |
+          grep -v 'selectrica-trace ' |
           tail -n 500 |
           sed -E -e 's/(bearer )[^ ,;"]+/\1<redacted>/Ig' \
             -e 's/((authorization|token|password|secret|api[_-]?key|cookie)"?[=: ]+)[^ ,;"]+/\1<redacted>/Ig' \
@@ -798,7 +810,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
           target: { serial: env.SERIAL, kind: env.KIND },
           network: env.NETWORK,
           build: { mode: env.MODE, revision: build.revision, dirty: build.dirty,
-            sourceFingerprint: build.sourceFingerprint, fingerprint: build.fingerprint, origin: build.origin, appId: build.appId, sha256: build.sha256 },
+            sourceFingerprint: build.sourceFingerprint, fingerprint: build.fingerprint, origin: build.origin, appId: build.appId, sha256: build.sha256, trace: build.trace ?? false },
           startedAt: env.STARTED_AT,
           elapsedSeconds: Number(env.ELAPSED),
         }, null, 2) + "\n");

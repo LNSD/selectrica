@@ -41,4 +41,4 @@ export const remember = (url: string) =>
       yield* environments.commit;
     }
     yield* Effect.flatMap(drafts, (stored) => stored.remove(draftKey));
-  });
+  }).pipe(Effect.withSpan('setup.remember'));
