@@ -27,6 +27,17 @@ median. A launch that reports no time is a `null` sample, and makes the run fail
 - A report is a `measurement` only for a release build on a physical device; on an emulator or a debug build it is a
   `diagnostic`. Say which in any claim.
 
+## When a launch exceeds the budget
+
+Use only `android-profile` for cold-launch samples and `android-profile-compare` for comparisons.
+Do not script extra launches, alternate APK installs in a loop or repeat a run until it passes.
+
+Keep the failed report from `android-loop --profile` as the candidate. For a regression check, follow
+the retry and time limits in `/android-loop`. Collect one matching report on the pinned base and
+[compare the two reports](#compare-two-revisions). If either report lacks samples or the difference
+is within the noise, report the comparison as inconclusive. A comparison cannot clear a failed budget
+check. Reserve repeated reports for an explicit performance investigation or budget change.
+
 ## Budgets
 
 Both budgets live in `perf-budgets.json` at the repository root. It is outside the build fingerprint, so changing it

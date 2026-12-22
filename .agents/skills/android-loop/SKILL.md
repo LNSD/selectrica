@@ -65,6 +65,27 @@ Finish editing source before a `--once` pass. A pass builds from the tree as it 
 Evidence from an earlier pass stands for the files the diff leaves alone. Cite it with the head it was taken at
 and the files unchanged since, as listed by `git diff --name-only <that head> HEAD`.
 
+## When a device check fails
+
+Keep the first log and inspect the first mismatch. Do not write scripts to repeat launches or rerun a
+whole journey to see whether a failure goes away.
+
+- **Infrastructure failure.** Diagnose the cause before retrying. Allow one retry in total. Check the
+  launcher and journey logs first. Automatic boot recovery or a Maestro reconnect uses that retry.
+- **Assertion failure.** Compare only the failing scenario once on the pinned base. Release the head
+  target first. Use a disposable worktree, a matching build and the same starting state and inputs.
+  A different failure or a missing prerequisite leaves the comparison inconclusive.
+- **Incidental observation outside the diff and acceptance checks.** Record what happened and continue
+  the required checks. If the change could explain it, use the focused comparison above. Report an
+  unrelated defect separately.
+- **Launch timing.** Follow `/android-profile` for budget failures and comparisons.
+
+Limit recovery, diagnosis, retries and base comparisons after failure to **20 minutes total**. Carry
+elapsed time and attempts across runs and handoffs. Bound each command by the time left. At either
+limit, release your target and report the blocker, attempts, elapsed time, outstanding checks and
+smallest next step. Include the full revisions, command, expected and actual results and sanitized
+evidence for any comparison. A failed required check still blocks merge when it also fails on base.
+
 ## Read the summary
 
 Each pass writes a summary to `.android-target/loop/` as `<time>-<revision>.json`, and copies it to
