@@ -12,6 +12,7 @@ import * as DeviceStore from '../environment/device-store';
 import * as Environments from '../environment/environments';
 import type { SecretStore } from '../environment/secrets';
 import * as Session from '../sign-in/session';
+import * as WorkspaceChoice from '../workspace/choice';
 
 /** Everything a screen reaches: the client's services, app storage, the servers kept in it and the session. */
 export type AppServices =
@@ -19,7 +20,8 @@ export type AppServices =
   | ClientServices
   | KeyValueStore.KeyValueStore
   | Environments.Environments
-  | Session.Session;
+  | Session.Session
+  | WorkspaceChoice.WorkspaceChoice;
 
 /** The client's services over `fetch`, as the app runs them. */
 export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
@@ -32,15 +34,16 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 );
 
 /**
- * The app's services from the client's, app storage and the protected store: the servers kept on the phone, and the
- * session on the active one, which supplies the credential (adr-014 decision 1).
+ * The app's services from the client's, app storage and the protected store: the servers kept on the phone, the
+ * session on the active one, which supplies the credential (adr-014 decision 1), and the workspace chosen.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
 ): Layer.Layer<AppServices> =>
-  Session.layer.pipe(
+  WorkspaceChoice.layer.pipe(
+    Layer.provideMerge(Session.layer),
     Layer.provideMerge(Environments.layer),
     Layer.provideMerge(Layer.mergeAll(client, store, secrets)),
     Layer.orDie,

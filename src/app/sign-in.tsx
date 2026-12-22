@@ -40,7 +40,7 @@ export default function SignIn({
           ) : null}
           <SignInForm
             // Signed in, nothing before it applies: Back from the account never returns to setup or a blank start.
-            onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Account' }] })}
+            onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Workspace' }] })}
           />
           {navigation.canGoBack() ? null : (
             <NavigationRow title={otherServerLabel} onPress={() => navigation.navigate('Setup')} />

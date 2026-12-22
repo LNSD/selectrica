@@ -29,11 +29,12 @@ import About from './about';
 import Account from './account';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
-import Workspaces from './dev/workspaces';
 import Start from './index';
 import Setup from './setup';
 import SignIn from './sign-in';
 import SignInAgain from './sign-in-again';
+import SwitchWorkspace, { CloseButton } from './switch-workspace';
+import Workspace from './workspace';
 
 // The app's one navigator: a flat native stack, declared here with every screen, its title and its link path
 // (adr-017 decisions 1 and 3). File names under src/app carry no routing meaning.
@@ -73,7 +74,7 @@ const screenOptions = ({
 const inDevelopment = () => __DEV__;
 
 /**
- * Every screen. Home is where a start opens, which hands over at once to setup, sign-in or the account (prd-007,
+ * Every screen. Home is where a start opens, which hands over at once to setup, sign-in or the workspace (prd-007,
  * "Connect and sign in"). A release build registers no development screen, so a link to one opens home (adr-017
  * decision 6); the device-test build keeps the catalogue.
  */
@@ -86,18 +87,24 @@ const screens = {
     options: { title: promptTitle, presentation: 'modal' as const },
     linking: 'sign-in-again',
   },
+  Workspace: { screen: Workspace, options: { title: 'Agents' }, linking: 'workspace' },
+  // The switcher is a sheet of the same stack: Back and Close both return to the workspace unchanged (adr-017
+  // decision 5). Opened from a cold link, it shows over nothing and Back leaves the app.
+  SwitchWorkspace: {
+    screen: SwitchWorkspace,
+    options: {
+      title: 'Workspaces',
+      presentation: 'modal' as const,
+      headerRight: () => <CloseButton />,
+    },
+    linking: 'workspace/switch',
+  },
   Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
   About: { screen: About, options: { title: 'About' }, linking: 'about' },
   ServerCheck: {
     screen: ServerCheck,
     options: { title: 'Server check' },
     linking: 'dev/server',
-    if: inDevelopment,
-  },
-  Workspaces: {
-    screen: Workspaces,
-    options: { title: 'Workspaces' },
-    linking: 'dev/workspaces',
     if: inDevelopment,
   },
   Catalogue: {

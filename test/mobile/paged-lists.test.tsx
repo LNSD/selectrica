@@ -17,7 +17,9 @@ import { signedIn } from './signed-in';
 // SC-008, FR-039, FR-041 and FR-084 over the two test-only adapters of SEL-114.
 
 const stub = { answer: (() => Effect.never) as Answer, requests: 0 };
+// The workspace list the signed-in app loads on start is answered apart, so only the list under test is counted.
 const stubClient = appClientLayer((request) => {
+  if (new URL(request.url).pathname === '/api/workspaces') return json(200, []);
   stub.requests += 1;
   return stub.answer(request);
 });

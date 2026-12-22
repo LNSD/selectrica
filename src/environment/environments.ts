@@ -104,6 +104,12 @@ export class Environments extends Context.Service<
       environment: EnvironmentKey,
       account: string,
     ) => Effect.Effect<void, StorageFailure>;
+    /** Removes everything stored for one workspace of an account, once it is no longer listed (adr-014 decision 10). */
+    readonly clearWorkspace: (
+      environment: EnvironmentKey,
+      account: string,
+      workspace: string,
+    ) => Effect.Effect<void, StorageFailure>;
     /**
      * The server's sign-in: none when signed out or when its secret is missing, which opens signed-out recovery. A
      * failed read of the protected store fails and leaves the sign-in saved; the caller shows dated data, withholds
@@ -319,6 +325,10 @@ export const layer = Layer.effect(
       clearAccount: (environment, account) =>
         store
           .clearPrefix(stampPrefix({ environment, account: { id: account } }))
+          .pipe(Effect.mapError(storageFailure)),
+      clearWorkspace: (environment, account, workspace) =>
+        store
+          .clearPrefix(stampPrefix({ environment, account: { id: account, workspace } }))
           .pipe(Effect.mapError(storageFailure)),
       signedIn: (environment) =>
         Effect.gen(function* () {

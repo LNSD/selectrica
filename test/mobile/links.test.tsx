@@ -28,7 +28,6 @@ describe('a selectrica:// link', () => {
     ['/sign-in', 'SignIn', 'Sign in'],
     ['/about', 'About', 'About'],
     ['/dev/server', 'ServerCheck', 'Server check'],
-    ['/dev/workspaces', 'Workspaces', 'Workspaces'],
     ['/dev/catalogue', 'Catalogue', 'Catalogue'],
   ])('to %s opens %s', async (path, route, title) => {
     await openAt(path);
@@ -81,7 +80,7 @@ describe('a selectrica:// link to the app already open', () => {
 
 // A release build registers no development screen, so neither a link nor a tap reaches one (adr-017 decision 6).
 describe('a link to a development screen in a release build', () => {
-  const dev = ['/dev/server', '/dev/workspaces', '/dev/catalogue'];
+  const dev = ['/dev/server', '/dev/catalogue'];
 
   test.each(dev)('to %s opens home', async (path) => {
     vi.stubGlobal('__DEV__', false);
