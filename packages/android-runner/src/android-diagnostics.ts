@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Prints the shared daemon's state and the latest events. It only reads: it never starts a daemon.
 import { Effect } from 'effect';
+import { describe, pairs } from './event-text.ts';
 import { explain, queryState } from './runner-client.ts';
 import { DAEMON_STARTED, DAEMON_STOPPED } from './runner-log.ts';
 import type { DaemonState } from './runner-protocol.ts';
@@ -13,10 +14,8 @@ if (!Number.isSafeInteger(count) || count < 1) {
   process.exit(2);
 }
 
-type Event = Record<string, unknown>;
-
 // A line cut short by a full disk or a crash must not hide the others.
-const events = readEventLines().flatMap((line): Event[] => {
+const events = readEventLines().flatMap((line): Record<string, unknown>[] => {
   try {
     const event: unknown = JSON.parse(line);
     return typeof event === 'object' && event !== null ? [{ ...event }] : [];
@@ -24,23 +23,6 @@ const events = readEventLines().flatMap((line): Event[] => {
     return [];
   }
 });
-
-const pairs = (fields: Event) =>
-  Object.entries(fields)
-    .map(([key, value]) => `${key}=${String(value)}`)
-    .join(' ');
-
-// The log holds the full record. A line here leaves out what is the same on every line or only links spans.
-const HIDDEN = ['level', 'host', 'start', 'pid', 'protocol', 'trace', 'span', 'parent', 'metrics'];
-
-function describe({ at, type, source, name, message, ...rest }: Event) {
-  const fields = Object.fromEntries(
-    Object.entries(rest)
-      .filter(([key]) => !HIDDEN.includes(key))
-      .map(([key, value]) => [key, key === 'revision' ? String(value).slice(0, 12) : value]),
-  );
-  return `${String(at)} ${String(source)} ${type === 'span' ? `[${String(name)}]` : String(message)} ${pairs(fields)}`;
-}
 
 function printState(state: DaemonState) {
   console.log(`daemon: running, pid ${state.daemonPid}, protocol ${state.protocol}`);

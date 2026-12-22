@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { Clock, Effect } from 'effect';
 import { runCommand } from './android-process.ts';
+import { redact } from './redact.ts';
 
 const DISPLAY_LIMIT_MS = 60_000;
 const COMMAND_LIMIT_MS = 10_000;
@@ -172,15 +173,6 @@ const launch = (since: string, started: number) =>
       pid,
     } satisfies Launch;
   });
-
-// The same masking as android-test's logcat.txt in the justfile. Change both together.
-const redact = (log: string) =>
-  log
-    .replace(/(bearer )[^ ,;"\n]+/gi, '$1<redacted>')
-    .replace(
-      /((?:authorization|token|password|secret|api[_-]?key|cookie)"?[=: ]+)[^ ,;"\n]+/gi,
-      '$1<redacted>',
-    );
 
 /** Keeps the screen and the app's own log lines, and returns where. */
 const keepEvidence = (since: string) =>

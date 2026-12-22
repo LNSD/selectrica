@@ -16,6 +16,7 @@ import { adopt, fieldsOf, filesOf, isLive, type Lease, toLease, update } from '.
 import { observe, release } from './lease-ending.ts';
 import { forgetLease, type LeaseRecord, loadLeases, saveLease } from './lease-store.ts';
 import { logNotSaved, type RecordNotSaved } from './record-store.ts';
+import { EMULATOR_BOOTING } from './runner-log.ts';
 import {
   type Acquire,
   type Booting,
@@ -307,6 +308,13 @@ export const makeScheduler = (
           yield* update(lease, { runEvidence: [...known, path].slice(-EVIDENCE_KEPT) });
         }).pipe(Effect.catchTag('RecordNotSaved', logNotSaved)),
 
+      /** Which leases there are, without asking the host about them as `state` does. */
+      leases: () =>
+        [...leases.values()].map((lease) => ({
+          ...fieldsOf(lease),
+          releasing: lease.record.stage.name === 'releasing',
+        })),
+
       /** Puts a caller in line, or gives it back the lease it already has. False when its processes are not there. */
       acquire: (request: Correlation, asked: Acquire, tell: Waiting['tell']) =>
         Effect.gen(function* () {
@@ -361,7 +369,7 @@ export const makeScheduler = (
             return true;
           }
           yield* update(lease, { emulator: { ...process, serial } });
-          yield* Effect.logInfo('emulator booting').pipe(
+          yield* Effect.logInfo(EMULATOR_BOOTING).pipe(
             Effect.annotateLogs({ ...fieldsOf(lease), emulatorPid: pid, attempt }),
           );
           return true;

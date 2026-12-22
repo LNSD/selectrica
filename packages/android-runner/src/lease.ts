@@ -34,7 +34,7 @@ export const inWorktree = (worktree: string, path: string) =>
   join(worktree, '.android-target', path);
 
 /** Where the emulator's log and the evidence of the worktree's runs are. */
-export const filesOf = ({ worktree }: LeaseRecord) => ({
+export const filesOf = ({ worktree }: Pick<LeaseRecord, 'worktree'>) => ({
   emulatorLog: inWorktree(worktree, 'logs/emulator.log'),
   evidence: inWorktree(worktree, 'run'),
 });

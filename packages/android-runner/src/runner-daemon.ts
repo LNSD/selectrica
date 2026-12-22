@@ -6,9 +6,12 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { hostname } from 'node:os';
 import { Cause, Data, Effect, Exit, FiberSet, Metric, Option, Queue, Tracer } from 'effect';
 import { PHASES } from './android-phases.ts';
+import { concerns } from './event-log.ts';
 import { makeScheduler, type Scheduler } from './lease-scheduler.ts';
+import { makeReaders } from './reader-connection.ts';
 import { DAEMON_STARTED, DAEMON_STOPPED, eventLog } from './runner-log.ts';
 import {
+  type Capacity,
   type Command,
   type Correlation,
   decodeLine,
@@ -20,6 +23,7 @@ import {
   openLines,
   PROTOCOL_VERSION,
   RETRIED,
+  type Subject,
 } from './runner-protocol.ts';
 import { loadSettings } from './runner-settings.ts';
 import { ensureStateDir, paths } from './runner-state.ts';
@@ -65,6 +69,16 @@ const daemonId = randomUUID();
 const startedAt = new Date().toISOString();
 
 type Lines = Effect.Success<ReturnType<typeof openLines>>;
+
+const capacityOf = (scheduler: Scheduler): Capacity => {
+  const { emulatorLimit, queue, leases, unmanaged } = scheduler.state();
+  return {
+    emulatorLimit,
+    emulatorsInUse: leases.length + unmanaged.length,
+    queueDepth: queue.length,
+    leases,
+  };
+};
 
 const makeHandler = (
   running: Map<string, Active>,
@@ -181,7 +195,38 @@ const makeHandler = (
       yield* lines.send({ type: 'recorded', protocol: PROTOCOL_VERSION });
     }).pipe(Effect.scoped);
 
-  const answer = (lines: Lines) =>
+  // A lease outlives the start that asked for it, and its end is the last thing that request and run have to log.
+  const isLive = (subject?: Subject) =>
+    !subject ||
+    [...running.values(), ...scheduler.leases()].some((named) => concerns(named, subject));
+  const emulatorOf = (subject: Subject, inWorktree: string) => {
+    const leases = scheduler.leases();
+    const own = leases.find((lease) => concerns(lease, subject));
+    if (own) return own.target;
+    // A start without a lease has yet to get its emulator. The one that is still there belongs to an earlier start.
+    const starting = [...running.values()].some(
+      (request) => request.command === 'start' && concerns(request, subject),
+    );
+    if (starting) return undefined;
+    return leases.find((lease) => lease.worktree === inWorktree && !lease.releasing)?.target;
+  };
+  const read = makeReaders(
+    {
+      isLive,
+      emulatorOf,
+      metrics: Effect.map(metricValues, (metrics) =>
+        Option.some({
+          log: 'metrics',
+          at: new Date().toISOString(),
+          capacity: capacityOf(scheduler),
+          metrics,
+        }),
+      ),
+    },
+    daemonId,
+  );
+
+  const answer = (socket: Socket, lines: Lines) =>
     Effect.gen(function* () {
       const line = yield* lines.next;
       const envelope = yield* decodeLine(Envelope, line);
@@ -209,6 +254,7 @@ const makeHandler = (
         });
         return;
       }
+      if (opening.type === 'read') return yield* read(socket, lines, opening.query);
       const { type: _type, protocol: _protocol, trace, span, ...request } = opening;
       const fields = { ...request, daemonId };
       yield* serve(lines, { ...request, startedAt: new Date().toISOString() }).pipe(
@@ -224,7 +270,7 @@ const makeHandler = (
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => socket.destroySoon()));
       const lines = yield* openLines(socket);
-      yield* answer(lines).pipe(
+      yield* answer(socket, lines).pipe(
         Effect.catchTag('InvalidMessage', () =>
           Effect.gen(function* () {
             yield* Metric.update(Metric.withAttributes(refused, { reason: 'invalid' }), 1);
@@ -263,7 +309,7 @@ const main = Effect.gen(function* () {
   }
   const running = new Map<string, Active>();
   const settled = yield* Queue.sliding<void>(1);
-  const reason = yield* Effect.gen(function* () {
+  const { reason, capacity } = yield* Effect.gen(function* () {
     // Before the socket: whoever connects must find the leases of the daemon before this one.
     const scheduler = yield* makeScheduler(settings, {
       afterCrash,
@@ -275,7 +321,7 @@ const main = Effect.gen(function* () {
     server.on('connection', (socket) => run(handle(socket)));
     yield* Effect.logInfo(DAEMON_STARTED).pipe(Effect.annotateLogs({ ...settings }));
 
-    // Only a request or a lease that ends restarts the idle time. Refused clients and diagnostics do not, so an
+    // Only a request or a lease that ends restarts the idle time. Refused clients, readers and diagnostics do not, so an
     // outdated daemon cannot be kept alive by the clients it turns away.
     const idle = Effect.gen(function* () {
       while (true) {
@@ -284,7 +330,8 @@ const main = Effect.gen(function* () {
           return `idle for ${IDLE_LIMIT}`;
       }
     });
-    return yield* Effect.raceFirst(idle, stopSignal);
+    const reason = yield* Effect.raceFirst(idle, stopSignal);
+    return { reason, capacity: capacityOf(scheduler) };
   }).pipe(
     Effect.scoped,
     Effect.onError(() =>
@@ -292,7 +339,12 @@ const main = Effect.gen(function* () {
     ),
   );
   yield* Effect.logInfo(DAEMON_STOPPED).pipe(
-    Effect.annotateLogs({ reason, metrics: JSON.stringify(yield* metricValues) }),
+    // What a reader without a daemon gets as the current figures.
+    Effect.annotateLogs({
+      reason,
+      capacity: JSON.stringify(capacity),
+      metrics: JSON.stringify(yield* metricValues),
+    }),
   );
 });
 

@@ -879,7 +879,8 @@ _android-test FLOW MODE NETWORK:
       {{adb}} -s "$serial" exec-out screencap -p >"$run_dir/last-screen.png" 2>/dev/null || rm -f "$run_dir/last-screen.png"
       # Only the app's own lines since the run began, bounded, with credential-looking values
       # masked. Other apps' lines and the device's are not collected.
-      # packages/android-runner/src/android-launch.ts masks a failed launch's log by the same rule. Change both together.
+      # packages/android-runner/src/redact.ts masks the logs of a failed launch and of android-logs by the same rule.
+      # Change both together.
       uid=$({{adb}} -s "$serial" shell pm list packages -U "$app_id" 2>/dev/null | sed -nE "s/^package:$app_id uid:([0-9]+).*/\1/p" | tr -d '\r')
       if [[ -n "$uid" ]]; then
         # The app's spans and logs for this run, one JSON record per line, from a build with the trace in
@@ -1274,6 +1275,12 @@ android-stop:
 [group: 'android']
 android-diagnostics EVENTS="20":
     @node packages/android-runner/src/android-diagnostics.ts {{EVENTS}}
+
+# Print the runner's events or metrics, or a run's emulator or device log; --follow keeps printing, no option prints help
+[group: 'android']
+[positional-arguments]
+android-logs *FLAGS:
+    @node packages/android-runner/src/android-logs.ts "$@"
 
 # Launch one Android job per worktree at once and record time, pressure and leftovers: --job <worktree>=<scenario> (Android shell)
 [group: 'android']

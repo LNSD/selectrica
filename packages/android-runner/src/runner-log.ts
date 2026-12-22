@@ -4,6 +4,8 @@ import { appendEvent } from './runner-state.ts';
 /** The daemon logs these, and diagnostics finds the last shutdown by them. */
 export const DAEMON_STARTED = 'daemon started';
 export const DAEMON_STOPPED = 'daemon stopped';
+/** From this event on, the emulator's log in the worktree is the one of this boot. */
+export const EMULATOR_BOOTING = 'emulator booting';
 
 const millis = (nanos: bigint) => Number(nanos / 1_000_000n);
 
