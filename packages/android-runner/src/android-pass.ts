@@ -1,5 +1,5 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { Data, Effect, Schema } from 'effect';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { Data, Effect, Option, Schema } from 'effect';
 import { type Run, runCommand } from './android-process.ts';
 
 const Step = Schema.Struct({
@@ -30,6 +30,8 @@ const Summary = Schema.Struct({
     Schema.Literals(['running', 'passed', 'failed', 'superseded', 'interrupted']),
   ),
   startedAt: Schema.String,
+  /** Names the pass and every command in it in the daemon's log. */
+  runId: Schema.optionalKey(Schema.String),
   durationMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
   revision: Schema.String,
   dirty: Schema.Boolean,
@@ -77,6 +79,20 @@ export function saveSummary(summary: Summary) {
     });
   });
 }
+
+const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Summary));
+
+/** Closes the summary of a pass whose loop was killed before it could do so. */
+export const markInterrupted = (runId: string) =>
+  Effect.try(() => readFileSync(`${output}/latest.json`, 'utf8')).pipe(
+    Effect.flatMap((text) => {
+      const summary = Option.getOrUndefined(decode(text));
+      if (summary?.runId !== runId || summary.status !== 'running') return Effect.void;
+      return saveSummary({ ...summary, status: 'interrupted' });
+    }),
+    // No pass has started, or none can be read: there is nothing to close.
+    Effect.ignore,
+  );
 
 export type StepResult = {
   exitCode: number;

@@ -182,8 +182,8 @@ record-exchanges *EXTRA_FLAGS:
     pnpm exec vitest run --project record {{EXTRA_FLAGS}}
 
 # Check setup, sign-in, the workspace list, GET /api/config and the request states on screen against a disposable
-# self-hosted server on this worktree's emulator (vitest, device project). Needs the Android shell,
-# `just android-start` and `just android-build debug`. Started by hand, never in CI; the evidence is under
+# self-hosted server (vitest, device project). It uses this worktree's emulator, or leases one for the run. Needs the
+# Android shell and `just android-build debug`. Started by hand, never in CI; the evidence is under
 # .android-target/run/self-hosted/.
 # Uses DOCKER_HOST when set; otherwise it serves the dev shell's Podman on a socket of its own for the run.
 [group: 'android']
@@ -191,12 +191,6 @@ record-exchanges *EXTRA_FLAGS:
 [positional-arguments]
 android-self-hosted *EXTRA_FLAGS:
     set -euo pipefail
-    [[ -f .android-target/target.env ]] || { echo "android-self-hosted: no target; run: just android-start" >&2; exit 1; }
-    # shellcheck disable=SC1091
-    source .android-target/target.env
-    [[ "$ANDROID_TARGET_KIND" == emulator ]] || { echo "android-self-hosted needs a disposable emulator" >&2; exit 1; }
-    serial=$ANDROID_SERIAL
-    {{android_lock}}
     if [[ -z "${DOCKER_HOST:-}" ]]; then
       dir=$(mktemp -d)
       podman system service --time=0 "unix://$dir/podman.sock" &
@@ -205,7 +199,20 @@ android-self-hosted *EXTRA_FLAGS:
       for _ in $(seq 100); do [[ -S "$dir/podman.sock" ]] && break; sleep 0.1; done
       export DOCKER_HOST="unix://$dir/podman.sock"
     fi
-    pnpm exec vitest run --project device "$@"
+    # Vitest gets a process group of its own, which ends with the device's lease. A terminal does not reach it.
+    # Not through `pnpm exec`, which would put it in yet another group.
+    set -m
+    (export ANDROID_RUN_GROUP=$BASHPID; exec node_modules/.bin/vitest run --project device "$@" </dev/null) &
+    vitest=$!
+    stopped=0
+    trap 'stopped=130; kill -INT -- "-$vitest" 2>/dev/null || true' INT
+    trap 'stopped=143; kill -TERM -- "-$vitest" 2>/dev/null || true' TERM
+    status=0
+    wait "$vitest" || status=$?
+    # A signal ends the wait before Vitest has returned the device.
+    while kill -0 "$vitest" 2>/dev/null; do wait "$vitest" || true; done
+    ((stopped == 0)) || exit "$stopped"
+    exit "$status"
 
 # Report which source mutations no test catches, report-only (stryker run; --force for a full run)
 [group: 'test']
@@ -683,12 +690,24 @@ adb_transfer := "timeout --foreground -k 2 120 adb"
 
 # Hold the serial lock through the entire journey, including evidence collection.
 # Journey recipes call _android-install while they already hold this lock.
+# `lockSerial` in packages/android-runner/src/provide-device.ts takes the same lock for the self-hosted suite: change both.
 android_lock := '''
 lock_root="${XDG_RUNTIME_DIR:-/tmp}/selectrica-android-ports"
 mkdir -p "$lock_root" || exit 8
 key=$(printf '%s' "$serial" | sha256sum | cut -d ' ' -f 1)
 exec 7>"$lock_root/device-$key" || exit 8
 flock -n 7 || { echo "Android target $serial is busy with another install or journey" >&2; exit 8; }
+'''
+
+# For a recipe that android-command.ts runs: `ask` sends its client one line and reads the one-line answer. It fails
+# when there is no client, or the client is gone.
+# The lines and their answers are listed in packages/android-runner/src/launcher-channel.ts.
+android_ask := '''
+ask() {
+  answer=""
+  [[ -n "${ANDROID_LEASE_CHANNEL:-}" ]] || return 1
+  { printf '%s\n' "$*" >&3; } 2>/dev/null && IFS= read -r answer <&3
+}
 '''
 
 # Install the APK that android-build made from this source on SERIAL and cold-launch it (Android shell)
@@ -745,11 +764,15 @@ _android-install SERIAL MODE:
 
 # Run the Maestro journey test/android/FLOW.yaml on this worktree's target, with evidence (Android shell)
 [group: 'android']
-[script('bash')]
 android-test FLOW="home" MODE="release" NETWORK="online":
+    @node {{ANDROID_COMMAND}} test {{quote(FLOW)}} {{quote(MODE)}} {{quote(NETWORK)}}
+
+[private]
+[script('bash')]
+_android-test FLOW MODE NETWORK:
     set -uo pipefail
-    # Installs the APK android-build made from this source on the target android-start
-    # selected, runs one journey, and leaves its evidence in a new directory under
+    # Installs the APK android-build made from this source on this worktree's target, or on an
+    # emulator leased for this run when it has none, runs one journey, and leaves its evidence in a new directory under
     # .android-target/run/tests/: summary.json, the Maestro report and output, the last
     # screen, the app's own logcat lines and its trace (trace.jsonl). NETWORK=offline runs it
     # with Wi-Fi and mobile data off, on an emulator only, and turns them back on afterwards. ANDROID_TEST_PASS, which
@@ -773,6 +796,9 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     serial=""
     kind=""
     restore_network=0
+    interrupted=false
+    reconnects=0
+    {{android_ask}}
 
     # Records the outcome and exits with its status; the EXIT trap collects the evidence.
     finish() {
@@ -797,22 +823,9 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       command -v "$tool" >/dev/null || finish missing-tool "$tool is not on PATH; run: just android-doctor"
     done
 
-    # The target comes from android-start (SEL-10's target.env); this recipe never picks one.
-    [[ -f .android-target/target.env ]] || finish no-target "this worktree has no target" "run: just android-start [serial]"
-    # shellcheck disable=SC1091
-    source .android-target/target.env
-    serial=$ANDROID_SERIAL
-    kind=$ANDROID_TARGET_KIND
-    {{android_lock}}
-    # The target and build checks below mirror android-install's refusals. android-install exits
-    # 1 for every refusal, so they are repeated here only to name the outcome (no-target or
-    # stale-build) before installing. A change to either rule there must be made here too.
-    state=$({{adb_probe}} devices | awk -v s="$serial" '$1 == s { print $2 }')
-    [[ "$state" == device ]] || finish no-target "$serial is ${state:-absent}, not ready" "run: just android-status"
-    if [[ "$network" == offline && "$kind" != emulator ]]; then
-      finish usage "NETWORK=offline needs this worktree's emulator; it does not change a physical device's network"
-    fi
-
+    # These mirror android-install's refusals. android-install exits 1 for every refusal, so
+    # they are repeated here to name the outcome, and before an emulator is booted for nothing.
+    # A change to a rule there must be made here too.
     apk="{{ANDROID_ARTIFACT_STEM}}$mode.apk"
     [[ -f "$apk" && -f "$record" ]] || finish stale-build "no $mode build" "run: just android-build $mode"
     field() { node -p "require('./$record').$1"; }
@@ -823,10 +836,27 @@ android-test FLOW="home" MODE="release" NETWORK="online":
         "run: just android-build $mode"
     app_id=$(field appId)
 
+    # --- The target and this run's turn on the host ------------------------------------------
+
+    ask device || finish no-target "a journey needs the client that gets it a target" "run: just android-diagnostics"
+    [[ "$answer" == granted\ * ]] || finish no-target "no target could be obtained; see above"
+    read -r _ _ lease_id <<<"$answer"
+    # shellcheck disable=SC1091
+    source .android-target/target.env
+    serial=$ANDROID_SERIAL
+    kind=$ANDROID_TARGET_KIND
+    {{android_lock}}
+    state=$({{adb_probe}} devices | awk -v s="$serial" '$1 == s { print $2 }')
+    [[ "$state" == device ]] || finish no-target "$serial is ${state:-absent}, not ready" "run: just android-status"
+    if [[ "$network" == offline && "$kind" != emulator ]]; then
+      finish usage "NETWORK=offline needs this worktree's emulator; it does not change a physical device's network"
+    fi
+
     # --- Evidence directory, filled on every exit from here on ------------------------------
 
     mkdir -p "$ANDROID_RUN_DIR/tests"
     run_dir=$(mktemp -d "$ANDROID_RUN_DIR/tests/$(date -u +%Y%m%dT%H%M%SZ)-$flow_name-XXXX")
+    ask evidence "$run_dir" || true
     # The device clock in the form logcat -T accepts; the backslash keeps the space through adb shell.
     device_start=$({{adb}} -s "$serial" shell date +'%m-%d\ %H:%M:%S.000' | tr -d '\r')
 
@@ -840,7 +870,9 @@ android-test FLOW="home" MODE="release" NETWORK="online":
     # The only exit handler from here on: undo the network change, then collect the evidence.
     on_exit() {
       local exit_status=$? uid
-      trap - EXIT INT TERM
+      # `just` passes a SIGTERM on that its process group already got. The second one must not cut the evidence short.
+      trap - EXIT
+      trap '' INT TERM
       [[ -n "$outcome" ]] || outcome=infrastructure
       restore_network_if_changed
       # The screen as the run left it, also when Maestro stopped before its own screenshot.
@@ -863,13 +895,19 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       fi
       SUMMARY="$run_dir/summary.json" FLOW="$flow_name" OUTCOME="$outcome" EXIT_STATUS="$exit_status" \
         SERIAL="$serial" KIND="$kind" NETWORK="$network" MODE="$mode" RECORD="$record" \
-        STARTED_AT="$started_at" ELAPSED="$((SECONDS - started))" node -e '
+        STARTED_AT="$started_at" ELAPSED="$((SECONDS - started))" LEASE_ID="$lease_id" \
+        INTERRUPTED="$interrupted" RECONNECTS="$reconnects" node -e '
         const env = process.env;
         const build = JSON.parse(require("fs").readFileSync(env.RECORD, "utf8"));
         require("fs").writeFileSync(env.SUMMARY, JSON.stringify({
           flow: env.FLOW,
           outcome: env.OUTCOME,
           exitStatus: Number(env.EXIT_STATUS),
+          interrupted: env.INTERRUPTED === "true",
+          automaticRetries: { maestro: Number(env.RECONNECTS) },
+          runId: env.ANDROID_RUN_ID,
+          requestId: env.ANDROID_REQUEST_ID,
+          leaseId: env.LEASE_ID === "none" ? null : env.LEASE_ID,
           target: { serial: env.SERIAL, kind: env.KIND },
           network: env.NETWORK,
           build: { mode: env.MODE, revision: build.revision, dirty: build.dirty,
@@ -884,7 +922,7 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       exit "$exit_status"
     }
     trap on_exit EXIT
-    trap 'finish infrastructure "interrupted"' INT TERM
+    trap 'interrupted=true; finish infrastructure "interrupted"' INT TERM
 
     # --- Install the build and prove the device holds that exact APK ------------------------
 
@@ -923,6 +961,8 @@ android-test FLOW="home" MODE="release" NETWORK="online":
       if [[ "$maestro_status" != 0 && "$attempt" == 1 ]] &&
         grep -Eqi 'not connected|device offline|device not found|failed to connect|connection refused|unavailable' "$run_dir/maestro.log"; then
         echo "android-test: Maestro could not reach $serial; retrying once" >&2
+        reconnects=1
+        ask retry maestro 2 "could not reach $serial" || true
         mv "$run_dir/maestro.log" "$run_dir/maestro-attempt-1.log"
         continue
       fi
@@ -998,21 +1038,27 @@ ANDROID_PROFILE_DIR := ".android-target/profile"
 
 # Time cold launches of the installed app on this worktree's target, to initial display (Android shell)
 [group: 'android']
-[script('bash')]
 android-profile MODE="release" RUNS="10" WARMUP="1":
+    @node {{ANDROID_COMMAND}} profile {{quote(MODE)}} {{quote(RUNS)}} {{quote(WARMUP)}}
+
+[private]
+[script('bash')]
+_android-profile MODE RUNS WARMUP:
     set -euo pipefail
     # Workload: a cold launch of MainActivity, timed to its initial display (TTID) by the
     # activity manager (`am start -W`, TotalTime). -S kills the process first, so every launch
     # starts a new process; the file cache stays warm, since dropping it needs root.
     # The first WARMUP launches are run and discarded. A launch that fails or reports no time
     # is recorded as missing, never as a number, and any missing sample fails the recipe.
-    target=$(just _android-profile-target {{MODE}} android-profile)
-    source "$target"
-    field() { node -p "require('./$record').$1"; }
+    # No other run and no boot shares the host while this recipe has its turn.
     runs={{RUNS}}
     warmup={{WARMUP}}
     [[ "$runs" =~ ^[1-9][0-9]*$ && "$warmup" =~ ^[0-9]+$ ]] ||
       { echo "android-profile: RUNS must be a positive number and WARMUP a number" >&2; exit 2; }
+    target=$(just _android-profile-target {{MODE}} android-profile)
+    source "$target"
+    field() { node -p "require('./$record').$1"; }
+    {{android_ask}}
 
     launch_ms() {
       local out
@@ -1067,9 +1113,14 @@ android-profile MODE="release" RUNS="10" WARMUP="1":
       "runs": $runs,
       "missing": $missing,
       "samplesMs": [$raw],
-      "medianMs": $median
+      "medianMs": $median,
+      "runId": "$ANDROID_RUN_ID",
+      "requestId": "$ANDROID_REQUEST_ID",
+      "reservationId": "$ANDROID_REQUEST_ID",
+      "leaseId": $lease_json
     }
     JSON
+    ask evidence "$report" || true
     cat "$report"
     echo "report: $report ($kind)"
     if ((missing > 0)); then
@@ -1097,23 +1148,30 @@ android-profile-compare BASE CANDIDATE:
 
 # Record one Perfetto trace of a cold launch, to inspect a slow run in ui.perfetto.dev (Android shell)
 [group: 'android']
-[script('bash')]
 android-trace MODE="release" DURATION="10":
+    @node {{ANDROID_COMMAND}} trace {{quote(MODE)}} {{quote(DURATION)}}
+
+[private]
+[script('bash')]
+_android-trace MODE DURATION:
     set -euo pipefail
     # The trace stays on this machine: it is pulled into the profile directory, deleted from
     # the device, and only the newest five are kept. An interrupted run stops the on-device
     # recording and deletes its file.
+    # No other run and no boot shares the host while this recipe has its turn.
+    [[ "{{DURATION}}" =~ ^[1-9][0-9]?$ ]] || { echo "android-trace: DURATION must be 1-99 seconds" >&2; exit 2; }
     target=$(just _android-profile-target {{MODE}} android-trace)
     source "$target"
     field() { node -p "require('./$record').$1"; }
-    [[ "{{DURATION}}" =~ ^[1-9][0-9]?$ ]] || { echo "android-trace: DURATION must be 1-99 seconds" >&2; exit 2; }
+    {{android_ask}}
     name="launch-$(date -u +%Y%m%dT%H%M%SZ).perfetto-trace"
     remote="/data/misc/perfetto-traces/$name"
     tracer=""
 
     clean_up() {
       local exit_status=$?
-      trap - EXIT INT TERM
+      trap - EXIT
+      trap '' INT TERM
       [[ -n "$tracer" ]] && {{adb}} shell kill "$tracer" >/dev/null 2>&1 || true
       {{adb}} shell rm -f "$remote" >/dev/null 2>&1 || true
       exit "$exit_status"
@@ -1136,6 +1194,7 @@ android-trace MODE="release" DURATION="10":
     # perfetto has exited; clean_up must not kill a PID the device may have reused.
     tracer=""
     {{adb_transfer}} pull "$remote" "$profile_dir/$name" >/dev/null
+    ask evidence "$profile_dir/$name" || true
     ls -1t "$profile_dir"/*.perfetto-trace | tail -n +6 | xargs --no-run-if-empty rm -f
     echo "trace: $profile_dir/$name ($kind); open it in https://ui.perfetto.dev"
 
@@ -1145,16 +1204,25 @@ android-trace MODE="release" DURATION="10":
 _android-profile-target MODE CALLER:
     set -euo pipefail
     # Prints the path of a shell file of values (ANDROID_SERIAL, record, app_id, kind, model,
-    # os, profile_dir), after refusing a stale build or an app that does not match it.
+    # os, profile_dir, lease_json), once the caller has its target and its turn, and after refusing a stale build or an app that does not match it.
     refuse() { echo "{{CALLER}}: $1" >&2; exit 1; }
     [[ -n "${ANDROID_HOME:-}" ]] || refuse "not in the Android shell; run: nix develop .#android -c just {{CALLER}}"
-    [[ -f .android-target/target.env ]] || refuse "this worktree has no target; run: just android-start [serial]"
-    source .android-target/target.env
     record="{{ANDROID_ARTIFACT_STEM}}{{MODE}}.json"
     [[ -f "$record" ]] || refuse "no {{MODE}} build; run: just android-build {{MODE}}"
     field() { node -p "require('./$record').$1"; }
     [[ "$(field fingerprint)" == "$(just android-fingerprint {{MODE}} "$(field abi)")" ]] ||
       refuse "the {{MODE}} build is not of this source; run: just android-build {{MODE}} and android-install"
+    {{android_ask}}
+    ask device || refuse "it needs the client that gets it a target; run: just android-diagnostics"
+    [[ "$answer" == granted\ * ]] || refuse "no target could be obtained; see above"
+    read -r _ target_age lease_id <<<"$answer"
+    source .android-target/target.env
+    # An emulator booted for this run has no build of this source on it yet.
+    if [[ "$target_age" == fresh ]]; then
+      serial=$ANDROID_SERIAL
+      {{android_lock}}
+      just _android-install "$serial" {{MODE}} >&2 || refuse "could not install the {{MODE}} build on $serial"
+    fi
     [[ "$({{adb}} get-state 2>/dev/null)" == device ]] || refuse "$ANDROID_SERIAL is not ready; run: just android-status"
     app_id=$(field appId)
     installed=$({{adb}} shell pm path "$app_id" | tr -d '\r' | sed -n 's/^package://p' | head -n 1)
@@ -1167,9 +1235,11 @@ _android-profile-target MODE CALLER:
     profile_dir="$PWD/{{ANDROID_PROFILE_DIR}}"
     mkdir -p "$profile_dir"
     env_file="$profile_dir/target.sh"
+    # The quotes of lease_json are escaped, so they are still there for the report once a caller sources the file.
     {
       cat .android-target/target.env
       printf 'record=%q\n' "$record"
+      if [[ "$lease_id" == none ]]; then echo 'lease_json=null'; else printf 'lease_json=\\"%s\\"\n' "$lease_id"; fi
       printf 'app_id=%q\nkind=%q\nprofile_dir=%q\n' "$app_id" "$kind" "$profile_dir"
       printf 'model=%q\n' "$({{adb}} shell getprop ro.product.manufacturer | tr -d '\r') $({{adb}} shell getprop ro.product.model | tr -d '\r')"
       printf 'os=%q\n' "Android $({{adb}} shell getprop ro.build.version.release | tr -d '\r') (API $({{adb}} shell getprop ro.build.version.sdk | tr -d '\r'))"
@@ -1364,6 +1434,10 @@ _android-target ACTION SERIAL="":
       die "ANDROID_HOME is unset: not in the Android shell" "run: nix develop .#android -c just android-$ACTION"
     fi
 
+    # Every adb call below runs through this. The first one may start the shared ADB server, which outlives
+    # this command and would keep the client's channel and the locks it inherits: close them all.
+    timeout() { command timeout "$@" 3>&- 6>&- 7>&- 8>&- 9>&-; }
+
     # The ADB state of one serial: device, unauthorized, offline, or absent.
     adb_state() {
       {{adb_probe}} devices | awk -v s="$1" '$1 == s { print $2; found = 1 } END { if (!found) print "absent" }'
@@ -1378,13 +1452,7 @@ _android-target ACTION SERIAL="":
     # Tells the user, and a log that outlives the terminal, how the AVD was prepared and booted.
     say() { printf '%s\n' "$1" | tee -a "$LOG_DIR/start.log"; }
 
-    # Sends the client one line and reads its one-line answer. Fails when there is no client, or it is gone.
-    # The lines and their answers are listed in packages/android-runner/src/launcher-channel.ts.
-    ask() {
-      answer=""
-      [[ -n "${ANDROID_LEASE_CHANNEL:-}" ]] || return 1
-      { printf '%s\n' "$*" >&3; } 2>/dev/null && IFS= read -r answer <&3
-    }
+    {{android_ask}}
 
     # Asks for something this start cannot go on without.
     must_ask() {
@@ -1871,6 +1939,8 @@ _android-target ACTION SERIAL="":
         echo "this worktree has no target"
         exit 0
       fi
+      # A journey must not go on against a port that another worktree can get next.
+      if ask end-runs && [[ "$answer" != ok ]]; then die "a run still uses $ANDROID_SERIAL; it keeps running" "run: just android-diagnostics"; fi
       stop_target || die "$ANDROID_SERIAL is still running; its AVD is kept and its place stays taken" "run: just android-stop again"
       ask released || true
       ;;

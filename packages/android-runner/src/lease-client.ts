@@ -1,16 +1,13 @@
 import { Clock, Data, Effect } from 'effect';
+import { type DaemonKeepsDying, keepConnected } from './daemon-connection.ts';
 import type { Daemon, DaemonUnavailable } from './runner-client.ts';
 import {
   type Acquire,
   type Booting,
-  ConnectionClosed,
   type Holder,
   PROTOCOL_VERSION,
   type Queued,
 } from './runner-protocol.ts';
-
-/** How often one command goes back to a daemon that died while it was being asked. */
-const RECONNECT_LIMIT = 5;
 
 export class WaitLimitReached extends Data.TaggedError('WaitLimitReached')<{
   readonly waitedMs: number;
@@ -20,12 +17,9 @@ export class WorktreeOccupied extends Data.TaggedError('WorktreeOccupied')<{
   readonly pid?: number;
 }> {}
 class LeaseLost extends Data.TaggedError('LeaseLost') {}
-class DaemonKeepsDying extends Data.TaggedError('DaemonKeepsDying') {}
 
 export type LeaseFailure =
   WaitLimitReached | WorktreeOccupied | LeaseLost | DaemonKeepsDying | DaemonUnavailable;
-
-const isClosed = (error: unknown): error is ConnectionClosed => error instanceof ConnectionClosed;
 
 type Wanted = Omit<Acquire, 'type' | 'protocol' | 'waitedMs'>;
 type BootReport = Omit<Booting, 'type' | 'protocol'>;
@@ -39,8 +33,6 @@ export const makeLeaseClient = (
   reconnect: Effect.Effect<Daemon, DaemonUnavailable>,
   onRetry: (reason: string) => Effect.Effect<void>,
 ) => {
-  let daemon: Daemon | undefined = first;
-  let reconnects = 0;
   /** The lease once it is granted, with all that the next daemon has to be told about it. */
   let held:
     | { readonly ask: Wanted; readonly leaseId: string; readonly booting?: BootReport }
@@ -51,14 +43,9 @@ export const makeLeaseClient = (
   const sendBooting = ({ send }: Daemon, report: BootReport) =>
     send({ type: 'booting', protocol: PROTOCOL_VERSION, ...report });
 
-  /** The connection, opened again and told what the last daemon knew when that one is gone. */
-  const connected = Effect.gen(function* () {
-    if (daemon) return daemon;
-    if (reconnects >= RECONNECT_LIMIT) return yield* new DaemonKeepsDying();
-    reconnects += 1;
-    yield* onRetry('daemon died during the request');
-    const next = yield* reconnect;
-    if (held) {
+  const { connected, persist } = keepConnected(first, reconnect, onRetry, (next) =>
+    Effect.gen(function* () {
+      if (!held) return;
       // The wait is over: the request ID alone brings the lease back.
       yield* sendAcquire(next, held.ask, 0);
       const reply = yield* next.receive;
@@ -69,22 +56,8 @@ export const makeLeaseClient = (
         yield* sendBooting(next, held.booting);
         yield* next.receive;
       }
-    }
-    daemon = next;
-    return next;
-  });
-
-  /** Runs one exchange, and runs it again with the next daemon when the connection is lost. */
-  const persist = <A, E>(exchange: (daemon: Daemon) => Effect.Effect<A, E | ConnectionClosed>) =>
-    Effect.flatMap(connected, exchange).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          if (isClosed(error)) daemon = undefined;
-        }),
-      ),
-      Effect.retry({ while: isClosed }),
-      Effect.catchIf(isClosed, () => Effect.fail(new DaemonKeepsDying())),
-    );
+    }),
+  );
 
   return {
     /** Waits for a place, for at most `limitMs`. */

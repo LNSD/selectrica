@@ -25,6 +25,7 @@ export const paths = {
   crashes: join(stateDir, 'daemon-stderr.log'),
   events: join(stateDir, 'events.jsonl'),
   leases: join(stateDir, 'leases'),
+  runs: join(stateDir, 'runs'),
 } as const;
 
 export const MAX_LOG_BYTES = 2 * 1024 * 1024;

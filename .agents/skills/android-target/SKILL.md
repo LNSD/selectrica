@@ -47,7 +47,7 @@ nix develop .#android -c just android-stop            # stop the emulator, or re
 - `ANDROID_WAIT_LIMIT` (seconds, default 1800) bounds that wait. Past it the command exits with **75** and names the
   holders. Nothing stays in line. Ctrl-C gives up the place, or the emulator that was booting.
 - A command that repeated a step by itself ends with `automatic retries: N (boot 1, …)` on stderr. Count those as
-  infrastructure retries. The steps are `daemon`, `port`, `boot` and `stop`.
+  infrastructure retries. The steps are `daemon`, `port`, `boot`, `stop` and `maestro`.
 - Select a physical device only when it is a test device you are authorized to use; never a user's own phone.
 - Stop the target when the task is done. Stopping never stops the shared ADB server, never wipes a physical device
   and never touches another worktree's emulator.
@@ -106,18 +106,22 @@ profile commands read it, so they act on this worktree's target and nothing else
 
 ## See what a run spent its time on
 
-`android-start`, `android-status`, `android-stop` and `android-loop` report to one `android-runner-daemon` per host
-user. The first command starts it, and it exits after 10 minutes with no request running and no emulator leased.
+Every command that starts, stops or uses a target reports to one `android-runner-daemon` per host user. The first command starts it, and it exits after 10 minutes with no request running and no emulator leased.
 Never start or kill it by hand.
 
 The daemon alone hands out emulators, as leases, in the order they were asked for. `android-start` for an emulator
-therefore fails when it cannot reach the daemon or speaks another protocol version. Every other command, a start on a
-physical device included, says so on stderr and runs without it. A lease ends:
+therefore fails when it cannot reach the daemon or speaks another protocol version, and so does a run on an emulator.
+Every other command, one on a physical device included, says so on stderr and runs without it. A lease ends:
 
 - with `android-stop`, or when the emulator exits;
 - when the start that asked for it fails or is killed before the emulator is ready;
 - when the `android-loop` that started the emulator is gone, unless it ran with `--keep-target`;
+- when the journey, suite or profile that leased the emulator for itself ends or is killed;
 - when its worktree is deleted.
+
+Before a lease ends, the daemon ends every run on that emulator: SIGTERM, then SIGKILL after 30 seconds. The place and
+the ports go to nobody else until those processes are gone. `android-stop` therefore ends a journey that still runs in
+this worktree.
 
 An emulator from a plain `android-start` stays until one of these, however long nobody uses it: stop yours. If the
 daemon itself crashes, the next one takes over the leases, and callers in line keep waiting.
@@ -128,7 +132,7 @@ take their emulators themselves. They count against the limit and diagnostics li
 can run even when the limit is 1, and one from before the slot files (#149) can start beyond any limit.
 
 ```bash
-nix develop -c just android-diagnostics      # limit, line, leases, unmanaged emulators, last 20 events; starts nothing
+nix develop -c just android-diagnostics      # limit, line, leases, runs, unmanaged emulators, last 20 events; starts nothing
 nix develop -c just android-diagnostics 100  # more events
 ```
 
@@ -144,6 +148,14 @@ jq -c 'select(.runId == "<id>")' ~/.local/state/selectrica/android-runner/events
 For each lease, diagnostics and the `lease released` event name the emulator's log, the worktree's evidence directory,
 the boot time, CPU time and peak memory, and the event says how the emulator ended. Device output is never copied
 there: open the files in the worktree.
+
+A run and its lease name each other. Its `summary.json` or profile report holds `requestId` and `leaseId`. The lease, in
+diagnostics and in `lease released`, lists the evidence of its latest 100 runs. The event holds that list as JSON text
+in `runEvidence`. Each `run ended` event names its own:
+
+```bash
+jq -c 'select(.leaseId == "<id>")' ~/.local/state/selectrica/android-runner/events.jsonl
+```
 
 ## Measure concurrent runs
 

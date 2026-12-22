@@ -20,17 +20,29 @@ lines and give both logcat and UI Automator dumps a ten-second timeout.
 
 ## Run a journey
 
-Start a target with `/android-target` and build with `/android-build` first.
+Build with `/android-build` first. A journey uses this worktree's target when it has one, and leaves it running.
+Otherwise it leases an emulator, boots it, and stops it when it ends, pass or fail. Start one yourself with
+`/android-target` only to keep it between runs.
 
 ```bash
 nix develop .#android -c just android-test                        # the home journey, release build
 nix develop .#android -c just android-test home release offline   # the same with no network (emulator only)
 ```
 
-`android-test [flow] [mode] [network]` runs on the target `android-start` selected and on nothing else. Before the
+`android-test [flow] [mode] [network]` runs on that one target and on nothing else. Before the
 journey it installs the build of the current source and reads the APK back from the device to check that it holds
 that exact build. `offline` turns off Wi-Fi and mobile data on this worktree's emulator and back on afterwards; it
 refuses a physical device. `ANDROID_TEST_TIMEOUT` (seconds, default 300) bounds the journey.
+
+## A journey may wait
+
+A journey can wait twice: for an emulator when the host runs its limit, and for its turn while an `android-profile` or
+`android-trace` anywhere on the host has it alone. It prints what it waits for. Do not start it again. Each wait ends
+after `ANDROID_WAIT_LIMIT` seconds (default 1800) with `no-target`, and `ANDROID_TEST_TIMEOUT` does not count it.
+
+The daemon ends a journey, and says why, before its emulator can go to anyone else: when `android-stop` runs in the
+worktree, when the emulator exits, or when the command that holds the lease is killed. That run says
+`"interrupted": true` or `infrastructure`: it is no result.
 
 ## Wait on the command, not on a timer
 
@@ -49,7 +61,7 @@ outcome by name; only `pass`, `assertion` and `crash` say anything about the app
 | 0 | `pass` | The journey passed on the build of this source | Report verified, with the build revision |
 | 1 | `assertion` | The app ran, but the screen was not what the journey expects | An app result: read `last-screen.png` and the Maestro log |
 | 2 | `usage` | No such journey, or a bad argument | Fix the command |
-| 3 | `no-target` | No target selected, or it is absent, unauthorized or offline, also when it goes away mid-journey | `/android-target`: status, then start |
+| 3 | `no-target` | No target could be obtained: the wait limit passed, the boot failed, the emulator has no lease or the daemon is out of reach. Also a target that is offline or goes away mid-journey | Read the line above it, then `just android-diagnostics` (`/android-target`) |
 | 4 | `stale-build` | No build, a build before an edit that can change the app (see `/android-build`), or a different APK on the device | Rebuild with `/android-build` |
 | 5 | `crash` | The app crashed or exited during the journey | An app result: read `logcat.txt` |
 | 6 | `timeout` | The journey did not finish in time | Read `last-screen.png`, then report it as unverified |
@@ -62,7 +74,8 @@ Only Maestro failing to reach the device is retried, once. An assertion, a crash
 
 Each run leaves its evidence in a new directory under `.android-target/run/tests/`, whatever the outcome:
 
-- `summary.json`: journey, outcome, target, build revision, fingerprint and digest, start time and elapsed seconds;
+- `summary.json`: journey, outcome, target, build revision, fingerprint and digest, start time and elapsed seconds, whether it was
+  interrupted, its automatic retries, and the `requestId` and `leaseId` that name it in the daemon's log (`/android-target`);
 - Maestro's JUnit report, log and screenshots;
 - `last-screen.png`: the screen as the run left it, also when the journey stopped early;
 - `logcat.txt`: at most 500 of the app's own log lines since the run began, with credential-like values masked.
@@ -72,7 +85,7 @@ file before attaching it to an issue or pull request, and attach only what is sa
 
 ## Repeat a run as a reviewer
 
-Check out the same revision in a separate worktree, start a target and build there, then run the same `android-test`
+Check out the same revision in a separate worktree, build there, then run the same `android-test`
 command. Compare the `build` and `outcome` in the two `summary.json` files.
 
 ## Check against a self-hosted server
@@ -83,10 +96,14 @@ credential, `GET /api/config` from the server's default build, the workspace lis
 refreshing and failed-refresh states on screen. It is the functional device check that tiers 1 and 2 use.
 
 ```bash
-nix develop .#android -c just android-start
 nix develop .#android -c just android-build debug
 nix develop .#android -c just android-self-hosted
 ```
+
+The suite gets its emulator in Vitest's global setup (`test/device/device.setup.ts`), by the same rule as a journey, and
+returns it in the teardown. A filter that matches no file boots nothing. Ctrl-C or a killed Vitest skips the teardown;
+the daemon then stops the emulator within seconds. Start it only through `just`, which gives Vitest the process group
+that the daemon ends with the lease.
 
 It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro.
 The journey names that server in setup and signs in by pasting the account's token, then
@@ -96,7 +113,7 @@ it stills the device's animations for the run and restores them after, and its M
 when it ends. It never runs in CI.
 
 Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot for each
-step and the server's config reply. Neither holds the token.
+step, the server's config reply and a `summary.json` with the run's `requestId` and `leaseId`. None holds the token.
 
 A failed step ends the run fast. The steps after it depend on its screen, so they are reported as skipped and not run
 to their own timeouts. Cleanup still runs. The failure message ends with its kind and the evidence directory:

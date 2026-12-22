@@ -55,6 +55,7 @@ function pass(options: Options, target: Target, saves: Queue.Queue<void>) {
     const summary: Summary = {
       status: 'running',
       startedAt: new Date(started).toISOString(),
+      ...(process.env.ANDROID_RUN_ID ? { runId: process.env.ANDROID_RUN_ID } : {}),
       ...identity,
       flow: options.flow,
       mode: options.mode,

@@ -2,18 +2,18 @@
 // a pasted token, the sign-in prompt after a refused credential, the workspace list end to end (prd-003 SC-002, the
 // self-hosted half), `GET /api/config` from a default build (adr-004 DEF-003), the request states, each read from the
 // screen, and the frame timing of a scroll through a long workspace list, report-only. Started by hand with
-// `just android-self-hosted`; it needs the Android shell, a booted emulator (`just android-start`), a debug build of
+// `just android-self-hosted`; it needs the Android shell, a debug build of
 // this source (`just android-build debug`) and Podman. Each check leaves its evidence in a new directory under
 // .android-target/run/self-hosted/: the screen, the server's config reply and the scroll's frames.json. The first step
 // that fails also leaves failure-* files there, the steps after it are skipped, and a screen UIAutomator cannot read is
 // reported as a device failure, never as text that did not appear.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Effect, Layer, Option, type Redacted } from 'effect';
 import { FetchHttpClient } from 'effect/http';
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, type TestContext } from 'vitest';
 import app from '../../app.json' with { type: 'json' };
 import releases from '../../multica-releases.json' with { type: 'json' };
 
@@ -40,10 +40,7 @@ const stepTimeout = 180_000;
 const appId = app.expo.android.package;
 const serverProblem = failureMessage({ kind: 'server-problem', nextStep: 'try-again' });
 
-/** This worktree's target, from `.android-target/target.env`, which the recipe sources. */
-const target = process.env as Record<string, string>;
-const serial = target.ANDROID_SERIAL;
-const metroPort = target.RCT_METRO_PORT;
+const { serial, metroPort, evidence } = inject('device');
 
 const run = (command: string, args: ReadonlyArray<string>, timeout?: number) =>
   execFileSync(command, args, {
@@ -54,12 +51,6 @@ const run = (command: string, args: ReadonlyArray<string>, timeout?: number) =>
   });
 const adb = (...args: ReadonlyArray<string>) => run('adb', ['-s', serial, ...args], 30_000);
 const shell = (command: string) => adb('shell', command);
-
-const evidence = join(
-  target.ANDROID_RUN_DIR,
-  'self-hosted',
-  new Date().toISOString().replace(/[-:]|\.\d+/g, ''),
-);
 
 /** What each step and each wait took so far, kept with a failed step's evidence. */
 const timings: Array<{ step: string; wait?: string; seconds: number; outcome: string }> = [];
@@ -317,8 +308,6 @@ describe('the app against a self-hosted server', () => {
   };
 
   beforeAll(async () => {
-    mkdirSync(evidence, { recursive: true });
-
     server = await startServer(release);
     // A fresh test account and its mul_ token (adr-006 decision 23); neither is stored.
     signIn = await signInAccount(server, 'device');
@@ -331,10 +320,10 @@ describe('the app against a self-hosted server', () => {
 
     serverAddress = `http://localhost:${serverPort}`;
     // The app is bundled by Metro; the person names the server in setup and signs in with the token.
-    metro = spawn('pnpm', ['exec', 'expo', 'start', '--port', metroPort, '--clear'], {
-      detached: true,
+    // In this run's process group, which ends with the lease even when no teardown runs. `pnpm exec` would leave it.
+    metro = spawn('node_modules/.bin/expo', ['start', '--port', metroPort, '--clear'], {
       stdio: 'ignore',
-      env: { ...process.env, CI: '1', EXPO_PUBLIC_STILL_BUSY_RING: '1' },
+      env: { ...process.env, CI: '1', RCT_METRO_PORT: metroPort, EXPO_PUBLIC_STILL_BUSY_RING: '1' },
     });
     for (let tries = 0; ; tries++) {
       const status = await fetch(`http://localhost:${metroPort}/status`).then(
@@ -369,7 +358,7 @@ describe('the app against a self-hosted server', () => {
         adb('reverse', '--remove-all');
       } catch {}
     }
-    if (metro?.pid) process.kill(-metro.pid);
+    metro?.kill();
     await server?.stop();
     console.log(`evidence: ${evidence}`);
   }, setupTimeout);
@@ -577,7 +566,7 @@ describe('the app against a self-hosted server', () => {
         workload:
           'workspace list in the switcher, 40 more workspaces than earlier steps made, 5 flings down and 5 up (input swipe, 250 ms)',
         kind: 'diagnostic',
-        target: target.ANDROID_TARGET_KIND,
+        target: 'emulator',
         mode: 'debug',
         totalFrames: count('Total frames rendered'),
         slowFrames: count('Janky frames'),

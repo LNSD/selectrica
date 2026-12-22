@@ -92,6 +92,22 @@ const makeHandler = (
           case 'ready':
             yield* confirm(yield* scheduler.ready(opening));
             break;
+          case 'use': {
+            const known = yield* scheduler.runs.ask(opening, message, lines.send);
+            if (known) break;
+            yield* Effect.logWarning('run refused: its processes were not found');
+            yield* lines.send({ type: 'rejected', protocol: PROTOCOL_VERSION });
+            break;
+          }
+          case 'evidence':
+            yield* scheduler.evidence(opening, message.path);
+            break;
+          case 'end-runs': {
+            const gone = yield* scheduler.runs.endIn(opening.worktree);
+            const type = gone ? 'recorded' : 'rejected';
+            yield* lines.send({ type, protocol: PROTOCOL_VERSION });
+            break;
+          }
           case 'finish':
             return Option.some(message);
         }
@@ -100,7 +116,8 @@ const makeHandler = (
 
   const settle = (opening: Active, { exitCode, phases: spent, released }: Finish) => {
     if (opening.command === 'start') return scheduler.startEnded(opening, exitCode, spent.boot);
-    return released ? scheduler.stopEnded(opening.worktree) : Effect.void;
+    if (released) return scheduler.stopEnded(opening.worktree);
+    return scheduler.runs.finished(opening, exitCode);
   };
 
   const serve = (lines: Lines, opening: Active) =>
@@ -119,7 +136,7 @@ const makeHandler = (
       );
       if (opening.command === 'start') {
         yield* Effect.addFinalizer(() => scheduler.disconnected(opening));
-      }
+      } else yield* Effect.addFinalizer(() => scheduler.runs.disconnected(opening));
       if (opening.command === 'stop') yield* scheduler.stopRunning(opening.worktree);
       yield* Effect.logInfo('request accepted');
       yield* lines.send({

@@ -24,23 +24,51 @@ export const readText = (path: string) => {
   }
 };
 
+const processes = () => readdirSync('/proc').filter((entry) => /^\d+$/.test(entry));
+
 // The fields of stat after the command name, which may itself hold spaces. The first is the state, field 3.
 function statFields(pid: number) {
   const stat = readText(`/proc/${pid}/stat`);
   return stat ? stat.slice(stat.lastIndexOf(')') + 2).split(' ') : [];
 }
 
+const hasEnded = (fields: readonly string[]) =>
+  fields.length === 0 || fields[0] === 'Z' || fields[0] === 'X';
+
 /** The live process of this user with that PID. A zombie has ended. */
 export function identify(pid: number): ProcessId | undefined {
   if (!Number.isSafeInteger(pid) || pid < 2) return undefined;
   const fields = statFields(pid);
-  if (fields.length === 0 || fields[0] === 'Z' || fields[0] === 'X') return undefined;
+  if (hasEnded(fields)) return undefined;
   const owner = statSync(`/proc/${pid}`, { throwIfNoEntry: false })?.uid;
   return owner === userInfo().uid ? { pid, startTicks: Number(fields[19]) } : undefined;
 }
 
 export const isRunning = ({ pid, startTicks }: ProcessId) =>
   identify(pid)?.startTicks === startTicks;
+
+/** The process group a process is in. */
+export const groupOf = (pid: number) => Number(statFields(pid)[2]);
+
+/** Whether anything still runs in the group this process leads or led. The kernel gives no new process its PID until then. */
+export function groupIsRunning(leader: ProcessId) {
+  const now = identify(leader.pid);
+  if (now && now.startTicks !== leader.startTicks) return false;
+  return processes().some((entry) => {
+    const fields = statFields(Number(entry));
+    return !hasEnded(fields) && Number(fields[2]) === leader.pid;
+  });
+}
+
+/** Signals every process of a group that still runs. */
+export function signalRunningGroup(leader: ProcessId, signal: NodeJS.Signals) {
+  if (!groupIsRunning(leader)) return;
+  try {
+    process.kill(-leader.pid, signal);
+  } catch {
+    // It ended in between.
+  }
+}
 
 export function startedAt({ startTicks }: ProcessId) {
   const boot = Number(/^btime (\d+)/m.exec(readText('/proc/stat'))?.[1]);
@@ -58,16 +86,14 @@ export function worktreeOf(pid: number): string | undefined {
 
 /** Every live Selectrica emulator of this user, whoever started it. */
 export function emulatorProcesses(): EmulatorProcess[] {
-  return readdirSync('/proc')
-    .filter((entry) => /^\d+$/.test(entry))
-    .flatMap((entry): EmulatorProcess[] => {
-      const args = readText(`/proc/${entry}/cmdline`).split('\0');
-      if (!basename(args[0]).startsWith('qemu-system') || !args.includes('selectrica')) return [];
-      const id = identify(Number(entry));
-      if (!id) return [];
-      const port = args.includes('-port') ? args[args.indexOf('-port') + 1] : undefined;
-      return [{ ...id, port, worktree: worktreeOf(id.pid) ?? 'unknown' }];
-    });
+  return processes().flatMap((entry): EmulatorProcess[] => {
+    const args = readText(`/proc/${entry}/cmdline`).split('\0');
+    if (!basename(args[0]).startsWith('qemu-system') || !args.includes('selectrica')) return [];
+    const id = identify(Number(entry));
+    if (!id) return [];
+    const port = args.includes('-port') ? args[args.indexOf('-port') + 1] : undefined;
+    return [{ ...id, port, worktree: worktreeOf(id.pid) ?? 'unknown' }];
+  });
 }
 
 /** What a process has cost the host so far. */

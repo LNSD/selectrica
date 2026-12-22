@@ -2,10 +2,16 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Data, Effect, Option, Schema } from 'effect';
 import { just, type StepResult, type StepRunner, type Summary, timed } from './android-pass.ts';
+import { RUN_GRACE_MS, runCommand } from './android-process.ts';
+import { makeDeadline } from './android-target.ts';
+import { TARGET_HELD } from './hold-device.ts';
+import { TURN_LINE, TURN_WAITING_LINE } from './launcher-channel.ts';
 
 const MINUTE = 60_000;
 const BUILD_TIMEOUT = 30 * MINUTE;
 const PROFILE_TIMEOUT = 10 * MINUTE;
+/** Longer than a run's own client and the daemon give it, so that the loop never cuts them short. */
+const STOP_GRACE_MS = RUN_GRACE_MS + 10_000;
 const APPEARANCE_TIMEOUT = 75_000;
 const CATALOGUE_PASSES = ['light', 'dark'];
 // A long scroll in each section can exceed Maestro's usual five minutes on a busy host.
@@ -40,6 +46,17 @@ const Evidence = Schema.Struct({
     'infrastructure',
   ]),
 });
+
+/** Runs a command on the loop's own target. Waiting for a turn on the host does not count against `workMs`. */
+const runOnTarget = (args: string[], workMs: number, env: Record<string, string> = {}) =>
+  Effect.gen(function* () {
+    const limit = yield* makeDeadline(workMs, { waiting: TURN_WAITING_LINE, granted: TURN_LINE });
+    return yield* runCommand('just', args, {
+      ...limit,
+      graceMs: STOP_GRACE_MS,
+      env: { ...env, [TARGET_HELD]: '1' },
+    });
+  });
 
 class RecordFailure extends Data.TaggedError('RecordFailure')<{
   readonly path: string;
@@ -151,7 +168,7 @@ function journey(
     }
     const env: Record<string, string> = { ANDROID_TEST_TIMEOUT: String(seconds) };
     if (appearance) env.ANDROID_TEST_PASS = appearance;
-    const result = yield* just(['android-test', options.flow, options.mode], deadline, env);
+    const result = yield* runOnTarget(['android-test', options.flow, options.mode], deadline, env);
     const evidence = /^evidence: (.+)$/m.exec(result.stdout)?.[1];
     if (evidence) summary.artifacts.evidence = evidence;
     if (result.timedOut) {
@@ -228,7 +245,7 @@ export function runJourney(summary: Summary, options: Options, step: StepRunner)
       yield* step(
         'android-profile',
         Effect.gen(function* () {
-          const result = yield* just(['android-profile', options.mode], PROFILE_TIMEOUT);
+          const result = yield* runOnTarget(['android-profile', options.mode], PROFILE_TIMEOUT);
           const report = /^report: (\S+)/m.exec(result.stdout);
           if (report) summary.artifacts.profile = report[1];
           return timed(result);

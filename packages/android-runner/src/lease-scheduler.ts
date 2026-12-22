@@ -2,6 +2,7 @@
 // always read from the host: a process that is gone holds nothing, and one that runs counts whoever started it.
 import { randomUUID } from 'node:crypto';
 import { Effect, Metric, Queue } from 'effect';
+import { makeDeviceRuns } from './device-runs.ts';
 import { listLocks, slotHolder, withSlotsLocked, writeSlot } from './emulator-slots.ts';
 import {
   emulatorProcesses,
@@ -11,24 +12,10 @@ import {
   usageOf,
   worktreeOf,
 } from './host-processes.ts';
-import {
-  adopt,
-  fieldsOf,
-  filesOf,
-  isLive,
-  type Lease,
-  logNotSaved,
-  toLease,
-  update,
-} from './lease.ts';
+import { adopt, fieldsOf, filesOf, isLive, type Lease, toLease, update } from './lease.ts';
 import { observe, release } from './lease-ending.ts';
-import {
-  forgetLease,
-  type LeaseNotSaved,
-  type LeaseRecord,
-  loadLeases,
-  saveLease,
-} from './lease-store.ts';
+import { forgetLease, type LeaseRecord, loadLeases, saveLease } from './lease-store.ts';
+import { logNotSaved, type RecordNotSaved } from './record-store.ts';
 import {
   type Acquire,
   type Booting,
@@ -46,6 +33,9 @@ import type { Settings } from './runner-settings.ts';
 const TICK = '1 second';
 /** After a crash, how long the queued callers have to come back before anyone is served. */
 const REJOIN_MS = 1_000;
+/** A loop can run for days. Every run also has an event of its own that names its evidence. */
+const EVIDENCE_KEPT = 100;
+
 const queueDepth = Metric.gauge('android_queue_depth');
 const leasesActive = Metric.gauge('android_leases_active');
 const unmanagedActive = Metric.gauge('android_unmanaged_emulators');
@@ -70,7 +60,7 @@ const belongs = ({ record }: Lease, pid: number, worktree: string | undefined) =
   pid === record.launcher.pid ||
   (record.stage.name !== 'held' && worktree === record.worktree);
 
-const refuse = (failure: LeaseNotSaved) => Effect.as(logNotSaved(failure), false);
+const refuse = (failure: RecordNotSaved) => Effect.as(logNotSaved(failure), false);
 
 export const makeScheduler = (
   settings: Settings,
@@ -82,6 +72,7 @@ export const makeScheduler = (
     const waiting: Waiting[] = [];
     const leases = new Map<string, Lease>();
     const stoppingWorktrees = new Set<string>();
+    const runs = makeDeviceRuns(poke);
     const serveFrom = Date.now() + (afterCrash ? REJOIN_MS : 0);
 
     const leaseOf = (matches: (record: LeaseRecord) => boolean) =>
@@ -125,6 +116,7 @@ export const makeScheduler = (
     /** What `observe` needs to end a lease. */
     const keeper = {
       census,
+      inUse: ({ record: { leaseId } }: Lease) => runs.under(leaseId),
       forget: ({ record: { leaseId } }: Lease) => {
         leases.delete(leaseId);
         forgetLease(leaseId);
@@ -135,7 +127,7 @@ export const makeScheduler = (
       for (const lease of [...leases.values()]) {
         yield* observe(lease, stoppingWorktrees.has(lease.record.worktree), keeper).pipe(
           // The lease stays as it was, and the next round tries again.
-          Effect.catchTag('LeaseNotSaved', logNotSaved),
+          Effect.catchTag('RecordNotSaved', logNotSaved),
         );
         if (!leases.has(lease.record.leaseId)) yield* onLeaseEnded;
       }
@@ -149,7 +141,7 @@ export const makeScheduler = (
         ({ request }) => !leaseOf(({ worktree }) => worktree === request.worktree),
       );
       const full = () => leases.size + unmanaged().length >= settings.emulatorLimit;
-      if (!next || full()) return false;
+      if (!next || full() || runs.reservedBefore(next.arrivedAt)) return false;
 
       const granted = yield* withSlotsLocked(
         Effect.gen(function* () {
@@ -187,7 +179,7 @@ export const makeScheduler = (
       ).pipe(
         Effect.catchTag('SlotsBusy', () => Effect.succeed(undefined)),
         // The caller keeps its place in line.
-        Effect.catchTag('LeaseNotSaved', (failure) => Effect.as(logNotSaved(failure), undefined)),
+        Effect.catchTag('RecordNotSaved', (failure) => Effect.as(logNotSaved(failure), undefined)),
         Effect.catchTag('SlotNotWritten', ({ file, cause }) =>
           Effect.logError('emulator slot not written').pipe(
             Effect.annotateLogs({ file, reason: String(cause) }),
@@ -225,12 +217,14 @@ export const makeScheduler = (
       if (waiting.length === 0 || Date.now() < serveFrom) return;
       const holders = [...managed(), ...unmanaged()];
       for (const [index, caller] of waiting.entries()) {
+        const reservedFor = runs.reservedBefore(caller.arrivedAt);
         const message: Queued = {
           type: 'queued',
           protocol: PROTOCOL_VERSION,
           place: index + 1,
           limit: settings.emulatorLimit,
           holders,
+          ...(reservedFor ? { reservedFor } : {}),
         };
         const told = JSON.stringify(message);
         if (told === caller.lastTold) continue;
@@ -242,13 +236,27 @@ export const makeScheduler = (
     const pump = Effect.gen(function* () {
       yield* observeAll;
       while (yield* grantNext);
+      yield* runs.pump({
+        serving: Date.now() >= serveFrom,
+        booting: [...leases.values()].flatMap(({ record: { stage, worktree } }) =>
+          stage.name === 'starting' ? [worktree] : [],
+        ),
+        leaseOf: (worktree, serial) =>
+          [...leases.values()].find(
+            (lease) =>
+              lease.record.stage.name === 'held' &&
+              lease.record.worktree === worktree &&
+              lease.record.emulator?.serial === serial &&
+              isLive(lease),
+          )?.record.leaseId,
+      });
       yield* tellPlaces;
       yield* Metric.update(queueDepth, waiting.length);
       yield* Metric.update(leasesActive, leases.size);
       if (busy()) yield* Metric.update(unmanagedActive, unmanaged().length);
     });
 
-    const busy = () => waiting.length + leases.size > 0;
+    const busy = () => waiting.length + leases.size > 0 || runs.busy();
 
     /** Takes over what a daemon that is gone had leased. */
     const recover = Effect.gen(function* () {
@@ -262,7 +270,7 @@ export const makeScheduler = (
         const lease = toLease(record);
         leases.set(record.leaseId, lease);
         if (record.stage.name !== 'held') {
-          yield* adopt(lease).pipe(Effect.catchTag('LeaseNotSaved', logNotSaved));
+          yield* adopt(lease).pipe(Effect.catchTag('RecordNotSaved', logNotSaved));
         }
         yield* Metric.update(recovered, 1);
         yield* Effect.logInfo('lease recovered').pipe(
@@ -276,6 +284,7 @@ export const makeScheduler = (
     });
 
     yield* recover;
+    yield* runs.recover;
     yield* Effect.forever(
       Effect.gen(function* () {
         yield* pump.pipe(Effect.catchCause((cause) => Effect.logError('scheduling failed', cause)));
@@ -285,6 +294,18 @@ export const makeScheduler = (
 
     return {
       busy,
+      runs,
+
+      /** Notes where a run leaves its evidence, with the run and with its lease. */
+      evidence: (request: Parameters<typeof runs.evidence>[0], path: string) =>
+        Effect.gen(function* () {
+          const leaseId = yield* runs.evidence(request, path);
+          const lease = leaseId === undefined ? undefined : leases.get(leaseId);
+          if (!lease) return;
+          const known = lease.record.runEvidence ?? [];
+          if (known.includes(path)) return;
+          yield* update(lease, { runEvidence: [...known, path].slice(-EVIDENCE_KEPT) });
+        }).pipe(Effect.catchTag('RecordNotSaved', logNotSaved)),
 
       /** Puts a caller in line, or gives it back the lease it already has. False when its processes are not there. */
       acquire: (request: Correlation, asked: Acquire, tell: Waiting['tell']) =>
@@ -344,7 +365,7 @@ export const makeScheduler = (
             Effect.annotateLogs({ ...fieldsOf(lease), emulatorPid: pid, attempt }),
           );
           return true;
-        }).pipe(Effect.catchTag('LeaseNotSaved', refuse)),
+        }).pipe(Effect.catchTag('RecordNotSaved', refuse)),
 
       /** The emulator has booted: the lease now belongs to its owner. False when there is no such lease. */
       ready: (request: Correlation) =>
@@ -361,7 +382,7 @@ export const makeScheduler = (
           yield* Effect.logInfo('emulator ready').pipe(Effect.annotateLogs(fieldsOf(lease)));
           yield* poke;
           return true;
-        }).pipe(Effect.catchTag('LeaseNotSaved', refuse)),
+        }).pipe(Effect.catchTag('RecordNotSaved', refuse)),
 
       /** The start ended. One that failed gives back its place in line or its lease. */
       startEnded: (request: Correlation, exitCode: number, bootMs: number) =>
@@ -377,7 +398,7 @@ export const makeScheduler = (
           }
         }).pipe(
           // The client of this start exits next, and that alone ends its lease.
-          Effect.catchTag('LeaseNotSaved', logNotSaved),
+          Effect.catchTag('RecordNotSaved', logNotSaved),
           Effect.andThen(poke),
         ),
 
@@ -400,7 +421,7 @@ export const makeScheduler = (
         Effect.gen(function* () {
           const lease = leaseOf((record) => record.worktree === worktree);
           if (lease) yield* release(lease, 'stopped');
-        }).pipe(Effect.catchTag('LeaseNotSaved', logNotSaved), Effect.andThen(poke)),
+        }).pipe(Effect.catchTag('RecordNotSaved', logNotSaved), Effect.andThen(poke)),
 
       state: () => ({
         emulatorLimit: settings.emulatorLimit,
@@ -421,11 +442,13 @@ export const makeScheduler = (
             ...(emulator ? { target: emulator.serial, emulatorPid: emulator.pid } : {}),
             ...(stage.name === 'held' && stage.owner ? { ownerPid: stage.owner.pid } : {}),
             ...filesOf(record),
+            runEvidence: record.runEvidence ?? [],
             ...(record.bootMs === undefined ? {} : { bootMs: record.bootMs }),
             ...usage,
             unconfirmed: lease.stop?.unconfirmed ?? false,
           };
         }),
+        runs: runs.state(),
         unmanaged: unmanaged(),
       }),
     };

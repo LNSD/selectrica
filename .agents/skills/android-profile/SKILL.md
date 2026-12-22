@@ -6,8 +6,14 @@ allowed-tools: Bash(nix develop .#android -c just android-profile*) Bash(nix dev
 
 # Android Profile
 
-Profiling needs the Android shell, a target from `/android-target`, and the build of the current source installed
-on it through `/android-build`.
+Profiling needs the Android shell and the build of the current source. It uses this worktree's target when it has one,
+with that build installed through `/android-build`, and leaves it running. Otherwise it leases an emulator, installs the
+build, and stops the emulator when it ends.
+
+`android-profile` and `android-trace` have the host to themselves: no other boot, journey or timing that goes through
+the daemon runs meanwhile. They take their turn in the order they were started, and say what they wait for. A turn lasts
+at most 10 minutes; past it the daemon ends the command (exit 143), and no report is written. Builds, tests and
+worktrees on older revisions are not held back, so the host is not guaranteed to be quiet.
 
 ```bash
 nix develop .#android -c just android-profile               # release build, 10 timed launches after 1 warmup
@@ -21,8 +27,10 @@ nix develop -c just check-bundle-size                       # the Android bundle
 
 `android-profile` cold-launches the app RUNS times and records the time to initial display that the activity
 manager reports. It refuses when the installed APK is not the build of this source: rebuild and install. Its report,
-in `.android-target/profile/`, names the device, renderer, OS, build mode, revision, workload, warmup,
-every raw sample and the median. A launch that reports no time is a `null` sample, and makes the run fail as inconclusive.
+in `.android-target/profile/`, names the device, renderer, OS, build mode, revision, workload, warmup, every raw sample
+and the median. `requestId`, `leaseId` and `reservationId` name the run in the daemon's log, whose events hold the host's
+pressure at the start and the end of the reservation (`/android-target`). A launch that reports no time is a `null`
+sample, and makes the run fail as inconclusive.
 
 - A report is a `measurement` only for a release build on a physical device; on an emulator or a debug build it is a
   `diagnostic`. Say which in any claim.

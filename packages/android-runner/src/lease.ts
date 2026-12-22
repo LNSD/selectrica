@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { emulatorProcesses, isRunning, type usageOf } from './host-processes.ts';
-import { type LeaseNotSaved, type LeaseRecord, saveLease } from './lease-store.ts';
+import { type LeaseRecord, saveLease } from './lease-store.ts';
 import { correlationOf } from './runner-protocol.ts';
 
 /** How far the daemon got with stopping what a lease still runs. */
@@ -66,8 +66,3 @@ export const adopt = (lease: Lease) =>
     const { pid, startTicks, port } = found;
     yield* update(lease, { emulator: { pid, startTicks, serial: `emulator-${port}` } });
   });
-
-export const logNotSaved = ({ file, cause }: LeaseNotSaved) =>
-  Effect.logError('lease record not saved').pipe(
-    Effect.annotateLogs({ file, reason: String(cause) }),
-  );

@@ -136,8 +136,13 @@ command -v nix || echo "Nix is not installed: install it (https://nixos.org/down
 ```
 
 Report Nix missing only when the second check fails. An empty `adb devices` list before `/android-loop` starts
-does not mean the emulator is missing: the loop boots this worktree's emulator itself and stops it when it
-exits. Report a target problem only when the loop fails at `android-target`.
+does not mean the emulator is missing: the loop, a journey and a profile each boot this worktree's emulator when it has
+none, and stop it when they exit. Report a target problem only when the loop fails at `android-target`.
+
+The host runs a limited number of emulators, and a profile has the host alone, so an Android command may wait up to
+30 minutes. It says what it waits for: let it wait, and never start it again. `just android-diagnostics` shows the
+limit, the line and where the log is. Worktrees on revisions from before the daemon keep working, but do not queue.
+`/android-target` has the details.
 
 ### Tooling
 
