@@ -599,6 +599,26 @@ describe('the live connection', () => {
   );
 
   it.effect(
+    'passes a frame that does not decode to the consumer as it came, and stays running',
+    () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* setup();
+        yield* t.dial();
+        yield* t.accept;
+        const frame = { type: 7, error: { text: 'invalid token' }, payload: { id: '1' } };
+
+        //* When
+        t.sockets.last().receive(frame);
+        yield* settle;
+
+        //* Then
+        expect(t.received).toEqual([frame]);
+        expect(yield* t.state).toEqual({ state: 'running' });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     'after a workspace switch no old frame reaches the consumer, and two sockets are never open (FR-052)',
     () =>
       Effect.gen(function* () {
