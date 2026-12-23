@@ -70,10 +70,34 @@ const sendCall = async (
   return { ...last, decoded: Exit.isSuccess(exit) };
 };
 
+/** Step 6 of OUT-004's method in adr-004 decision 30: the owner invites an address to its workspace. */
+const invite = (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  invitation: {
+    readonly email: string;
+    readonly role: 'guest' | 'member';
+    readonly project_ids?: ReadonlyArray<string>;
+  },
+) => post(server.url, `/api/workspaces/${workspace}/members`, invitation, ownerToken);
+
+/** Steps 7 and 8 of OUT-004's method: the invited account finds its invitation to the workspace and accepts it. */
+const accept = async (server: BoundServer, workspace: string, token: string) => {
+  const pending = (await get(server.url, '/api/invitations', token)) as Array<{
+    id: string;
+    workspace_id: string;
+  }>;
+  const invitation = pending.find(({ workspace_id }) => workspace_id === workspace);
+  if (invitation === undefined)
+    throw new Error('the account has no pending invitation to the workspace');
+  await post(server.url, `/api/invitations/${invitation.id}/accept`, {}, token);
+};
+
 /**
- * Steps 5 to 8 of OUT-004's method in adr-004 decision 30: the owner makes a project in its workspace and invites a
- * fresh address as a guest of it; a second account signs in at that address and accepts. Returns the guest's
- * sign-in token.
+ * Steps 5 to 8 of OUT-004's method: the owner makes a project in its workspace and invites a fresh address as a
+ * guest of it; a second account signs in at that address and accepts. Returns the guest's sign-in token and the
+ * project.
  */
 const makeGuest = async (server: BoundServer, workspace: string, ownerToken: string) => {
   const project = await post(
@@ -83,24 +107,48 @@ const makeGuest = async (server: BoundServer, workspace: string, ownerToken: str
     ownerToken,
     { 'x-workspace-id': workspace },
   );
+  const id = String(project.id);
   const email = `guest-${fresh()}@example.test`;
-  await post(
+  await invite(server, workspace, ownerToken, { email, role: 'guest', project_ids: [id] });
+  const token = await signInAs(server, email);
+  await accept(server, workspace, token);
+  return { token, project: id };
+};
+
+/**
+ * The setup of OUT-035 in adr-004 decision 30: the owner registers a runtime, which the server then holds online and
+ * private to the owner, and at once makes an agent on it that is shared with the workspace. No daemon runs, so
+ * nothing takes the agent's work. Returns the agent's ID.
+ */
+const makeAgent = async (server: BoundServer, workspace: string, ownerToken: string) => {
+  const registered = await post(
     server.url,
-    `/api/workspaces/${workspace}/members`,
-    { email, role: 'guest', project_ids: [String(project.id)] },
+    '/api/daemon/register',
+    {
+      workspace_id: workspace,
+      daemon_id: `recording-${fresh()}`,
+      device_name: 'recording',
+      runtimes: [{ name: 'Recording runtime', type: 'claude', status: 'online' }],
+    },
     ownerToken,
   );
-  const guest = await signInAs(server, email);
-  const pending = (await get(server.url, '/api/invitations', guest)) as Array<{
-    id: string;
-    workspace_id: string;
-  }>;
-  const invitation = pending.find(({ workspace_id }) => workspace_id === workspace);
-  if (invitation === undefined)
-    throw new Error('the guest has no pending invitation to the workspace');
-  await post(server.url, `/api/invitations/${invitation.id}/accept`, {}, guest);
-  return guest;
+  const [runtime] = registered.runtimes as Array<{ id: string }>;
+  if (runtime === undefined) throw new Error('the server registered no runtime');
+  const agent = await post(
+    server.url,
+    '/api/agents',
+    { name: 'Recording agent', runtime_id: runtime.id, visibility: 'workspace' },
+    ownerToken,
+    { 'x-workspace-id': workspace },
+  );
+  return String(agent.id);
 };
+
+/** The reply's entry for the agent, when the client decoded the reply. */
+const agentEntry = (captured: Captured, agent: string) =>
+  captured.response.status === 200 && captured.decoded
+    ? (JSON.parse(captured.body) as Array<Record<string, unknown>>).find(({ id }) => id === agent)
+    : undefined;
 
 /**
  * The criterion of OUT-004: the owner's workspace is listed with `context` null, `repos` empty and `settings` empty.
@@ -263,10 +311,11 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           "a mul_ token made with workspace_id of the first of the account's two workspaces",
         );
 
+        let guest: Awaited<ReturnType<typeof makeGuest>> | undefined;
         // A failed guest setup is held, not thrown, so the outcomes after it are still recorded.
         try {
-          const guest = await makeGuest(server, first, signIn);
-          const guestList = await send(server.url, 'workspaces', guest);
+          guest = await makeGuest(server, first, signIn);
+          const guestList = await send(server.url, 'workspaces', guest.token);
           await record(
             'OUT-004',
             guestList,
@@ -386,7 +435,8 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           undefined,
           first,
         );
-        const outsider = await signInAccount(server, 'outsider');
+        const outsiderEmail = `outsider-${fresh()}@example.test`;
+        const outsider = await signInAs(server, outsiderEmail);
         const notMember = await sendCall(server.url, readAgents(first), outsider);
         await record(
           'OUT-039',
@@ -396,6 +446,66 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           "a second account, not a member, names the first account's workspace",
           first,
         );
+        // As for the guest above, a failed setup is held.
+        try {
+          const agent = await makeAgent(server, first, signIn);
+          const owned = await sendCall(server.url, readAgents(first), signIn);
+          await record(
+            'OUT-035',
+            owned,
+            'sign-in token',
+            agentEntry(owned, agent)?.status === 'idle',
+            'an agent the owner made while its runtime was online',
+            first,
+          );
+
+          // The outsider becomes the member: the server limits the codes it sends, and one more account passes that.
+          await invite(server, first, signIn, { email: outsiderEmail, role: 'member' });
+          await accept(server, first, outsider);
+          const shared = await sendCall(server.url, readAgents(first), outsider);
+          await record(
+            'OUT-038',
+            shared,
+            'sign-in token',
+            ['online', 'unstable', 'offline'].includes(
+              String(agentEntry(shared, agent)?.runtime_availability),
+            ),
+            "a second account, a plain member, lists an agent shared with the workspace on the owner's private runtime",
+            first,
+          );
+
+          if (guest === undefined) throw new Error('there is no guest to list the agents');
+          await post(
+            server.url,
+            '/api/issues',
+            {
+              title: 'Recording issue',
+              project_id: guest.project,
+              assignee_type: 'agent',
+              assignee_id: agent,
+            },
+            signIn,
+            { 'x-workspace-id': first },
+          );
+          const met = await sendCall(server.url, readAgents(first), guest.token);
+          const reduced = agentEntry(met, agent);
+          await record(
+            'OUT-037',
+            met,
+            'sign-in token',
+            reduced?.status === '' &&
+              reduced.created_at === '' &&
+              reduced.updated_at === '' &&
+              reduced.owner_id === null,
+            "the guest of OUT-004, after an agent was assigned to an issue in the guest's project",
+            first,
+          );
+        } catch (error) {
+          for (const outcome of ['OUT-035', 'OUT-037', 'OUT-038'])
+            if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
+              held.push(`${outcome}: the agent setup failed: ${String(error)}`);
+        }
+
         const elsewhere = await sendCall(server.url, readAgents(second), bound);
         await record(
           'OUT-040',
