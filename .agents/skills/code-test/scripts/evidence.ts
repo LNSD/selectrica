@@ -275,9 +275,11 @@ const fromVitest = (summary: string, { scenario }: Entry): Observation => {
     durationMs: duration ?? 0,
   }));
   const failures = selected.filter(({ status }) => status === 'failed');
-  // keepFailure in test/device/screen.ts ends the message of a failure that says nothing about the app this way.
-  const ofDevice = failures.filter(({ failureMessages }) =>
-    failureMessages?.some((message) => message.includes('[device failure; evidence:')),
+  // keepFailure in test/device/screen.ts ends the message of a failure that did not judge the scenario this way.
+  const notJudged = failures.filter(({ failureMessages }) =>
+    failureMessages?.some((message) =>
+      /\[(?:device|prerequisite) failure; evidence:/.test(message),
+    ),
   );
   // A hook that throws fails the file and no test. An unhandled error shows only in the exit code.
   const brokeOutsideTests =
@@ -298,11 +300,11 @@ const fromVitest = (summary: string, { scenario }: Entry): Observation => {
       scenario.test === undefined
         ? file.endTime - file.startTime
         : checks.reduce((total, { durationMs }) => total + durationMs, 0),
-    result: passed ? 'passed' : failures.length > ofDevice.length ? 'failed' : 'blocked',
+    result: passed ? 'passed' : failures.length > notJudged.length ? 'failed' : 'blocked',
     reason: brokeOutsideTests
       ? 'the run failed outside its tests'
-      : ofDevice.length > 0
-        ? 'the device could not be read'
+      : notJudged.length > 0
+        ? 'the device could not be read, or the app did not reach where the scenario starts'
         : 'a selected test did not run',
     checks,
   };

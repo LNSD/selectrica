@@ -4,7 +4,8 @@
 // screen, and the frame timing of a scroll through a long workspace list, report-only. Started by hand with
 // `just android-self-hosted`; it needs the Android shell, a debug build of
 // this source (`just android-build debug`) and Podman. Each check leaves its evidence in a new directory under
-// .android-target/run/self-hosted/: the screen, the server's config reply and the scroll's frames.json. The first step
+// .android-target/run/self-hosted/: the screen, the server's config reply, the scroll's frames.json and
+// each scenario's result in scenarios.json. The first step
 // that fails also leaves failure-* files there, the steps after it are skipped, and a screen UIAutomator cannot read is
 // reported as a device failure, never as text that did not appear.
 import { writeFileSync } from 'node:fs';
@@ -38,20 +39,27 @@ import {
   waitForNoText,
   waitForText,
 } from './screen';
-import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
+import {
+  openSignIn,
+  selfHosted,
+  setupTimeout,
+  signInWithToken,
+  stepTimeout,
+  workspaceName,
+} from './self-hosted';
 
 const serverProblem = failureMessage({ kind: 'server-problem', nextStep: 'try-again' });
 
-// The checks are the steps of one journey on one app session, in file order: each starts from the screen the step
-// before it left. Run the file whole; a step run alone with `-t` fails.
+// The checks are the scenarios of one journey on one app session, in file order. The word before the colon is the
+// scenario's ID, a literal that `--scenario` selects by. `needs` names where it starts: in the whole journey the
+// scenarios before it have got there, and one run alone gets there first, without their assertions.
 describe('the app against a self-hosted server', () => {
   const release = releases.upper;
-  const workspaceName = 'Device check workspace';
   const step = selfHosted();
 
   it(
-    'connects in setup and refuses a token without its prefix',
-    step(async ({ serverAddress }) => {
+    'token-format: connects in setup and refuses a token without its prefix',
+    step({ leaves: 'token-form' }, async ({ serverAddress }) => {
       await openSignIn(serverAddress);
       keep('sign-in');
       await tap('Use a personal access token instead');
@@ -65,11 +73,9 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'signs in with a pasted token',
-    step(async ({ token }) => {
-      await tap('Personal access token');
-      await typeText(token);
-      await tap('Sign in');
+    'sign-in: signs in with a pasted token',
+    step({ needs: 'token-form', leaves: 'signed-in' }, async ({ token }) => {
+      await signInWithToken(token);
       await waitForText(noWorkspace.title);
       keep('signed-in');
     }),
@@ -77,8 +83,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'offers sign-in when the server refuses the credential, and returns to the screen',
-    step(async ({ server, signIn }) => {
+    'refused-credential: offers sign-in when the server refuses the credential, and returns to the screen',
+    step({ needs: 'signed-in' }, async ({ server, signIn }) => {
       launch();
       await waitForText(noWorkspace.title);
       // The token is withdrawn on the server, as from the web app; the next refresh is refused.
@@ -93,9 +99,7 @@ describe('the app against a self-hosted server', () => {
       keep('prompt');
       const token = await makeToken(server.url, 'device check again', {}, signIn);
       await tap('Use a personal access token instead');
-      await tap('Personal access token');
-      await typeText(token);
-      await tap('Sign in');
+      await signInWithToken(token);
       await waitForText(noWorkspace.title);
       keep('signed-in-again');
     }),
@@ -103,7 +107,7 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'reads GET /api/config from the default build (DEF-003)',
+    'server-config: reads GET /api/config from the default build (DEF-003)',
     step(async ({ server }) => {
       const reply = await fetch(`${server.url}/api/config`);
       const body = await reply.text();
@@ -136,8 +140,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'reopens on the dated list while the server has not answered',
-    step(async ({ whilePaused }) => {
+    'reopen-dated: reopens on the dated list while the server has not answered',
+    step({ needs: 'signed-in' }, async ({ whilePaused }) => {
       await whilePaused(async () => {
         launch();
         await waitForText(noWorkspace.title);
@@ -148,8 +152,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'tells an account with no workspace how to get access (SC-002)',
-    step(async () => {
+    'no-workspace: tells an account with no workspace how to get access (SC-002)',
+    step({ needs: 'signed-in' }, async () => {
       await waitForText(noWorkspace.title);
       keep('empty');
     }),
@@ -157,8 +161,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'shows the workspace list end to end, with its refresh (SC-002, SC-007)',
-    step(async ({ server, signIn }) => {
+    'workspace-list: shows the workspace list end to end, with its refresh (SC-002, SC-007)',
+    step({ needs: 'signed-in', leaves: 'workspace' }, async ({ server, signIn }) => {
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
       // The new workspace proves the refresh completed even on a fast connection.
       await tap(noWorkspace.checkAgain);
@@ -169,8 +173,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    "shows the chosen workspace's agents, here none, live with no date, and the date with its refresh once the server is silent (prd-007)",
-    step(async ({ whilePaused }) => {
+    "agents-refresh: shows the chosen workspace's agents, here none, live with no date, and the date with its refresh once the server is silent (prd-007)",
+    step({ needs: 'workspace' }, async ({ whilePaused }) => {
       await waitForText(noAgents.title);
       expect(await readTree()).not.toContain(`content-desc="${refreshAgentsName}"`);
       keep('agents-empty');
@@ -187,8 +191,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'names the workspace with its slug when another shares its name, and switches in one tap',
-    step(async ({ server, signIn }) => {
+    'switch-workspace: names the workspace with its slug when another shares its name, and switches in one tap',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
       await makeWorkspace(server.url, workspaceName, 'second', signIn);
       const listed = (await get(server.url, '/api/workspaces', signIn)) as Array<{
         name: string;
@@ -211,8 +215,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'reports the frame timing of a scripted scroll through a long workspace list, report-only',
-    step(async ({ server, signIn }) => {
+    'scroll-frames: reports the frame timing of a scripted scroll through a long workspace list, report-only',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
       for (let index = 1; index <= 40; index++)
         await makeWorkspace(server.url, `Scroll workspace ${index}`, 'scroll', signIn);
       pullToRefresh();
@@ -264,8 +268,8 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'shows the date with one refresh after a failed refresh, keeping the agents (SC-007)',
-    step(async ({ server }) => {
+    'failed-refresh: shows the date with one refresh after a failed refresh, keeping the agents (SC-007)',
+    step({ needs: 'workspace' }, async ({ server }) => {
       await server.stopDatabase();
       pullToRefresh();
       // One date and one refresh on the workspace screen; the list's own failure is on the switcher.

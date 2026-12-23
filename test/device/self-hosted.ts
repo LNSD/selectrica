@@ -3,14 +3,23 @@ import { once } from 'node:events';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterAll, beforeAll, inject } from 'vitest';
+import { afterAll, beforeAll, inject, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
-import { type BoundServer, makeToken, signInAccount, startServer } from '../bounds/server';
+import { noAgents } from '../../src/app/agents/messages';
+import { noWorkspace } from '../../src/app/workspace/messages';
+import {
+  type BoundServer,
+  makeToken,
+  makeWorkspace,
+  signInAccount,
+  startServer,
+} from '../bounds/server';
 import {
   adb,
   appId,
   evidence,
   launch,
+  results,
   run,
   shell,
   step,
@@ -21,9 +30,12 @@ import {
 
 /** Allow server startup and first bundle on a cold machine. */
 export const setupTimeout = 600_000;
-/** Default budget for a device interaction and its assertions. */
-export const stepTimeout = 180_000;
+/** Default budget for a scenario: its prerequisites, when it runs alone, its interaction and its assertions. */
+export const stepTimeout = 300_000;
 const { serial, metroPort } = inject('device');
+
+const testsOf = (suite: Readonly<RunnerTestSuite>): ReadonlyArray<RunnerTestCase> =>
+  suite.tasks.flatMap((task) => (task.type === 'suite' ? testsOf(task) : [task]));
 
 /** Writes one of the app's shared preferences files, through the debug build's `run-as`. */
 const writeAppPreferences = (entries: string) => {
@@ -64,6 +76,15 @@ export const openSignIn = async (serverAddress: string) => {
   await waitForText(`Sign in to ${serverAddress}`);
 };
 
+/** Replaces what the token form holds with `token`, and sends it. */
+export const signInWithToken = async (token: string) => {
+  await tap('Personal access token');
+  await typeText(token);
+  await tap('Sign in');
+};
+
+export const workspaceName = 'Device check workspace';
+
 type Session = {
   readonly server: BoundServer;
   readonly serverAddress: string;
@@ -72,11 +93,58 @@ type Session = {
   readonly whilePaused: (body: () => Promise<void>) => Promise<void>;
 };
 
+/**
+ * Where a scenario can start, in the order the journey passes them, and how to get to each from the one before it.
+ * They wait only for the screen to be ready; what it must show is the claim of the scenario that covers it.
+ */
+const places = [
+  {
+    name: 'token-form',
+    reach: async ({ serverAddress }: Session) => {
+      await openSignIn(serverAddress);
+      await tap('Use a personal access token instead');
+    },
+  },
+  {
+    name: 'signed-in',
+    reach: async ({ token }: Session) => {
+      await signInWithToken(token);
+      await waitForText(noWorkspace.title);
+    },
+  },
+  {
+    name: 'workspace',
+    reach: async ({ server, signIn }: Session) => {
+      await makeWorkspace(server.url, workspaceName, 'device', signIn);
+      await tap(noWorkspace.checkAgain);
+      await waitForText(workspaceName);
+      await waitForText(noAgents.title);
+    },
+  },
+] as const;
+type Place = (typeof places)[number]['name'];
+
+/** `needs` is where the scenario starts, `leaves` where it ends when that is further on. */
+type Route = { readonly needs?: Place; readonly leaves?: Place };
+type Body = (session: Session) => Promise<void>;
+
 /** Register once per journey. Vitest owns the lease, and these hooks own the server and Metro. */
 export const selfHosted = () => {
   let session: Session;
   let metro: ChildProcess | undefined;
   let server: BoundServer | undefined;
+  let setup: 'passed' | 'failed' = 'failed';
+  let selected = new Set<string>();
+  /** How many of `places` the app has passed, 0 on a fresh install. */
+  let reached = 0;
+  const placeIndex = (name: Place) => places.findIndex((place) => place.name === name) + 1;
+  /** Does what the scenarios before this one would have done to the app, and nothing when they ran. */
+  const reach = async (name: Place) => {
+    while (reached < placeIndex(name)) {
+      await places[reached].reach(session);
+      reached++;
+    }
+  };
 
   /** Runs `step` with the backend frozen, so the app's request waits unanswered, and thaws it after. */
   const whilePaused = async (body: () => Promise<void>) => {
@@ -89,7 +157,13 @@ export const selfHosted = () => {
     }
   };
 
-  beforeAll(async () => {
+  // biome-ignore lint/correctness/noEmptyPattern: Vitest reads the fixtures a hook uses from this pattern.
+  beforeAll(async ({}, suite) => {
+    selected = new Set(
+      testsOf(suite)
+        .filter(({ mode }) => mode === 'run')
+        .map(({ name }) => name),
+    );
     server = await startServer(releases.upper);
     // A fresh test account and its mul_ token (adr-006 decision 23); neither is stored.
     const signIn = await signInAccount(server, 'device');
@@ -132,33 +206,74 @@ export const selfHosted = () => {
     writeAppPreferences('    <string name="debug_http_host">localhost:8081</string>\n');
     setAnimationScales('0');
     session = { server, serverAddress, signIn, token, whilePaused };
+    setup = 'passed';
   }, setupTimeout);
 
-  afterAll(async () => {
-    if (serial) {
-      try {
-        setAnimationScales('1');
-        adb('reverse', '--remove-all');
-      } catch {}
-    }
+  const stopMetro = async () => {
+    // The next file uses the same port. Its readiness check must not see the old Metro.
+    if (!metro || metro.exitCode !== null || metro.signalCode !== null) return;
+    const child = metro;
+    const exited = once(child, 'exit');
+    const force = setTimeout(() => child.kill('SIGKILL'), 5000);
     try {
-      // The next file uses the same port. Its readiness check must not see the old Metro.
-      if (metro && metro.exitCode === null && metro.signalCode === null) {
-        const child = metro;
-        const exited = once(child, 'exit');
-        const force = setTimeout(() => child.kill('SIGKILL'), 5000);
-        try {
-          child.kill();
-          await exited;
-        } finally {
-          clearTimeout(force);
-        }
-      }
+      child.kill();
+      await exited;
     } finally {
-      await server?.stop();
+      clearTimeout(force);
     }
-    console.log(`evidence: ${evidence}`);
+  };
+
+  /** Writes what each scenario of the file came to. Only a run of all of them can stand for the journey. */
+  const record = (suite: Readonly<RunnerTestSuite>, teardown: Record<string, string>) => {
+    const scenarios = testsOf(suite).map(({ name, result }) => {
+      const [, id = null, title = name] = /^([a-z0-9-]+): (.*)$/.exec(name) ?? [];
+      const ran = results.get(name);
+      if (ran) return { id, title, seconds: (result?.duration ?? 0) / 1000, ...ran };
+      const reason = !selected.has(name)
+        ? 'not selected'
+        : setup === 'failed'
+          ? 'the setup failed'
+          : 'an earlier scenario failed';
+      return { id, title, outcome: 'skipped' as const, reason };
+    });
+    const run = selected.size === scenarios.length ? 'full' : 'partial';
+    writeFileSync(
+      join(evidence, 'scenarios.json'),
+      `${JSON.stringify({ run, selected: selected.size, setup, scenarios, teardown }, null, 2)}\n`,
+    );
+  };
+
+  // biome-ignore lint/correctness/noEmptyPattern: Vitest reads the fixtures a hook uses from this pattern.
+  afterAll(async ({}, suite) => {
+    const teardown: Record<string, string> = {};
+    const failures: Array<unknown> = [];
+    const undo = async (part: string, body: () => unknown) => {
+      try {
+        await body();
+        teardown[part] = 'done';
+      } catch (error) {
+        teardown[part] = `failed: ${(error as Error).message}`;
+        failures.push(error);
+      }
+    };
+    await undo('animations', () => setAnimationScales('1'));
+    await undo('ports', () => adb('reverse', '--remove-all'));
+    await undo('metro', stopMetro);
+    await undo('server', () => server?.stop());
+    record(suite, teardown);
+    if (failures.length > 0) throw new AggregateError(failures, 'the teardown failed');
   }, setupTimeout);
 
-  return (body: (session: Session) => Promise<void>) => step(() => body(session));
+  /** A scenario's test. `needs` in its `route` lets it run alone; without it the body starts from the screen it finds. */
+  return (...args: [Body] | [Route, Body]) => {
+    const [route, body] = args.length === 1 ? [{}, args[0]] : args;
+    const { needs, leaves } = route;
+    return step(
+      async () => {
+        await body(session);
+        if (leaves) reached = Math.max(reached, placeIndex(leaves));
+      },
+      needs && (() => reach(needs)),
+    );
+  };
 };

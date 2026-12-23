@@ -191,12 +191,32 @@ record-exchanges *EXTRA_FLAGS:
 # self-hosted server (vitest, device project). It uses this worktree's emulator, or leases one for the run. Needs the
 # Android shell and `just android-build debug`. Started by hand, never in CI; the evidence is under
 # .android-target/run/self-hosted/.
+# `--scenario ID`, first, runs one scenario and the setup it needs; that is never the full journey.
 # Uses DOCKER_HOST when set; otherwise it serves the dev shell's Podman on a socket of its own for the run.
 [group: 'android']
 [script('bash')]
 [positional-arguments]
 android-self-hosted *EXTRA_FLAGS:
     set -euo pipefail
+    refuse() { echo "android-self-hosted: $1" >&2; exit 2; }
+    for arg; do [[ -n "$arg" && "$arg" != -*= ]] || refuse 'empty selector'; done
+    if [[ "${1:-}" == --scenario ]]; then
+      (($# > 1)) || refuse 'empty selector: --scenario needs an ID'
+      # Vitest would boot the emulator and pass when nothing matches, so the ID is looked up first.
+      # Vitest prints warnings on a good listing too, so they are shown only when it fails.
+      errors=$(mktemp)
+      tests=$(node_modules/.bin/vitest list --project device --static-parse --json </dev/null 2>"$errors") ||
+        { cat "$errors" >&2; rm "$errors"; refuse 'the scenarios could not be listed'; }
+      rm "$errors"
+      ids=$(node -e '
+        for (const { name } of JSON.parse(require("fs").readFileSync(0, "utf8"))) {
+          const id = /(?:^| > )([a-z0-9-]+): /.exec(name);
+          if (id) console.log(id[1]);
+        }
+      ' <<<"$tests")
+      grep -qxF -- "$2" <<<"$ids" || refuse "unknown scenario '$2'; one of: ${ids//$'\n'/ }"
+      set -- -t "(^| )$2: " "${@:3}"
+    fi
     just _record-source .expo/android-self-hosted-results.json emulator
     if [[ -z "${DOCKER_HOST:-}" ]]; then
       dir=$(mktemp -d)

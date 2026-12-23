@@ -28,7 +28,7 @@ recipe, then describe what it proves in an entries file under `.android-target/r
     "level": "L3",
     "justification": "only a device shows the native keyboard over the form",
     "dependencies": ["src/app/sign-in", "src/design"],
-    "scenario": { "path": "test/device/self-hosted.test.ts", "test": "the app against a self-hosted server signs in with a pasted token" },
+    "scenario": { "path": "test/device/self-hosted.test.ts", "test": "the app against a self-hosted server sign-in: signs in with a pasted token" },
     "summary": ".expo/android-self-hosted-results.json",
     "files": [".android-target/run/self-hosted/<run>/<step>.png"]
   },
