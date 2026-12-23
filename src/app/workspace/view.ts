@@ -2,6 +2,7 @@ import { Effect, Option, Stream } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { AgentList } from '../../services/agents';
+import { WorkspaceLogos } from '../../services/logos';
 import { WorkspaceChoice } from '../../services/workspace';
 
 const choice = Effect.gen(function* () {
@@ -10,6 +11,11 @@ const choice = Effect.gen(function* () {
 
 /** The workspaces of the signed-in account and the one chosen, as the screens read them. */
 export const workspaceView = appRuntime.atom(Stream.unwrap(Effect.map(choice, ({ view }) => view)));
+
+/** The image file of each workspace whose logo the phone holds. */
+export const workspaceLogos = appRuntime.atom(
+  Stream.unwrap(Effect.map(WorkspaceLogos, ({ view }) => view)),
+);
 
 /**
  * The listed workspaces whose agents the app has loaded. The phone's copies are read when the list or the choice

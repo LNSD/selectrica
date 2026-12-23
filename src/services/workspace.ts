@@ -19,6 +19,7 @@ import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
 import { type AccountOwner, Environments } from './environment/environments';
 import { loadPolicy, loadsOnArrival } from './load-policy';
+import { WorkspaceLogos } from './logos';
 import { Session, type SessionView } from './session';
 import { joinLoad, makeSharedLoads } from './shared-loads';
 
@@ -205,6 +206,7 @@ export const layer = Layer.effect(
     const environments = yield* Environments;
     const session = yield* Session;
     const signals = yield* DeviceSignals;
+    const logos = yield* WorkspaceLogos;
     const client = yield* Effect.context<ClientServices>();
     const scope = yield* Effect.scope;
 
@@ -340,6 +342,7 @@ export const layer = Layer.effect(
             ),
           ),
         );
+        yield* logos.listed(of, result.success);
       }).pipe(
         Effect.ensuring(
           update(of, (shown) => (shown.refreshing ? { ...shown, refreshing: false } : shown)),
@@ -374,11 +377,16 @@ export const layer = Layer.effect(
               : Option.none();
             const changed = !sameOwner(previous, next);
             // Hidden before the next owner's copy is read, which may take a while.
-            if (changed && Option.isSome(previous))
+            if (changed && Option.isSome(previous)) {
               yield* SubscriptionRef.set(view, { status: 'none' });
+              yield* logos.show(Option.none());
+            }
             if (Option.isNone(next)) return;
-            if (changed) yield* show(next.value);
-            else yield* update(next.value, (ready) => ({ ...ready, owner: next.value }));
+            if (changed) {
+              yield* show(next.value);
+              // After the names, which never wait for a logo, and before a load can list new ones.
+              yield* logos.show(next);
+            } else yield* update(next.value, (ready) => ({ ...ready, owner: next.value }));
             const wasSignedIn = Option.exists(previous, ({ signedIn }) => signedIn);
             if (loadsOnArrival({ changed, wasSignedIn, isSignedIn: next.value.signedIn }))
               yield* startLoad;

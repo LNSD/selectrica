@@ -7,6 +7,7 @@ import {
 } from 'effect/http';
 import type { Socket } from 'effect/socket';
 import { Credential, type CredentialUnavailable, RefusedCredential } from './credential';
+import * as Logo from './logo';
 import * as NoRedirect from './no-redirect';
 import * as Server from './server';
 import { noSignals } from './test-signals';
@@ -159,6 +160,8 @@ export const appClientLayer = (
   return Layer.mergeAll(
     wired,
     NoRedirect.over(wired),
+    // Over the bare answers, so a header the logo client let through would reach them.
+    Logo.over(answering(answer)),
     Server.layer(url),
     noSignals,
     identity,

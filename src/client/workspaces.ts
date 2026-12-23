@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { readSignedIn } from './call';
 import { tolerantArray } from './tolerant';
@@ -22,6 +22,15 @@ export const Workspace = Schema.Struct({
   name: Schema.String,
   slug: Schema.String,
   description: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /**
+   * Where the workspace's logo is, in any form `logoLoad` tells apart. A value that is not text reads as none, so it
+   * never costs the workspace.
+   *
+   * @server since Multica v0.3.14
+   */
+  avatar_url: Schema.optionalKey(
+    Schema.NullOr(Schema.String).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
+  ),
 });
 export type Workspace = typeof Workspace.Type;
 

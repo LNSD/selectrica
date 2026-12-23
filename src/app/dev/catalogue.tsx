@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { InitialAvatar } from '../../design/avatar';
+import { Avatar } from '../../design/avatar';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
@@ -271,7 +271,7 @@ const Catalogue = () => {
               key={name}
               title={name}
               subtitle="Workspace"
-              leading={<InitialAvatar name={name} />}
+              leading={<Avatar name={name} />}
               selected={selected === name}
               onPress={() => setSelected(name)}
             />

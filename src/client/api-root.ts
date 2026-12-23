@@ -152,6 +152,18 @@ export const parseUrl = (input: string): Result.Result<Parsed, UrlProblem> => {
   });
 };
 
+/** The statuses of a reply that sends the request on to its `Location`. */
+export const redirectStatuses: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * `reference`, such as a redirect's `Location`, as an absolute URL when it is a path or leaves out its scheme; anything
+ * else as it is. Whether the app may send there is the caller's to decide.
+ */
+export const absoluteFrom = (from: ApiRoot, reference: string) => {
+  if (reference.startsWith('//')) return `${from.scheme}:${reference}`;
+  return reference.startsWith('/') ? `${rootText(from)}${reference}` : reference;
+};
+
 /** Whether this root's host may also be reached over plain HTTP. */
 export const httpAllowedAt = (root: ApiRoot) =>
   Result.isSuccess(parseUrl(rootText({ ...root, scheme: 'http' })));

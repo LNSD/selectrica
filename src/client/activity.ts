@@ -1,6 +1,7 @@
 import { Clock, DateTime, Duration, Effect, type Exit, Option, Ref } from 'effect';
 import type { Failure } from './failure';
 import type { LiveEndReason } from './live-end';
+import type { LogoProblem } from './logo';
 import type { Problem, StepId } from './server-check';
 import type { NetworkType } from './signals';
 
@@ -55,6 +56,9 @@ export interface RequestEntry {
 /** How a server check ended: passed, stopped by the person, or why it failed. */
 export type CheckEnd = 'passed' | 'cancelled' | Problem['reason'];
 
+/** Why a logo a refresh asked for is not on the phone. */
+export type LogoFailure = LogoProblem | 'not saved';
+
 /** One thing the client did or was told by the phone. `at` is when it started. */
 export type Entry =
   | RequestEntry
@@ -86,6 +90,15 @@ export type Entry =
       readonly _tag: 'AppMoved';
       readonly at: DateTime.Utc;
       readonly to: 'background' | 'foreground';
+    }
+  | {
+      /** The logos one refresh of the workspace list loaded, all in one entry (adr-019 decision 10). */
+      readonly _tag: 'LogosLoaded';
+      readonly at: DateTime.Utc;
+      readonly duration: Duration.Duration;
+      readonly loaded: number;
+      /** How many failed, for each reason that occurred. */
+      readonly failed: Readonly<Partial<Record<LogoFailure, number>>>;
     };
 
 /** How many entries the record keeps. */

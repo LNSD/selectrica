@@ -22,10 +22,12 @@ import { type Answer, appClientLayer, json, testServerUrl } from '../client/test
 import { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
 import * as Environments from './environment/environments';
+import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer as liveEventsLayer } from './live-events';
 import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
+import { layer as logosLayer } from './logos';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice } from './workspace';
@@ -59,6 +61,7 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>, sockets = f
       Layer.merge(agentsLayer, liveWorkspaceLayer).pipe(
         Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(choiceLayer),
+        Layer.provideMerge(logosLayer),
         Layer.provideMerge(sessionLayer),
         Layer.provideMerge(Environments.layer),
         Layer.provideMerge(signals === undefined ? client : Layer.merge(client, signals)),
@@ -94,11 +97,11 @@ const names = (view: AgentsView) =>
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
   );
 
 /** The phone's store, where reads of keys that end with `suffix` wait from `hold` until `release`, as a slow phone's. */

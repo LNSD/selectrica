@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
-import { InitialAvatar } from '../../design/avatar';
 import { Control } from '../../design/control';
 import { Icon } from '../../design/icon';
 import { ChevronRight } from '../../design/icons';
@@ -9,6 +8,7 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import { type Listed, sharedNames } from '../../services/workspace';
+import { WorkspaceAvatar } from './avatar';
 import { barName, fullName, switchText } from './messages';
 import { isSwipe, neighbour, type Step, stepOnRelease, stepUnder } from './swipe';
 
@@ -18,7 +18,7 @@ const settleDuration = 200;
 /** A workspace as the bar shows it: its avatar and its name in full, with the slug when its name is shared. */
 const Label = ({ workspace, shared }: { readonly workspace: Listed; readonly shared: boolean }) => (
   <View style={styles.label}>
-    <InitialAvatar name={workspace.name} />
+    <WorkspaceAvatar workspace={workspace} />
     <View style={styles.name}>
       <Text variant="heading" role="none">
         {workspace.name}

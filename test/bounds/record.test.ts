@@ -8,6 +8,7 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readAgents } from '../../src/client/agents';
+import { type LogoClient, overFetch } from '../../src/client/logo';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
@@ -18,8 +19,8 @@ import {
   onServerHere,
 } from '../../src/client/test-transport';
 import { deleteToken, TokenId } from '../../src/client/tokens';
-import { calls, recordedCode, recordedEmail } from '../exchanges/calls';
-import type { CredentialKind, Exchange } from '../exchanges/exchange';
+import { calls, logoAt, recordedCode, recordedEmail } from '../exchanges/calls';
+import { type CredentialKind, type Exchange, isImage } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
 import {
   type BoundServer,
@@ -28,6 +29,7 @@ import {
   makeToken,
   makeWorkspace,
   post,
+  setLogo,
   signInAccount,
   signInAs,
   startServer,
@@ -52,14 +54,16 @@ const send = (url: string, route: RouteId, token: string | undefined) => {
 /** Sends one of the client's calls with the given credential, and captures the last exchange on the wire. */
 const sendCall = async (
   url: string,
-  call: Effect.Effect<unknown, unknown, ClientServices | NoRedirectClient>,
+  call: Effect.Effect<unknown, unknown, ClientServices | NoRedirectClient | LogoClient>,
   token: string | undefined,
 ): Promise<Captured> => {
   let last: Wire | undefined;
   const capturing: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const response = await fetch(request.clone());
-    last = { request, response, body: await response.clone().text() };
+    const body = Buffer.from(await response.clone().arrayBuffer());
+    const encoding = isImage(response.headers.get('content-type') ?? '') ? 'base64' : 'utf8';
+    last = { request, response, body: body.toString(encoding) };
     return response;
   };
   const http = FetchHttpClient.layer.pipe(
@@ -69,7 +73,10 @@ const sendCall = async (
     Effect.succeed(token === undefined ? Option.none() : Option.some(Redacted.make(token))),
   );
   const exit = await Effect.runPromiseExit(
-    Effect.provide(call, clientServices(http, { url, credential, os })),
+    Effect.provide(
+      call,
+      Layer.merge(clientServices(http, { url, credential, os }), overFetch(capturing)),
+    ),
   );
   if (last === undefined) throw new Error('the client sent no request');
   // Whether the client decoded the reply, for a row whose criterion is that it decodes.
@@ -223,9 +230,17 @@ const toExchange = (
       status: captured.response.status,
       contentType: captured.response.headers.get('content-type') ?? '',
       // A reply with no body, such as a 204, is stored as null.
-      body: redact(captured.body === '' ? null : JSON.parse(captured.body)),
+      body: redact(bodyOf(captured)),
     },
   };
+};
+
+/** The body to store: JSON as its value, any other text and an image's Base64 as they are, and an empty one as null. */
+const bodyOf = ({ body, response }: Captured): unknown => {
+  if (body === '') return null;
+  return response.headers.get('content-type')?.startsWith('application/json')
+    ? JSON.parse(body)
+    : body;
 };
 
 /**
@@ -315,6 +330,34 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           'mul_ token',
           ids(narrowed).length === 1 && ids(narrowed)[0] === first,
           "a mul_ token made with workspace_id of the first of the account's two workspaces",
+        );
+
+        const logo = await setLogo(server.url, first, [0, 120, 90], signIn);
+        const withLogo = await send(server.url, 'workspaces', token);
+        await record(
+          'OUT-041',
+          withLogo,
+          'mul_ token',
+          withLogo.response.status === 200 && withLogo.body.includes('/api/avatars/'),
+          'the first workspace has an uploaded PNG as its logo',
+        );
+        const image = await sendCall(server.url, logoAt(logo), token);
+        await record(
+          'OUT-042',
+          image,
+          'none',
+          image.response.status === 200 &&
+            isImage(image.response.headers.get('content-type') ?? ''),
+          'the logo of OUT-041, at the address its list gave',
+        );
+        const forged = logo.replace(/(\/api\/avatars\/)[^/]+/, '$1another-signature');
+        const unsigned = await sendCall(server.url, logoAt(forged), token);
+        await record(
+          'OUT-043',
+          unsigned,
+          'none',
+          unsigned.response.status === 404,
+          'the address of OUT-042 with another signature',
         );
 
         let guest: Awaited<ReturnType<typeof makeGuest>> | undefined;

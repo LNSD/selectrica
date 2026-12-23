@@ -21,15 +21,15 @@ import { type NoteTries, recordRequest } from './record-request';
 import { runOn, Server, type ServerSession } from './server';
 import { isUnreadable } from './tolerant';
 
-// Decision 8: a repeat-safe request is repeated only after these replies; never after a 429.
-const repeatedStatuses: ReadonlySet<number> = new Set([408, 500, 502, 503, 504]);
+/** Decision 8: a repeat-safe request is repeated only after these replies; never after a 429. */
+export const repeatedStatuses: ReadonlySet<number> = new Set([408, 500, 502, 503, 504]);
 
 const isRepeatable = (error: HttpClientError.HttpClientError) =>
   error.reason._tag === 'TransportError' ||
   (error.reason._tag === 'StatusCodeError' && repeatedStatuses.has(error.reason.response.status));
 
-// PAR-003 with its jitter: the base delay doubles; each delay is the base times a factor in the jitter range.
-const repeatSchedule = Schedule.exponential(
+/** PAR-003 with its jitter: the base delay doubles; each delay is the base times a factor in the jitter range. */
+export const repeatSchedule = Schedule.exponential(
   parameters.repeats.firstDelay,
   parameters.repeats.factor,
 ).pipe(

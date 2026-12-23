@@ -173,6 +173,14 @@ export const placeOf = (name: string, timeoutMs = 60_000) =>
     throw new Error(`"${name}" did not appear within ${timeoutMs / 1000}s`);
   });
 
+/** Where the screen draws `text` now: the corners of its box. */
+export const boundsOf = async (text: string) => {
+  const quoted = xmlEscape(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const found = new RegExp(`text="${quoted}"[^>]*?bounds="([^"]+)"`).exec(await readTree());
+  if (!found) throw new Error(`"${text}" is not on the screen`);
+  return found[1];
+};
+
 /** Types into the focused field, after emptying it. */
 export const typeText = async (text: string) => {
   shell('input keycombination 113 29');

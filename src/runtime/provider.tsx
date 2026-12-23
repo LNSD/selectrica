@@ -3,6 +3,7 @@ import type { Layer } from 'effect';
 import { createContext, type ReactNode, useContext } from 'react';
 import type { AppClient } from '../client/services';
 import type { SecretStore } from '../services/environment/secrets';
+import * as DeviceLogos from './device-logos';
 import * as DeviceSecrets from './device-secrets';
 import * as DeviceStore from './device-store';
 import { appRuntime, appServices, liveClient } from './runtime';
@@ -19,7 +20,9 @@ export const ClientProvider = ({ children }: { readonly children: ReactNode }) =
   const secrets = useContext(SecretStoreContext);
   return (
     <RegistryProvider
-      initialValues={[[appRuntime.layer, appServices(services, DeviceStore.layer, secrets)]]}
+      initialValues={[
+        [appRuntime.layer, appServices(services, DeviceStore.layer, secrets, DeviceLogos.layer)],
+      ]}
     >
       {children}
     </RegistryProvider>

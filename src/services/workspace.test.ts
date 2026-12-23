@@ -19,8 +19,10 @@ import { fakeSignals } from '../client/test-signals';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
+import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { loadPolicy } from './load-policy';
+import { layer as logosLayer } from './logos';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice, type WorkspaceView } from './workspace';
@@ -42,6 +44,7 @@ const start = (
     const client = appClientLayer(answer);
     const services = yield* Layer.build(
       choiceLayer.pipe(
+        Layer.provideMerge(logosLayer),
         Layer.provideMerge(session),
         Layer.provideMerge(Environments.layer),
         Layer.provideMerge(signals === undefined ? client : Layer.merge(client, signals)),
@@ -69,11 +72,11 @@ const chosenIn = (view: WorkspaceView) =>
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
   );
 
 describe('the workspace choice', () => {

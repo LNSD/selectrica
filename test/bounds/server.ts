@@ -1,6 +1,7 @@
 // Starts a disposable Multica server at one bound of the supported range, as adr-006 decision 22 sets it out:
 // the bound's published backend image on an empty pgvector database, with only the settings that decision lists.
 import { randomBytes, randomInt } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import {
   GenericContainer,
   getContainerRuntimeClient,
@@ -184,6 +185,60 @@ export const makeWorkspace = async (
       (await post(url, '/api/workspaces', { name, slug: `${slugPrefix}-${fresh()}` }, signIn)).id,
     ),
   );
+
+/** A square PNG of one colour. */
+const pngOf = (side: number, color: readonly [red: number, green: number, blue: number]) => {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(side, 0);
+  header.writeUInt32BE(side, 4);
+  // Eight bits a channel, in RGB.
+  header.set([8, 2], 8);
+  const row = Buffer.from([0, ...Array.from({ length: side }, () => color).flat()]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: side }, () => row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+};
+
+/** Gives a workspace a logo of one colour, uploaded as from the web app, and returns the address it is listed at. */
+export const setLogo = async (
+  url: string,
+  workspace: string,
+  color: readonly [red: number, green: number, blue: number],
+  signIn: string,
+) => {
+  const authorization = `Bearer ${signIn}`;
+  const form = new FormData();
+  form.append(
+    'file',
+    new Blob([new Uint8Array(pngOf(8, color))], { type: 'image/png' }),
+    'logo.png',
+  );
+  const uploaded = await fetch(`${url}/api/upload-file`, {
+    method: 'POST',
+    headers: { authorization },
+    body: form,
+  });
+  const file = (await uploaded.json()) as Record<string, unknown>;
+  if (!uploaded.ok) throw new Error(`upload: ${uploaded.status} ${JSON.stringify(file)}`);
+  const updated = await fetch(`${url}/api/workspaces/${workspace}`, {
+    method: 'PUT',
+    headers: { authorization, 'content-type': 'application/json' },
+    body: JSON.stringify({ avatar_url: file.url }),
+  });
+  const saved = (await updated.json()) as Record<string, unknown>;
+  if (!updated.ok) throw new Error(`logo: ${updated.status} ${JSON.stringify(saved)}`);
+  return String(saved.avatar_url);
+};
 
 /** Step 4 of adr-006 decision 23, with any extra fields such as `workspace_id` or `scopes`. */
 export const makeToken = async (url: string, name: string, body: object, signIn: string) =>

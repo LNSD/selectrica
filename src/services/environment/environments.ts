@@ -13,11 +13,12 @@ import {
   Semaphore,
 } from 'effect';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
-import type { AccountId } from '../../client/account';
+import { AccountId } from '../../client/account';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
-import type { WorkspaceId } from '../../client/workspaces';
+import { WorkspaceId } from '../../client/workspaces';
 import { credentialsIn, type KeptSecrets, type SignInDetails } from './credentials';
+import { folderName, type HeldLogo, idOfFolder, LogoFiles } from './logo-files';
 import {
   clearEnvironment,
   Environment,
@@ -57,6 +58,24 @@ export interface AccountOwner {
 /** A workspace of an account on a server. The same workspace ID under another account or server is another owner. */
 export interface WorkspaceOwner extends AccountOwner {
   readonly workspace: WorkspaceId;
+}
+
+/**
+ * The workspace logos of an account. A change is dropped once the account's data has been cleared or its server
+ * retired, as a record's write is (adr-019 decision 8).
+ */
+export interface Logos {
+  /** The workspaces the phone has a logo folder for, whether or not its image can be read. */
+  readonly workspaces: Effect.Effect<ReadonlyArray<WorkspaceId>, StorageFailure>;
+  /** Every logo the phone holds for the account. */
+  readonly held: Effect.Effect<ReadonlyMap<WorkspaceId, HeldLogo>, StorageFailure>;
+  /** Keeps a workspace's logo in place of its earlier one; none when the change was dropped. */
+  readonly set: (
+    workspace: WorkspaceId,
+    address: string,
+    image: Uint8Array,
+  ) => Effect.Effect<Option.Option<HeldLogo>, StorageFailure>;
+  readonly remove: (workspace: WorkspaceId) => Effect.Effect<void, StorageFailure>;
 }
 
 /** A sign-in on a server and its credential, read from the protected store. */
@@ -207,6 +226,8 @@ export class Environments extends Context.Service<
      * an account or workspace cleared since the stamp's generation.
      */
     readonly records: <A, I>(stamp: Stamp, schema: Schema.Codec<A, I>) => Records<A>;
+    /** The workspace logos of an account, in the life of its data that `generation` names. */
+    readonly logos: (of: AccountOwner & { readonly generation: number }) => Logos;
     /**
      * The value, unless its server is neither active nor staged by the time it arrives. Only the server is compared;
      * the sign-in and workspace comparisons of decision 14 come with sign-in.
@@ -242,6 +263,13 @@ const prefixWith = (issuedId: (id: string) => string, { environment, account }: 
   (account?.workspace === undefined ? '' : `workspace/${issuedId(account.workspace)}/`);
 
 const stampPrefix = (stamp: Location) => prefixWith((id) => id, stamp);
+
+/** Where a location's logos are: the same levels as its prefix, as folders. */
+const logoFolder = ({ environment, account }: Location) =>
+  [environment, account?.id, account?.workspace]
+    .filter((id) => id !== undefined)
+    .map(folderName)
+    .join('/');
 
 /** The prefix as a trace may hold it: `*` stands for each ID the server issued. */
 const stampLabel = (stamp: Location) => prefixWith(() => '*', stamp);
@@ -291,6 +319,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
     const credentials = credentialsIn(store, yield* SecretStore);
+    const logoFiles = yield* LogoFiles;
     const server = yield* Server;
     const lock = Semaphore.makeUnsafe(1);
     const indexRecord = records(store, Index);
@@ -348,6 +377,7 @@ export const layer = Layer.effect(
             .pipe(
               Effect.mapError(storageFailure),
               storageSpan('storage.clear', stampLabel(location)),
+              Effect.andThen(logoFiles.remove(logoFolder(location))),
             ),
         ).pipe(Effect.uninterruptible),
       );
@@ -382,12 +412,41 @@ export const layer = Layer.effect(
       yield* orPostpone(discardOrphans);
       const current = yield* Ref.get(index);
       if (current.retiring.length > 0) {
-        for (const key of current.retiring) yield* clearEnvironment(store, key);
+        for (const key of current.retiring) {
+          yield* clearEnvironment(store, key);
+          yield* logoFiles.remove(logoFolder({ environment: key }));
+        }
         yield* save({ ...current, retiring: [] });
       }
     });
 
+    // Logos of a server or an account the phone holds nothing else of, as a removal cut short between the two stores
+    // leaves, or an app that knew no logos (adr-019 decision 9). The workspace list has no say: it may be incomplete.
+    const discardStrayLogos = Effect.gen(function* () {
+      const environments = yield* logoFiles.folders('');
+      if (environments.length === 0) return;
+      const { active, pending } = yield* Ref.get(index);
+      const known = new Set([active, pending].flatMap(Option.toArray).map(({ key }) => key));
+      const keys = yield* Effect.mapError(store.keys, storageFailure);
+      for (const folder of environments) {
+        const environment = EnvironmentKey.make(idOfFolder(folder));
+        if (!known.has(environment)) {
+          yield* logoFiles.remove(folder);
+          continue;
+        }
+        for (const name of yield* logoFiles.folders(folder)) {
+          const prefix = stampPrefix({
+            environment,
+            account: { id: AccountId.make(idOfFolder(name)) },
+          });
+          if (!keys.some((key) => key.startsWith(prefix)))
+            yield* logoFiles.remove(`${folder}/${name}`);
+        }
+      }
+    });
+
     yield* orPostpone(cleanUp);
+    yield* orPostpone(discardStrayLogos);
     const startedOn = (yield* Ref.get(index)).active;
     if (Option.isSome(startedOn)) yield* server.change(startedOn.value.url);
 
@@ -411,6 +470,25 @@ export const layer = Layer.effect(
     const isActiveOrStaged = (key: EnvironmentKey, current: Index) =>
       isActive(key, current) ||
       Option.exists(current.pending, (environment) => environment.key === key);
+
+    /** Whether a stamp's data may still be written: its server is active or staged, and it was not cleared since. */
+    const isCurrent = ({ environment, account }: Stamp) =>
+      Effect.gen(function* () {
+        if (!isActiveOrStaged(environment, yield* Ref.get(index))) return false;
+        if (account === undefined) return true;
+        const generation = generationIn(yield* Ref.get(lives), environment, account);
+        return Option.contains(generation, account.generation);
+      });
+    // Under the lock, so neither a change of server nor a clear can land between the check and the write, nor while an
+    // interrupted write is still landing.
+    const ifCurrent = <A, E>(stamp: Stamp, write: Effect.Effect<A, E>) =>
+      lock.withPermits(1)(
+        Effect.uninterruptible(
+          Effect.flatMap(isCurrent(stamp), (yes) =>
+            yes ? Effect.asSome(write) : Effect.succeedNone,
+          ),
+        ),
+      );
 
     return Environments.of({
       active: Effect.map(Ref.get(index), (current) => current.active),
@@ -558,28 +636,39 @@ export const layer = Layer.effect(
           return Option.map(secret, (value): SignIn => ({ id, kind, account, secret: value }));
         }),
       records: (stamp, schema) => {
-        const { environment, account } = stamp;
-        const isCurrent = Effect.gen(function* () {
-          if (!isActiveOrStaged(environment, yield* Ref.get(index))) return false;
-          if (account === undefined) return true;
-          const generation = generationIn(yield* Ref.get(lives), environment, account);
-          return Option.contains(generation, account.generation);
-        });
-        // Under the lock, so neither a change of server nor a clear can land between the check and the write, nor
-        // while an interrupted write is still landing.
-        const ifCurrent = <E>(write: Effect.Effect<void, E>) =>
-          lock.withPermits(1)(
-            Effect.uninterruptible(Effect.flatMap(isCurrent, (yes) => (yes ? write : Effect.void))),
-          );
         const filed = KeyValueStore.prefix(store, stampPrefix(stamp));
         return records(
           {
             ...filed,
-            set: (key, value) => ifCurrent(filed.set(key, value)),
-            remove: (key) => ifCurrent(filed.remove(key)),
+            set: (key, value) => Effect.asVoid(ifCurrent(stamp, filed.set(key, value))),
+            remove: (key) => Effect.asVoid(ifCurrent(stamp, filed.remove(key))),
           },
           schema,
         );
+      },
+      logos: ({ environment, account: id, generation }) => {
+        const stamp = { environment, account: { id, generation } };
+        const folderOf = (workspace: WorkspaceId) =>
+          logoFolder({ environment, account: { id, workspace } });
+        const workspaces = Effect.map(
+          logoFiles.folders(logoFolder({ environment, account: { id } })),
+          (names) => names.map((name) => WorkspaceId.make(idOfFolder(name))),
+        );
+        return {
+          workspaces,
+          held: Effect.gen(function* () {
+            const held = new Map<WorkspaceId, HeldLogo>();
+            for (const workspace of yield* workspaces) {
+              const logo = yield* logoFiles.get(folderOf(workspace));
+              if (Option.isSome(logo)) held.set(workspace, logo.value);
+            }
+            return held;
+          }),
+          set: (workspace, address, image) =>
+            ifCurrent(stamp, logoFiles.set(folderOf(workspace), address, image)),
+          remove: (workspace) =>
+            Effect.asVoid(ifCurrent(stamp, logoFiles.remove(folderOf(workspace)))),
+        };
       },
       keepIfActiveOrStaged: (environment, value) =>
         Effect.map(Ref.get(index), (current) =>

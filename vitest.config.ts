@@ -26,7 +26,12 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
       // Effect's scheduler yields through queueMicrotask. Faked, as vi.useFakeTimers() in render-app.tsx fakes it,
       // the scheduler and the fake clock feed each other and the run exhausts its memory.
       fakeTimers: { toNotFake: ['queueMicrotask'] },
-      setupFiles: [fakerSetup, traceSetup, './test/mobile/secure-store.setup.ts'],
+      setupFiles: [
+        fakerSetup,
+        traceSetup,
+        './test/mobile/secure-store.setup.ts',
+        './test/mobile/file-system.setup.ts',
+      ],
     },
   },
 ];

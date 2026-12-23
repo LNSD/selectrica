@@ -30,9 +30,11 @@ import { ClientIdentity } from '../client/transport';
 import { readWorkspaces, WorkspaceId } from '../client/workspaces';
 import { layer as agentsLayer } from '../services/agents';
 import * as Environments from '../services/environment/environments';
+import { layerMemory as logosInMemory } from '../services/environment/logo-files';
 import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
 import { layer as liveEventsLayer } from '../services/live-events';
+import { layer as logosLayer } from '../services/logos';
 import { layer as sessionLayer } from '../services/session';
 import { signInHere } from '../services/test-sign-in';
 import { layer as choiceLayer } from '../services/workspace';
@@ -327,6 +329,7 @@ describe('a list the phone refuses to store', () => {
             agentsLayer.pipe(
               Layer.provideMerge(liveEventsLayer),
               Layer.provideMerge(choiceLayer),
+              Layer.provideMerge(logosLayer),
               Layer.provideMerge(sessionLayer),
               Layer.provideMerge(Environments.layer),
               Layer.provideMerge(appClientLayer(answer)),
@@ -342,7 +345,11 @@ describe('a list the phone refuses to store', () => {
         }).pipe(
           Effect.scoped,
           Effect.provide(
-            Layer.merge(Layer.succeed(KeyValueStore.KeyValueStore, full), secretsInMemory),
+            Layer.mergeAll(
+              Layer.succeed(KeyValueStore.KeyValueStore, full),
+              secretsInMemory,
+              logosInMemory,
+            ),
           ),
         );
 
@@ -731,7 +738,7 @@ describe('a stored record the app cannot read', () => {
           Effect.scoped(
             Layer.build(Environments.layer.pipe(Layer.provideMerge(Server.layer()))),
           ).pipe(
-            Effect.provide(secretsInMemory),
+            Effect.provide(Layer.merge(secretsInMemory, logosInMemory)),
             Effect.provideService(KeyValueStore.KeyValueStore, store),
           ),
         ),
@@ -788,7 +795,11 @@ describe('the removal of stored data', () => {
           );
           const { key } = yield* environments.stage(testServerUrl);
           yield* remove(environments, key);
-        }).pipe(Effect.scoped, Effect.provide(secretsInMemory), Effect.provide(store));
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(Layer.merge(secretsInMemory, logosInMemory)),
+          Effect.provide(store),
+        );
 
         //* When
         const { parsed, lines } = yield* recorded(clear);
@@ -820,7 +831,7 @@ describe('a write to the protected store', () => {
         });
       }).pipe(
         Effect.scoped,
-        Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
+        Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
       );
 
       //* When

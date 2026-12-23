@@ -2,7 +2,6 @@ import { useAtomSet } from '@effect/atom-react';
 import { StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import type { WorkspaceId } from '../../client/workspaces';
-import { InitialAvatar } from '../../design/avatar';
 import { DatedLine } from '../../design/dated-line';
 import { RefreshButton } from '../../design/icon-button';
 import { Message } from '../../design/message';
@@ -12,6 +11,7 @@ import { Text } from '../../design/text';
 import { type Copy, type Listed, sharedNames } from '../../services/workspace';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
 import { FailureNotice } from '../request-state/request-view';
+import { WorkspaceAvatar } from './avatar';
 import {
   loadedText,
   lostText,
@@ -68,7 +68,8 @@ export const WorkspaceRows = ({
   const shared = sharedNames(workspaces);
   return (
     <View>
-      {workspaces.map(({ id, name, slug }) => {
+      {workspaces.map((workspace) => {
+        const { id, name, slug } = workspace;
         const lines = [
           ...(shared.has(id) ? [slug] : []),
           ...(id === shownNow ? [shownNowText] : []),
@@ -79,7 +80,7 @@ export const WorkspaceRows = ({
             key={id}
             title={name}
             subtitle={lines.length === 0 ? undefined : lines.join('\n')}
-            leading={<InitialAvatar name={name} />}
+            leading={<WorkspaceAvatar workspace={workspace} />}
             selected={id === selected}
             onPress={() => onSelect(id)}
           />
