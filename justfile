@@ -121,6 +121,21 @@ check-docs *EXTRA_FLAGS:
     uvx lorecraft@{{LORECRAFT_VERSION}} check {{EXTRA_FLAGS}}
 
 
+## Delivery
+
+# Collect merged pull requests, their Multica runs and emulator leases into a snapshot: --since <time> [--until <time>] [--as-of <time>] [--out <file>]
+[group: 'delivery']
+[positional-arguments]
+delivery-collect *FLAGS:
+    @node .agents/skills/delivery-report/scripts/collect.ts "$@"
+
+# Report time, tokens, repeated checks and defects per merge from a snapshot: <file> [--json <file>] [--follow-up-hours <hours>]
+[group: 'delivery']
+[positional-arguments]
+delivery-report *FLAGS:
+    @node .agents/skills/delivery-report/scripts/report.ts "$@"
+
+
 ## Test
 
 # Complete a cumulative tier (offline, functional or acceptance). --list shows full scope, --recheck runs it fresh
