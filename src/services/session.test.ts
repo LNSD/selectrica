@@ -999,7 +999,6 @@ describe('signing out', () => {
         //* When
         const fiber = yield* Effect.forkChild(app.session.signOut);
         yield* TestClock.adjust(parameters.waitLimit);
-        yield* TestClock.adjust(parameters.waitLimit);
         const withdrawal = yield* Fiber.join(fiber);
 
         //* Then
