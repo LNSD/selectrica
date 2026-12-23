@@ -6,9 +6,11 @@ import {
   Deferred,
   Duration,
   Effect,
+  Exit,
   FiberHandle,
   Layer,
   Option,
+  PubSub,
   Random,
   Redacted,
   Ref,
@@ -17,11 +19,13 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { Socket } from 'effect/socket';
+import type { Activity, Entry } from './activity';
+import { CallRecord } from './call';
 import { Credential, RefusedCredential } from './credential';
 import { accessNotAllowedCode, accountDeletedCode, type Failure } from './failure';
 import { decideFrame, type Frame, type FrameDecision } from './live-frame';
 import { parameters } from './parameters';
-import { runOn, Server } from './server';
+import { runOn, Server, type ServerSession } from './server';
 import type { ClientServices } from './services';
 import { appMoves, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
@@ -41,11 +45,17 @@ export type LiveState =
   | { readonly state: 'stopped'; readonly reason: StopReason };
 
 /**
- * Why a connection ended, for its span and the record (decision 14): a reason that stops live updates, how the
- * connection was lost, or `closed-by-app` when the client closed it itself.
+ * What the server's last error frame says of an end (decision 20): a reason that stops live updates, or
+ * `token-refused`, which is not yet signed out. A request settles that, and its own entry in the record says so.
+ */
+type ErrorFrameReason = Exclude<StopReason, 'signed-out'> | 'token-refused';
+
+/**
+ * Why a connection ended, for its span and the record (decision 14): what the server said, how the connection was
+ * lost, or `closed-by-app` when the client closed it itself.
  */
 export type LiveEndReason =
-  | StopReason
+  | ErrorFrameReason
   | 'error-frame'
   | 'took-too-long'
   | 'no-pong'
@@ -68,12 +78,20 @@ const stopEndsOn: Readonly<Record<StopReason, ReadonlySet<StopEnd>>> = {
 
 /**
  * What the connection should do: the workspace to hold it for, the stop that keeps it closed, and whether the
- * client closed it in the background, which only a return to the foreground reopens (decision 23).
+ * client closed it in the background, which only a return to the foreground reopens (decision 23). With it, what has
+ * happened since that workspace was opened.
  */
 interface Control {
   readonly workspace: Option.Option<WorkspaceId>;
   readonly stop: Option.Option<StopReason>;
   readonly closedInBackground: boolean;
+  /** The workspace was dialled before, so the next acceptance follows a gap. */
+  readonly dialled: boolean;
+  /**
+   * The record already holds the end that began the current outage. Until a dial is accepted, the ends and requests
+   * that follow are counted on that entry, so a server that stays away cannot push the rest out (decision 14).
+   */
+  readonly outageRecorded: boolean;
 }
 
 /** A connection the server accepted, as the rest of the client may touch it. */
@@ -98,19 +116,19 @@ const notMemberFrame = 'not a member of this workspace';
 const accountDisabledFrame = 'account disabled';
 
 /**
- * Decision 20: the reason an end stops live updates, or none when it pauses and reconnects. A frame with a `code`
+ * Decision 20: what the last error frame says, or none when the end pauses and reconnects. A frame with a `code`
  * is recognised by its code before its sentence; `membership lookup failed` (since Multica v0.6.3),
  * `failed to verify account access` (since Multica v0.14.0), `auth timeout or read error` and
  * `expected auth message as first frame` (since Multica v0.1.28) reconnect like any reason the app does not know.
  */
-const classifyEnd = (lastErrorFrame: Option.Option<Frame>): Option.Option<StopReason> =>
-  Option.flatMap(lastErrorFrame, (frame): Option.Option<StopReason> => {
+const classifyEnd = (lastErrorFrame: Option.Option<Frame>): Option.Option<ErrorFrameReason> =>
+  Option.flatMap(lastErrorFrame, (frame): Option.Option<ErrorFrameReason> => {
     if (frame.code === accountDeletedCode) return Option.some('account-deleted');
     if (frame.code === accessNotAllowedCode) return Option.some('not-allowed-on-server');
     switch (frame.error) {
       case invalidTokenFrame:
       case invalidClaimsFrame:
-        return Option.some('signed-out');
+        return Option.some('token-refused');
       case notMemberFrame:
         return Option.some('not-available-in-workspace');
       case accountDisabledFrame:
@@ -144,7 +162,7 @@ export const backoffDelay = (attempt: number, jitter: number): Duration.Duration
 
 /**
  * Where frames for live updates go: every frame other than `auth_ack`, `pong` and an error frame (decision 18).
- * The data kept on the phone (SEL-42) supplies the consumer; until then frames are dropped.
+ * The app supplies the consumer; without one, frames are dropped.
  */
 export const LiveUpdates = Context.Reference<{
   readonly receive: (frame: unknown) => Effect.Effect<void>;
@@ -156,6 +174,11 @@ export class LiveConnection extends Context.Service<
     /** The state shown, or none while no workspace is open. */
     readonly shown: Effect.Effect<Option.Option<LiveState>>;
     readonly changes: Stream.Stream<Option.Option<LiveState>>;
+    /**
+     * One element each time the server accepts a connection for the open workspace after an earlier dial for it, so
+     * events may have been missed. The first dial for a newly opened workspace gives none.
+     */
+    readonly resumed: Stream.Stream<void>;
     /** The user chose a workspace, the same one included: close any connection and dial for it. */
     readonly open: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** No workspace is open: close the connection. */
@@ -388,6 +411,8 @@ export const layer = Layer.effect(
       workspace: Option.none(),
       stop: Option.none(),
       closedInBackground: false,
+      dialled: false,
+      outageRecorded: false,
     });
     const runner = yield* FiberHandle.make<void, never>();
     const pauseTimer = yield* FiberHandle.make<void, never>();
@@ -398,13 +423,35 @@ export const layer = Layer.effect(
     const backgroundAt = yield* Ref.make(0);
     const graceTimer = yield* FiberHandle.make<void, never>();
     const probing = yield* FiberHandle.make<void, never>();
+    const resumed = yield* PubSub.unbounded<void>();
+
+    const add = (activity: Activity, reason: LiveEndReason) =>
+      Effect.flatMap(DateTime.now, (at) =>
+        activity.add({ _tag: 'LiveConnectionEnded', at, reason, redials: 0, checks: 0 }),
+      );
+
+    const ended = (activity: Activity, reason: LiveEndReason) =>
+      Effect.flatMap(
+        Ref.getAndUpdate(control, (c) => ({ ...c, outageRecorded: true })),
+        ({ outageRecorded }) => (outageRecorded ? activity.countRedial : add(activity, reason)),
+      );
+
+    // A dial the app cuts short during an outage tells nothing new.
+    const closedByApp = (activity: Activity) =>
+      Effect.flatMap(Ref.get(control), ({ outageRecorded }) =>
+        outageRecorded ? Effect.void : add(activity, 'closed-by-app'),
+      );
 
     // Called only from the runner fiber, as its last step. It needs no lock: `transition` takes the lock and
     // interrupts the runner, and awaits it, before it reads or writes `control`, so the two never interleave.
     const stop = (reason: StopReason) =>
       Effect.gen(function* () {
         yield* Effect.logInfo('live updates stopped:', reason);
-        yield* Ref.update(control, (c) => ({ ...c, stop: Option.some(reason) }));
+        yield* Ref.update(control, (c) => ({
+          ...c,
+          stop: Option.some(reason),
+          outageRecorded: false,
+        }));
         yield* FiberHandle.clear(pauseTimer);
         yield* show({ state: 'stopped', reason });
       });
@@ -416,15 +463,40 @@ export const layer = Layer.effect(
       { onlyIfMissing: true },
     );
 
-    const accepted = Effect.andThen(FiberHandle.clear(pauseTimer), show({ state: 'running' }));
+    const accepted = Effect.gen(function* () {
+      yield* Ref.update(control, (c) => ({ ...c, outageRecorded: false }));
+      yield* FiberHandle.clear(pauseTimer);
+      yield* show({ state: 'running' });
+    });
 
-    const classifyingRequest = readWorkspaces.pipe(
-      Effect.provideContext(services),
-      Effect.match({
-        onSuccess: () => Option.none<StopReason>(),
-        onFailure: (error) => stopFromFailure(error.failure),
-      }),
-    );
+    // Asks why the connection keeps failing. The request is counted on the outage's entry, unless its answer stops
+    // live updates: then it is what the person needs to see, and has its own.
+    const classifyingRequest = (session: ServerSession) =>
+      Effect.gen(function* () {
+        const asked = yield* Ref.make(Option.none<Entry>());
+        return yield* readWorkspaces.pipe(
+          Effect.provideService(CallRecord, () => ({
+            add: (entry) => Ref.set(asked, Option.some(entry)),
+          })),
+          Effect.provideContext(services),
+          Effect.match({
+            onSuccess: () => Option.none<StopReason>(),
+            onFailure: (error) => stopFromFailure(error.failure),
+          }),
+          Effect.onExit((exit) =>
+            Effect.flatMap(
+              Ref.get(asked),
+              Option.match({
+                onNone: () => Effect.void,
+                onSome: (entry) =>
+                  Exit.isSuccess(exit) && Option.isSome(exit.value)
+                    ? session.activity.add(entry)
+                    : session.activity.countCheck(entry),
+              }),
+            ),
+          ),
+        );
+      });
 
     // Ends the back-off wait at once, if the client is waiting; a dial in flight is left alone (decision 21).
     const wakeNow = Effect.flatMap(Ref.get(wake), (waiting) =>
@@ -458,37 +530,43 @@ export const layer = Layer.effect(
           }
           // Dialled on the session the credential belongs to; a change of server closes the connection with it.
           const { secret, server: session } = sentUnder.value;
-          const ended = (reason: LiveEndReason) =>
-            Effect.flatMap(DateTime.now, (at) =>
-              session.activity.add({ _tag: 'LiveConnectionEnded', at, reason }),
-            );
+          const { dialled } = yield* Ref.getAndUpdate(control, (c) => ({ ...c, dialled: true }));
           const connection = connectOnce({
             url: dialUrl(session.url, workspaceId, identity),
             token: secret,
             consumer,
-            onAccepted: accepted,
+            onAccepted: dialled
+              ? Effect.andThen(accepted, PubSub.publish(resumed, undefined))
+              : accepted,
             link,
             inForeground: Ref.get(foreground),
           }).pipe(
             Effect.provideService(Socket.WebSocketConstructor, makeSocket),
-            Effect.onInterrupt(() => ended('closed-by-app')),
+            Effect.onInterrupt(() => closedByApp(session.activity)),
           );
           const end = yield* runOn(session, connection);
-          yield* ended(end.reason);
           if (end.acked) {
             attempt = 0;
             endsBeforeAck = 0;
           } else endsBeforeAck += 1;
           const reason = classifyEnd(end.lastError);
-          if (Option.isSome(reason)) {
-            if (reason.value === 'signed-out') yield* refused.signal(sentUnder);
+          if (Option.isSome(reason) && reason.value !== 'token-refused') {
+            // It comes once and says why, so it has its own entry even during an outage.
+            yield* add(session.activity, reason.value);
             return yield* stop(reason.value);
           }
+          yield* ended(session.activity, end.reason);
           if (end.redialAtOnce) continue;
           yield* dropped;
-          if (endsBeforeAck > 0 && endsBeforeAck % parameters.classifyEvery === 0) {
+          // A server that cannot look a token up, as when its database is down, refuses it in the words of an invalid
+          // one. A request gets a 503 then, so it settles whether the person is signed out (decision 20).
+          const tokenRefused = Option.isSome(reason);
+          if (
+            tokenRefused ||
+            (endsBeforeAck > 0 && endsBeforeAck % parameters.classifyEvery === 0)
+          ) {
             // The workspace list signals a refused credential itself.
-            const found = yield* classifyingRequest;
+            const found = yield* classifyingRequest(session);
             if (Option.isSome(found)) return yield* stop(found.value);
           }
           const jitter = yield* Random.nextBetween(parameters.jitter.min, parameters.jitter.max);
@@ -623,11 +701,15 @@ export const layer = Layer.effect(
     return LiveConnection.of({
       shown: SubscriptionRef.get(shown),
       changes: SubscriptionRef.changes(shown),
+      resumed: Stream.fromPubSub(resumed),
       open: (workspaceId) =>
         transition('open', (c) => ({
           ...c,
           workspace: Option.some(workspaceId),
           stop: endStop('workspace-chosen')(c.stop),
+          // Opened again for the same workspace, the next acceptance still follows a gap.
+          dialled: c.dialled && Option.contains(c.workspace, workspaceId),
+          outageRecorded: false,
         })),
       close: transition('close', (c) => ({ ...c, workspace: Option.none() })),
       signedIn: transition('signed-in', (c) => ({ ...c, stop: endStop('sign-in')(c.stop) })),

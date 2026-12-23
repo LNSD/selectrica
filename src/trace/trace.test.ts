@@ -32,6 +32,7 @@ import { layer as agentsLayer } from '../services/agents';
 import * as Environments from '../services/environment/environments';
 import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
+import { layer as liveEventsLayer } from '../services/live-events';
 import { layer as sessionLayer } from '../services/session';
 import { signInHere } from '../services/test-sign-in';
 import { layer as choiceLayer } from '../services/workspace';
@@ -324,6 +325,7 @@ describe('a list the phone refuses to store', () => {
         const load = Effect.gen(function* () {
           const services = yield* Layer.build(
             agentsLayer.pipe(
+              Layer.provideMerge(liveEventsLayer),
               Layer.provideMerge(choiceLayer),
               Layer.provideMerge(sessionLayer),
               Layer.provideMerge(Environments.layer),
@@ -533,7 +535,7 @@ describe('the live connection', () => {
           socket.receive({ error: 'invalid token' });
           socket.drop();
         }),
-      { accepted: false, end: 'signed-out' },
+      { accepted: false, end: 'token-refused' },
     ],
     [
       'the server drops after accepting it',

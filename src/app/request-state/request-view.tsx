@@ -85,28 +85,25 @@ const canTryAgain = ({ nextStep }: Failure) => nextStep === 'try-again' || nextS
 
 /**
  * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given
- * `staleTitle`, it is a failed refresh over content still shown: a warning under that title, the failure its body.
- * Given `retryingText`, the request runs again and its try again is busy with those words.
+ * `retryingText`, the request runs again and its try again is busy with those words.
  */
 export const FailureNotice = ({
   failure,
   onTryAgain,
   onSignInAgain,
-  staleTitle,
   retryingText,
 }: {
   readonly failure: Failure;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
-  readonly staleTitle?: string;
   readonly retryingText?: string | undefined;
 }) => {
   const { what, next } = failureMessage(failure);
   return (
     <Message
-      kind={staleTitle === undefined ? 'error' : 'warning'}
-      title={staleTitle ?? what}
-      body={staleTitle === undefined ? next : `${what} ${next}`}
+      kind="error"
+      title={what}
+      body={next}
       actions={
         canTryAgain(failure) ? (
           <Action label={tryAgainLabel} onPress={onTryAgain} busyText={retryingText} />

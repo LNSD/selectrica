@@ -53,7 +53,7 @@ const endOf = (exit: Exit.Exit<unknown, unknown>, context: RequestContext) => {
  * reply's body may still be to read, and only the request knows why it was cut short.
  */
 export const recordRequest = <A, E, R>(
-  activity: Activity,
+  record: Pick<Activity, 'add'>,
   name: RequestName,
   context: RequestContext,
   request: (noteTries: NoteTries) => Effect.Effect<A, E, R>,
@@ -107,7 +107,7 @@ export const recordRequest = <A, E, R>(
         Effect.gen(function* () {
           const end = yield* endOf(exit, context);
           yield* endRunning(end);
-          yield* activity.add({
+          yield* record.add({
             _tag: 'Request',
             name,
             ...times,

@@ -44,10 +44,17 @@ List every agent once. Show working, idle, blocked, failed
 
 ### Refresh and recover
 
-Show the last successful workspace list and each workspace's agents immediately with their load times.
-Refresh in the background on start and after an extended absence. Offer pull-to-refresh and a visible
-alternative. Keep the list readable while loading. On failure mark it stale, explain what happened
-and offer the next useful action. A successful refresh replaces the copy and clears the warning.
+Show the last successful workspace list and each workspace's agents immediately, and refresh them in the
+background on start and after an extended absence. Offer pull-to-refresh on both.
+
+The open Agents screen updates live: a run that starts or ends, an agent added or archived and a machine
+that goes offline or returns show within seconds, in place, with no date and no refresh button. When the
+list stops being current, because live updates dropped or are not available or a reload failed, show when
+it loaded and one visible action to try again. A drop that recovers within a few seconds shows nothing.
+
+The workspace list shows its load time and a visible refresh. On failure mark it stale, explain what
+happened and offer the next useful action. A successful refresh replaces a copy and clears its warning.
+Keep both lists readable while loading.
 Without a copy, distinguish loading, nothing loaded yet, a failed load and a genuinely empty result.
 
 Switch offline from the saved list. Never flash the previous workspace's agents. Recheck membership
@@ -87,7 +94,7 @@ with a stated reason.
 
 ### What can wait
 
-This release is read-only. Manual and foreground refresh cover the check-in, so leave live connections,
+This release is read-only. Only the open Agents screen updates live. Leave live updates elsewhere,
 live indicators, editing agents and managing multiple active servers for later.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the

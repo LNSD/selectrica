@@ -4,6 +4,7 @@ import {
   Context,
   Duration,
   Effect,
+  Fiber,
   Layer,
   Option,
   Random,
@@ -52,6 +53,9 @@ const jitterAt = (end: 'low' | 'high') =>
   });
 
 type StoredToken = Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
+
+/** The server refusing the credential, as it answers a request sent under one it does not accept. */
+const refusing: Answer = () => json(401, { error: 'invalid token' });
 
 /** The live connection over fake sockets, with a test server answering the classifying request. */
 const setup = (
@@ -258,7 +262,7 @@ describe('the live connection', () => {
     for (const [name, frame, reason] of stops) {
       it.effect(`${name}: stopped, and no reconnect`, () =>
         Effect.gen(function* () {
-          const t = yield* setup();
+          const t = yield* setup(reason === 'signed-out' ? refusing : undefined);
           yield* t.dial();
           yield* t.endWith(frame);
           expect(yield* t.state).toEqual(stopped(reason));
@@ -310,10 +314,13 @@ describe('the live connection', () => {
 
       //* When
       yield* t.endWith({ error: 'a sentence of the server' });
-      yield* nextDial(t);
-      t.sockets.last().drop();
-      yield* nextDial(t);
-      yield* t.live.close;
+      for (const end of [t.endWith(), t.live.close]) {
+        yield* nextDial(t);
+        t.sockets.last().open();
+        yield* settle;
+        yield* t.accept;
+        yield* end;
+      }
 
       //* Then
       const { activity } = yield* t.server.current;
@@ -326,6 +333,140 @@ describe('the live connection', () => {
       expect(JSON.stringify(entries)).not.toContain('a sentence of the server');
     }).pipe(jitterAt('low'), Effect.scoped),
   );
+
+  describe('the record of an outage (decision 14)', () => {
+    const recordOf = (t: Effect.Success<ReturnType<typeof setup>>) =>
+      Effect.flatMap(t.server.current, ({ activity }) => activity.entries);
+
+    it.effect(
+      'keeps the request that first failed while the server is away for thirty minutes',
+      () =>
+        Effect.gen(function* () {
+          //* Given
+          let away = false;
+          const t = yield* setup((request) => (away ? transportFailure(request) : json(200, [])));
+          yield* t.dial();
+          yield* t.accept;
+          away = true;
+          const failing = yield* Effect.forkChild(
+            Effect.exit(readWorkspaces.pipe(Effect.provide(t.context))),
+          );
+          // Its repeats run out before the first ping is due.
+          yield* advance(Duration.seconds(10));
+          yield* Fiber.join(failing);
+
+          //* When
+          yield* t.endWith();
+          const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.minutes(30));
+          while ((yield* Clock.currentTimeMillis) < until) {
+            const before = t.sockets.all.length;
+            while (t.sockets.all.length === before) yield* advance(Duration.seconds(1));
+            t.sockets.last().drop();
+            yield* settle;
+          }
+
+          //* Then
+          const dials = t.sockets.all.length - 1;
+          // The last check's repeats run out.
+          yield* advance(Duration.seconds(10));
+          expect(dials).toBeGreaterThan(50);
+          expect(yield* recordOf(t)).toMatchObject([
+            {
+              _tag: 'LiveConnectionEnded',
+              reason: 'closed',
+              redials: dials,
+              checks: Math.floor(dials / parameters.classifyEvery),
+            },
+            { _tag: 'Request', name: 'load workspaces', end: 'unreachable' },
+          ]);
+        }).pipe(jitterAt('high'), Effect.scoped),
+    );
+
+    it.effect('starts a new entry once a dial was accepted in between', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* setup();
+        yield* t.dial();
+        yield* t.accept;
+        yield* t.endWith();
+        yield* nextDial(t);
+        t.sockets.last().drop();
+        yield* nextDial(t);
+        t.sockets.last().open();
+        yield* settle;
+        yield* t.accept;
+
+        //* When
+        yield* t.endWith();
+
+        //* Then
+        expect(yield* recordOf(t)).toMatchObject([{ redials: 0 }, { redials: 1 }]);
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
+
+    it.effect('belongs to one workspace: another one starts its own, with no gap to make up', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* setup();
+        let resumed = 0;
+        yield* Effect.forkScoped(
+          Stream.runForEach(t.live.resumed, () => Effect.sync(() => (resumed += 1))),
+        );
+        yield* t.dial('ws-1');
+        yield* t.accept;
+        yield* t.endWith();
+
+        //* When
+        yield* t.dial('ws-2');
+        yield* t.endWith();
+        yield* t.dial('ws-3');
+        yield* t.accept;
+
+        //* Then
+        expect(yield* recordOf(t)).toMatchObject([{ redials: 0 }, { redials: 0 }]);
+        expect(resumed).toBe(0);
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
+
+    it.effect('shows the refused request that signed the person out, not only a count', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* setup(refusing);
+        yield* t.dial();
+
+        //* When
+        yield* t.endWith({ error: 'invalid token' });
+
+        //* Then
+        expect(yield* recordOf(t)).toMatchObject([
+          { _tag: 'Request', end: 'signed-out' },
+          { _tag: 'LiveConnectionEnded', reason: 'token-refused', checks: 0 },
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('shows why live updates stopped when a redial is told', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* setup();
+        yield* t.dial();
+        yield* t.accept;
+        yield* t.endWith();
+        yield* nextDial(t);
+        t.sockets.last().open();
+        yield* settle;
+
+        //* When
+        yield* t.endWith({ error: 'not a member of this workspace' });
+
+        //* Then
+        expect(yield* recordOf(t)).toMatchObject([
+          { reason: 'not-available-in-workspace' },
+          { reason: 'closed', redials: 0 },
+        ]);
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
+  });
 
   describe('what ends each stop', () => {
     const events = ['sign-in', 'same workspace', 'other workspace', 'server change'] as const;
@@ -351,7 +492,7 @@ describe('the live connection', () => {
         const ends = endsOn.includes(event);
         it.effect(`${reason}: ${event} ${ends ? 'ends it' : 'does not end it'}`, () =>
           Effect.gen(function* () {
-            const t = yield* setup();
+            const t = yield* setup(reason === 'signed-out' ? refusing : undefined);
             yield* t.dial('ws-1');
             yield* t.endWith(frame);
             if (event === 'sign-in') yield* t.live.signedIn;
@@ -382,7 +523,7 @@ describe('the live connection', () => {
     'a refused credential: stopped, one signal, no attempt until signing in again (SC-009)',
     () =>
       Effect.gen(function* () {
-        const t = yield* setup();
+        const t = yield* setup(refusing);
         yield* t.dial();
         yield* t.endWith({ error: 'invalid token' });
         expect(yield* t.state).toEqual(stopped('signed-out'));
@@ -397,6 +538,26 @@ describe('the live connection', () => {
         expect(t.sockets.all.length).toBe(2);
         expect(new URL(t.sockets.last().url).searchParams.get('workspace_id')).toBe('ws-2');
       }).pipe(Effect.scoped),
+  );
+
+  it.effect('a token refused only because the server cannot look it up signs nobody out', () =>
+    Effect.gen(function* () {
+      const t = yield* setup(() => json(503, {}));
+      yield* t.dial();
+      yield* t.accept;
+      yield* t.endWith();
+      yield* nextDial(t);
+      t.sockets.last().open();
+      yield* settle;
+      yield* t.endWith({ error: 'invalid token' });
+      yield* nextDial(t);
+      expect(t.sockets.all.length).toBe(3);
+      expect(yield* t.refusals).toBe(0);
+      t.sockets.last().open();
+      yield* settle;
+      yield* t.accept;
+      expect(yield* t.state).toEqual({ state: 'running' });
+    }).pipe(jitterAt('high'), Effect.scoped),
   );
 
   it.effect(
@@ -655,7 +816,8 @@ describe('the live connection', () => {
   it.effect('applies a batch that mixes protocol frames and live updates in order', () =>
     Effect.gen(function* () {
       //* Given
-      const t = yield* setup();
+      // A request refuses the token too, which is what makes `invalid token` sign the person out.
+      const t = yield* setup(refusing);
       yield* t.dial();
       const socket = t.sockets.last();
 
@@ -1008,7 +1170,7 @@ describe('the live connection', () => {
 
     it.effect('while stopped, neither a return nor a network change dials (SC-010)', () =>
       Effect.gen(function* () {
-        const t = yield* setup();
+        const t = yield* setup(refusing);
         yield* t.dial();
         yield* t.endWith({ error: 'invalid token' });
         yield* t.signals.app('background');

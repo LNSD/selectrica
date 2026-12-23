@@ -33,9 +33,11 @@ describe('the app’s record', () => {
         const services = yield* Layer.build(
           appServices(client, KeyValueStore.layerMemory, secretsInMemory),
         );
-        yield* Effect.promise(() => vi.waitFor(() => expect(phone.network.size).toBe(1)));
+        yield* Effect.promise(() => vi.waitFor(() => expect(phone.network.size).toBe(2)));
 
         for (const tell of phone.network) {
+          tell({ type: 'WIFI', isInternetReachable: true });
+          // Android says the same again every few seconds: no change.
           tell({ type: 'WIFI', isInternetReachable: true });
           tell({ type: 'NONE', isInternetReachable: false });
           tell({});

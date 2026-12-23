@@ -131,7 +131,6 @@ describe('a start, signed in', () => {
     offline();
     await restart();
     expect(await bar('Beta')).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
     expect(screen.queryByText('Choose a workspace')).not.toBeOnTheScreen();
   });
 

@@ -352,8 +352,6 @@ describe('the phone’s events', () => {
       const kept = yield* Effect.gen(function* () {
         yield* settle;
         yield* signals.network({ type: 'cellular', online: Option.some(false) });
-        // The phone says the same again: no change.
-        yield* signals.network({ type: 'cellular', online: Option.some(false) });
         yield* signals.network({ type: 'cellular', online: Option.some(true) });
         yield* settle;
         yield* signals.app('background');

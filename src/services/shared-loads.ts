@@ -6,17 +6,21 @@ import { Effect, Fiber, FiberMap, Option } from 'effect';
  */
 export const makeSharedLoads = Effect.gen(function* () {
   const running = yield* FiberMap.make<string, void, never>();
+  /** The load running for `key`, if any. */
+  const runningLoad = (key: string): Effect.Effect<Option.Option<Fiber.Fiber<void>>> =>
+    FiberMap.get(running, key);
   /** Starts `load` for `key` and returns it, or returns the load already running for that key. */
-  return (key: string, load: Effect.Effect<void>): Effect.Effect<Fiber.Fiber<void>> =>
+  const shareLoad = (key: string, load: Effect.Effect<void>): Effect.Effect<Fiber.Fiber<void>> =>
     Effect.uninterruptible(
       Effect.flatMap(
-        FiberMap.get(running, key),
+        runningLoad(key),
         Option.match({
           onSome: (fiber) => Effect.succeed(fiber),
           onNone: () => FiberMap.run(running, key, load),
         }),
       ),
     );
+  return { runningLoad, shareLoad };
 });
 
 /** Starts a load, or finds the one running, and waits for its end; returns at once when none can start. */

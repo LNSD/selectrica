@@ -6,6 +6,7 @@ import {
   Fiber,
   Layer,
   Option,
+  PubSub,
   Schema,
   Semaphore,
   Stream,
@@ -81,6 +82,8 @@ export class WorkspaceChoice extends Context.Service<
     readonly refresh: Effect.Effect<void>;
     /** Chooses a workspace of the shown list and remembers it on this phone, online or offline. */
     readonly choose: (id: WorkspaceId) => Effect.Effect<void>;
+    /** One element each time the person chooses the workspace already chosen, which asks for live updates again. */
+    readonly choseSame: Stream.Stream<void>;
     /** The person dismissed the notice of a lost workspace; it is named once. */
     readonly dismissLost: Effect.Effect<void>;
   }
@@ -107,7 +110,7 @@ const ownerOf = (session: SessionView): Option.Option<AccountOwner> => {
 const ownerKey = ({ environment, account, generation }: Owner) =>
   `${environment}/${account}/${generation}`;
 
-const sameOwner = (a: Option.Option<Owner>, b: Option.Option<Owner>) =>
+export const sameOwner = (a: Option.Option<Owner>, b: Option.Option<Owner>) =>
   Option.isSome(a) && Option.isSome(b)
     ? ownerKey(a.value) === ownerKey(b.value)
     : Option.isNone(a) && Option.isNone(b);
@@ -205,7 +208,8 @@ export const layer = Layer.effect(
     const scope = yield* Effect.scope;
 
     const view = yield* SubscriptionRef.make<WorkspaceView>({ status: 'none' });
-    const shareLoad = yield* makeSharedLoads;
+    const { shareLoad } = yield* makeSharedLoads;
+    const choseSame = yield* PubSub.unbounded<void>();
     // One save at a time, each of what is shown when its turn comes, so an older save never lands over a newer choice.
     const saving = yield* Semaphore.make(1);
 
@@ -388,24 +392,30 @@ export const layer = Layer.effect(
       refresh: joinLoad(startLoad),
       choose: (id) =>
         Effect.gen(function* () {
-          const of = yield* SubscriptionRef.modify(
+          const chose = yield* SubscriptionRef.modify(
             view,
-            (shown): [Option.Option<Owner>, WorkspaceView] => {
+            (shown): [Option.Option<{ of: Owner; same: boolean }>, WorkspaceView] => {
               if (shown.status !== 'ready' || Option.isNone(shown.snapshot))
                 return [Option.none(), shown];
-              const { copy } = shown.snapshot.value;
+              const { copy, chosen: before } = shown.snapshot.value;
               const chosen = find(copy.workspaces, id);
-              return Option.isNone(chosen)
-                ? [Option.none(), shown]
-                : [Option.some(shown.owner), { ...shown, snapshot: Option.some({ copy, chosen }) }];
+              if (Option.isNone(chosen)) return [Option.none(), shown];
+              const same = Option.exists(before, (chosen) => chosen.id === id);
+              return [
+                Option.some({ of: shown.owner, same }),
+                { ...shown, snapshot: Option.some({ copy, chosen }) },
+              ];
             },
           );
-          if (Option.isNone(of)) return;
+          if (Option.isNone(chose)) return;
+          const { of, same } = chose.value;
+          if (same) yield* PubSub.publish(choseSame, undefined);
           // The choice shows at once and is saved in the service's scope, since the switcher closes on the same tap. If
           // saving fails, only a restart forgets it and opens on the stored one.
-          const saved = yield* Effect.forkIn(Effect.ignore(save(of.value, saveChoice)), scope);
+          const saved = yield* Effect.forkIn(Effect.ignore(save(of, saveChoice)), scope);
           yield* Effect.interruptible(Fiber.await(saved));
         }).pipe(Effect.uninterruptible),
+      choseSame: Stream.fromPubSub(choseSame),
       dismissLost: SubscriptionRef.update(view, (shown) =>
         shown.status === 'ready' ? { ...shown, lost: Option.none() } : shown,
       ),

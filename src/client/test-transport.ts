@@ -5,10 +5,12 @@ import {
   type HttpClientRequest,
   HttpClientResponse,
 } from 'effect/http';
+import type { Socket } from 'effect/socket';
 import { Credential, type CredentialUnavailable, RefusedCredential } from './credential';
 import * as NoRedirect from './no-redirect';
 import * as Server from './server';
 import { noSignals } from './test-signals';
+import { fakeSockets } from './test-socket';
 import { ClientIdentity, transport } from './transport';
 
 /** Answers a request with a web `Response`, or fails it as the transport would. */
@@ -141,18 +143,28 @@ export const clientServices = (
 
 /**
  * What the app's runtime is built over, as `appServices` takes it, over the given answer: the real transport, server
- * and no-redirect client, and device signals that never fire. The credential comes from the
- * app's own session, as in the app.
+ * and no-redirect client, device signals that never fire, and sockets that never open unless the test supplies its
+ * own. The credential comes from the app's own session, as in the app.
  */
 export const appClientLayer = (
   answer: Answer,
-  { url = testServerUrl, os = 'android' }: ClientLayerOptions = {},
+  {
+    url = testServerUrl,
+    os = 'android',
+    sockets = fakeSockets().layer,
+  }: ClientLayerOptions & { readonly sockets?: Layer.Layer<Socket.WebSocketConstructor> } = {},
 ) => {
-  const wired = transport.pipe(
-    Layer.provide(answering(answer)),
-    Layer.provide(Layer.succeed(ClientIdentity, { version: '1.2.3', os })),
+  const identity = Layer.succeed(ClientIdentity, { version: '1.2.3', os });
+  const wired = transport.pipe(Layer.provide(answering(answer)), Layer.provide(identity));
+  return Layer.mergeAll(
+    wired,
+    NoRedirect.over(wired),
+    Server.layer(url),
+    noSignals,
+    identity,
+    sockets,
+    recording,
   );
-  return Layer.mergeAll(wired, NoRedirect.over(wired), Server.layer(url), noSignals, recording);
 };
 
 /** The client's services over the given answer, with no network. */

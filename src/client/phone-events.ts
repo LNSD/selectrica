@@ -1,4 +1,4 @@
-import { DateTime, Effect, Equal, Layer, Stream } from 'effect';
+import { DateTime, Effect, Layer, Stream } from 'effect';
 import { Server } from './server';
 import { appMoves, DeviceSignals } from './signals';
 
@@ -8,8 +8,6 @@ export const layer = Layer.effectDiscard(
     const server = yield* Server;
     const signals = yield* DeviceSignals;
     yield* signals.networkChanges.pipe(
-      // The phone may report one state several times; only a change is worth a place in the list.
-      Stream.changesWith((a, b) => a.type === b.type && Equal.equals(a.online, b.online)),
       Stream.runForEach(({ type, online }) =>
         Effect.gen(function* () {
           const { activity } = yield* server.current;
