@@ -1,5 +1,6 @@
 import { Data, Effect, Option, Schema } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
+import { recordRejection } from '../../client/evidence';
 
 /**
  * The phone's own name for a server, generated on the phone and never derived from its address (adr-014 decision
@@ -28,7 +29,10 @@ export interface Records<A> {
   readonly remove: (key: string) => Effect.Effect<void, StorageFailure>;
 }
 
-/** A span for one read or write of app storage, naming the key and never the value. */
+/**
+ * A span for one read or write of app storage, naming the key and never the value. The key is recorded as given, so
+ * it must hold no ID a server issued.
+ */
 export const storageSpan = (name: string, key: string) =>
   Effect.withSpan(name, { attributes: { 'storage.key': key } });
 
@@ -54,7 +58,7 @@ export const records = <A, I>(
       Effect.gen(function* () {
         const raw = yield* store.get(key);
         if (raw === undefined) return Option.none();
-        const decoded = yield* Effect.option(decode(raw));
+        const decoded = yield* Effect.option(Effect.tapError(decode(raw), recordRejection));
         if (Option.isNone(decoded)) {
           yield* Effect.logWarning('unreadable record set aside');
           yield* store.set(unreadable(key), raw);

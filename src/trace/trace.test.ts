@@ -15,6 +15,7 @@ import { noSignals } from '../client/test-signals';
 import { type FakeSocket, fakeSockets } from '../client/test-socket';
 import {
   type Answer,
+  appClientLayer,
   clientLayer,
   fixedCredential,
   json,
@@ -22,10 +23,15 @@ import {
   testToken,
   transportFailure,
 } from '../client/test-transport';
+import { deleteToken } from '../client/tokens';
 import { ClientIdentity } from '../client/transport';
+import { readWorkspaces, WorkspaceId } from '../client/workspaces';
+import { layer as agentsLayer } from '../services/agents';
 import * as Environments from '../services/environment/environments';
 import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
+import { Session, layer as sessionLayer } from '../services/session';
+import { layer as choiceLayer } from '../services/workspace';
 import { layer, writeTo } from './trace';
 
 // Collects what the app records while `effect` runs, with the app's recording layer, then gives the records back as parsed objects and raw lines.
@@ -116,6 +122,254 @@ describe('a client call', () => {
         expect(everything).not.toContain(secret);
     }),
   );
+});
+
+describe('a reply the app cannot fully read', () => {
+  const marker = 'private_marker_7d2c';
+
+  it.effect('names where it differs from what is expected, never what it held', () =>
+    Effect.gen(function* () {
+      //* Given
+      const reply = { token: 7, user: { id: marker, name: { [marker]: marker } } };
+      const call = verifyCode('person@example.test', '731904').pipe(
+        Effect.provide(clientLayer(() => json(200, reply))),
+      );
+
+      //* When
+      const { parsed, lines } = yield* recorded(call);
+
+      //* Then
+      expect(parsed.find(({ name }) => name === 'client POST /auth/verify-code')).toMatchObject({
+        outcome: 'failed',
+        failure: 'unreadable',
+        attributes: {
+          rejection: 'SchemaError',
+          'rejection.places': '$.token:InvalidType $.user.name:InvalidType $.user.email:MissingKey',
+          'rejection.count': 3,
+        },
+      });
+      expect(lines.join('\n')).not.toContain(marker);
+    }),
+  );
+
+  it.effect('is told apart from one that is not JSON, whose text is not recorded', () =>
+    Effect.gen(function* () {
+      //* Given
+      const call = readWorkspaces.pipe(
+        Effect.provide(clientLayer(() => new Response(`<p>${marker}</p>`, { status: 200 }))),
+      );
+
+      //* When
+      const { parsed, lines } = yield* recorded(call);
+
+      //* Then
+      expect(parsed.find(({ name }) => name === 'client GET /api/workspaces')).toMatchObject({
+        outcome: 'failed',
+        failure: 'unreadable',
+        attributes: { rejection: 'DecodeError' },
+      });
+      expect(lines.join('\n')).not.toContain(marker);
+    }),
+  );
+
+  it.effect('names five places at most and counts them all', () =>
+    Effect.gen(function* () {
+      //* Given
+      const call = read(
+        'load workspaces',
+        HttpClientRequest.get('/api/thing'),
+        Schema.Array(Thing),
+      ).pipe(
+        Effect.provide(
+          clientLayer(() =>
+            json(
+              200,
+              Array.from({ length: 8 }, () => ({})),
+            ),
+          ),
+        ),
+      );
+
+      //* When
+      const { parsed } = yield* recorded(call);
+
+      //* Then
+      expect(parsed.find(({ name }) => name === 'client GET /api/thing')).toMatchObject({
+        attributes: {
+          'rejection.places': [0, 1, 2, 3, 4].map((i) => `$.${i}.name:MissingKey`).join(' '),
+          'rejection.count': 8,
+        },
+      });
+    }),
+  );
+
+  it.effect('is an ok list that counts the entries it left out', () =>
+    Effect.gen(function* () {
+      //* Given
+      const readable = { id: marker, name: marker, slug: marker };
+      const call = readWorkspaces.pipe(
+        Effect.provide(clientLayer(() => json(200, [readable, { id: marker }, marker]))),
+      );
+
+      //* When
+      const { parsed, lines } = yield* recorded(call);
+
+      //* Then
+      expect(parsed.find(({ name }) => name === 'client GET /api/workspaces')).toMatchObject({
+        outcome: 'ok',
+        attributes: { 'client.entries': 3, 'client.unreadable-entries': 2 },
+      });
+      expect(lines.join('\n')).not.toContain(marker);
+    }),
+  );
+});
+
+describe('a call the user stops', () => {
+  it.effect('is interrupted, with no failure and no log', () =>
+    Effect.gen(function* () {
+      //* Given
+      const sent = yield* Deferred.make<void>();
+      const answer = () => Effect.andThen(Deferred.succeed(sent, undefined), Effect.never);
+      const running = yield* Effect.forkChild(
+        recorded(
+          Effect.gen(function* () {
+            const call = yield* Effect.forkChild(readWorkspaces);
+            yield* Deferred.await(sent);
+            yield* Fiber.interrupt(call);
+          }).pipe(Effect.provide(clientLayer(answer))),
+        ),
+      );
+
+      //* When
+      const { parsed } = yield* Fiber.join(running);
+
+      //* Then
+      const call = parsed.find(({ name }) => name === 'client GET /api/workspaces');
+      expect(call).toMatchObject({ outcome: 'interrupted' });
+      expect(call?.attributes).not.toHaveProperty('rejection');
+      expect(parsed.filter((record) => record.type === 'log' || 'failure' in record)).toEqual([]);
+    }),
+  );
+});
+
+describe('a request naming something by its ID', () => {
+  it.effect('records its route, without the ID or the address of the server', () =>
+    Effect.gen(function* () {
+      //* Given
+      const id = 'token_id_marker_4b8e';
+      const call = deleteToken(Redacted.make(testToken), id).pipe(
+        Effect.provide(clientLayer(() => new Response(null, { status: 204 }))),
+      );
+
+      //* When
+      const { parsed, lines } = yield* recorded(call);
+
+      //* Then
+      expect(parsed).toContainEqual(
+        expect.objectContaining({ name: 'client DELETE /api/tokens/*', outcome: 'ok' }),
+      );
+      expect(lines.join('\n')).not.toContain(id);
+      expect(lines.join('\n')).not.toContain(new URL(testServerUrl).host);
+    }),
+  );
+});
+
+describe('a list the phone refuses to store', () => {
+  const account = {
+    id: AccountId.make('account_marker_9f3a'),
+    name: 'name_marker_1c5d',
+    email: 'email_marker_8e2f@example.test',
+  };
+  const id = 'workspace_marker_6a4b';
+  const agent = {
+    id: 'agent_marker_7b1e',
+    name: 'agent_marker',
+    status: 'idle',
+    runtime_bound: true,
+  };
+  // The one workspace is chosen at once, so its agents load too.
+  const answer: Answer = (request) =>
+    json(200, request.url.endsWith('/api/agents') ? [agent] : [{ id, name: id, slug: id }]);
+
+  const lists: ReadonlyArray<[string, string, string]> = [
+    ['workspaces', 'workspace list not stored', 'workspaces.store'],
+    ['agents', 'agent list not stored', 'agents.store'],
+  ];
+
+  for (const [refusedKey, message, operation] of lists) {
+    it.live(`leaves a log naming ${operation} and the failure, never whose list it was`, () =>
+      Effect.gen(function* () {
+        //* Given
+        const refused = yield* Deferred.make<void>();
+        const memory = yield* KeyValueStore.KeyValueStore;
+        const full = KeyValueStore.make({
+          ...memory,
+          set: (key, value) =>
+            key.endsWith(`/${refusedKey}`)
+              ? Effect.andThen(
+                  Deferred.succeed(refused, undefined),
+                  Effect.fail(
+                    new KeyValueStore.KeyValueStoreError({
+                      method: 'set',
+                      message: `no room for ${String(value)}`,
+                      cause: new Error(String(value)),
+                    }),
+                  ),
+                )
+              : memory.set(key, value),
+        });
+        const load = Effect.gen(function* () {
+          const services = yield* Layer.build(
+            agentsLayer.pipe(
+              Layer.provideMerge(choiceLayer),
+              Layer.provideMerge(sessionLayer),
+              Layer.provideMerge(Environments.layer),
+              Layer.provideMerge(appClientLayer(answer)),
+            ),
+          );
+          const environments = Context.get(services, Environments.Environments);
+          yield* environments.stage(testServerUrl);
+          yield* environments.commit;
+          const session = Context.get(services, Session);
+          yield* session.complete(Redacted.make('mul_secret_marker_2d7c'), 'token', account);
+          yield* Deferred.await(refused);
+          // The refused write fails right after it says so: lets the fiber that logs it run on.
+          for (let i = 0; i < 50; i++) yield* Effect.yieldNow;
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            Layer.merge(Layer.succeed(KeyValueStore.KeyValueStore, full), secretsInMemory),
+          ),
+        );
+
+        //* When
+        const { parsed, lines } = yield* recorded(load);
+
+        //* Then
+        expect(parsed).toContainEqual(
+          expect.objectContaining({
+            type: 'log',
+            level: 'Error',
+            message,
+            outcome: 'failed',
+            failure: 'StorageFailure',
+            cause: 'KeyValueStoreError',
+            attributes: { operation },
+          }),
+        );
+        expect(parsed).toContainEqual(
+          expect.objectContaining({
+            type: 'span',
+            name: 'storage.set',
+            outcome: 'failed',
+            failure: 'StorageFailure',
+            attributes: { 'storage.key': refusedKey },
+          }),
+        );
+        expect(lines.join('\n')).not.toContain('_marker');
+      }).pipe(Effect.provide(KeyValueStore.layerMemory)),
+    );
+  }
 });
 
 describe('a session renewal', () => {
@@ -419,6 +673,94 @@ describe('a read of phone storage', () => {
   );
 });
 
+describe('a stored record the app cannot read', () => {
+  const marker = 'stored_marker_5e1b';
+  const stored = (value: unknown) => JSON.stringify({ version: 1, value });
+  const Kept = Schema.Struct({
+    counts: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
+    last: Schema.optionalKey(Schema.NullOr(Thing)),
+  });
+  const damages: ReadonlyArray<[string, string, string]> = [
+    ['that is not JSON names the whole record', `${marker} is not JSON`, '$:InvalidValue'],
+    [
+      'names the place without a key the schema does not declare',
+      stored({ counts: { [marker]: marker } }),
+      '$.value.counts.*:InvalidType',
+    ],
+    [
+      'names a field inside a value that may be null',
+      stored({ last: { name: { [marker]: marker } } }),
+      '$.value.last.name:InvalidType',
+    ],
+  ];
+
+  for (const [name, raw, place] of damages) {
+    it.effect(name, () =>
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        yield* store.set('kept', raw);
+
+        //* When
+        const { parsed, lines } = yield* recorded(records(store, Kept).get('kept'));
+
+        //* Then
+        const attributes = parsed.find((record) => record.name === 'storage.get')?.attributes;
+        expect(attributes).toMatchObject({ 'storage.found': false, rejection: 'SchemaError' });
+        expect(attributes).toHaveProperty(['rejection.places'], expect.stringContaining(place));
+        expect(lines.join('\n')).not.toContain(marker);
+      }).pipe(Effect.provide(KeyValueStore.layerMemory)),
+    );
+  }
+});
+
+describe('the removal of stored data', () => {
+  const account = AccountId.make('account_marker_3c9d');
+  const workspace = WorkspaceId.make('workspace_marker_8f2a');
+  type Removal = (
+    environments: Environments.Environments['Service'],
+    environment: Environments.AccountOwner['environment'],
+  ) => Effect.Effect<void, unknown>;
+  const removals: ReadonlyArray<[string, Removal, RegExp]> = [
+    [
+      'an account',
+      (environments, environment) => environments.clearAccount({ environment, account }),
+      /^environment\/[^/*]+\/account\/\*\/$/,
+    ],
+    [
+      'a workspace',
+      (environments, environment) =>
+        environments.clearWorkspace({ environment, account, workspace }),
+      /^environment\/[^/*]+\/account\/\*\/workspace\/\*\/$/,
+    ],
+  ];
+
+  for (const [owner, remove, label] of removals) {
+    it.effect(`of ${owner} is a span that does not say whose it was`, () =>
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* Effect.context<KeyValueStore.KeyValueStore>();
+        const clear = Effect.gen(function* () {
+          const environments = Context.get(
+            yield* Layer.build(Environments.layer.pipe(Layer.provideMerge(Server.layer()))),
+            Environments.Environments,
+          );
+          const { key } = yield* environments.stage(testServerUrl);
+          yield* remove(environments, key);
+        }).pipe(Effect.scoped, Effect.provide(secretsInMemory), Effect.provide(store));
+
+        //* When
+        const { parsed, lines } = yield* recorded(clear);
+
+        //* Then
+        const cleared = parsed.find(({ name }) => name === 'storage.clear');
+        expect(cleared?.attributes).toEqual({ 'storage.key': expect.stringMatching(label) });
+        expect(lines.join('\n')).not.toContain('_marker');
+      }).pipe(Effect.provide(KeyValueStore.layerMemory)),
+    );
+  }
+});
+
 describe('a write to the protected store', () => {
   it.effect('is a span that names neither the ID nor the secret', () =>
     Effect.gen(function* () {
@@ -473,6 +815,34 @@ describe('a server check', () => {
           attributes: { 'setup.step': 'reach', 'setup.reason': 'unreachable' },
         }),
       );
+    }),
+  );
+
+  it.effect('of a server that answers in another shape names where it differs', () =>
+    Effect.gen(function* () {
+      //* Given
+      const marker = 'config_marker_2b6f';
+      const other = check({ scheme: 'https', host: 'multica.test' }).pipe(
+        Stream.runDrain,
+        Effect.provide(
+          clientLayer(() =>
+            json(200, { server_version: { [marker]: marker }, issue_blockers_supported: marker }),
+          ),
+        ),
+      );
+
+      //* When
+      const { parsed, lines } = yield* recorded(other);
+
+      //* Then
+      expect(parsed.find(({ name }) => name === 'setup.check')).toMatchObject({
+        outcome: 'failed',
+        attributes: {
+          'setup.reason': 'not-multica',
+          'rejection.places': '$.server_version:InvalidType $.issue_blockers_supported:InvalidType',
+        },
+      });
+      expect(lines.join('\n')).not.toContain(marker);
     }),
   );
 });

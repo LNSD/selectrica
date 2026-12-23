@@ -115,7 +115,14 @@ record:
   `failure`: the kind the user was told, such as `took-too-long`, or the error's tag. `attributes` holds plain
   values only, such as `storage.key` or `http.response.status_code`. A `live.connection` that ended on its own
   is `failed`, with why in `live.end`, such as `closed`, `took-too-long` or `signed-out`.
-- A log: `type` `log`, `at`, `level`, `message`, and the `span` it was written in.
+- What was wrong with a value from outside, in the `attributes` of the span that read it: `rejection` is the error
+  behind the failure, such as `SchemaError`, `DecodeError` or `TransportError`. For a `SchemaError`,
+  `rejection.places` names up to five places as `$.user.id:MissingKey` and `rejection.count` says how many there were;
+  `*` stands for a key the schema does not declare. A list read in part is `ok`, with `client.entries` and
+  `client.unreadable-entries`.
+- A log: `type` `log`, `at`, `level`, `message`, the `span` it was written in, its `attributes`, such as
+  `operation`, and for a logged failure the `outcome` and `failure` a span has.
+- A `cause` beside `failure` is the name of the error the failure was made from.
 
 Lines are in the order operations ended, so a span follows its children. Start from the last failed span and
 follow `parent` up:
@@ -125,7 +132,7 @@ jq -c 'select(.outcome != "ok" and .outcome != null)' <evidence>/trace.jsonl
 jq -r 'select(.type == "span") | "\(.durationMs)\t\(.name)"' <evidence>/trace.jsonl | sort -rn | head
 ```
 
-No record holds a credential, an emailed code or a reply body.
+No record holds a credential, an emailed code, a reply body, a server's address or an ID the server issued.
 
 ## Report and replay a result
 

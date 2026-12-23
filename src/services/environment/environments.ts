@@ -156,10 +156,16 @@ type Index = typeof Index.Type;
 const emptyIndex: Index = { active: Option.none(), pending: Option.none(), retiring: [] };
 const indexKey = 'environments';
 
-const stampPrefix = ({ environment, account }: Stamp) =>
+// Both forms of a stamp's prefix come from here, so an ID added to one is masked in the other.
+const prefixWith = (issuedId: (id: string) => string, { environment, account }: Stamp) =>
   environmentPrefix(environment) +
-  (account === undefined ? '' : `account/${account.id}/`) +
-  (account?.workspace === undefined ? '' : `workspace/${account.workspace}/`);
+  (account === undefined ? '' : `account/${issuedId(account.id)}/`) +
+  (account?.workspace === undefined ? '' : `workspace/${issuedId(account.workspace)}/`);
+
+const stampPrefix = (stamp: Stamp) => prefixWith((id) => id, stamp);
+
+/** The prefix as a trace may hold it: `*` stands for each ID the server issued. */
+const stampLabel = (stamp: Stamp) => prefixWith(() => '*', stamp);
 
 const storageFailure = (cause: unknown) => new StorageFailure({ cause });
 
@@ -203,12 +209,10 @@ export const layer = Layer.effect(
         Effect.catch((failure) => Effect.logWarning('cleanup postponed', Cause.fail(failure))),
       );
 
-    const clear = (stamp: Stamp) => {
-      const prefix = stampPrefix(stamp);
-      return store
-        .clearPrefix(prefix)
-        .pipe(Effect.mapError(storageFailure), storageSpan('storage.clear', prefix));
-    };
+    const clear = (stamp: Stamp) =>
+      store
+        .clearPrefix(stampPrefix(stamp))
+        .pipe(Effect.mapError(storageFailure), storageSpan('storage.clear', stampLabel(stamp)));
 
     // Removes every secret no active or staged sign-in refers to.
     const discardOrphans = Effect.gen(function* () {

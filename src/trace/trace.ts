@@ -48,19 +48,39 @@ const nameOf = (error: unknown): string => {
   return error.constructor?.name ?? 'object';
 };
 
+/**
+ * A failure's name, and the name of the error it was made from when it keeps one, so a phone that refused a write and a
+ * value that could not be written stay apart under one `StorageFailure`.
+ */
+const named = (error: unknown) => ({
+  failure: nameOf(error),
+  ...(Predicate.hasProperty(error, 'cause') && error.cause !== undefined
+    ? { cause: nameOf(error.cause) }
+    : {}),
+});
+
 /** How an operation ended, and the failure kind, or the defect's class, when it did not succeed. */
 const ending = (cause: Cause.Cause<unknown>) => {
   if (Cause.hasInterruptsOnly(cause)) return { outcome: 'interrupted' };
   const error = Cause.findErrorOption(cause);
-  if (Option.isSome(error)) return { outcome: 'failed', failure: nameOf(error.value) };
-  return { outcome: 'defect', failure: nameOf(Cause.squash(cause)) };
+  if (Option.isSome(error)) return { outcome: 'failed', ...named(error.value) };
+  return { outcome: 'defect', ...named(Cause.squash(cause)) };
+};
+
+// Effect's HTTP client puts the whole address on its spans: the person's own server, and the IDs in a path. The
+// client's span around it names the route.
+const address = /^(url|server)\./;
+
+/** The attributes of a span or a log that a record may hold. */
+const attributesOf = (entries: Iterable<readonly [string, unknown]>) => {
+  const kept = [...entries].filter(([name, value]) => plain(value) && !address.test(name));
+  return kept.length > 0 ? { attributes: Object.fromEntries(kept) } : {};
 };
 
 class RecordedSpan extends Tracer.NativeSpan {
   override end(endTime: bigint, exit: Exit.Exit<unknown, unknown>): void {
     const startTime = this.status.startTime;
     super.end(endTime, exit);
-    const attributes = Object.fromEntries([...this.attributes].filter(([, value]) => plain(value)));
     write({
       type: 'span',
       name: this.name,
@@ -70,7 +90,7 @@ class RecordedSpan extends Tracer.NativeSpan {
       start: new Date(millis(startTime)).toISOString(),
       durationMs: millis(endTime - startTime),
       ...(Exit.isSuccess(exit) ? { outcome: 'ok' } : ending(exit.cause)),
-      ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+      ...attributesOf(this.attributes),
     });
   }
 }
@@ -88,6 +108,7 @@ const logger = Logger.make(({ message, logLevel, cause, date, fiber }) => {
     message: parts.join(' '),
     ...(Option.isSome(span) ? { span: span.value.spanId } : {}),
     ...(cause.reasons.length > 0 ? ending(cause) : {}),
+    ...attributesOf(Object.entries(fiber.getRef(References.CurrentLogAnnotations))),
   });
 });
 

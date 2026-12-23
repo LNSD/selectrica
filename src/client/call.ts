@@ -7,6 +7,7 @@ import {
 } from 'effect/http';
 import type { RequestName } from './activity';
 import { Credential, RefusedCredential } from './credential';
+import { recordRejection } from './evidence';
 import {
   ClientFailure,
   classify,
@@ -18,6 +19,7 @@ import {
 import { parameters } from './parameters';
 import { type NoteTries, recordRequest } from './record-request';
 import { Server } from './server';
+import { isUnreadable } from './tolerant';
 
 // Decision 8: a repeat-safe request is repeated only after these replies; never after a 429.
 const repeatedStatuses: ReadonlySet<number> = new Set([408, 500, 502, 503, 504]);
@@ -44,11 +46,27 @@ interface CallOptions {
   readonly userEntered: boolean;
 }
 
+// A list read in part succeeds, so its span says how many entries were left out. Only a reply that is itself the list
+// is counted, as every list read so far is.
+const recordEntries = (value: unknown) =>
+  Array.isArray(value)
+    ? Effect.annotateCurrentSpan({
+        'client.entries': value.length,
+        'client.unreadable-entries': value.filter(isUnreadable).length,
+      })
+    : Effect.void;
+
+// Every path of the API names its collection first. All that follows is masked, since any part of it may be an ID;
+// `client.name` still says which call it was.
+const routeOf = (path: string) => path.replace(/^(\/api\/[^/]+\/).+$/, '$1*');
+
 /** Reads a successful reply as JSON and decodes it with `schema`. */
 const decoded =
   <A>(schema: Schema.Decoder<A>) =>
   (response: HttpClientResponse.HttpClientResponse) =>
-    Effect.flatMap(response.json, Schema.decodeUnknownEffect(schema, { errors: 'all' }));
+    Effect.flatMap(response.json, Schema.decodeUnknownEffect(schema, { errors: 'all' })).pipe(
+      Effect.tap(recordEntries),
+    );
 
 /**
  * Runs a request and yields what `readReply` makes of its successful reply (adr-004 decisions 6 to 8 and 11).
@@ -94,6 +112,7 @@ const run = <A, E>(
         );
         return yield* readReply(response);
       }).pipe(
+        Effect.tapError(recordRejection),
         Effect.catch((error) =>
           Effect.flatMap(classify(error, context), (failure) =>
             Effect.fail(new ClientFailure({ failure })),
@@ -117,7 +136,7 @@ const run = <A, E>(
   }).pipe(
     // One span per call, named by what it asks for; a failed call's span carries its failure kind. The request's
     // body and headers are never recorded.
-    Effect.withSpan(`client ${request.method} ${request.url}`, {
+    Effect.withSpan(`client ${request.method} ${routeOf(request.url)}`, {
       attributes: { 'client.name': name, 'client.repeat': options.repeat },
     }),
   );
