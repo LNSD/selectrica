@@ -1,0 +1,236 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { expect, inject, type TestContext } from 'vitest';
+import app from '../../app.json' with { type: 'json' };
+
+/** Package installed by the debug journey. */
+export const appId = app.expo.android.package;
+const { serial, evidence: root } = inject('device');
+// Keep the established journey's evidence paths stable for existing consumers.
+const file = basename(expect.getState().testPath ?? 'self-hosted.test.ts', '.test.ts');
+/** Directory for this file’s screenshots and measurements. */
+export const evidence = file === 'self-hosted' ? root : join(root, file);
+mkdirSync(evidence, { recursive: true });
+
+/** Run a host command and return its standard output. */
+export const run = (command: string, args: ReadonlyArray<string>, timeout?: number) =>
+  execFileSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    timeout,
+    killSignal: 'SIGKILL',
+  });
+/** Address only the device held by this suite. */
+export const adb = (...args: ReadonlyArray<string>) => run('adb', ['-s', serial, ...args], 30_000);
+/** Run a trusted shell command on the leased device. */
+export const shell = (command: string) => adb('shell', command);
+
+/** What each step and each wait took so far, kept with a failed step's evidence. */
+const timings: Array<{ step: string; wait?: string; seconds: number; outcome: string }> = [];
+let currentStep = 'setup';
+const timed = async <A>(wait: string, body: () => Promise<A>) => {
+  const started = Date.now();
+  const entry = (outcome: string) =>
+    timings.push({ step: currentStep, wait, seconds: (Date.now() - started) / 1000, outcome });
+  try {
+    const result = await body();
+    entry('done');
+    return result;
+  } catch (error) {
+    entry('failed');
+    throw error;
+  }
+};
+
+/** UIAutomator could not read the screen: a device or tooling failure, which says nothing about the app. */
+class DeviceFailure extends Error {}
+
+/** How many times in a row a dump may fail before the step fails, and the pause between attempts. */
+const dumpAttempts = 3;
+const dumpPause = 1000;
+/** The last UIAutomator dump, or the dump command's error output; kept with a failed step's evidence. */
+let lastDump = '';
+
+/**
+ * Reads the screen's view tree. A dump that returns no tree, such as "ERROR: could not get idle state.", is retried
+ * `dumpAttempts` times, then fails the step as a device failure that names UIAutomator's own message. A tree that was
+ * read is returned whatever it holds, so a missing text stays the caller's, and the app's, result.
+ */
+export const readTree = async () => {
+  const started = Date.now();
+  let error = '';
+  for (let attempt = 1; ; attempt++) {
+    let output: string;
+    try {
+      output = run('adb', ['-s', serial, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000);
+    } catch (failure) {
+      const { stdout, stderr, message } = failure as {
+        stdout?: string;
+        stderr?: string;
+        message: string;
+      };
+      output = `${stdout ?? ''}${stderr ?? ''}` || message;
+    }
+    lastDump = output;
+    if (output.includes('<hierarchy')) return output;
+    error = output.trim() || 'no tree returned';
+    if (attempt >= dumpAttempts)
+      throw new DeviceFailure(
+        `device failure: UIAutomator could not read the screen, ${attempt} attempts in ${((Date.now() - started) / 1000).toFixed(1)}s: ${error}`,
+      );
+    await sleep(dumpPause);
+  }
+};
+
+/** Waits until the screen's view tree holds `text`. */
+export const waitForText = (text: string, timeoutMs = 60_000) =>
+  timed(`text "${text}"`, async () => {
+    const until = Date.now() + timeoutMs;
+    const escaped = xmlEscape(text);
+    while (Date.now() < until) {
+      if ((await readTree()).includes(`text="${escaped}"`)) return;
+      await sleep(500);
+    }
+    throw new Error(`"${text}" did not appear within ${timeoutMs / 1000}s`);
+  });
+
+const xmlEscape = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+/**
+ * Closes the on-screen keyboard when it is open, so a tap reaches the screen beneath it rather than a key. Back only
+ * closes the keyboard then; with no keyboard it would leave the screen, so it is sent only while one is shown.
+ */
+const hideKeyboard = async () => {
+  if (!shell('dumpsys input_method').includes('mInputShown=true')) return;
+  shell('input keyevent KEYCODE_BACK');
+  await sleep(500);
+};
+
+/** Taps the first element whose text or content description is `text`, scrolling until it is on the screen. */
+export const tap = (text: string, timeoutMs = 60_000) =>
+  timed(`tap "${text}"`, () => tapNow(text, timeoutMs));
+const tapNow = async (text: string, timeoutMs: number) => {
+  const until = Date.now() + timeoutMs;
+  await hideKeyboard();
+  const quoted = xmlEscape(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // The content description first: a field's visible label is a separate element above the box that takes input.
+  const patterns = ['content-desc', 'text'].map(
+    (attribute) =>
+      new RegExp(
+        `<node\\b[^>]*?${attribute}="${quoted}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+      ),
+  );
+  while (Date.now() < until) {
+    const tree = await readTree();
+    const match = patterns.map((pattern) => pattern.exec(tree)).find((found) => found !== null);
+    if (match) {
+      const [x1, y1, x2, y2] = match.slice(1).map(Number);
+      shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`);
+      await sleep(500);
+      return;
+    }
+    // A control can sit below the fold: scroll the screen up a little and look again.
+    shell('input swipe 540 1600 540 900 300');
+    await sleep(500);
+  }
+  throw new Error(`"${text}" could not be tapped within ${timeoutMs / 1000}s`);
+};
+
+/** Types into the focused field, after emptying it. */
+export const typeText = async (text: string) => {
+  shell('input keycombination 113 29');
+  shell('input keyevent 67');
+  // The device shell parses this argument even though the host uses execFileSync.
+  const quoted = text.replaceAll("'", "'\\''").replaceAll(' ', '%s');
+  shell(`input text '${quoted}'`);
+  await sleep(500);
+};
+
+/** Cold-launches the app where a start opens. */
+export const launch = () =>
+  shell(`am start -W -S -a android.intent.action.VIEW -d selectrica:// ${appId}`);
+
+/** Keeps the step's screen. */
+export const keep = (step: string) => {
+  writeFileSync(
+    join(evidence, `${step}.png`),
+    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+      timeout: 30_000,
+      killSignal: 'SIGKILL',
+    }),
+  );
+};
+
+/** Whatever of the device's state can still be read; a failure here must not hide the step's own failure. */
+const attempt = (read: () => string | Buffer) => {
+  try {
+    return read();
+  } catch (error) {
+    return `could not be read: ${(error as Error).message}\n`;
+  }
+};
+
+/**
+ * Keeps the first failed step's evidence: the last UIAutomator dump or the dump's error output, the screen, the
+ * app's log and the timings so far, and returns the failure's message naming where they are.
+ */
+const keepFailure = (step: string, error: unknown) => {
+  const kind = error instanceof DeviceFailure ? 'device' : 'app';
+  writeFileSync(join(evidence, 'failure-dump.xml'), lastDump);
+  writeFileSync(
+    join(evidence, 'failure-screen.png'),
+    attempt(() =>
+      execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+        timeout: 30_000,
+        killSignal: 'SIGKILL',
+      }),
+    ),
+  );
+  writeFileSync(
+    join(evidence, 'failure-logcat.txt'),
+    attempt(() => {
+      const pid = shell(`pidof ${appId} || true`).trim();
+      return pid
+        ? adb('logcat', '-d', `--pid=${pid}`)
+        : `no ${appId} process; the last lines of the log:\n${adb('logcat', '-d', '-t', '1000')}`;
+    }),
+  );
+  writeFileSync(
+    join(evidence, 'failure.json'),
+    `${JSON.stringify({ step, kind, message: (error as Error).message, timings }, null, 2)}\n`,
+  );
+  return `${(error as Error).message}\n[${kind} failure; evidence: ${evidence}]`;
+};
+
+/** The step that failed first; every step after it depends on its screen, so it is skipped. */
+let failedStep: string | undefined;
+
+/** Runs a step of the journey, unless an earlier one failed, keeping its timing and, if it fails, its evidence. */
+export const step =
+  (body: () => Promise<void>) =>
+  async ({ task, skip }: TestContext) => {
+    if (failedStep) skip(`depends on "${failedStep}", which failed`);
+    currentStep = task.name;
+    lastDump = 'no dump in this step\n';
+    try {
+      await timed('step', body);
+    } catch (error) {
+      failedStep = task.name;
+      const failure = new Error(keepFailure(task.name, error));
+      failure.stack = (error as Error).stack;
+      throw failure;
+    } finally {
+      writeFileSync(join(evidence, 'timings.json'), JSON.stringify(timings, null, 2));
+    }
+  };
+
+/** The platform's refresh gesture, a pull down from the top of the list. */
+export const pullToRefresh = () => {
+  const [width, height] = (/(\d+)x(\d+)/.exec(shell('wm size')) ?? []).slice(1).map(Number);
+  shell(
+    `input swipe ${width / 2} ${Math.round(height * 0.3)} ${width / 2} ${Math.round(height * 0.8)} 600`,
+  );
+};

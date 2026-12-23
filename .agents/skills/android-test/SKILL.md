@@ -132,3 +132,68 @@ The first failed step also leaves `failure.json` (the step, the kind, the messag
 wait so far), `failure-dump.xml` (the last UIAutomator dump, or the dump command's error output),
 `failure-screen.png` and `failure-logcat.txt` (the app's log, or the last 1000 device log lines if the app is not
 running). The log is not masked: read it before attaching any of it.
+
+## Reuse a device scenario
+
+Check the maintained journeys and the issue's attachments before writing a probe. Independently
+review and run the scenario on the requested revision. Record which checks need Android and which
+a deterministic screen or service test can settle. Distinguish one-time device validation from
+checks due on every affected revision. Keep explicit gates and real-time requirements. Reuse earlier
+observations only when the verification plan permits it.
+
+For a new scenario, put a uniquely named Vitest file directly in `test/device/`. Use the shared
+helpers instead of rebuilding a driver or starting another emulator. For example, save this as
+`test/device/token-entry.test.ts` to check the token form before entering any credentials.
+
+```ts
+import { it } from 'vitest';
+import { keep, tap, waitForText } from './screen';
+import { openSignIn, selfHosted, stepTimeout } from './self-hosted';
+
+const step = selfHosted();
+
+it(
+  'the sign-in screen shows the token field after choosing token sign-in',
+  step(async ({ serverAddress }) => {
+    //* Given
+    await openSignIn(serverAddress);
+
+    //* When
+    await tap('Use a personal access token instead');
+
+    //* Then
+    await waitForText('Personal access token');
+    keep('token-entry');
+  }),
+  stepTimeout,
+);
+```
+
+With a current debug build, select the whole file. A later step can depend on an earlier screen.
+
+```bash
+nix develop .#android -c just android-self-hosted test/device/token-entry.test.ts
+```
+
+Register `selfHosted()` once per file. Each file gets a fresh server, account, Metro and app state.
+Files run sequentially on one emulator. The unfiltered command includes all device test files.
+Run the standard journey alone with `test/device/self-hosted.test.ts` as the filter when a
+temporary probe is present. A custom run does not replace a required standard journey.
+
+- The step receives the server, its device address, the account credential `signIn`, a disposable
+  `token` and `whilePaused`. Use `whilePaused(async () => { ... })` to hold requests while checking
+  a loading state. It resumes the server even when the check fails. Use `server.stopDatabase()`
+  only for a terminal failure scenario.
+- Import screen actions from `./screen`. Use `waitForText` for visible text, `readTree` for other
+  assertions, `tap` for a label or accessibility name, `typeText` for simple input, `launch` for
+  a cold start and `pullToRefresh` for the list gesture. `tap` closes the keyboard first.
+- `keep` takes a screenshot. Use distinct safe names. Each extra file writes under its own name
+  in the run directory. Read `timings.json` for step and nested wait durations. Adding waits to
+  their enclosing step counts the same time twice.
+
+Before a disposable checkout goes away, preserve a reusable probe as a versioned attachment on
+the existing issue with the tested revisions, prerequisites, command and expected observations.
+Inspect code before replay. Strip secrets, private data and machine paths before sharing. Never
+attach raw dumps, logs or credentials. When the same behavior needs another round, Tester flags it
+for Coverage Reviewer to record existing coverage or select the lowest sufficient regression test.
+Builder adds accepted coverage in the current change. Keep maintained scenarios in the repository.
