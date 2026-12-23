@@ -70,6 +70,9 @@ outcome by name; only `pass`, `assertion` and `crash` say anything about the app
 
 Only Maestro failing to reach the device is retried, once. An assertion, a crash or a timeout is never retried.
 
+Maestro cannot start while any device on the host is offline, as another worktree's emulator is while it boots. A journey
+waits up to 60 seconds for that to pass, and says so.
+
 ## Evidence
 
 Each run leaves its evidence in a new directory under `.android-target/run/tests/`, whatever the outcome:
