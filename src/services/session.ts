@@ -46,10 +46,13 @@ export type AccountRecord = typeof AccountRecord.Type;
 /** A sign-out that has started and not finished; persisted first and cleared last (adr-014 decision 11). */
 const SignOutMarker = Schema.Struct({ account: AccountId });
 
-/** The email and when a code was last asked for, kept per server until sign-in succeeds (adr-014 decision 16). */
+/**
+ * The email and when a code was last asked for, kept per server until sign-in succeeds (adr-014 decision 16). The
+ * phone stores that instant as epoch milliseconds.
+ */
 const Draft = Schema.Struct({
   email: Schema.String,
-  requestedAt: Schema.optionalKey(Schema.Number),
+  requestedAt: Schema.optionalKey(Schema.DateTimeUtcFromMillis),
 });
 export type Draft = typeof Draft.Type;
 

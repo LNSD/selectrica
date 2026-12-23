@@ -1,4 +1,4 @@
-import { DateTime } from 'effect';
+import { type DateTime, Option } from 'effect';
 import { type Failure, signInUnreadable } from '../../client/failure';
 import { type FailureMessage, failureMessage, timeOfDay } from '../request-state/messages';
 
@@ -29,8 +29,7 @@ export const tokenIntro =
 export const codeSentTo = (email: string) => `Enter the code we sent to ${email}.`;
 
 /** When a new code may be asked for, at a time the phone's clock reads. */
-export const resendAt = (at: number) =>
-  `You can ask for a new code at ${timeOfDay(DateTime.makeUnsafe(at))}.`;
+export const resendAt = (at: DateTime.Utc) => `You can ask for a new code at ${timeOfDay(at)}.`;
 
 export const enterEmail: FailureMessage = {
   what: 'Enter your email.',
@@ -50,15 +49,18 @@ export const notAToken: FailureMessage = {
 };
 
 /** A failure of asking for a code, in sign-in's terms. */
-export const sendFailure = (failure: Failure, waitUntil: number | undefined): FailureMessage => {
+export const sendFailure = (
+  failure: Failure,
+  waitUntil: Option.Option<DateTime.Utc>,
+): FailureMessage => {
   switch (failure.kind) {
     case 'too-many-requests':
       return {
         what: 'A code was sent moments ago.',
-        next:
-          waitUntil === undefined
-            ? 'Enter that code, or wait a minute and ask for a new one.'
-            : `Enter that code. ${resendAt(waitUntil)}`,
+        next: Option.match(waitUntil, {
+          onNone: () => 'Enter that code, or wait a minute and ask for a new one.',
+          onSome: (at) => `Enter that code. ${resendAt(at)}`,
+        }),
       };
     case 'not-accepted':
       return {
