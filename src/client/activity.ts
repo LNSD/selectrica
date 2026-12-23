@@ -1,6 +1,6 @@
 import { Clock, DateTime, Duration, Effect, type Exit, Option, Ref } from 'effect';
 import type { Failure } from './failure';
-import type { LiveEndReason } from './live';
+import type { LiveEndReason } from './live-end';
 import type { Problem, StepId } from './server-check';
 import type { NetworkType } from './signals';
 
