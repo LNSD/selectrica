@@ -425,6 +425,44 @@ describe('a change of server', () => {
     ),
   );
 
+  it.effect('ends a sign-out without an error when the server is forgotten as it starts', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const reading = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
+        let afterRead = (_key: string): Effect.Effect<void> => Effect.void;
+        const server = serverWith({ 'GET /api/tokens': () => json(200, []) });
+        const app = yield* signedIn(server.answer, 'token').pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, {
+            ...store,
+            get: (key) => Effect.tap(store.get(key), () => afterRead(key)),
+          }),
+        );
+        // The sign-out has read whose it is, and has recorded and shown nothing yet.
+        afterRead = (key) => {
+          if (!key.endsWith('/account')) return Effect.void;
+          afterRead = () => Effect.void;
+          return Effect.andThen(Deferred.succeed(reading, undefined), Deferred.await(resume));
+        };
+        const signingOut = yield* Effect.forkChild(app.session.signOut);
+        yield* Deferred.await(reading);
+
+        //* When
+        yield* app.environments.forget;
+        yield* Deferred.succeed(resume, undefined);
+        const exit = yield* Fiber.await(signingOut);
+
+        //* Then
+        expect(exit).toStrictEqual(Exit.void);
+        expect(yield* view(app)).toEqual({ status: 'none' });
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+        expect(carrying(server.sent, pasted)).toEqual([]);
+      }),
+    ),
+  );
+
   it.effect('stops a request in flight, whose late refusal leaves the new sign-in', () =>
     run(
       Effect.gen(function* () {
@@ -1280,6 +1318,41 @@ describe('signing out', () => {
         expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: false });
         expect(server.sent).toHaveLength(sentBefore);
         expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('does nothing when no server is set up', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* start(serverWith({}).answer);
+
+        //* When
+        const exit = yield* Effect.exit(app.session.signOut);
+
+        //* Then
+        expect(exit).toStrictEqual(Exit.void);
+        expect(yield* view(app)).toEqual({ status: 'none' });
+      }),
+    ),
+  );
+
+  it.effect('does nothing when already signed out', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* signedIn(serverWith({}).answer, 'session');
+        yield* app.session.signOut;
+        const signedOut = yield* view(app);
+
+        //* When
+        const exit = yield* Effect.exit(app.session.signOut);
+
+        //* Then
+        expect(exit).toStrictEqual(Exit.void);
+        expect(signedOut).toMatchObject({ status: 'signed-out' });
+        expect(yield* view(app)).toEqual(signedOut);
       }),
     ),
   );
