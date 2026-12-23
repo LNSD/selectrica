@@ -267,7 +267,7 @@ _record-source RESULTS TARGET="host":
 evidence *ARGS:
     @node .agents/skills/code-test/scripts/evidence.ts "$@"
 
-# Report which source mutations no test catches, report-only (stryker run; --force for a full run)
+# Report which source mutations no test catches, report-only; every mutant runs afresh (stryker run)
 [group: 'test']
 test-mutation *EXTRA_FLAGS:
     pnpm exec stryker run {{EXTRA_FLAGS}}
@@ -278,11 +278,25 @@ test-mutation *EXTRA_FLAGS:
 test-mutation-changed BASE *HEAD_AND_FLAGS:
     @node .agents/skills/code-test/scripts/mutation-changed.ts "$@"
 
-# List the mutants no test killed in the last mutation report, only in FILES when given
+# List the mutants no test killed in the last full report, only in FILES when given; fails on a file it does not cover
 [group: 'test']
 [positional-arguments]
+[script('node')]
 test-mutation-survivors *FILES:
-    @node -e 'const r = require("./.expo/mutation/report.json"); const only = process.argv.slice(1); for (const [f, { mutants }] of Object.entries(r.files)) if (only.length === 0 || only.includes(f)) for (const m of mutants) if (m.status === "Survived") console.log(`${f}:${m.location.start.line} ${m.mutatorName} ${m.replacement ?? ""}`)' -- "$@"
+    const { readFileSync } = require("node:fs");
+    const { files } = JSON.parse(readFileSync(".expo/mutation/report.json", "utf8"));
+    const only = process.argv.slice(2);
+    const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return undefined; } };
+    for (const file of only.length > 0 ? only : Object.keys(files)) {
+      // Silence about a file means no survivors, so a file the report does not describe as it is now must not be silent.
+      if (files[file] === undefined || files[file].source !== read(file)) {
+        console.error(`test-mutation-survivors: ${file} is not in the report, or changed since`);
+        process.exitCode = 1;
+        continue;
+      }
+      for (const m of files[file].mutants)
+        if (m.status === "Survived") console.log(`${file}:${m.location.start.line} ${m.mutatorName} ${m.replacement ?? ""}`);
+    }
 
 # List affected offline tests without loading the test cases.
 _list-changed-tests:
