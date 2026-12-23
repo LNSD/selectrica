@@ -353,12 +353,15 @@ export const useToast = (): RaiseToast => useContext(ToastContext);
 export const ToastHost = ({
   topEdge,
   bottomEdge,
+  outranked = false,
   children,
 }: {
   /** Where the title bar ends, from the top of the screen. */
   readonly topEdge: number;
   /** The height of whatever holds the bottom of the screen: the system bar, the keyboard, a bar or a pinned button. */
   readonly bottomEdge: number;
+  /** Whether something the person must read has taken the bottom edge: its arrival drops the timed toast. */
+  readonly outranked?: boolean;
   readonly children: ReactNode;
 }) => {
   const [toasts, setToasts] = useState<{ readonly staying?: Raised; readonly timed?: Raised }>({});
@@ -382,6 +385,10 @@ export const ToastHost = ({
     });
     return () => change.remove();
   }, []);
+
+  useEffect(() => {
+    if (outranked) setToasts(({ staying }) => ({ staying }));
+  }, [outranked]);
 
   // The staying toast is nearer its edge, and the timed one sits beyond it.
   const at = (place: 'top' | 'bottom') =>

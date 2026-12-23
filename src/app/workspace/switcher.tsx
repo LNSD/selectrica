@@ -15,7 +15,7 @@ import { useTheme } from '../../design/theme';
 import { sharedNames } from '../../services/workspace';
 import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
-import { HeldNotice, heldTap } from '../request-state/request-view';
+import { FailureNotice, HeldNotice, heldTap } from '../request-state/request-view';
 import { useMayBeStale } from '../request-state/saved-data';
 import { openPrompt } from '../session';
 import { SignedIn } from '../signed-in';
@@ -23,11 +23,12 @@ import {
   closeLabel,
   fullName,
   loadingWorkspacesText,
+  staleListTitle,
   swipeTip,
   switchText,
   switchToText,
 } from './messages';
-import { DatedRow, LostNotice, StaleListNotice, WorkspaceRows } from './parts';
+import { DatedRow, LostNotice, WorkspaceRows } from './parts';
 import {
   chooseWorkspace,
   keptWorkspaces,
@@ -66,8 +67,7 @@ export const CloseButton = () => {
  * The picker, opened from the workspace bar (prd-007): the list with its failure, and its date while it is not
  * current, the workspace on screen marked and selected. A tap selects, and only the button below the list, which names the
  * workspace, switches and closes. Leaving any other way changes nothing. The saved list shows at once, offline too.
- * With no list saved it says that one loads; when none comes, Home takes its place, which says why. The
- * session's notice stays on the screen under it: a refresh here says that the sign-in ended.
+ * With no list saved it says that one loads; when none comes, Home takes its place, which says why.
  */
 export default function SwitchWorkspace() {
   return <SignedIn>{({ now }) => <Picker now={now} />}</SignedIn>;
@@ -148,10 +148,10 @@ const Picker = ({ now }: { readonly now: number }) => {
             {Option.match(view.failure, {
               onNone: () => null,
               onSome: (failure) => (
-                <StaleListNotice
+                // Once for the whole list: every workspace is on the one server (adr-014 decision 6).
+                <FailureNotice
                   failure={failure}
-                  copy={copy}
-                  now={now}
+                  staleTitle={staleListTitle}
                   onTryAgain={() => tryAgain()}
                   onSignInAgain={() => prompt()}
                 />

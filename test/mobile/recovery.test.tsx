@@ -146,7 +146,7 @@ describe('the agents', () => {
     expect(date()).not.toBeOnTheScreen();
   });
 
-  test('whose saved copy is gone tell the failure offline, in the workspace still chosen', async () => {
+  test('whose saved copy is gone say that nothing is saved, in the workspace still chosen', async () => {
     //* Given
     await showingAgents(other);
     await phone.disconnect();
@@ -159,7 +159,7 @@ describe('the agents', () => {
     expect(
       await screen.findByRole('button', { name: `Workspace: ${home.name}. Switch workspace` }),
     ).toBeOnTheScreen();
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
     expect(screen.queryByTestId(`agent ${agent.name}`)).not.toBeOnTheScreen();
     expect(screen.queryByText('No agents in this workspace')).not.toBeOnTheScreen();
   });
@@ -207,7 +207,8 @@ describe('the lists through a lost connection', () => {
     expect(sentTo(agents)).toBeGreaterThan(before);
     expect(date()).toBeOnTheScreen();
     expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
-    expect(controls()).toHaveLength(0);
+    // The connection bar's, the only one.
+    expect(controls()).toHaveLength(1);
     phone.answer(agents, () => agentReply({ status: 'working' }));
 
     //* When
@@ -369,20 +370,18 @@ describe('a load time through midnight', () => {
     expect(page.getByText(/^Updated /)).toHaveTextContent(/^Updated yesterday, /);
   });
 
-  test('says yesterday in the open switcher, in its date and its failure', async () => {
+  test('says yesterday in the open switcher', async () => {
     //* Given
     const { returnAfterMidnight } = await datedBeforeMidnight();
     await press(`Workspace: ${home.name}. Switch workspace`);
     await phone.pass('5 seconds');
     expect(date()).not.toHaveTextContent(/yesterday/);
-    expect(screen.getByText(/^This list is from /)).not.toHaveTextContent(/yesterday/);
 
     //* When
     await returnAfterMidnight();
 
     //* Then
     expect(date()).toHaveTextContent(/^Updated yesterday, /);
-    expect(screen.getByText(/^This list is from yesterday, /)).toBeOnTheScreen();
   });
 });
 
@@ -396,7 +395,7 @@ describe('two workspaces through an outage', () => {
     await phone.disconnect();
   };
 
-  test('stay readable with their date, and the switcher names the failure', async () => {
+  test('stay readable with their date, and the bar tells the failure on the switcher too', async () => {
     //* Given
     await losingConnection();
 
@@ -408,9 +407,7 @@ describe('two workspaces through an outage', () => {
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
     await press(`Workspace: ${other.name}. Switch workspace`);
     await phone.pass('5 seconds');
-    expect(
-      await screen.findByText(/^You’re offline, or the server can’t be reached/),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText('Server unreachable')).toBeOnTheScreen();
     await choose(home.name);
     await phone.pass('5 seconds');
     expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();

@@ -35,13 +35,7 @@ export const fullName = (name: string, slug: string | undefined) =>
 /** The workspace bar's name as a control: the workspace, then what a tap does. */
 export const barName = (name: string) => `Workspace: ${name}. Switch workspace`;
 
-/** The list's refresh could not reach the server, which the app cannot tell from the phone being offline. */
-export const offlineList = {
-  title: 'You’re offline, or the server can’t be reached.',
-  body: (loadedAt: number, now: number) => `This list is from ${loadedWhen(loadedAt, now)}.`,
-} as const;
-
-/** The list's refresh failed some other way: the list stays and is marked as possibly out of date. */
+/** The list's refresh failed: the list stays and is marked as possibly out of date. */
 export const staleListTitle = 'This list may be out of date.';
 
 /** Every listed workspace is one this version of the app cannot read. */

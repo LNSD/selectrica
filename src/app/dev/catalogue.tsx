@@ -5,6 +5,7 @@ import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
+import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
 import { FactTile, FactTiles } from '../../design/fact-tile';
 import { BackButton, RefreshButton } from '../../design/icon-button';
@@ -283,6 +284,46 @@ const Connections = () => {
   );
 };
 
+// Each form of the connection bar (adr-016 decision 20) drawn still; the app slides it in at the bottom edge.
+const ConnectionBars = () => {
+  const [busy, setBusy] = useState(false);
+  const tryAgain = {
+    label: 'Try again',
+    busy,
+    taskText: 'Trying…',
+    onPress: () => {
+      setBusy(true);
+      setTimeout(() => setBusy(false), 3000);
+    },
+  };
+  return (
+    <Section title="Connection bar">
+      <ConnectionStrip
+        notice={{
+          form: 'phone-offline',
+          detail: 'Saved copies only',
+          action: tryAgain,
+          onOpen: () => {},
+        }}
+      />
+      <ConnectionStrip
+        notice={{ form: 'server-unreachable', detail: 'Check VPN or server.', action: tryAgain }}
+      />
+      <ConnectionStrip
+        notice={{ form: 'server-problem', detail: 'Saved copies only', action: tryAgain }}
+      />
+      <ConnectionStrip
+        notice={{
+          form: 'signed-out',
+          detail: 'Saved copies only',
+          action: { label: 'Sign in again', onPress: () => {} },
+        }}
+      />
+      <ConnectionStrip notice={{ form: 'connected' }} />
+    </Section>
+  );
+};
+
 const Catalogue = () => {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -461,6 +502,8 @@ const Catalogue = () => {
       </Section>
 
       <Connections />
+
+      <ConnectionBars />
 
       <Toasts />
 

@@ -19,6 +19,7 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 
 import { noAgents } from '../../src/app/agents/messages';
 
+import { tryAgainLabel } from '../../src/app/request-state/messages';
 import { notAToken, promptIntro, signOutLabel } from '../../src/app/sign-in/messages';
 import {
   accountLabel,
@@ -50,6 +51,7 @@ import {
   tap,
   typeText,
   waitForDate,
+  waitForNoText,
   waitForText,
 } from './screen';
 import {
@@ -66,6 +68,11 @@ import {
   stepTimeout,
   workspaceName,
 } from './self-hosted';
+
+/** The connection bar's title when the server gives no usable reply. */
+const serverProblem = 'Server problem';
+/** Its title in airplane mode. */
+const phoneOffline = 'Phone offline';
 
 // The checks are the scenarios of one journey on one app session, in file order. The word before the colon is the
 // scenario's ID, a literal that `--scenario` selects by. `needs` names where it starts: in the whole journey the
@@ -190,7 +197,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    "agents-refresh: shows the chosen workspace's agents, here none, live with no date, and the date once the server is silent (prd-007)",
+    "agents-refresh: shows the chosen workspace's agents, here none, live with no date, then the date and the connection bar once the server is silent, until it answers (prd-007)",
     step({ needs: 'workspace' }, async ({ whilePaused }) => {
       await waitForText(noAgents.title);
       expect(await showsDate()).toBe(false);
@@ -201,10 +208,14 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await whilePaused(async () => {
         // The app's next ping goes unanswered, and the drop has to last before the date shows.
         await waitForDate(true);
+        // Opening the switcher asks the server, whose silence the bar then tells.
+        await reloadList();
+        await waitForText(serverProblem);
         keep('agents-saved-copy');
       });
-      // Nothing is tapped: the connection comes back by itself, reloads the list and takes the date away.
+      // Nothing is tapped: the connection comes back by itself, reloads the list and takes the date and the bar away.
       await waitForDate(false);
+      await waitForNoText(serverProblem);
       await waitForText(noAgents.title);
     }),
     setupTimeout,
@@ -265,6 +276,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
         try {
           launch();
           await waitForText(workspaceName);
+          await waitForText(phoneOffline);
           expect(logoImages()).toEqual(held);
           keep('logo-offline-bar');
           await tap(switchText);
@@ -275,6 +287,9 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
           shell('cmd connectivity airplane-mode disable');
         }
       });
+      // The bar leaves once the app has loaded over the returned network, after its "Connected".
+      await waitForNoText(phoneOffline);
+      await waitForNoText('Connected');
       await waitForDate(false);
     }),
     setupTimeout,
@@ -366,21 +381,26 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'failed-refresh: shows the date after a failed load, with nothing to press, keeping the agents (SC-007)',
+    'failed-refresh: tells a failed load once, in the connection bar, keeping the agents with their date (SC-007)',
     step({ needs: 'workspace' }, async ({ server }) => {
       await server.stopDatabase();
       launch();
-      // The date alone, in Home's line and then on the agents; the list's own failure is on the switcher.
+      await waitForText(serverProblem);
+      // The bar tells the problem. The date alone is in Home's line, then on the agents.
       await waitForDate(true);
       keep('home-stale');
       await openAgents();
+      await waitForText(serverProblem);
       await waitForDate(true);
       await waitForText(workspaceName);
       const tree = await readTree();
-      expect(tree).not.toContain('content-desc="Try again"');
+      // The button carries its name once; its label inside is a text node of the same control.
+      expect(tree.match(new RegExp(`content-desc="${tryAgainLabel}"`, 'g'))).toHaveLength(1);
       keep('agents-stale');
       await tap(switchText);
-      await waitForText(staleListTitle);
+      await placeOf(closeLabel);
+      await waitForText(serverProblem);
+      expect(await readTree()).not.toContain(`text="${staleListTitle}"`);
       keep('switcher-failure');
     }),
     stepTimeout,

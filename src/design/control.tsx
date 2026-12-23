@@ -23,6 +23,8 @@ export interface ControlProps {
    */
   readonly name: string;
   readonly onPress: () => void;
+  /** Told when a keyboard's focus arrives and leaves, for a surface that draws the ring itself. */
+  readonly onFocusChange?: (focused: boolean) => void;
   readonly disabled?: boolean;
   readonly busy?: boolean;
   /** Whether it is the one chosen, for a control the person picks one of. */
@@ -44,6 +46,7 @@ export const Control = ({
   role,
   name,
   onPress,
+  onFocusChange,
   disabled = false,
   busy = false,
   checked,
@@ -66,6 +69,8 @@ export const Control = ({
       aria-checked={checked}
       disabled={disabled}
       hitSlop={hitSlop}
+      onFocus={() => onFocusChange?.(true)}
+      onBlur={() => onFocusChange?.(false)}
       onPress={() => {
         if (!busy) onPress();
       }}

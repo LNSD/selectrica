@@ -149,11 +149,6 @@ export const signInFailure = (failure: Failure, now: DateTime.Utc): FailureMessa
   return { what, next: left > 0 ? `Wait ${inWords(left)}, then try again.` : next };
 };
 
-export const signedOutNotice: FailureMessage = {
-  what: 'You are signed out.',
-  next: 'What was loaded stays readable here. Sign in again to refresh it.',
-};
-
 export const promptTitle = 'Sign in again';
 export const promptIntro =
   'Your sign-in has ended. What you were looking at is kept, and you return to it after signing in.';

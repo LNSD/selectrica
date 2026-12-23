@@ -7,7 +7,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { agentsTitle, loadingAgentsText, noAgents } from '../../src/app/agents/messages';
+import { agentsTitle, noAgents } from '../../src/app/agents/messages';
+import { tryingText } from '../../src/app/connection/messages';
 import { tryAgainLabel } from '../../src/app/request-state/messages';
 import {
   changeLabel,
@@ -183,14 +184,15 @@ describe('native input', { tags: 'functional' }, () => {
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();
         const button = boundsOf(before, tryAgainLabel);
-        // Low on the button, the part that leaves it first if what is above it shrinks.
+        // Low on the button, where a tap would first miss it if the connection bar shrank or left.
         const spot = `${Math.round((button.left + button.right) / 2)} ${button.bottom - 4}`;
         shell(`input tap ${spot}; input tap ${spot}`);
-        await waitForText(loadingAgentsText);
+        await waitForText(tryingText);
         const after = await readTree();
         keep('retry-tapped-twice');
         measured.retry = { button };
-        expect(boundsOf(after, loadingAgentsText)).toEqual(button);
+        const { top, bottom } = boundsOf(after, tryingText);
+        expect({ top, bottom }).toEqual({ top: button.top, bottom: button.bottom });
       });
       await waitForText(noAgents.title);
       keep('retry-answered');

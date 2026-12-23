@@ -4,27 +4,51 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { StyleSheet, View } from 'react-native';
 import { space } from '../design/space';
 import { ToastHost } from '../design/toast';
+import { useAnnounceBar } from './connection/announce';
 import { useCoveredHeight } from './covered-height';
 
 // Where the app's toasts sit (adr-016 decision 19). The host is above the navigator, so a toast outlives its screen,
-// and each screen reports what only it can measure: its title bar and the button it pins to the bottom.
+// and each screen reports what only it can measure: its title bar, the button it pins to the bottom and its connection
+// bar. The bar is announced from here too: every screen draws its own, and only what is above the navigator knows that the
+// next screen's bar says what was already spoken.
 
-/** What one screen holds at its edges: how far down its title bar reaches, and how high its pinned button does. */
+/** The connection bar of one screen: its height, 0 when it says nothing, and what it says. */
+interface Bar {
+  readonly height: number;
+  readonly words: string | undefined;
+  /** Whether it tells a problem, which a timed toast gives way to. */
+  readonly urgent: boolean;
+  readonly busy: boolean;
+}
+
+/** What one screen holds at its edges: how far down its title bar reaches, and how high its button and bar do. */
 interface ScreenEdges {
   readonly titleBar: number;
   readonly pinned: number;
+  /** Undefined on a screen that never has the bar. */
+  readonly bar?: Bar | undefined;
 }
 
 const ReportEdgesContext = createContext<(edges: ScreenEdges) => void>(() => {});
 const ReportPinnedContext = createContext<(height: number) => void>(() => {});
+const ReportBarContext = createContext<(bar: Bar) => void>(() => {});
+
+/** Tells the toasts, and whoever listens to the phone speak, what the connection bar of this screen says. */
+export const useReportBar = () => useContext(ReportBarContext);
 
 /** The app's one toast host, between the title bar and whatever holds the bottom edge. */
 export const Toasts = ({ children }: { readonly children: ReactNode }) => {
-  const [{ titleBar, pinned }, setEdges] = useState<ScreenEdges>({ titleBar: 0, pinned: 0 });
+  const [{ titleBar, pinned, bar }, setEdges] = useState<ScreenEdges>({ titleBar: 0, pinned: 0 });
   const covered = useCoveredHeight();
+  useAnnounceBar(bar);
   return (
     <ReportEdgesContext.Provider value={setEdges}>
-      <ToastHost topEdge={titleBar} bottomEdge={covered + pinned}>
+      <ToastHost
+        topEdge={titleBar}
+        // The bar's height holds the system bar's, and the keyboard covers both.
+        bottomEdge={Math.max(covered, bar?.height ?? 0) + pinned}
+        outranked={bar?.urgent}
+      >
         {children}
       </ToastHost>
     </ReportEdgesContext.Provider>
@@ -36,11 +60,16 @@ export const ScreenEdgesReport = ({ children }: { readonly children: ReactNode }
   const report = useContext(ReportEdgesContext);
   const titleBar = useHeaderHeight();
   const [pinned, setPinned] = useState(0);
+  const [bar, setBar] = useState<Bar>();
   const focused = useIsFocused();
   useEffect(() => {
-    if (focused) report({ titleBar, pinned });
-  }, [focused, titleBar, pinned, report]);
-  return <ReportPinnedContext.Provider value={setPinned}>{children}</ReportPinnedContext.Provider>;
+    if (focused) report({ titleBar, pinned, bar });
+  }, [focused, titleBar, pinned, bar, report]);
+  return (
+    <ReportPinnedContext.Provider value={setPinned}>
+      <ReportBarContext.Provider value={setBar}>{children}</ReportBarContext.Provider>
+    </ReportPinnedContext.Provider>
+  );
 };
 
 /**

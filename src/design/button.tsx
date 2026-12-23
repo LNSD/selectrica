@@ -15,6 +15,7 @@ export const Button = ({
   label,
   name = label,
   onPress,
+  onFocusChange,
   disabled = false,
   busy = false,
   taskText,
@@ -24,6 +25,7 @@ export const Button = ({
   /** What a screen reader says for the label, when the two differ, as for a time left. */
   readonly name?: string;
   readonly onPress: () => void;
+  readonly onFocusChange?: (focused: boolean) => void;
   readonly disabled?: boolean;
   readonly busy?: boolean;
   /** The words shown from the short delay until the task ends, such as "Sending code". */
@@ -41,6 +43,7 @@ export const Button = ({
       role="button"
       name={late ? taskText : name}
       onPress={onPress}
+      onFocusChange={onFocusChange}
       disabled={disabled}
       busy={busy}
       pressedFill={primary ? 'primaryPressed' : undefined}

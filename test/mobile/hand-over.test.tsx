@@ -63,7 +63,7 @@ afterEach(async () => {
 
 const welcome = 'Multica Cloud';
 const signInForm = `Sign in to ${testServerUrl}`;
-const notLoaded = /^Your workspaces have not been loaded yet/;
+const nothingSaved = 'Nothing saved for this screen';
 const agentsOf = `Workspace: ${workspace.name}. Switch workspace`;
 
 describe('a screen opened by its link', () => {
@@ -89,7 +89,7 @@ describe('a screen opened by its link', () => {
     ['/workspace/switch', 'a sign-in that ended, its copy kept', 'SwitchWorkspace', workspace.name],
     ['/account', 'a sign-in that ended, its copy kept', 'Account', testAccount.email],
     ['/sign-in', 'a sign-in that ended, its copy kept', 'SignIn', signInForm],
-    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Home', notLoaded],
+    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Home', nothingSaved],
   ])('%s with %s shows %s', async (path, state, route, shown) => {
     //* Given
     await states[state]();
@@ -150,8 +150,8 @@ describe('a screen opened by its link', () => {
     //* Given
     await ended();
     await phone.start('/workspace');
-    expect(await screen.findByText(notLoaded)).toBeOnTheScreen();
-    expect(screen.getByText('You are signed out.')).toBeOnTheScreen();
+    expect(await screen.findByText(nothingSaved)).toBeOnTheScreen();
+    expect(screen.getByText('Signed out')).toBeOnTheScreen();
 
     //* When
     await press('Sign in again');

@@ -6,7 +6,7 @@ import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { colorsOf } from '../../src/design/palette';
-import { press } from './helpers';
+import { press, touchEvent } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -29,6 +29,7 @@ const working = (name: string) => ({ ...idle('beta'), id: name, name, status: 'w
 const stub = {
   offline: false,
   listFails: false,
+  listStatus: 500,
   list: [acme] as ReadonlyArray<unknown>,
   /** The agents of each workspace, in place of its one idle agent. */
   agents: {} as Readonly<Record<string, ReadonlyArray<unknown>>>,
@@ -37,7 +38,7 @@ const stub = {
 const stubClient = appClientLayer((request) => {
   if (stub.offline) return transportFailure(request);
   if (!request.url.endsWith('/api/agents'))
-    return stub.listFails ? json(500, {}) : json(200, stub.list);
+    return stub.listFails ? json(stub.listStatus, {}) : json(200, stub.list);
   const id = request.headers['x-workspace-id'] ?? '';
   stub.asked.push(id);
   return json(200, stub.agents[id] ?? [idle(id)]);
@@ -91,36 +92,13 @@ const dragAlong = async (
   const points = [...path, liftedAt];
   const last = path.length - 1;
   const timeOf = (index: number) => 1 + (duration * index) / last;
-  const event = (index: number) => {
+  const touchAt = (index: number) => {
     const [x, y] = points[index] ?? [0, 0];
-    const before = Math.max(0, index - 1);
-    const [previousX, previousY] = points[before] ?? [0, 0];
-    return {
-      persist: () => {},
-      // The button drops a lift that names no view, and one outside a view it has measured.
-      currentTarget: { measure: () => {} },
-      nativeEvent: { identifier: 0, touches: [{}], changedTouches: [{}], pageX: x, pageY: y },
-      touchHistory: {
-        numberActiveTouches: 1,
-        indexOfSingleActiveTouch: 0,
-        mostRecentTimeStamp: timeOf(index),
-        touchBank: [
-          {
-            touchActive: true,
-            startPageX: 0,
-            startPageY: 0,
-            startTimeStamp: timeOf(0),
-            currentPageX: x,
-            currentPageY: y,
-            currentTimeStamp: timeOf(index),
-            previousPageX: previousX,
-            previousPageY: previousY,
-            previousTimeStamp: timeOf(before),
-          },
-        ],
-      },
-    };
+    return { x, y, time: timeOf(index) };
   };
+  // The finger starts at the origin, as the first point of every path is.
+  const event = (index: number) =>
+    touchEvent(touchAt(index), { x: 0, y: 0, time: timeOf(0) }, touchAt(Math.max(0, index - 1)));
   area.onStartShouldSetResponderCapture(event(0));
   await hand.does(() => button.onResponderGrant(event(0)));
   let asked = false;
@@ -185,6 +163,7 @@ beforeEach(async () => {
   Object.assign(stub, {
     offline: false,
     listFails: false,
+    listStatus: 500,
     list: [acme, beta, gamma],
     agents: {},
     asked: [],
@@ -352,7 +331,7 @@ describe('the picker', () => {
     await restart();
     await openPicker();
     await repeatsPass();
-    expect(screen.getAllByText(/^You’re offline/)).toHaveLength(1);
+    expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
     expect(row('Acme')).toBeOnTheScreen();
     expect(row('Beta, Shown now')).toBeOnTheScreen();
     expect(screen.getAllByText('Not loaded yet')).toHaveLength(1);
@@ -371,7 +350,7 @@ describe('the picker', () => {
     await settle();
     await openPicker();
     await repeatsPass();
-    expect(screen.getAllByText(/^You’re offline/)).toHaveLength(1);
+    expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
     expect(row('Beta, Shown now Not loaded yet')).toBeOnTheScreen();
     expect(row('Gamma, Not loaded yet')).toBeOnTheScreen();
 
@@ -379,11 +358,11 @@ describe('the picker', () => {
     stub.offline = false;
     await openPicker();
     await settle();
-    expect(screen.queryByText(/^You’re offline/)).not.toBeOnTheScreen();
+    expect(screen.queryByText('Server unreachable')).not.toBeOnTheScreen();
     expect(screen.queryByText('Not loaded yet')).not.toBeOnTheScreen();
   });
 
-  test('alone tells that the list failed to refresh, while the server still answers for agents', async () => {
+  test('tells that the list failed to refresh in the bar alone, on the agents and on the list', async () => {
     stub.listFails = true;
     stub.list = [acme, beta];
     await start();
@@ -394,10 +373,21 @@ describe('the picker', () => {
     stub.listFails = true;
     await openPicker();
     await repeatsPass();
-    expect(screen.getByText('This list may be out of date.')).toBeOnTheScreen();
+    expect(screen.getAllByText('Server problem')).toHaveLength(1);
+    expect(screen.queryByText('This list may be out of date.')).not.toBeOnTheScreen();
+    expect(screen.getAllByRole('button', { name: /refresh|try again/i })).toHaveLength(1);
     await press('Close');
     await bar('Acme');
-    expect(screen.queryByText(/The server had a problem/)).not.toBeOnTheScreen();
+    expect(screen.getAllByText('Server problem')).toHaveLength(1);
+  });
+
+  test('says itself that the list may be out of date when the server refused it', async () => {
+    await onAcme();
+    Object.assign(stub, { listFails: true, listStatus: 429 });
+    await openPicker();
+    await settle();
+    expect(screen.getByText('This list may be out of date.')).toBeOnTheScreen();
+    expect(screen.queryByText('Server problem')).not.toBeOnTheScreen();
   });
 
   test('loads the list again by “Try again” after it failed', async () => {
@@ -406,13 +396,15 @@ describe('the picker', () => {
     stub.listFails = true;
     await openPicker();
     await repeatsPass();
-    expect(screen.getByText('This list may be out of date.')).toBeOnTheScreen();
+    expect(screen.getByText('Server problem')).toBeOnTheScreen();
     stub.listFails = false;
     stub.list = [acme, beta, gamma];
 
     await press('Try again');
     expect(await screen.findByRole('radio', { name: /^Gamma/ })).toBeOnTheScreen();
-    expect(screen.queryByText('This list may be out of date.')).not.toBeOnTheScreen();
+    // The bar tells the end of the whole try, which the agents' load may outlast the list's.
+    await settle();
+    expect(screen.queryByText('Server problem')).not.toBeOnTheScreen();
   });
 
   test('says that a workspace could not be shown, beside the others', async () => {

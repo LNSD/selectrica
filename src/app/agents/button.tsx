@@ -3,6 +3,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { ChoiceCard } from '../../design/choice-card';
 import type { AgentsView } from '../../services/agents';
 import { NothingYet } from '../launch-screen';
+import { useMayBeStale } from '../request-state/saved-data';
 import { loadedText, notLoadedYetText } from '../workspace/messages';
 import { wordCounts } from './counts';
 import {
@@ -43,12 +44,13 @@ export const AgentsButton = ({
   readonly onPress: () => void;
 }) => {
   const { ready, savedCopy } = useAgentsOf(workspace);
+  const stale = useMayBeStale(savedCopy);
   return (
     <>
       <ChoiceCard
         symbol="agents"
         title={agentsTitle}
-        line={ready === undefined ? undefined : stateLine(ready, savedCopy, now)}
+        line={ready === undefined ? undefined : stateLine(ready, stale, now)}
         onPress={onPress}
       />
       {ready === undefined ? <NothingYet /> : null}

@@ -1,19 +1,17 @@
-import { useAtomSet, useAtomValue } from '@effect/atom-react';
+import { useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { Waiting } from '../design/busy';
-import { Button } from '../design/button';
 import { Message } from '../design/message';
 import type { AccountRecord, SessionView } from '../services/session';
 import { useSignOut } from './account/sign-out';
 import { homeOf } from './home';
 import { NothingYet } from './launch-screen';
 import { Replace } from './replace';
-import { signInAgainLabel } from './request-state/messages';
-import { openPrompt, sessionView } from './session';
-import { signedOutNotice, signingOutText, unreadableNotice } from './sign-in/messages';
+import { sessionView } from './session';
+import { signingOutText, unreadableNotice } from './sign-in/messages';
 
 /** A session that can show an account: signed in, or ended with the account's copy kept. */
 type Connected = Extract<SessionView, { status: 'signed-in' | 'signed-out' }>;
@@ -22,27 +20,12 @@ type Connected = Extract<SessionView, { status: 'signed-in' | 'signed-out' }>;
 export interface SignedInShown {
   readonly session: Connected;
   readonly account: AccountRecord;
-  /** That the sign-in ended or cannot be read; null when there is nothing to say. The screen places it. */
+  /** That the phone cannot read the sign-in; null when it can. The screen places it. The connection bar says signed out. */
   readonly notice: ReactNode;
   readonly signOut: ReturnType<typeof useSignOut>;
   /** A time on the current day, which decides whether a load time reads as today's; not a running clock. */
   readonly now: number;
 }
-
-/** What the person is told of a sign-in that ended with its copy kept, or that the phone cannot read. */
-const SessionNotice = ({ ended }: { readonly ended: boolean }) => {
-  const prompt = useAtomSet(openPrompt);
-  return ended ? (
-    <Message
-      kind="warning"
-      title={signedOutNotice.what}
-      body={signedOutNotice.next}
-      actions={<Button kind="secondary" label={signInAgainLabel} onPress={() => prompt()} />}
-    />
-  ) : (
-    <Message kind="warning" title={unreadableNotice.what} body={unreadableNotice.next} />
-  );
-};
 
 /** The first moment of the day after `now`, in the phone's own time zone. */
 const nextDay = (now: number) => {
@@ -88,7 +71,9 @@ export const SignedIn = ({
   if (session.status === 'none' || session.status === 'signing-out') return gone;
   const account = session.status === 'signed-in' ? Option.some(session.account) : session.account;
   if (Option.isNone(account)) return gone;
-  const ended = session.status === 'signed-out';
-  const notice = ended || session.unreadable ? <SessionNotice ended={ended} /> : null;
+  const notice =
+    session.status === 'signed-in' && session.unreadable ? (
+      <Message kind="warning" title={unreadableNotice.what} body={unreadableNotice.next} />
+    ) : null;
   return children({ session, account: account.value, notice, signOut, now });
 };

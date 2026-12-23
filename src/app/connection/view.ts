@@ -42,15 +42,17 @@ export const checkNow = appRuntime.fn(
   { concurrent: true },
 );
 
+/** The bar's "Try again". Concurrent, as a second call would otherwise stop the try that runs; it is refused instead. */
+export const tryAgain = appRuntime.fn(() => Effect.flatMap(Recovery, ({ recover }) => recover), {
+  concurrent: true,
+});
+
 /** The person has seen that the connection is back. */
 export const toldConnected = appRuntime.fn(() =>
   Effect.flatMap(connection, (service) => service.toldConnected),
 );
 
-/**
- * The problem that UI over the whole app tells on this screen, none where nothing does. Nothing provides it yet: the
- * connection bar will.
- */
+/** The problem the connection bar tells on this screen, none on a screen without the bar. */
 export const ToldProblemContext = createContext<Problem | undefined>(undefined);
 
 /** For the shared request UI alone: the problem already told, which it then neither repeats nor offers to try again. */
