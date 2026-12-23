@@ -95,7 +95,8 @@ const screens = {
   },
   Workspace: { screen: Workspace, options: { title: 'Agents' }, linking: 'workspace' },
   // The switcher is a sheet of the same stack: Back and Close both return to the workspace unchanged (adr-017
-  // decision 5). Opened from a cold link, it shows over nothing and Back leaves the app.
+  // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens the
+  // workspace in its place.
   SwitchWorkspace: {
     screen: SwitchWorkspace,
     options: {

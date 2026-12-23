@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
-import { useNavigation } from '@react-navigation/native';
+import { StackActions, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useRef } from 'react';
@@ -14,14 +14,23 @@ import { closeLabel } from './messages';
 import { DatedRow, LostNotice, WorkspaceRows } from './parts';
 import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
 
+/** Closes the switcher onto the screen under it, or onto the workspace when a cold link opened it over nothing. */
+const useClose = () => {
+  const navigation = useNavigation();
+  return () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.dispatch(StackActions.replace('Workspace'));
+  };
+};
+
 /** "Close" in the app bar, in words, so leaving the list never depends on Back or a swipe. */
 export const CloseButton = () => {
-  const navigation = useNavigation();
+  const close = useClose();
   return (
     <Control
       role="button"
       name={closeLabel}
-      onPress={() => navigation.goBack()}
+      onPress={close}
       radius={radius.control}
       style={styles.close}
     >
@@ -36,7 +45,7 @@ export const CloseButton = () => {
  * saved list.
  */
 export default function SwitchWorkspace() {
-  const navigation = useNavigation();
+  const close = useClose();
   const result = useAtomValue(workspaceView);
   const refresh = useAtomSet(refreshWorkspaces);
   const choose = useAtomSet(chooseWorkspace);
@@ -51,7 +60,7 @@ export default function SwitchWorkspace() {
     if (chose.current) return;
     chose.current = true;
     choose(id);
-    navigation.goBack();
+    close();
   };
 
   return (

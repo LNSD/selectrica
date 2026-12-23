@@ -192,6 +192,20 @@ describe('switching', () => {
     expect(screen.queryByText('Acme')).not.toBeOnTheScreen();
   });
 
+  test('from a list opened over another screen returns to that screen', async () => {
+    await onAcme();
+    await act(async () => navigation.navigate('About'));
+    await act(async () => navigation.navigate('SwitchWorkspace'));
+    await choose('Beta');
+
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
+      'Workspace',
+      'About',
+    ]);
+    await act(async () => navigation.goBack());
+    expect(await bar('Beta')).toBeOnTheScreen();
+  });
+
   test('works offline from the saved list', async () => {
     await onAcme();
     offline();
@@ -224,6 +238,33 @@ describe('a failed refresh', () => {
     expect(await screen.findByRole('radio', { name: 'Gamma' })).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
     expect(screen.queryByText('The server cannot be reached.')).not.toBeOnTheScreen();
+  });
+});
+
+describe('the switcher opened from a cold link', () => {
+  const openSwitcher = async () => {
+    listing(acme, beta);
+    await renderApp({ initialUrl: '/workspace/switch', wrapper: withStubClient });
+  };
+  const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
+
+  test('closes onto the workspace chosen, which a restart opens again', async () => {
+    await openSwitcher();
+    await choose('Beta');
+    expect(await bar('Beta')).toBeOnTheScreen();
+    expect(routes()).toEqual(['Workspace']);
+
+    offline();
+    await restart();
+    expect(await bar('Beta')).toBeOnTheScreen();
+  });
+
+  test('closes with nothing chosen onto the list to choose from', async () => {
+    await openSwitcher();
+    await screen.findByRole('radio', { name: 'Beta' });
+    await press('Close');
+    expect(await screen.findByText('Choose a workspace')).toBeOnTheScreen();
+    expect(routes()).toEqual(['Workspace']);
   });
 });
 
