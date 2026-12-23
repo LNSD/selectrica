@@ -1,6 +1,7 @@
-import { useAtomSet } from '@effect/atom-react';
+import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useIsFocused } from '@react-navigation/native';
 import { Exit } from 'effect';
+import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
@@ -9,7 +10,8 @@ import { space } from '../../design/space';
 import { appRuntime } from '../../runtime/runtime';
 import type { SignInServer } from '../../services/session';
 import { tryAgainLabel } from '../request-state/messages';
-import { type Ending, endingOf } from './completion';
+import { sessionView } from '../session';
+import { type Ending, endingOf, type FormServer } from './completion';
 import { EmailCodeMethod } from './email-code';
 import { savingSignInText, signInNotSaved, startOverLabel } from './messages';
 import { TokenMethod } from './token';
@@ -31,6 +33,22 @@ export const SignInForm = ({
   onSignedIn,
 }: {
   readonly on: SignInServer;
+  readonly onSignedIn: () => void;
+}) => {
+  const view = useAtomValue(sessionView);
+  const activeUrl =
+    AsyncResult.isSuccess(view) && view.value.status !== 'none' ? view.value.url : undefined;
+  const url = on === 'active' ? activeUrl : on.environment.url;
+  // The active server can change under an open form: what was typed for one server is never offered to another.
+  return <ServerForm key={url} form={{ on, url }} onSignedIn={onSignedIn} />;
+};
+
+/** The form for one server, which `SignInForm` replaces with an empty one when that server changes. */
+const ServerForm = ({
+  form,
+  onSignedIn,
+}: {
+  readonly form: FormServer;
   readonly onSignedIn: () => void;
 }) => {
   const [method, setMethod] = useState<'email-code' | 'token'>('email-code');
@@ -90,7 +108,7 @@ export const SignInForm = ({
         />
       )}
       <EmailCodeMethod
-        on={on}
+        form={form}
         shown={notSaved === undefined && method === 'email-code'}
         busy={busy}
         onBusy={setBusy}
@@ -98,7 +116,7 @@ export const SignInForm = ({
         onUseToken={() => setMethod('token')}
       />
       <TokenMethod
-        on={on}
+        form={form}
         shown={notSaved === undefined && method === 'token'}
         busy={busy}
         onBusy={setBusy}

@@ -4,6 +4,7 @@ import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useRef, useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { type Draft, Session, type SignInServer } from '../../services/session';
+import { type FormServer, sessionOn } from './completion';
 
 const readDraft = (on: SignInServer) =>
   Effect.gen(function* () {
@@ -11,10 +12,12 @@ const readDraft = (on: SignInServer) =>
   });
 
 const keepEmail = appRuntime.fn(
-  ({ on, email }: { readonly on: SignInServer; readonly email: string }) =>
+  ({ form, email }: { readonly form: FormServer; readonly email: string }) =>
     Effect.gen(function* () {
+      // Kept only for the server it was typed for.
+      yield* sessionOn(form);
       // A typed email is kept with no request time until a code is asked for.
-      yield* (yield* Session).saveDraft(on, { email });
+      yield* (yield* Session).saveDraft(form.on, { email });
     }),
 );
 
@@ -24,8 +27,8 @@ const keepEmail = appRuntime.fn(
  * typing too, so a read that ends late never puts back what the person removed. Each form reads its own server's: the
  * form of the server in use stays open beneath the one of its replacement.
  */
-export const useEmailDraft = (on: SignInServer, restore: (kept: Draft) => void) => {
-  const [keptDraft] = useState(() => appRuntime.atom(readDraft(on)));
+export const useEmailDraft = (form: FormServer, restore: (kept: Draft) => void) => {
+  const [keptDraft] = useState(() => appRuntime.atom(readDraft(form.on)));
   const kept = useAtomValue(keptDraft);
   const keep = useAtomSet(keepEmail);
   // A ref, not state: an edit counts at once, even when the read has ended and its effect has yet to run.
@@ -37,6 +40,6 @@ export const useEmailDraft = (on: SignInServer, restore: (kept: Draft) => void) 
   }, [kept, restore]);
   return (email: string) => {
     settled.current = true;
-    keep({ on, email });
+    keep({ form, email });
   };
 };

@@ -18,7 +18,7 @@ import * as DeviceSecrets from '../../src/runtime/device-secrets';
 import { ClientServicesContext, SecretStoreContext } from '../../src/runtime/provider';
 import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
-import { navigation, renderApp } from './render-app';
+import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
 
@@ -1137,6 +1137,155 @@ describe('a sign-in begun on one server when another is chosen', () => {
   });
 });
 
+describe('the "Sign in again" prompt when another server is chosen over it', () => {
+  const newToken = 'mul_other00000';
+  const typedToken = 'mul_first00000';
+  const tokensSentToOther = () => sentToOther().map((request) => request.headers.authorization);
+
+  const typeToken = async () => {
+    await press('Use a personal access token instead');
+    await type('Personal access token', typedToken);
+  };
+
+  /** The prompt with input typed for the server in use, by default a token, under setup opened by a link and the new server's sign-in. */
+  const chooseOverPrompt = async (fill = typeToken) => {
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await open('/');
+    expect(await screen.findByText('Sign in again')).toBeOnTheScreen();
+    await fill();
+    await act(async () => openUrl('/setup'));
+    await press('Multica Cloud, multica.ai');
+    expect(await screen.findByText(`Sign in to ${otherServer}`)).toBeOnTheScreen();
+  };
+
+  const backToPrompt = async () => {
+    await act(async () => navigation.goBack());
+    await act(async () => navigation.goBack());
+    expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
+  };
+
+  /** Signs in to the new server and goes back; the switch is made, and the old server's cleanup held until told. */
+  const backWhileCleaningUp = async () => {
+    const write = AsyncStorage.setItem;
+    const switching = Promise.withResolvers<void>();
+    const cleaning = Promise.withResolvers<void>();
+    // The first write switches servers. The second ends the cleanup of the old one, which the screens wait for.
+    const writes = [switching, cleaning];
+    AsyncStorage.setItem = async (key, value) => {
+      if (key === 'environments') await writes.shift()?.promise;
+      return write(key, value);
+    };
+    onTestFinished(() => {
+      AsyncStorage.setItem = write;
+    });
+    await press('Use a personal access token instead');
+    await type('Personal access token', newToken);
+    await press('Sign in');
+    await pause(200);
+    await backToPrompt();
+    await act(async () => switching.resolve());
+    await pause(200);
+    expect(writes).toEqual([]);
+    return async () => {
+      await act(async () => cleaning.resolve());
+      await pause(1_000);
+    };
+  };
+
+  test('keeps the typed token for its own server when the new one is not signed in to', async () => {
+    await chooseOverPrompt();
+    await backToPrompt();
+    await pause(1_000);
+
+    expect(screen.getByLabelText('Personal access token')).toHaveDisplayValue(typedToken);
+    await press('Sign in');
+    await pause(1_000);
+
+    expect(sentTo('GET', '/api/me').map(({ origin }) => origin)).toEqual([testServerUrl]);
+    expect(sentToOther()).toEqual([]);
+  });
+
+  test.each([
+    { input: 'a token', fill: typeToken, submit: 'Sign in' },
+    {
+      input: 'an email',
+      fill: () => type('Email', 'first@example.test'),
+      submit: 'Email me a code',
+    },
+    {
+      input: 'a code',
+      fill: async () => {
+        await type('Email', 'first@example.test');
+        await press('I already have a code');
+        await type('Code from the email', '111111');
+      },
+      submit: 'Sign in',
+    },
+  ])(
+    'sends the new server nothing from $input typed before it, while the old one is cleaned up',
+    async ({ fill, submit }) => {
+      await chooseOverPrompt(fill);
+      const endCleanup = await backWhileCleaningUp();
+      const before = sentToOther().length;
+
+      await press(submit);
+      await pause(200);
+
+      expect(sentToOther().slice(before)).toEqual([]);
+      await endCleanup();
+      expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
+      expect(tokensSentToOther()).not.toContain(`Bearer ${typedToken}`);
+      expect(JSON.stringify(sentToOther())).not.toMatch(/first@example\.test|111111/);
+    },
+  );
+
+  test('never offers the new server an email typed while the old one is cleaned up', async () => {
+    await chooseOverPrompt(() => type('Email', 'first@example.test'));
+    const endCleanup = await backWhileCleaningUp();
+
+    await type('Email', '.uk');
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue('first@example.test.uk');
+    await endCleanup();
+
+    expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
+  });
+
+  test('is emptied when the switch ends only after Back, and sends the new server only its own', async () => {
+    await chooseOverPrompt();
+    const write = AsyncStorage.setItem;
+    const writing = Promise.withResolvers<void>();
+    const held = vi.fn<typeof write>(async (key, value) => {
+      if (key === 'environments') await writing.promise;
+      return write(key, value);
+    });
+    AsyncStorage.setItem = held;
+    onTestFinished(() => {
+      AsyncStorage.setItem = write;
+    });
+    await press('Use a personal access token instead');
+    await type('Personal access token', newToken);
+    await press('Sign in');
+    await pause(200);
+    expect(held).toHaveBeenCalledWith('environments', expect.anything());
+
+    await backToPrompt();
+    await act(async () => writing.resolve());
+    await pause(1_000);
+
+    expect(screen.queryByDisplayValue(typedToken)).not.toBeOnTheScreen();
+    expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
+    await press('Use a personal access token instead');
+    expect(await screen.findByLabelText('Personal access token')).toHaveDisplayValue('');
+    await type('Personal access token', newToken);
+    await press('Sign in');
+    await pause(1_000);
+    expect(tokensSentToOther()).toContain(`Bearer ${newToken}`);
+    expect(tokensSentToOther()).not.toContain(`Bearer ${typedToken}`);
+  });
+});
+
 describe('leaving setup without choosing another server', () => {
   test('returns to the sign-in with what was typed', async () => {
     await remembered();
@@ -1444,5 +1593,42 @@ describe('a sign-in the phone cannot save', () => {
     await press('Try again');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+  });
+});
+
+describe('signing in while an interrupted sign-out is still finishing', () => {
+  const typedToken = 'mul_again00000';
+
+  /** A restart with an unfinished sign-out, whose token withdrawal waits for the server, and a new token typed. */
+  const typeWhileSigningOut = async () => {
+    await signedIn({ kind: 'token' });
+    await AsyncStorage.setItem('environment/e0/sign-out', record({ account: testAccount.id }));
+    const withdrawal = held();
+    stub.answers.set('GET /api/tokens', withdrawal.answer);
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await open('/');
+    await press('Use a personal access token instead');
+    await type('Personal access token', typedToken);
+    expect(sentTo('GET', '/api/tokens')).toHaveLength(1);
+    return withdrawal;
+  };
+
+  test('checks the typed token and signs in once the sign-out ends', async () => {
+    const withdrawal = await typeWhileSigningOut();
+    await press('Sign in');
+    await withdrawal.give(json(200, []));
+    await pause(1_000);
+
+    const credentials = sentTo('GET', '/api/me').map((request) => request.headers.authorization);
+    expect(credentials).toContain(`Bearer ${typedToken}`);
+    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+  });
+
+  test('keeps the typed token when the sign-out ends', async () => {
+    const withdrawal = await typeWhileSigningOut();
+    await withdrawal.give(json(200, []));
+    await pause(30_000);
+
+    expect(screen.getByLabelText('Personal access token')).toHaveDisplayValue(typedToken);
   });
 });
