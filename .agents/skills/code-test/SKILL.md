@@ -1,7 +1,7 @@
 ---
 name: code-test
 description: Choose the kind of test a change needs before writing one, then run targeted tests with Vitest after format, type-check and lint are green. Defaults to the tests of the edited module; escalates to the whole suite only on explicit signals.
-allowed-tools: Bash(just test:*) Bash(just test-mobile:*) Bash(just mobile-loop:*) Bash(just test-mutation:*) Bash(just test-mutation-survivors:*)
+allowed-tools: Bash(just test:*) Bash(just test-mobile:*) Bash(just mobile-loop:*) Bash(just test-mutation:*) Bash(just test-mutation-changed:*) Bash(just test-mutation-survivors:*)
 ---
 
 # Code Testing Skill
@@ -105,14 +105,48 @@ If none fire, the change is internal — the edited module's tests are enough.
 
 ## Mutation testing
 
-After the tests for a change pass, run `just test-mutation` to check that they kill the mutants in the new code.
-It mutates `src/**`, runs both Vitest projects against each mutant and is report-only: it fails only when
-Stryker fails or no test ran. Incremental mode reuses the results of mutants whose code and tests did not
-change, from `.expo/mutation/incremental.json`; `just test-mutation --force` runs every mutant.
+After the tests for a change pass, run `just test-mutation-changed <base>` to check that they kill the mutants in
+the files it changed. `just test-mutation` is the full run over `src/**`, which takes over an hour. Both run both
+Vitest projects against each mutant and are report-only: they fail only when Stryker fails or no test ran.
 
-The JSON report at `.expo/mutation/report.json` is the contract; `.expo/mutation/report.html` is for people.
-To list the survivors, in the files a change touched or in every file without arguments, run
-`just test-mutation-survivors src/<changed-file> ...`.
+### Only the changed files
+
+`just test-mutation-changed <base> [<head>]` mutates only the production `.ts` and `.tsx` files changed between
+the merge base of the two commits and `<head>` (default `HEAD`), against both Vitest projects:
+
+```sh
+just test-mutation-changed origin/main
+```
+
+The head must be checked out with no uncommitted changes. Every mutant runs afresh, and the results go to
+`.expo/mutation/changed/<merge-base>..<head>/`, so the full run's report and incremental results stay as they are.
+Do not pass `--mutate` to `just test-mutation`: that replaces the full report with a partial one.
+
+`run.json` there records the revisions, the files selected and skipped with the reason, the duration, the counts per
+file and the test files of each project that covered it. `report.json` and `report.html` are Stryker's. The run
+prints the survivors. A renamed file is mutated at its new path; deleted files, tests and `test-*.ts` helpers are
+skipped. On a busy host, limit the workers with `--concurrency <n>`.
+
+| Exit | Outcome in `run.json` | Meaning |
+|------|-----------------------|---------|
+| 0 | `tested` | Mutants ran. Read the survivors: this is not a verdict on coverage |
+| 1 | `failed` | Stryker failed; no evidence either way |
+| 2 | none | Wrong invocation: unknown revision, head not checked out, uncommitted changes |
+| 3 | `no applicable targets` or `no testable mutants` | Nothing was tested. Never report it as covered |
+
+A `run.json` that still says `running` is from a run that is not over or was cut short, and is no evidence.
+
+The selection does not follow imports. Widen it when a change can alter how unchanged files are tested:
+
+- **A changed or deleted module that others import**, or a weakened test: name each affected production file with
+  `--also src/<file>`.
+- **A test-only change** meant to kill survivors: name the file under test with `--also`.
+- **Shared inputs**, such as `package.json`, the lockfile, `vitest.config.ts`, a `test/*.setup.ts` file or a helper
+  many tests use: name the production files most exposed to it with `--also`. Only `just test-mutation --force`
+  covers every file, and it outlasts CI's 30 minutes, so say which files you left out instead of starting it for a
+  routine change.
+
+### Survivors
 
 Kill a survivor in the new code with a new or stronger test of the kind the table above picks. A survivor in a
 `StyleSheet` literal is expected: behaviour tests cannot observe it. Leave it.
@@ -123,6 +157,15 @@ A survivor alone is not a gap. Before asking for a repair, reporting a gap or ch
 [references/coverage-gaps.md](references/coverage-gaps.md): it shows the fault missed and then caught in a disposable
 worktree, and tells a gap from an equivalent mutant, a timeout and a run without tests. It also says what a test-only fix
 must rerun, and when a device is justified.
+
+### The full run
+
+`just test-mutation` is incremental: it reuses the results of mutants whose code and tests did not change, from
+`.expo/mutation/incremental.json`. `just test-mutation --force` runs every mutant.
+
+The JSON report at `.expo/mutation/report.json` is the contract; `.expo/mutation/report.html` is for people.
+To list its survivors, in the files given or in every file without arguments, run
+`just test-mutation-survivors src/<file> ...`.
 
 ## Negative assertions about asynchronous effects
 
