@@ -40,6 +40,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Trying again](retry.test.tsx): the workspace list and the agents, never loaded, tried again twice while the reply is
   held: one request, and the workspace once it is answered. Two taps on one spot of the glass, the clipboard and the
   real number pad are in `test/device/native-input.test.ts`.
+- [Screen failure](screen-failure.test.tsx): a test-only screen that throws while rendering: the message, Back, trying
+  again, coming back to it, a failure under another open screen, and the record it leaves, without the error's words.
 - [Request states](request-states.test.tsx): the shared states given a result directly, for the empty state.
 - [Paged lists](paged-lists.test.tsx): two test-only paging styles scrolled to their ends with one failed part,
   items shifted between parts, and a refresh three parts down.
