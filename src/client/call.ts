@@ -138,43 +138,41 @@ const run = <A, E>(
     }),
   );
 
-/** Runs a call that carries no credential, on the server current when it starts. */
-const onCurrent = <A, E, R>(call: (session: ServerSession) => Effect.Effect<A, E, R>) =>
-  Effect.flatMap(Server, (server) => Effect.flatMap(server.current, call));
-
-/** Runs a request that only reads data, repeating a failed attempt (decision 8). */
+/**
+ * Runs a request that only reads data and carries no credential, on the server current when it starts, repeating a
+ * failed attempt (decision 8).
+ */
 export const read = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
 ) =>
-  onCurrent((session) =>
-    run(session, name, request, decoded(schema), { repeat: true, userEntered: false }),
+  Effect.flatMap(Server, (server) =>
+    Effect.flatMap(server.current, (session) =>
+      run(session, name, request, decoded(schema), { repeat: true, userEntered: false }),
+    ),
   );
 
 /**
- * Sends a request that is not repeat-safe, once, within the same wait limit. `userEntered` says whether the user
- * typed what it sends, so a refusal offers to change it and try again (decision 11).
+ * Sends a request that is not repeat-safe, once, within the same wait limit. The caller names the server session, since
+ * what the user typed for one server must not reach another. `userEntered` says whether the user typed what it sends, so
+ * a refusal offers to change it and try again (decision 11).
  */
 export const send = <A>(
+  session: ServerSession,
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
   { userEntered }: { readonly userEntered: boolean },
-) =>
-  onCurrent((session) =>
-    run(session, name, request, decoded(schema), { repeat: false, userEntered }),
-  );
+) => run(session, name, request, decoded(schema), { repeat: false, userEntered });
 
 /** `send` for a request whose successful reply carries nothing to read: its body is ignored, whatever it holds. */
 export const sendIgnoringBody = (
+  session: ServerSession,
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   { userEntered }: { readonly userEntered: boolean },
-) =>
-  onCurrent((session) =>
-    run(session, name, request, () => Effect.void, { repeat: false, userEntered }),
-  );
+) => run(session, name, request, () => Effect.void, { repeat: false, userEntered });
 
 /**
  * Sends the credential as `Authorization: Bearer`, kept redacted.

@@ -8,15 +8,13 @@ import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
-import { Text } from '../../design/text';
 import { tryAgainLabel } from '../request-state/messages';
 import { sessionView, signOut } from '../session';
-import { notEncryptedText } from '../setup/messages';
 import { SignInForm } from './form';
+import { ServerHeading } from './heading';
 import {
   otherServerLabel,
   signedOutDone,
-  signInTo,
   signingOutText,
   signOutUnfinished,
   tokenMayWork,
@@ -54,10 +52,10 @@ const UnfinishedSignOut = ({ onFinished }: { readonly onFinished: () => void }) 
 };
 
 /**
- * Signing in to the server setup remembered, or the one kept after signing out. Back returns to setup with the
- * choice as it was; after signing out, "Choose another server" opens setup. `signedOut` says that a
- * sign-out just ended. That its token may still work is the session's to say, so a restart says it too (adr-014
- * decision 11).
+ * Signing in to the active server: the first one, as setup remembered it, or the one kept after signing out. Signing in
+ * to another server to replace it is `SignInToReplacement`. Back returns to setup with the choice as it was; after signing
+ * out, "Choose another server" opens setup. `signedOut` says that a sign-out just ended. That its token may still work
+ * is the session's to say, so a restart says it too (adr-014 decision 11).
  */
 export default function SignIn({
   route,
@@ -87,13 +85,11 @@ export default function SignIn({
           ) : route.params?.signedOut === true ? (
             <Message kind="notice" body={signedOutDone} />
           ) : null}
-          <Text variant="heading">{signInTo(url)}</Text>
-          {url.startsWith('http:') ? (
-            <Message kind="warning" title={notEncryptedText.title} body={notEncryptedText.body} />
-          ) : null}
+          <ServerHeading url={url} />
           <SignInForm
             // This screen stays mounted under setup: what was typed for one server is never offered to another.
             key={url}
+            on="active"
             // Signed in, nothing before it applies: Back from the account never returns to setup or a blank start.
             onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Workspace' }] })}
           />

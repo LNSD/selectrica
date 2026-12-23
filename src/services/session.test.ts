@@ -16,7 +16,7 @@ import {
 import type { HttpClientRequest } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
-import { AccountId } from '../client/account';
+import { AccountId, readAccountWith } from '../client/account';
 import { Credential, RefusedCredential } from '../client/credential';
 import { parameters } from '../client/parameters';
 import { Server } from '../client/server';
@@ -526,6 +526,201 @@ describe('a change of server', () => {
         //* Then
         expect(completion).toBe('stale');
         expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+});
+
+describe('signing in to a replacement server', () => {
+  const otherUrl = 'https://other.test';
+
+  /** Stages a replacement, and signs in to it as its form does once that server accepted the secret. */
+  const staging = (app: App) =>
+    Effect.gen(function* () {
+      yield* app.environments.stage(otherUrl);
+      const { server } = Option.getOrThrow(yield* app.environments.staged);
+      return {
+        server,
+        complete: app.session.complete(Redacted.make('mul_replacement'), 'token', bob, server),
+      };
+    });
+
+  it.effect('sends each server only its own credential while both are open', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({
+          'GET /api/workspaces': workspaces,
+          'GET /api/me': () => json(200, bob),
+        });
+        const app = yield* signedIn(server.answer, 'token');
+        const { server: replacement } = yield* staging(app);
+
+        //* When
+        yield* readAccountWith({
+          secret: Redacted.make('mul_replacement'),
+          server: replacement,
+        }).pipe(Effect.provide(app.services));
+        yield* Effect.provide(readWorkspaces, app.services);
+
+        //* Then
+        const originsOf = (secret: string) =>
+          carrying(server.sent, secret).map(({ url }) => new URL(url).origin);
+        expect(originsOf('mul_replacement')).toEqual([otherUrl]);
+        expect(originsOf(pasted)).toEqual([testServerUrl]);
+      }),
+    ),
+  );
+
+  // The two writes a switch makes in app storage: the new server's account, then the index that makes it active.
+  for (const { name, unwritable } of [
+    {
+      name: 'leaves the server in use signed in when the phone cannot save it, until its retry',
+      unwritable: 'environments',
+    },
+    {
+      name: "keeps the server in use when the phone refuses the replacement's account",
+      unwritable: '/account',
+    },
+  ])
+    it.effect(name, () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const phone = yield* faultyPhone;
+          const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+            Effect.provide(phone.layer),
+          );
+          const { complete } = yield* staging(app);
+          phone.faults.unwritable = unwritable;
+
+          //* When
+          const failure = yield* Effect.flip(complete);
+          const meanwhile = { secret: yield* currentSecret(app), view: yield* view(app) };
+          yield* phone.restore;
+          const retried = yield* failure.retry;
+
+          //* Then
+          expect(meanwhile.secret).toEqual(Option.some(pasted));
+          expect(meanwhile.view).toMatchObject({
+            status: 'signed-in',
+            url: testServerUrl,
+            account: alice,
+          });
+          expect(retried).toBe('signed-in');
+          expect(yield* currentSecret(app)).toEqual(Option.some('mul_replacement'));
+          expect(yield* view(app)).toMatchObject({ url: otherUrl, account: bob });
+          expect(yield* phone.secrets.ids).toHaveLength(1);
+        }),
+      ),
+    );
+
+  it.effect('ends whole on the replacement when it is given up during the switch', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        let beforeWrite = (_key: string): Effect.Effect<void> => Effect.void;
+        const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, {
+            ...store,
+            set: (key, value) => Effect.andThen(beforeWrite(key), store.set(key, value)),
+          }),
+        );
+        const { complete } = yield* staging(app);
+        const replacement = Option.getOrThrow(yield* app.environments.pending);
+        const switching = yield* Deferred.make<void>();
+        const written = yield* Deferred.make<void>();
+        beforeWrite = (key) =>
+          key === 'environments'
+            ? Effect.andThen(Deferred.succeed(switching, undefined), Deferred.await(written))
+            : Effect.void;
+
+        //* When
+        const completing = yield* Effect.forkChild(complete);
+        yield* Deferred.await(switching);
+        const givingUp = yield* Effect.forkChild(app.environments.discard(replacement.key));
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(written, undefined);
+        const completion = yield* Fiber.join(completing);
+        yield* Fiber.join(givingUp);
+
+        //* Then
+        expect(completion).toBe('signed-in');
+        expect(yield* app.environments.active).toEqual(Option.some(replacement));
+        expect(yield* currentSecret(app)).toEqual(Option.some('mul_replacement'));
+        expect(yield* view(app)).toMatchObject({
+          status: 'signed-in',
+          url: otherUrl,
+          account: bob,
+        });
+      }),
+    ),
+  );
+
+  it.effect('saves nothing once the replacement was given up', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* signedIn(serverWith({}).answer, 'token');
+        const { complete } = yield* staging(app);
+        const { key } = Option.getOrThrow(yield* app.environments.pending);
+        yield* app.environments.discard(key);
+
+        //* When
+        const completion = yield* complete;
+
+        //* Then
+        expect(completion).toBe('stale');
+        expect(yield* currentSecret(app)).toEqual(Option.some(pasted));
+        expect(yield* (yield* SecretStore).ids).toHaveLength(1);
+      }),
+    ),
+  );
+
+  it.effect('does not wait for a sign-out the old server never answers', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const asked = yield* Deferred.make<void>();
+        const server = serverWith({
+          'GET /api/tokens': () => Effect.andThen(Deferred.succeed(asked, undefined), Effect.never),
+        });
+        const app = yield* signedIn(server.answer, 'token');
+        yield* Effect.forkChild(app.session.signOut);
+        yield* Deferred.await(asked);
+        const { complete } = yield* staging(app);
+
+        //* When
+        const completion = yield* complete;
+
+        //* Then
+        expect(completion).toBe('signed-in');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-in', account: bob });
+      }),
+    ),
+  );
+
+  it.effect('drops a reply of the old server that ends after the switch', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* signedIn(serverWith({}).answer, 'token');
+        const old = yield* issued(app);
+        const copy = yield* copyOf(app, alice.id);
+        const { complete } = yield* staging(app);
+        yield* complete;
+
+        //* When
+        yield* copy.set('agents', 'late agents of the old server');
+        yield* Context.get(app.services, RefusedCredential).signal(Option.some(old));
+
+        //* Then
+        const store = yield* KeyValueStore.KeyValueStore;
+        for (const key of yield* store.keys)
+          expect(yield* store.get(key)).not.toContain('late agents');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-in', account: bob });
+        expect(yield* promptOpen(app)).toBe(false);
       }),
     ),
   );
@@ -1407,16 +1602,16 @@ describe('the sign-in draft', () => {
         yield* app.environments.stage(testServerUrl);
         yield* app.environments.commit;
         const requestedAt = DateTime.makeUnsafe(1000);
-        yield* app.session.saveDraft({ email: alice.email, requestedAt });
+        yield* app.session.saveDraft('active', { email: alice.email, requestedAt });
 
         //* When
         const restarted = yield* start(server.answer);
-        const kept = yield* restarted.session.draft;
+        const kept = yield* restarted.session.draft('active');
         yield* signInHere(restarted.services, 'session-one', 'session', alice);
 
         //* Then
         expect(kept).toEqual(Option.some({ email: alice.email, requestedAt }));
-        expect(yield* restarted.session.draft).toEqual(Option.none());
+        expect(yield* restarted.session.draft('active')).toEqual(Option.none());
       }),
     ),
   );

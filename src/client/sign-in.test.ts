@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Redacted } from 'effect';
 import { verifyCode } from './sign-in';
-import { clientLayer, json } from './test-transport';
+import { clientLayer, json, onServerHere } from './test-transport';
 
 describe('verifyCode', () => {
   it.effect('returns the session redacted, with its value kept for the protected store', () =>
@@ -12,7 +12,9 @@ describe('verifyCode', () => {
       const server = clientLayer(() => json(200, { token: session, user }));
 
       //* When
-      const reply = yield* verifyCode(user.email, '123456').pipe(Effect.provide(server));
+      const reply = yield* onServerHere((here) => verifyCode(here, user.email, '123456')).pipe(
+        Effect.provide(server),
+      );
 
       //* Then
       expect(JSON.stringify(reply)).not.toContain(session);

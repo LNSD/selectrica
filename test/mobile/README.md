@@ -18,6 +18,9 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 ## Current coverage
 
 - [Setup](setup.test.tsx): first-run setup over a stub transport: nothing sent before a choice, Cloud opening sign-in unchecked, a typed address checked after the pause or at once and kept on Continue, each failed step, a refused downgrade, cancel and retry, a late reply ignored, the server step reopened after a restart, and About.
+- [Change of server](change-server.test.tsx): choosing another server while one is in use, over a stub transport that
+  tells the two apart: what the phone holds for the old one before and after the choice, Back, a failed or cancelled
+  check, a refused sign-in, a restart, the switch, and the server in use chosen again.
 - [Inbox fixture](inbox.test.tsx): a test-only route showing a stub service, a press and a `vi.mock`.
 - [Server check](server-check.test.tsx): the development proof screen over a stub transport: loading, content,
   each failure kind in place of loading, failure beside content, refreshing, the stated wait of a 429, leaving

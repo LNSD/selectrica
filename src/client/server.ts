@@ -11,7 +11,7 @@ export const cloudUrl = 'https://api.multica.ai';
  */
 export interface ServerSession {
   readonly url: string;
-  readonly scope: Scope.Scope;
+  readonly scope: Scope.Closeable;
   readonly activity: Activity;
 }
 
@@ -23,6 +23,11 @@ export class Server extends Context.Service<
     readonly sessions: Stream.Stream<ServerSession>;
     /** Points the client at another server, with an empty record, and closes the previous session's scope (FR-071). */
     readonly change: (url: string) => Effect.Effect<void>;
+    /**
+     * Makes a session opened with `openSession` the current one, keeping its record, and closes the previous session's
+     * scope.
+     */
+    readonly moveTo: (session: ServerSession) => Effect.Effect<void>;
   }
 >()('client/Server') {}
 
@@ -37,28 +42,32 @@ export const runOn = <A, E, R>(session: ServerSession, work: Effect.Effect<A, E,
     return yield* Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
   });
 
-const open = (url: string) =>
+/**
+ * Opens a session on a server without making it current, so a replacement can be signed in to while the current server
+ * goes on. Whoever opens it closes its scope, unless `moveTo` takes it over.
+ */
+export const openSession = (url: string): Effect.Effect<ServerSession> =>
   Effect.all({ url: Effect.succeed(url), scope: Scope.make(), activity: makeActivity });
 
 export const layer = (url: string = cloudUrl) =>
   Layer.effect(
     Server,
     Effect.gen(function* () {
-      const ref = yield* SubscriptionRef.make(yield* open(url));
+      const ref = yield* SubscriptionRef.make(yield* openSession(url));
       yield* Effect.addFinalizer(() =>
         Effect.flatMap(SubscriptionRef.get(ref), (session) =>
           Scope.close(session.scope, Exit.void),
         ),
       );
+      const moveTo = (session: ServerSession) =>
+        Effect.flatMap(SubscriptionRef.getAndSet(ref, session), (previous) =>
+          Scope.close(previous.scope, Exit.void),
+        );
       return Server.of({
         current: SubscriptionRef.get(ref),
         sessions: SubscriptionRef.changes(ref),
-        change: (next) =>
-          Effect.gen(function* () {
-            const session = yield* open(next);
-            const previous = yield* SubscriptionRef.getAndSet(ref, session);
-            yield* Scope.close(previous.scope, Exit.void);
-          }),
+        change: (next) => Effect.flatMap(openSession(next), moveTo),
+        moveTo,
       });
     }),
   );

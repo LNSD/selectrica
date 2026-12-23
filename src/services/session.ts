@@ -33,9 +33,11 @@ import {
   Environments as EnvironmentsService,
   type SignIn,
   type SignInKind,
+  type StagedServer,
 } from './environment/environments';
 import { type EnvironmentKey, records, type StorageFailure } from './environment/record';
 import type { SecretFailure } from './environment/secrets';
+import { clearTypedAddress } from './typed-address';
 
 /** The account last signed in on a server, kept until sign-out so its copy can be restored (adr-014 decision 13). */
 const AccountRecord = Schema.Struct({
@@ -95,7 +97,10 @@ export type SessionView =
       readonly unreadable: boolean;
     };
 
-/** A sign-in reply arrived for a server that is no longer active: nothing was saved (adr-014 decision 14). */
+/** The server a sign-in form signs in to: the active one, or the staged replacement it was opened for. */
+export type SignInServer = 'active' | StagedServer;
+
+/** A sign-in reply arrived for a server neither active nor staged any more: nothing was saved (adr-014 decision 14). */
 export type Completion = 'signed-in' | 'stale';
 
 type PhoneFailure = StorageFailure | SecretFailure;
@@ -125,15 +130,18 @@ export class Session extends Context.Service<
   {
     /** The session now, then every change. */
     readonly view: Stream.Stream<SessionView>;
-    /** The sign-in draft of the active server. */
-    readonly draft: Effect.Effect<Option.Option<Draft>>;
+    /** The sign-in draft kept for a server. */
+    readonly draft: (on: SignInServer) => Effect.Effect<Option.Option<Draft>>;
     /** Keeps the email and when its code was asked for; never the code (adr-014 decision 16). */
-    readonly saveDraft: (draft: Draft) => Effect.Effect<void>;
+    readonly saveDraft: (on: SignInServer, draft: Draft) => Effect.Effect<void>;
     /**
      * Saves a sign-in on the server session `issuer`, where the credential was accepted, for the account the server
      * named, after finishing any interrupted sign-out there. Data of a different account stored on this server is
      * removed first (adr-014 decisions 1, 11 and 13). Once the server has changed the reply is stale, even when the
      * new server has the same address.
+     *
+     * Accepted on the staged replacement's session, the sign-in is saved in one step with the change of server: until
+     * then the active server, its sign-in and its data are as they were (adr-014 decision 8).
      */
     readonly complete: (
       secret: Redacted.Redacted<string>,
@@ -420,10 +428,13 @@ export const layer = Layer.effectContext(
     const signOutPostponed = (failure: StorageFailure | SecretFailure) =>
       Effect.logWarning('sign-out postponed', Cause.fail(failure));
 
-    const activeKey = Effect.map(
-      activeServer,
-      Option.map(({ key }) => key),
-    );
+    const keyOf = (on: SignInServer) =>
+      on === 'active'
+        ? Effect.map(
+            activeServer,
+            Option.map(({ key }) => key),
+          )
+        : Effect.succeed(Option.some(on.environment.key));
 
     /**
      * Resumes a sign-out an earlier run or try left, on a start and on a return to the app. What is on the phone is
@@ -491,46 +502,97 @@ export const layer = Layer.effectContext(
         Effect.catchCause((cause) => Effect.logWarning('sign-in housekeeping failed', cause)),
       );
 
+    /** What a saved sign-in no longer needs, and that this phone has signed in. */
+    const settle = (environment: EnvironmentKey) =>
+      Effect.gen(function* () {
+        yield* afterSaving(draftOf(environment).remove(draftKey));
+        yield* afterSaving(tokenMayWorkOf(environment).remove(tokenMayWorkKey));
+        yield* afterSaving(settings.set(connectedKey, true));
+        yield* Ref.set(offered, Option.none());
+      });
+
+    const recordOf = ({ id, name, email }: Account): AccountRecord => ({ id, name, email });
+
+    /** Saves a sign-in on the active server. */
+    const completeActive = (
+      secret: Redacted.Redacted<string>,
+      kind: SignInKind,
+      account: Account,
+      issuer: ServerSession,
+    ): Effect.Effect<Completion, PhoneFailure> =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          const active = yield* environments.activeSession;
+          if (Option.isNone(active) || active.value.server !== issuer) return 'stale' as const;
+          const { environment } = active.value;
+          yield* finishSignOut(active.value);
+          const previous = yield* accountOf(environment).get(accountKey);
+          // A different account sees nothing of the previous one (adr-014 decision 13).
+          if (Option.isSome(previous) && previous.value.id !== account.id)
+            yield* environments.clearAccount({ environment, account: previous.value.id });
+          const saved = yield* environments.signIn(environment, secret, {
+            kind,
+            account: account.id,
+          });
+          if (Option.isNone(saved)) return 'stale' as const;
+          // The write that completes the sign-in. Failed, the secret is not left behind if the phone allows it.
+          yield* accountOf(environment)
+            .set(accountKey, recordOf(account))
+            .pipe(
+              Effect.tapError(() =>
+                Effect.ignore(environments.endSignIn(environment, saved.value)),
+              ),
+            );
+          yield* settle(environment);
+          return 'signed-in' as const;
+        }).pipe(Effect.ensuring(Effect.andThen(forget, refreshView))),
+      );
+
+    // One replacement completes at a time. Not under `lock`: a sign-out of the old server may hold that while it waits
+    // for a server that is gone, which is a reason to change server.
+    const replacing = Semaphore.makeUnsafe(1);
+
+    /**
+     * Saves a sign-in on the staged replacement and makes it the active server. Its account is stored first, where
+     * nothing reads it yet, so the one write that switches servers finds the sign-in whole.
+     */
+    const completeReplacement = (
+      secret: Redacted.Redacted<string>,
+      kind: SignInKind,
+      account: Account,
+      issuer: ServerSession,
+    ): Effect.Effect<Completion, PhoneFailure> =>
+      replacing.withPermits(1)(
+        Effect.gen(function* () {
+          const staged = yield* environments.staged;
+          if (Option.isNone(staged) || staged.value.server !== issuer) return 'stale' as const;
+          const { key } = staged.value.environment;
+          yield* accountOf(key).set(accountKey, recordOf(account));
+          const details = { kind, account: account.id };
+          if (!(yield* environments.commitSignedIn(issuer, secret, details)))
+            return 'stale' as const;
+          yield* settle(key);
+          yield* afterSaving(
+            clearTypedAddress.pipe(Effect.provideService(KeyValueStore.KeyValueStore, store)),
+          );
+          yield* Effect.andThen(forget, refreshView);
+          return 'signed-in' as const;
+        }),
+      );
+
     /** Saves an accepted sign-in on the server session that accepted it, and on no other; so does its retry. */
     const complete: Session['Service']['complete'] = (secret, kind, account, issuer) =>
-      lock
-        .withPermits(1)(
-          Effect.gen(function* () {
-            const active = yield* environments.activeSession;
-            if (Option.isNone(active) || active.value.server !== issuer) return 'stale' as const;
-            const { environment } = active.value;
-            yield* finishSignOut(active.value);
-            const previous = yield* accountOf(environment).get(accountKey);
-            // A different account sees nothing of the previous one (adr-014 decision 13).
-            if (Option.isSome(previous) && previous.value.id !== account.id)
-              yield* environments.clearAccount({ environment, account: previous.value.id });
-            const saved = yield* environments.signIn(environment, secret, {
-              kind,
-              account: account.id,
-            });
-            if (Option.isNone(saved)) return 'stale' as const;
-            // The write that completes the sign-in. Failed, the secret is not left behind if the phone allows it.
-            yield* accountOf(environment)
-              .set(accountKey, { id: account.id, name: account.name, email: account.email })
-              .pipe(
-                Effect.tapError(() =>
-                  Effect.ignore(environments.endSignIn(environment, saved.value)),
-                ),
-              );
-            yield* afterSaving(draftOf(environment).remove(draftKey));
-            yield* afterSaving(tokenMayWorkOf(environment).remove(tokenMayWorkKey));
-            yield* afterSaving(settings.set(connectedKey, true));
-            yield* Ref.set(offered, Option.none());
-            return 'signed-in' as const;
-          }).pipe(Effect.ensuring(Effect.andThen(forget, refreshView))),
-        )
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new SignInNotSaved({ cause, retry: complete(secret, kind, account, issuer) }),
-          ),
-          Effect.withSpan('session.complete'),
-        );
+      Effect.gen(function* () {
+        const staged = yield* environments.staged;
+        const onStaged = Option.exists(staged, ({ server }) => server === issuer);
+        const save = onStaged ? completeReplacement : completeActive;
+        return yield* save(secret, kind, account, issuer);
+      }).pipe(
+        Effect.mapError(
+          (cause) => new SignInNotSaved({ cause, retry: complete(secret, kind, account, issuer) }),
+        ),
+        Effect.withSpan('session.complete'),
+      );
 
     const renew = Effect.gen(function* () {
       const read = Option.flatten(yield* Effect.option(readSignIn));
@@ -577,16 +639,17 @@ export const layer = Layer.effectContext(
 
     const session = Session.of({
       view: SubscriptionRef.changes(view),
-      draft: Effect.gen(function* () {
-        const key = yield* activeKey;
-        if (Option.isNone(key)) return Option.none<Draft>();
-        return yield* draftOf(key.value)
-          .get(draftKey)
-          .pipe(Effect.orElseSucceed(() => Option.none<Draft>()));
-      }),
-      saveDraft: (draft) =>
+      draft: (on) =>
         Effect.gen(function* () {
-          const key = yield* activeKey;
+          const key = yield* keyOf(on);
+          if (Option.isNone(key)) return Option.none<Draft>();
+          return yield* draftOf(key.value)
+            .get(draftKey)
+            .pipe(Effect.orElseSucceed(() => Option.none<Draft>()));
+        }),
+      saveDraft: (on, draft) =>
+        Effect.gen(function* () {
+          const key = yield* keyOf(on);
           if (Option.isSome(key)) yield* draftOf(key.value).set(draftKey, draft);
         }).pipe(Effect.ignore),
       complete,

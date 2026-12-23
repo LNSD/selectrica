@@ -9,13 +9,13 @@ import { StepLine } from '../../design/step-line';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
+import { saveTypedAddress } from '../../services/typed-address';
 import { useCoveredHeight } from '../covered-height';
 import { PinnedButton } from '../toasts';
 import { rootText } from './address';
 import { type Final, useAddressCheck } from './address-check';
 import { type Progress, stepIds } from './check';
-import { useConnect } from './connect';
-import { saveDraft } from './draft';
+import { useChooseServer } from './choose-server';
 import { useKeptAddress } from './kept-address';
 import {
   addressProblemText,
@@ -29,7 +29,7 @@ import {
   versionText,
 } from './messages';
 
-const keepDraft = appRuntime.fn(saveDraft);
+const keepAddress = appRuntime.fn(saveTypedAddress);
 
 const checksOf = (progress: Progress): ReadonlyArray<CheckStep> => {
   if (progress._tag === 'Passed') {
@@ -89,8 +89,8 @@ const ServerForm = ({
 }) => {
   const [text, setText] = useState(initialText);
   const check = useAddressCheck();
-  const { saving, unsaved, connect, clearUnsaved } = useConnect();
-  const keep = useAtomSet(keepDraft);
+  const { saving, unsaved, chooseAndOpen, clearUnsaved } = useChooseServer();
+  const keep = useAtomSet(keepAddress);
   const covered = useCoveredHeight();
 
   const { state } = check;
@@ -149,7 +149,7 @@ const ServerForm = ({
           label={root.scheme === 'https' ? 'Continue' : 'Continue without encryption'}
           busy={saving}
           taskText="Saving server"
-          onPress={() => connect(rootText(root))}
+          onPress={() => chooseAndOpen(rootText(root))}
         />
       );
     }
@@ -199,7 +199,9 @@ const ServerForm = ({
             kind="error"
             title={notSaved.title}
             body={notSaved.checked}
-            actions={<Button kind="secondary" label="Try again" onPress={() => connect(unsaved)} />}
+            actions={
+              <Button kind="secondary" label="Try again" onPress={() => chooseAndOpen(unsaved)} />
+            }
           />
         )}
       </ScrollView>

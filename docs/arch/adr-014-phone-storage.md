@@ -49,7 +49,8 @@ The implementation and server evidence remain open.
      connection goes, workspaces differ only in what the phone holds of them. Losing access to a
      workspace is a change in what the sign-in can access, not in the connection.
    - Multica Cloud is not checked, so choosing it on a first run makes it the active server at the tap. A self-hosted
-     server becomes active on **Continue**, after its checks. Both write the same record.
+     server becomes active on **Continue**, after its checks. Both write the same record. That holds only while no
+     server is active: with one active, signed in or not, the choice stages a replacement instead.
    - A replacement server stays pending through its checks and sign-in until decision 8 commits it.
      A failed check of a pending server says nothing about whether the active one is reachable.
      Withdrawing a token from a server being forgotten or retired does not keep that server active.
@@ -60,10 +61,20 @@ The implementation and server evidence remain open.
      designs of the app-wide connection status and of the screen that explains it rely on it to
      describe one server.
    - Allowing several active servers would reopen those designs as well as storage.
-7. Send a credential only to its issuer. Server checks are anonymous.
+7. Send a credential only to its issuer. Server checks are anonymous. Signing in to a pending server
+   runs on a session of its own, opened when it is staged. The email, code or token entered for it goes
+   to that server only, while the active server keeps its session, its credential and its requests.
 8. Stage a replacement under a separate key. Resume its sign-in after interruption. Cancel or
    failure discards only pending data. On success atomically commit the sign-in, switch the active
    pointer and retire the old key. Stop its requests and ignore late replies.
+
+   - A pending server never holds a usable sign-in. Its secret is written only once that server has
+     accepted it, and counts only with the write that switches servers. A failure or a restart before
+     that write leaves the old server active and signed in, and the new secret is an orphan under decision 1.
+   - What an interruption resumes is the pending server with its email and code-request time. The app
+     opens on the active server, and choosing the pending one again goes on from there.
+   - A refused code or token keeps the pending server, so the person can try again. Going back from its
+     sign-in is the cancel that discards it. Closing the app is not.
 9. Forgetting or retiring a server removes everything under its key, including diagnostics.
    Apply the token withdrawal procedure below before destroying its secret. Resume interrupted
    cleanup on startup. Never let old cleanup act on a new sign-in.
