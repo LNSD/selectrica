@@ -107,7 +107,7 @@ describe('the agent list', () => {
         yield* Stream.runHead(
           Stream.filter(
             app.choice.view,
-            (view) => view.status === 'ready' && Option.isSome(view.copy),
+            (view) => view.status === 'ready' && Option.isSome(view.snapshot),
           ),
         );
         yield* app.choice.choose(WorkspaceId.make('a'));
@@ -158,7 +158,7 @@ describe('the agent list', () => {
         yield* Stream.runHead(
           Stream.filter(
             app.choice.view,
-            (view) => view.status === 'ready' && Option.isSome(view.copy),
+            (view) => view.status === 'ready' && Option.isSome(view.snapshot),
           ),
         );
         yield* app.choice.choose(WorkspaceId.make('a'));
@@ -233,7 +233,7 @@ describe('the agent list', () => {
         yield* Stream.runHead(
           Stream.filter(
             app.choice.view,
-            (view) => view.status === 'ready' && Option.isSome(view.copy),
+            (view) => view.status === 'ready' && Option.isSome(view.snapshot),
           ),
         );
         yield* app.choice.choose(WorkspaceId.make('a'));

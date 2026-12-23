@@ -85,7 +85,7 @@ export default function Workspace() {
     <NavigationRow title={accountLabel} onPress={() => navigation.navigate('Account')} />
   );
 
-  const content = Option.match(view.copy, {
+  const content = Option.match(view.snapshot, {
     // Nothing kept yet: loading, or the failure in its place, never "no workspace".
     onNone: () => (
       <>
@@ -97,10 +97,10 @@ export default function Workspace() {
         {accountRow}
       </>
     ),
-    onSome: (copy) => {
+    onSome: ({ copy, chosen }) => {
       const dated = <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={onRefresh} />;
-      if (Option.isSome(view.chosen)) {
-        const workspace = view.chosen.value;
+      if (Option.isSome(chosen)) {
+        const workspace = chosen.value;
         return (
           <>
             <WorkspaceBar
@@ -165,7 +165,7 @@ export default function Workspace() {
   const shownAgents =
     AsyncResult.isSuccess(agents) && agents.value.status === 'ready' ? agents.value : undefined;
   const pulling =
-    (view.refreshing && Option.isSome(view.copy)) ||
+    (view.refreshing && Option.isSome(view.snapshot)) ||
     (shownAgents?.refreshing === true && Option.isSome(shownAgents.copy));
 
   return (

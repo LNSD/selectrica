@@ -45,10 +45,19 @@ const choiceKey = 'workspace/chosen';
 export const awayLimit = Duration.minutes(5);
 
 /**
+ * An account's dated copy and the workspace chosen from it, published together: a choice exists only beside the copy
+ * that names it. That the choice is one of the copy's workspaces is not in the type; `find` and `decide` ensure it.
+ */
+export interface Snapshot {
+  readonly copy: Copy;
+  readonly chosen: Option.Option<Listed>;
+}
+
+/**
  * What the screens show of the workspaces of the account on the active server:
  * - `none`: no account, so nothing to choose from;
- * - `ready`: its dated copy, if any, the chosen workspace, a workspace whose access was lost and not yet dismissed,
- *   whether a refresh runs, and how the last one failed.
+ * - `ready`: its snapshot, if a list was ever loaded, a workspace whose access was lost and not yet dismissed,
+ *   whether a refresh runs, and how the last one failed. A refresh running or failed leaves the snapshot readable.
  */
 export type WorkspaceView =
   | { readonly status: 'none' }
@@ -56,8 +65,7 @@ export type WorkspaceView =
       readonly status: 'ready';
       /** Whose workspaces these are. */
       readonly owner: Owner;
-      readonly copy: Option.Option<Copy>;
-      readonly chosen: Option.Option<Listed>;
+      readonly snapshot: Option.Option<Snapshot>;
       readonly lost: Option.Option<string>;
       readonly refreshing: boolean;
       readonly failure: Option.Option<Failure>;
@@ -87,12 +95,15 @@ const sameOwner = (a: Option.Option<Owner>, b: Option.Option<Owner>) =>
     ? a.value.environment === b.value.environment && a.value.account === b.value.account
     : Option.isNone(a) && Option.isNone(b);
 
-const find = (copy: Option.Option<Copy>, id: Option.Option<WorkspaceId>) =>
-  Option.flatMap(id, (wanted) =>
-    Option.flatMap(copy, ({ workspaces }) =>
-      Option.fromNullishOr(workspaces.find(({ id }) => id === wanted)),
-    ),
-  );
+/** Whether `shown` holds the workspaces of `of`; right after a switch it still holds the previous owner's. */
+const showsOwner = (
+  shown: WorkspaceView,
+  of: Owner,
+): shown is Extract<WorkspaceView, { status: 'ready' }> =>
+  shown.status === 'ready' && sameOwner(Option.some(shown.owner), Option.some(of));
+
+const find = (workspaces: ReadonlyArray<Listed>, wanted: WorkspaceId) =>
+  Option.fromNullishOr(workspaces.find(({ id }) => id === wanted));
 
 /** What a successful list changes: the workspaces kept, the choice, a workspace lost, and the copies to remove. */
 export interface Decision {
@@ -124,17 +135,15 @@ const lostName = ({ id, name, slug }: Listed, previous: ReadonlyArray<Listed>) =
  * workspace left is chosen. An incomplete list keeps the choice, since it may be the entry that could not be read.
  */
 export const decide = (
-  copy: Option.Option<Copy>,
-  chosen: Option.Option<Listed>,
+  snapshot: Option.Option<Snapshot>,
   entries: ReadonlyArray<Workspace | UnreadableItem>,
 ): Decision => {
   const readable = entries.flatMap((entry) =>
     isUnreadable(entry) ? [] : [{ id: entry.id, name: entry.name, slug: entry.slug }],
   );
   const unreadable = entries.length - readable.length;
-  const find = (id: WorkspaceId) =>
-    Option.fromNullishOr(readable.find((listed) => listed.id === id));
-  const still = Option.flatMap(chosen, ({ id }) => find(id));
+  const chosen = Option.flatMap(snapshot, ({ chosen }) => chosen);
+  const still = Option.flatMap(chosen, ({ id }) => find(readable, id));
   if (unreadable > 0) {
     const kept =
       Option.isNone(still) && Option.isSome(chosen) ? [...readable, chosen.value] : readable;
@@ -146,7 +155,10 @@ export const decide = (
       cleared: [],
     };
   }
-  const previous = Option.match(copy, { onNone: () => [], onSome: ({ workspaces }) => workspaces });
+  const previous = Option.match(snapshot, {
+    onNone: () => [],
+    onSome: ({ copy }) => copy.workspaces,
+  });
   const [only] = readable;
   return {
     workspaces: readable,
@@ -160,7 +172,7 @@ export const decide = (
       Option.isSome(chosen) && Option.isNone(still)
         ? Option.some(lostName(chosen.value, previous))
         : Option.none(),
-    cleared: previous.filter(({ id }) => Option.isNone(find(id))).map(({ id }) => id),
+    cleared: previous.filter(({ id }) => Option.isNone(find(readable, id))).map(({ id }) => id),
   };
 };
 
@@ -197,7 +209,7 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         if (!sameOwner(yield* Ref.get(owner), Option.some(of))) return;
         yield* SubscriptionRef.update(view, (shown) =>
-          shown.status === 'ready' ? change(shown) : shown,
+          showsOwner(shown, of) ? change(shown) : shown,
         );
       });
 
@@ -214,11 +226,10 @@ export const layer = Layer.effect(
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           owner: of,
-          copy,
-          chosen: find(
+          snapshot: Option.map(copy, (copy) => ({
             copy,
-            Option.map(choice, ({ id }) => id),
-          ),
+            chosen: Option.flatMap(choice, ({ id }) => find(copy.workspaces, id)),
+          })),
           lost: Option.none(),
           refreshing: false,
           failure: Option.none(),
@@ -229,9 +240,9 @@ export const layer = Layer.effect(
     const apply = (of: Owner, entries: ReadonlyArray<Workspace | UnreadableItem>) =>
       Effect.gen(function* () {
         const shown = yield* SubscriptionRef.get(view);
-        if (shown.status !== 'ready' || !sameOwner(yield* Ref.get(owner), Option.some(of))) return;
+        if (!showsOwner(shown, of) || !sameOwner(yield* Ref.get(owner), Option.some(of))) return;
         const records = stored(of);
-        const next = decide(shown.copy, shown.chosen, entries);
+        const next = decide(shown.snapshot, entries);
         for (const workspace of next.cleared)
           yield* environments.clearWorkspace({
             environment: of.environment,
@@ -251,8 +262,7 @@ export const layer = Layer.effect(
         yield* update(of, (ready) => ({
           status: 'ready',
           owner: ready.owner,
-          copy: Option.some(copy),
-          chosen: next.chosen,
+          snapshot: Option.some({ copy, chosen: next.chosen }),
           lost: Option.orElse(next.lost, () => shown.lost),
           refreshing: false,
           failure: Option.none(),
@@ -355,10 +365,17 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const of = yield* Ref.get(owner);
           const shown = yield* SubscriptionRef.get(view);
-          if (Option.isNone(of) || shown.status !== 'ready') return;
-          const chosen = find(shown.copy, Option.some(id));
-          if (Option.isNone(chosen)) return;
-          yield* update(of.value, (ready) => ({ ...ready, chosen }));
+          if (Option.isNone(of) || !showsOwner(shown, of.value)) return;
+          const listed = Option.flatMap(shown.snapshot, ({ copy }) => find(copy.workspaces, id));
+          if (Option.isNone(listed)) return;
+          // Looked up again in the copy it is published with, which a load may have replaced.
+          yield* update(of.value, (ready) => ({
+            ...ready,
+            snapshot: Option.map(ready.snapshot, ({ copy, chosen }) => ({
+              copy,
+              chosen: Option.orElse(find(copy.workspaces, id), () => chosen),
+            })),
+          }));
           // The choice shows at once. If storing it fails, only a restart forgets it and opens on the stored one.
           yield* stored(of.value).choice.set(choiceKey, { id }).pipe(Effect.ignore);
         }),

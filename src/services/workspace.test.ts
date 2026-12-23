@@ -52,6 +52,9 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>) =>
 const until = (choice: WorkspaceChoice['Service'], ready: (view: WorkspaceView) => boolean) =>
   Effect.map(Stream.runHead(Stream.filter(choice.view, ready)), Option.getOrThrow);
 
+const chosenIn = (view: WorkspaceView) =>
+  view.status === 'ready' ? Option.flatMap(view.snapshot, ({ chosen }) => chosen) : Option.none();
+
 /** Lets a reply's body, read by the platform's own promises, settle in real time. */
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 
@@ -87,7 +90,7 @@ describe('the workspace choice', () => {
         yield* app.session.complete(Redacted.make('mul_bob'), 'token', bob);
         const bobs = yield* until(
           app.choice,
-          (view) => view.status === 'ready' && Option.isSome(view.copy),
+          (view) => view.status === 'ready' && Option.isSome(view.snapshot),
         );
         yield* Deferred.succeed(late, undefined);
         // The reply's body is read by the platform's own promises, which settle in real time.
@@ -96,7 +99,7 @@ describe('the workspace choice', () => {
         //* Then
         const shown = yield* until(app.choice, () => true);
         expect(shown).toEqual(bobs);
-        expect(shown).toMatchObject({ status: 'ready', chosen: Option.none() });
+        expect(chosenIn(shown)).toEqual(Option.none());
         const keys = yield* (yield* KeyValueStore.KeyValueStore).keys;
         expect(keys.filter((key) => key.includes(alice.id))).toEqual([]);
       }),
@@ -115,7 +118,7 @@ describe('the workspace choice', () => {
             app.choice,
             (view) =>
               view.status === 'ready' &&
-              Option.exists(view.copy, ({ workspaces }) => workspaces.length === count),
+              Option.exists(view.snapshot, ({ copy }) => copy.workspaces.length === count),
           );
         yield* showing(3);
         // The first load ends just after its list shows; until then a refresh would start no other.
@@ -152,7 +155,10 @@ describe('the workspace choice', () => {
         };
         const app = yield* start(answer);
         yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
-        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.chosen));
+        yield* until(
+          app.choice,
+          (view) => view.status === 'ready' && Option.isSome(chosenIn(view)),
+        );
 
         //* When
         yield* app.session.complete(Redacted.make('mul_bob'), 'token', bob);
@@ -161,9 +167,50 @@ describe('the workspace choice', () => {
         //* Then
         expect(yield* until(app.choice, () => true)).toMatchObject({
           status: 'ready',
-          copy: Option.none(),
-          chosen: Option.none(),
+          snapshot: Option.none(),
         });
+      }),
+    ),
+  );
+
+  it.live("ignores a choice from the previous account's list while the next one's is read", () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const read = yield* Deferred.make<void>();
+        const slow = KeyValueStore.KeyValueStore.of({
+          ...store,
+          get: (key) =>
+            key.endsWith(`${bob.id}/workspaces`)
+              ? Effect.andThen(Deferred.await(read), store.get(key))
+              : store.get(key),
+        });
+        let calls = 0;
+        const answer: Answer = () => {
+          calls += 1;
+          return calls === 1 ? json(200, [workspace('a-1'), workspace('a-2')]) : Effect.never;
+        };
+        const app = yield* start(answer).pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, slow),
+        );
+        yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+        yield* app.session.complete(Redacted.make('mul_bob'), 'token', bob);
+        yield* settle;
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('a-2'));
+
+        //* Then
+        const keys = yield* store.keys;
+        expect(keys.filter((key) => key.endsWith('workspace/chosen'))).toEqual([]);
+        yield* Deferred.succeed(read, undefined);
+        const bobs = yield* until(
+          app.choice,
+          (view) => view.status === 'ready' && view.owner.account === bob.id,
+        );
+        expect(bobs).toMatchObject({ snapshot: Option.none() });
       }),
     ),
   );
@@ -187,9 +234,7 @@ describe('the workspace choice', () => {
         yield* app.choice.choose(WorkspaceId.make('w-1'));
 
         //* Then
-        expect(shown).toMatchObject({
-          chosen: Option.some({ id: 'w-2', name: 'Two', slug: 'two' }),
-        });
+        expect(chosenIn(shown)).toEqual(Option.some({ id: 'w-2', name: 'Two', slug: 'two' }));
         expect(yield* store.get(`${prefix}workspace/chosen`)).toBe(
           '{"version":1,"value":{"id":"w-1"}}',
         );
@@ -210,7 +255,7 @@ describe('the workspace choice', () => {
         };
         const app = yield* start(answer, signals.layer);
         yield* app.session.complete(Redacted.make('mul_alice'), 'token', alice);
-        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.copy));
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
         const away = (duration: Duration.Duration) =>
           Effect.gen(function* () {
             yield* signals.app('background');
@@ -230,7 +275,8 @@ describe('the workspace choice', () => {
         expect(calls).toBe(2);
         const shown = yield* until(app.choice, () => true);
         expect(
-          shown.status === 'ready' && Option.map(shown.copy, ({ workspaces }) => workspaces[0]?.id),
+          shown.status === 'ready' &&
+            Option.map(shown.snapshot, ({ copy }) => copy.workspaces[0]?.id),
         ).toEqual(Option.some('list-2'));
       }),
     ),
