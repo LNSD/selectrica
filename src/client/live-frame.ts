@@ -17,6 +17,11 @@ export type Frame = typeof Frame.Type;
 // Decoded synchronously: a frame that does not decode goes to the consumer as it came, whatever the reason.
 const decodeFrame = Schema.decodeUnknownOption(Frame, { errors: 'all' });
 
+// Apart from `decodeFrame`: JSON that is not a frame is forwarded, and only text that is not JSON is ignored.
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown), {
+  errors: 'all',
+});
+
 /** @server since Multica v0.1.28 */
 const authAckType = 'auth_ack';
 /** @server since Multica v0.2.16 */
@@ -35,17 +40,9 @@ export type FrameDecision =
   /** Text that is not JSON: nothing can read it. */
   | { readonly _tag: 'Ignore' };
 
-const parse = (text: string): Option.Option<unknown> => {
-  try {
-    return Option.some(JSON.parse(text) as unknown);
-  } catch {
-    return Option.none();
-  }
-};
-
 /** Decides what a frame asks for from its text alone. The `type` of a protocol frame counts before its `error`. */
 export const decideFrame = (text: string): FrameDecision => {
-  const value = parse(text);
+  const value = decodeJson(text);
   if (Option.isNone(value)) return { _tag: 'Ignore' };
   const forward: FrameDecision = { _tag: 'Forward', value: value.value };
   return Option.match(decodeFrame(value.value), {
