@@ -202,7 +202,8 @@ android-self-hosted *EXTRA_FLAGS:
     # Vitest gets a process group of its own, which ends with the device's lease. A terminal does not reach it.
     # Not through `pnpm exec`, which would put it in yet another group.
     set -m
-    (export ANDROID_RUN_GROUP=$BASHPID; exec node_modules/.bin/vitest run --project device "$@" </dev/null) &
+    # All selected files share one emulator and Metro port.
+    (export ANDROID_RUN_GROUP=$BASHPID; exec node_modules/.bin/vitest run --project device --no-file-parallelism "$@" </dev/null) &
     vitest=$!
     stopped=0
     trap 'stopped=130; kill -INT -- "-$vitest" 2>/dev/null || true' INT
