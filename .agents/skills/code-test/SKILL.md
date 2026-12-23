@@ -117,6 +117,13 @@ To list the survivors, in the files a change touched or in every file without ar
 Kill a survivor in the new code with a new or stronger test of the kind the table above picks. A survivor in a
 `StyleSheet` literal is expected: behaviour tests cannot observe it. Leave it.
 
+### Proving a coverage gap
+
+A survivor alone is not a gap. Before asking for a repair, reporting a gap or checking a test-only fix, follow
+[references/coverage-gaps.md](references/coverage-gaps.md): it shows the fault missed and then caught in a disposable
+worktree, and tells a gap from an equivalent mutant, a timeout and a run without tests. It also says what a test-only fix
+must rerun, and when a device is justified.
+
 ## Negative assertions about asynchronous effects
 
 A test that asserts an effect did **not** happen (no prompt opened, no request sent, a counter still at zero)
@@ -126,8 +133,9 @@ same observer, in the same setup, reports the effect when it does happen:
 - **A matching positive case**: a sibling test that uses the same observer and setup and expects the effect, such as
   "raises one prompt" next to "raises none".
 - **A temporary fault**: when no positive case shares the setup and the mutation report does not cover the line,
-  break the code so the forbidden effect happens, run the focused test, see it fail, then restore the code. Keep
-  the fault out of the commit and say in the PR's Verification what you broke and how the test failed.
+  break the code so the forbidden effect happens, in the disposable worktree of
+  [references/coverage-gaps.md](references/coverage-gaps.md) with your test copied in, never in your checkout. Run the
+  focused test and see it fail. Say in the PR's Verification what you broke and how the test failed.
 
 Common reasons an observer cannot fire: the layer or scope that runs the effect is closed before the assertion
 (the effect is forked into a scope that ended with a forked fiber), or the assertion runs before the forked effect
