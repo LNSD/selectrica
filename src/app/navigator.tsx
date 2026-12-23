@@ -157,7 +157,8 @@ export const linking = {
   prefixes: ['selectrica://'],
   getStateFromPath: (path, options) =>
     getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
-  // A link to home while the app is open returns to the home under the current screen rather than adding a second.
+  // A link to home while the app is open returns to the home under the current screen rather than adding a second. With
+  // none there, the home it opens hands over to the screen already open (`Replace`).
   getActionFromState: (state, options) =>
     state.routes.at(-1)?.name === 'Home'
       ? CommonActions.navigate({ name: 'Home', pop: true })

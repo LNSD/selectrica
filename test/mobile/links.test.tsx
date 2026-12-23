@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, transportFailure } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
 import { navigation, openUrl, renderApp } from './render-app';
+import { remembered, signedIn } from './signed-in';
 
 // Every request fails, so a screen shows its own state and nothing leaves the test.
 const offline = appClientLayer(transportFailure);
@@ -13,8 +15,10 @@ const withOffline = ({ children }: { readonly children: ReactNode }) => (
 
 const openAt = (initialUrl: string) => renderApp({ initialUrl, wrapper: withOffline });
 
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
+  await AsyncStorage.clear();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -76,6 +80,91 @@ describe('a selectrica:// link to the app already open', () => {
     expect(routes()).toEqual(['Home', 'SignIn', 'About']);
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+  });
+});
+
+// Once connected, a start leaves no home in the stack: the link returns to the screen that took its place.
+describe('a link to home with the start already handed over', () => {
+  const home = ['/', '', '/nowhere'];
+  const stack = () => navigation.getRootState()?.routes.map(({ name, key }) => ({ name, key }));
+  /** React Navigation reports an action no navigator handled as an error, in development only. */
+  const unhandled = () => vi.spyOn(console, 'error');
+
+  test.each(home)('to %j keeps the one workspace screen', async (path) => {
+    await signedIn();
+    const errors = unhandled();
+    await openAt('/');
+    await screen.findByRole('heading', { name: 'Agents' });
+    const before = stack();
+    expect(routes()).toEqual(['Workspace']);
+    await act(async () => openUrl(path));
+    expect(stack()).toEqual(before);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  test.each(home)(
+    'to %j closes the screens over the workspace, and again changes nothing',
+    async (path) => {
+      await signedIn();
+      const errors = unhandled();
+      await openAt('/');
+      await screen.findByRole('heading', { name: 'Agents' });
+      const before = stack();
+      await userEvent.press(await screen.findByRole('button', { name: /^Account/ }));
+      await screen.findByRole('heading', { name: 'Account' });
+      await act(async () => navigation.navigate('About'));
+      expect(routes()).toEqual(['Workspace', 'Account', 'About']);
+      await act(async () => openUrl(path));
+      expect(stack()).toEqual(before);
+      await act(async () => openUrl(path));
+      expect(stack()).toEqual(before);
+      expect(screen.getByRole('heading', { name: 'Agents' })).toBeOnTheScreen();
+      expect(errors).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(home)(
+    'to %j, signed out with the server kept, stays on the one sign-in',
+    async (path) => {
+      await remembered();
+      // A sign-in that ended leaves the first connection recorded, so the start opens sign-in, not setup.
+      await AsyncStorage.setItem('first-connection', JSON.stringify({ version: 1, value: true }));
+      const errors = unhandled();
+      await openAt('/');
+      await screen.findByRole('button', { name: 'Choose another server' });
+      // What the sign-in was opened with, such as the notice that a sign-out ended, stays too.
+      await act(async () => navigation.setParams({ signedOut: true }));
+      await userEvent.press(screen.getByRole('radio', { name: 'Access token' }));
+      await userEvent.type(screen.getByLabelText('Personal access token'), 'mul_typed');
+      const before = stack();
+      expect(routes()).toEqual(['SignIn']);
+      await act(async () => openUrl(path));
+      expect(stack()).toEqual(before);
+      expect(screen.getByDisplayValue('mul_typed')).toBeOnTheScreen();
+      expect(navigation.getCurrentRoute()?.params).toEqual({ signedOut: true });
+      expect(errors).not.toHaveBeenCalled();
+    },
+  );
+
+  test('before the first sign-in keeps the pages open that lead to it', async () => {
+    await remembered();
+    await openAt('/');
+    await screen.findByRole('heading', { name: 'Self-hosted' });
+    const before = stack();
+    expect(routes()).toEqual(['Setup', 'SelfHosted', 'SignIn']);
+    await act(async () => openUrl('/'));
+    expect(stack()).toEqual(before);
+  });
+
+  test('opens the workspace over a screen that a link opened first', async () => {
+    await signedIn();
+    await openAt('/about');
+    await screen.findByRole('heading', { name: 'About' });
+    await act(async () => openUrl('/'));
+    expect(routes()).toEqual(['About', 'Workspace']);
+    const before = stack();
+    await act(async () => openUrl('/nowhere'));
+    expect(stack()).toEqual(before);
   });
 });
 
