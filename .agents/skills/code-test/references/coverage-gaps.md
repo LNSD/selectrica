@@ -84,11 +84,11 @@ git diff --stat <tested revision> <repair> -- . ':!test' ':!*.test.ts'
 ```
 
 - Run again: the changed tests, every test that imports a changed helper under `test/`, and the fault (runs 3 and 4).
-- Keep: functional and device evidence whose production code, dependencies, build inputs and scenario did not change.
-  Cite the revision it was taken at. Do not repeat a device journey because a test was added.
+- Keep: the functional and device evidence that `just evidence compare` keeps, as
+  [references/evidence.md](references/evidence.md#compare-with-a-later-revision) describes. Cite the revision it was taken at. Do not repeat a device journey because a test was added.
 - Still required: format, type-check, lint and every other check `AGENTS.md` asks for before a push.
 
-If the command prints a file, the repair is not test-only: decide again, for each piece of evidence, what the change can
+If the command prints a file, the repair is not test-only: `just evidence compare` says which evidence the change can
 affect.
 
 ## 6. The platform-only exception
