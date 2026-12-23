@@ -960,8 +960,21 @@ _android-test FLOW MODE NETWORK:
 
     # --- Run the journey ----------------------------------------------------------------------
 
+    # Maestro opens every device ADB lists before it picks its own, and gives up when one is offline, as
+    # another worktree's emulator is while it boots. One that stays offline only delays the journey.
+    wait_for_neighbours() {
+      local end=$((SECONDS + 60)) told=""
+      while {{adb_probe}} devices | grep '[[:space:]]offline$' >/dev/null && ((SECONDS < end)); do
+        [[ -n "$told" ]] || echo "android-test: waiting up to 60s for an offline device, which Maestro cannot start beside" >&2
+        told=1
+        sleep 0.5
+      done
+    }
+
     # Retried once, and only when Maestro could not reach the device: an assertion is never retried.
+    # The outcome below has a stricter list of these messages. Consider a new one for both.
     for attempt in 1 2; do
+      wait_for_neighbours
       timeout --foreground -k 5 "$flow_timeout" maestro --device "$serial" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
         --format junit --output "$run_dir/report.xml" --test-output-dir "$run_dir/maestro" \
         >"$run_dir/maestro.log" 2>&1
@@ -982,10 +995,13 @@ _android-test FLOW MODE NETWORK:
     #    that follow read an empty answer as "the app is not running".
     # 1. A crash in the crash buffer explains a timeout or a failed assertion, so it comes first.
     # 2. A timeout leaves no complete report, so it is named before the report is read.
-    # 3. An app that is no longer running explains a failed assertion. A journey that leaves the
+    # 3. Maestro losing the device says nothing about the app, which it may never have opened.
+    #    This list is stricter than the retry's: a needless retry is harmless, but a word such as
+    #    "unavailable" from the app's own screen must not hide a failed assertion.
+    # 4. An app that is no longer running explains a failed assertion. A journey that leaves the
     #    app on purpose (a share sheet, a browser) must end back in it, or this reads as a crash.
-    # 4. A failure with no report means Maestro itself failed, not the app.
-    # 5. Only then is a failure the app's screen being wrong.
+    # 5. A failure with no report means Maestro itself failed, not the app.
+    # 6. Only then is a failure the app's screen being wrong.
     target_state=$({{adb}} -s "$serial" get-state 2>/dev/null || true)
     if [[ "$target_state" != device ]]; then
       finish no-target "$serial went away during $flow_name (${target_state:-absent})" "run: just android-status"
@@ -995,6 +1011,9 @@ _android-test FLOW MODE NETWORK:
       finish crash "$app_id crashed during $flow_name; read $run_dir/logcat.txt"
     elif [[ "$maestro_status" == 124 ]]; then
       finish timeout "$flow_name did not finish within ${flow_timeout}s (ANDROID_TEST_TIMEOUT); see $run_dir/last-screen.png"
+    elif [[ "$maestro_status" != 0 ]] &&
+      grep -Eqs '(requested, but it|with id emulator-[0-9]+) is not connected|device offline|DeviceServerDiedException' "$run_dir/maestro.log" "$run_dir/report.xml"; then
+      finish infrastructure "Maestro lost $serial during $flow_name; read $run_dir/maestro.log"
     elif [[ "$maestro_status" != 0 ]] && [[ -z "$({{adb}} -s "$serial" shell pidof "$app_id" | tr -d '\r')" ]]; then
       finish crash "$app_id is not running after $flow_name failed; read $run_dir/logcat.txt"
     elif [[ "$maestro_status" != 0 && ! -s "$run_dir/report.xml" ]]; then
