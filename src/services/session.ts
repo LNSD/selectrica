@@ -419,9 +419,11 @@ export const layer = Layer.effectContext(
             if (withdrawal === 'unconfirmed') yield* mayWork.set(tokenMayWorkKey, true);
             else yield* mayWork.remove(tokenMayWorkKey);
           }
+          // By its own ID first: that removes the secret even when the protected store's list of IDs cannot be read, which
+          // `removeSignIn` needs. That one then takes what this could not name.
           yield* environments.endSignIn(environment, signIn.value.id);
         }
-        yield* environments.discardOrphans;
+        yield* environments.removeSignIn(environment);
         yield* markerOf(environment).remove(signOutKey);
         yield* Ref.set(stopped, Option.none());
       }).pipe(stopOnFailure(environment));

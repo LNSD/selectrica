@@ -17,7 +17,7 @@ import type { AccountId } from '../../client/account';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
 import type { WorkspaceId } from '../../client/workspaces';
-import { credentialsIn, type SecretName, type SignInDetails } from './credentials';
+import { credentialsIn, type KeptSecrets, type SignInDetails } from './credentials';
 import {
   clearEnvironment,
   Environment,
@@ -79,6 +79,12 @@ export interface StagedServer {
   readonly environment: Environment;
   readonly server: ServerSession;
 }
+
+/**
+ * The stored list of servers is text this build cannot decode, as after going back to an older build. It and all it
+ * names, secrets included, are where they were.
+ */
+export class UnreadableServerList extends Data.TaggedError('UnreadableServerList') {}
 
 /** `commit` was called with no replacement staged. */
 export class NothingStaged extends Data.TaggedError('NothingStaged') {}
@@ -164,10 +170,13 @@ export class Environments extends Context.Service<
       signIn: string,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /**
-     * Removes every secret no sign-in refers to, as an `endSignIn` that failed after its first step leaves. It fails
-     * when the protected store does, so a sign-out never counts as finished while a secret may still be there.
+     * The last step of a sign-out: removes whatever sign-in the server still has, one that cannot be read included,
+     * then every secret no sign-in refers to, as an `endSignIn` that failed after its first step leaves. It fails when
+     * either store does, so a sign-out never counts as finished while a secret may still be there.
      */
-    readonly discardOrphans: Effect.Effect<void, StorageFailure | SecretFailure>;
+    readonly removeSignIn: (
+      environment: EnvironmentKey,
+    ) => Effect.Effect<void, StorageFailure | SecretFailure>;
     /**
      * Which life of an account's data, or of one workspace's, is current: clearing it starts another. None from the
      * moment the account is cleared until it signs in again. Work that may end late captures it before it starts and
@@ -184,7 +193,8 @@ export class Environments extends Context.Service<
     /** Removes everything stored for one workspace of an account, once it is no longer listed (adr-014 decision 10). */
     readonly clearWorkspace: (owner: WorkspaceOwner) => Effect.Effect<void, StorageFailure>;
     /**
-     * The server's sign-in: none when signed out or when its secret is missing, which opens signed-out recovery. A
+     * The server's sign-in: none when signed out, when its secret is missing or when its reference cannot be decoded,
+     * which opens signed-out recovery. An undecodable reference and its secret stay until the next sign-in or sign-out. A
      * failed read of the protected store fails and leaves the sign-in saved; the caller shows dated data, withholds
      * authenticated calls and retries on start or return (decision 1).
      */
@@ -273,8 +283,8 @@ const retiringWith = (current: Index, environment: Option.Option<Environment>) =
  * Reads the stored index, finishes any cleanup a restart interrupted, discards orphaned secrets (decisions 1 and 9)
  * and points `Server` at the active server. A staged replacement survives the restart, with what was entered for it, so
  * its sign-in can resume (decision 8); a sign-in that was not committed with it does not. Only an index that cannot be
- * read fails the start: nothing is then known of the servers, and starting with none would replace them. Cleanup that
- * fails waits for the next change or start.
+ * read or decoded fails the start, before any cleanup: nothing is then known of the servers, and starting with none
+ * would replace them and discard their secrets. Cleanup that fails waits for the next change or start.
  */
 export const layer = Layer.effect(
   Environments,
@@ -284,9 +294,10 @@ export const layer = Layer.effect(
     const server = yield* Server;
     const lock = Semaphore.makeUnsafe(1);
     const indexRecord = records(store, Index);
-    const index = yield* Ref.make(
-      Option.getOrElse(yield* indexRecord.get(indexKey), () => emptyIndex),
-    );
+    const stored = yield* indexRecord.read(indexKey);
+    // The text stays in place, so a build that knows its format still finds the servers (decision 17).
+    if (stored._tag === 'Unreadable') return yield* new UnreadableServerList();
+    const index = yield* Ref.make(stored._tag === 'Found' ? stored.value : emptyIndex);
 
     // The stored index and the one in memory change together: an interruption waits until both have.
     const save = (next: Index) =>
@@ -348,15 +359,18 @@ export const layer = Layer.effect(
         Effect.catch((failure) => Effect.logWarning('cleanup postponed', Cause.fail(failure))),
       );
 
-    // Removes every secret but the active sign-in's. A staged server never has a sign-in of its own: its secret is
+    // Removes every secret but the active sign-in's. With a reference that cannot be decoded, any secret of the active
+    // server may be that one, so all of them stay. A staged server never has a sign-in of its own: its secret is
     // written in the same locked step that makes it active, so one found here was never committed.
     const discardOrphans = Effect.gen(function* () {
       const current = yield* Ref.get(index);
-      const kept: Array<SecretName> = [];
+      let kept = Option.none<KeptSecrets>();
       if (Option.isSome(current.active)) {
-        const { key } = current.active.value;
-        const reference = yield* credentials.reference(key);
-        if (Option.isSome(reference)) kept.push({ environment: key, signIn: reference.value.id });
+        const environment = current.active.value.key;
+        const reference = yield* credentials.reference(environment);
+        if (reference._tag === 'Found')
+          kept = Option.some({ environment, signIn: reference.value.id });
+        if (reference._tag === 'Unreadable') kept = Option.some({ environment });
       }
       yield* credentials.removeSecretsExcept(kept);
     });
@@ -504,7 +518,7 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             if (!isActive(environment, yield* Ref.get(index))) return false;
             const reference = yield* credentials.reference(environment);
-            if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
+            if (reference._tag !== 'Found' || reference.value.id !== signIn) return false;
             yield* credentials.setSecret({ environment, signIn }, secret);
             return true;
           }),
@@ -513,13 +527,16 @@ export const layer = Layer.effect(
         lock.withPermits(1)(
           Effect.gen(function* () {
             const reference = yield* credentials.reference(environment);
-            if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
+            if (reference._tag !== 'Found' || reference.value.id !== signIn) return false;
             yield* credentials.removeReference(environment);
             yield* credentials.removeSecret({ environment, signIn });
             return true;
           }),
         ),
-      discardOrphans: lock.withPermits(1)(discardOrphans),
+      removeSignIn: (environment) =>
+        lock.withPermits(1)(
+          Effect.andThen(credentials.removeReference(environment), discardOrphans),
+        ),
       generation: ({ environment, account, workspace }) =>
         Effect.map(Ref.get(lives), (all) =>
           generationIn(all, environment, {
@@ -534,7 +551,7 @@ export const layer = Layer.effect(
       signedIn: (environment) =>
         Effect.gen(function* () {
           const reference = yield* credentials.reference(environment);
-          if (Option.isNone(reference)) return Option.none();
+          if (reference._tag !== 'Found') return Option.none();
           const { id, kind, account } = reference.value;
           if (kind === undefined || account === undefined) return Option.none();
           const secret = yield* credentials.secret({ environment, signIn: id });

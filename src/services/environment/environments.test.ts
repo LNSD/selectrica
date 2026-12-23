@@ -276,19 +276,37 @@ describe('the active environment', () => {
     ),
   );
 
-  it.effect('sets an unreadable record aside and starts with no server', () =>
+  it.effect.each([
+    { text: 'of a format this build does not know', raw: '{"version":99}' },
+    { text: 'cut short by a partial write', raw: '{"version":1,"value":{"active"' },
+  ])('keeps every secret and all data at each start while the server list is $text', ({ raw }) =>
     run(
       Effect.gen(function* () {
         //* Given
+        const { environments, a, stampA } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_current'), details);
         const store = yield* KeyValueStore.KeyValueStore;
-        yield* store.set('environments', '{"version":99}');
+        const secrets = yield* SecretStore;
+        const list = Option.getOrThrow(Option.fromUndefinedOr(yield* store.get('environments')));
+        yield* store.set('environments', raw);
+        const keys = yield* store.keys;
+        const ids = yield* secrets.ids;
 
         //* When
-        const { environments } = yield* start;
+        const first = yield* Effect.flip(start);
+        const second = yield* Effect.flip(start);
 
         //* Then
-        expect(yield* environments.active).toEqual(Option.none());
-        expect(yield* store.get('unreadable/environments')).toBe('{"version":99}');
+        expect([first._tag, second._tag]).toEqual(['UnreadableServerList', 'UnreadableServerList']);
+        expect(ids).toHaveLength(1);
+        expect(yield* secrets.ids).toEqual(ids);
+        expect(yield* store.keys).toEqual(keys);
+        expect(yield* store.get('environments')).toBe(raw);
+        // A build that can read the list finds everything again.
+        yield* store.set('environments', list);
+        const restored = yield* start;
+        expect(yield* secretOf(restored.environments, a.key)).toBe('mul_current');
+        expect(yield* listCopy(restored.environments, stampA)).toBe('agents of A');
       }),
     ),
   );
@@ -308,6 +326,8 @@ describe('the active environment', () => {
 
         //* Then
         expect(broken).toEqual(Option.none());
+        const setAside = brokenKey.replace(/selected$/, 'unreadable/selected');
+        expect(yield* store.get(setAside)).toBe('not a record');
         expect(yield* copies.get('agents')).toEqual(Option.some('agents of A'));
         expect(yield* copies.get('unreadable/selected')).toEqual(Option.none());
         expect(yield* store.has(brokenKey)).toBe(false);
@@ -338,6 +358,51 @@ describe('the sign-in on a server', () => {
         expect(Option.map(kept, ({ secret }) => Redacted.value(secret))).toEqual(
           Option.some('mul_current'),
         );
+      }),
+    ),
+  );
+
+  it.effect('keeps its secret at each start while its reference is unreadable', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_current'), details);
+        const store = yield* KeyValueStore.KeyValueStore;
+        const secrets = yield* SecretStore;
+        const kept = yield* secrets.ids;
+        const reference = `${environmentPrefix(a.key)}sign-in`;
+        yield* store.set(reference, '{"version":99}');
+        yield* secrets.set('another-server/orphan', Redacted.make('mul_orphan'));
+
+        //* When
+        yield* start;
+        const { environments: restarted } = yield* start;
+
+        //* Then
+        expect(yield* secrets.ids).toEqual(kept);
+        expect(yield* store.get(reference)).toBe('{"version":99}');
+        expect(yield* secretOf(restarted, a.key)).toBeUndefined();
+      }),
+    ),
+  );
+
+  it.effect('replaces one whose reference is unreadable, and its secret, by signing in again', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_old'), details);
+        const store = yield* KeyValueStore.KeyValueStore;
+        const secrets = yield* SecretStore;
+        yield* store.set(`${environmentPrefix(a.key)}sign-in`, '{"version":99}');
+
+        //* When
+        yield* environments.signIn(a.key, Redacted.make('mul_new'), details);
+
+        //* Then
+        expect(yield* secretOf(environments, a.key)).toBe('mul_new');
+        expect(yield* secrets.ids).toHaveLength(1);
       }),
     ),
   );

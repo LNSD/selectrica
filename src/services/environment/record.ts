@@ -21,9 +21,20 @@ export class StorageFailure extends Data.TaggedError('StorageFailure')<{
 
 const storageFailure = (cause: unknown) => new StorageFailure({ cause });
 
+/** What is stored under a key: `Unreadable` when there is text that no known format of the record decodes. */
+export type Read<A> =
+  | { readonly _tag: 'Found'; readonly value: A }
+  | { readonly _tag: 'Absent' }
+  | { readonly _tag: 'Unreadable'; readonly raw: string };
+
 /** Typed records in one store, each stored with its format version (adr-014 decision 17). */
 export interface Records<A> {
-  /** The record, or none when absent or unreadable. */
+  /** What is stored, left as it is even when unreadable. For a record whose loss the owner must decide on. */
+  readonly read: (key: string) => Effect.Effect<Read<A>, StorageFailure>;
+  /**
+   * The record, or none when absent or unreadable. An unreadable one is moved aside, so this is for a copy that can
+   * be loaded or entered again.
+   */
   readonly get: (key: string) => Effect.Effect<Option.Option<A>, StorageFailure>;
   readonly set: (key: string, value: A) => Effect.Effect<void, StorageFailure>;
   readonly remove: (key: string) => Effect.Effect<void, StorageFailure>;
@@ -41,8 +52,8 @@ const unreadable = (key: string) => `unreadable/${key}`;
 
 /**
  * Records of one schema in `store`. Version 1 is the first stored format, so there is nothing earlier to migrate;
- * a later format adds its reader here. An unreadable record is set aside on its own and read as absent, so it never
- * hides the others (decision 17).
+ * a later format adds its reader here. An unreadable record never hides the others (decision 17): `get` sets it aside
+ * and reads it as absent, and `read` says that it is there and leaves it.
  */
 export const records = <A, I>(
   store: KeyValueStore.KeyValueStore,
@@ -53,19 +64,36 @@ export const records = <A, I>(
   );
   const decode = Schema.decodeUnknownEffect(format, { errors: 'all' });
   const encode = Schema.encodeEffect(format);
+  const readStored = (key: string) =>
+    Effect.gen(function* () {
+      const raw = yield* store.get(key);
+      if (raw === undefined) return { _tag: 'Absent' } satisfies Read<A>;
+      const decoded = yield* Effect.option(Effect.tapError(decode(raw), recordRejection));
+      yield* Effect.annotateCurrentSpan('storage.found', Option.isSome(decoded));
+      return Option.match(decoded, {
+        onNone: (): Read<A> => ({ _tag: 'Unreadable', raw }),
+        onSome: ({ value }): Read<A> => ({ _tag: 'Found', value }),
+      });
+    });
   return {
+    read: (key) =>
+      readStored(key).pipe(
+        Effect.tap(({ _tag }) =>
+          _tag === 'Unreadable' ? Effect.logWarning('unreadable record kept') : Effect.void,
+        ),
+        Effect.mapError(storageFailure),
+        storageSpan('storage.get', key),
+      ),
     get: (key) =>
       Effect.gen(function* () {
-        const raw = yield* store.get(key);
-        if (raw === undefined) return Option.none();
-        const decoded = yield* Effect.option(Effect.tapError(decode(raw), recordRejection));
-        if (Option.isNone(decoded)) {
+        const stored = yield* readStored(key);
+        if (stored._tag === 'Found') return Option.some(stored.value);
+        if (stored._tag === 'Unreadable') {
           yield* Effect.logWarning('unreadable record set aside');
-          yield* store.set(unreadable(key), raw);
+          yield* store.set(unreadable(key), stored.raw);
           yield* store.remove(key);
         }
-        yield* Effect.annotateCurrentSpan('storage.found', Option.isSome(decoded));
-        return Option.map(decoded, ({ value }) => value);
+        return Option.none();
       }).pipe(Effect.mapError(storageFailure), storageSpan('storage.get', key)),
     set: (key, value) =>
       Effect.flatMap(encode({ version: 1, value }), (raw) => store.set(key, raw)).pipe(

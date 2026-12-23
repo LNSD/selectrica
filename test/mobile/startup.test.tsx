@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
 import { renderApp } from './render-app';
+import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
 // A server that never answers unless a test says otherwise: nothing a start shows may wait for it.
@@ -48,6 +49,27 @@ describe('a start', () => {
 
     await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(testAccount.email)).toBeOnTheScreen();
+  });
+
+  test('whose saved server this version cannot read says so, and removes nothing', async () => {
+    await signedIn();
+    await AsyncStorage.setItem('environments', '{"version":99}');
+    const keys = await AsyncStorage.getAllKeys();
+
+    for (const link of ['/', '/setup']) {
+      await open(link);
+      expect(await screen.findByText("Couldn't read your saved server")).toBeOnTheScreen();
+      expect(
+        screen.getByText(/are still on this phone\. Update the app to the latest version/),
+      ).toBeOnTheScreen();
+      expect(screen.getByText(/clear the app's data .* and set up again/)).toBeOnTheScreen();
+      expect(screen.getByText(/token keeps working until you withdraw it/)).toBeOnTheScreen();
+      expect(screen.queryByRole('button')).not.toBeOnTheScreen();
+      await cleanup();
+    }
+
+    expect(await AsyncStorage.getAllKeys()).toEqual(keys);
+    expect(secureStore.get('secret.e0.s0')).toBe('mul_test');
   });
 
   test('opens sign-in at once while the withdrawal of an earlier sign-out is stalled', async () => {

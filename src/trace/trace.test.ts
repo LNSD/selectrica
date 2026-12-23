@@ -718,6 +718,41 @@ describe('a stored record the app cannot read', () => {
       }).pipe(Effect.provide(KeyValueStore.layerMemory)),
     );
   }
+
+  it.effect('fails the start for the server list, leaving the operation and kind and no text', () =>
+    Effect.gen(function* () {
+      //* Given
+      const store = yield* KeyValueStore.KeyValueStore;
+      yield* store.set('environments', JSON.stringify({ version: 99, [marker]: marker }));
+
+      //* When
+      const { parsed, lines } = yield* recorded(
+        Effect.flip(
+          Effect.scoped(
+            Layer.build(Environments.layer.pipe(Layer.provideMerge(Server.layer()))),
+          ).pipe(
+            Effect.provide(secretsInMemory),
+            Effect.provideService(KeyValueStore.KeyValueStore, store),
+          ),
+        ),
+      );
+
+      //* Then
+      expect(parsed).toContainEqual(
+        expect.objectContaining({
+          name: 'storage.get',
+          attributes: expect.objectContaining({
+            'storage.key': 'environments',
+            rejection: 'SchemaError',
+          }),
+        }),
+      );
+      expect(parsed).toContainEqual(
+        expect.objectContaining({ type: 'log', level: 'Warn', message: 'unreadable record kept' }),
+      );
+      expect(lines.join('\n')).not.toContain(marker);
+    }).pipe(Effect.provide(KeyValueStore.layerMemory)),
+  );
 });
 
 describe('the removal of stored data', () => {

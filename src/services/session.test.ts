@@ -1382,6 +1382,29 @@ describe('signing out', () => {
 });
 
 describe('signing out on a phone that fails', () => {
+  it.effect('leaves no secret when the reference of the sign-in cannot be read', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { answer } = serverWith({});
+        const app = yield* signedIn(answer, 'token');
+        const store = yield* KeyValueStore.KeyValueStore;
+        const secrets = yield* SecretStore;
+        const environment = Option.getOrThrow(yield* app.environments.active).key;
+        const reference = `environment/${environment}/sign-in`;
+        yield* store.set(reference, '{"version":99}');
+        const restarted = yield* start(answer);
+
+        //* When
+        yield* restarted.session.signOut;
+
+        //* Then
+        expect(yield* secrets.ids).toEqual([]);
+        expect(yield* store.has(reference)).toBe(false);
+      }),
+    ),
+  );
+
   it.effect('changes nothing when the sign-out cannot be recorded', () =>
     run(
       Effect.gen(function* () {

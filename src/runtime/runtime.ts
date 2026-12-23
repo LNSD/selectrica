@@ -54,21 +54,18 @@ export const appServices = (
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
 ): Layer.Layer<AppServices> => {
-  // The type names the one failure a start can have, which `StartupGate` tells the person: another must not join it
+  // The type names the failures a start can have, which `StartupGate` tells the person: another must not join them
   // unseen.
-  const services: Layer.Layer<AppServices, StorageFailure> = Layer.mergeAll(
-    AgentList.layer,
-    LiveWorkspace.layer,
-    PhoneEvents.layer,
-  ).pipe(
-    Layer.provideMerge(LiveEvents.layer),
-    Layer.provideMerge(WorkspaceChoice.layer),
-    Layer.provideMerge(Session.layer),
-    Layer.provideMerge(Environments.layer),
-    Layer.provideMerge(Layer.mergeAll(client, store, secrets, Trace.layer)),
-  );
-  // `StartupGate` alone answers it, by starting again. The screens below it run once this has started, so none of
-  // their atoms carries the failure in its type.
+  const services: Layer.Layer<AppServices, StorageFailure | Environments.UnreadableServerList> =
+    Layer.mergeAll(AgentList.layer, LiveWorkspace.layer, PhoneEvents.layer).pipe(
+      Layer.provideMerge(LiveEvents.layer),
+      Layer.provideMerge(WorkspaceChoice.layer),
+      Layer.provideMerge(Session.layer),
+      Layer.provideMerge(Environments.layer),
+      Layer.provideMerge(Layer.mergeAll(client, store, secrets, Trace.layer)),
+    );
+  // `StartupGate` alone answers them. The screens below it run once this has started, so none of their
+  // atoms carries a failure in its type.
   return Layer.orDie(services);
 };
 

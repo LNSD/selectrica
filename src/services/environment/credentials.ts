@@ -1,7 +1,13 @@
-import { Effect, type Option, type Redacted, Schema } from 'effect';
+import { Effect, Option, type Redacted, Schema } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
 import { AccountId } from '../../client/account';
-import { type EnvironmentKey, environmentPrefix, records, type StorageFailure } from './record';
+import {
+  type EnvironmentKey,
+  environmentPrefix,
+  type Read,
+  records,
+  type StorageFailure,
+} from './record';
 import { type SecretFailure, type SecretStore, tracedSecrets } from './secrets';
 
 /**
@@ -32,15 +38,18 @@ export interface SecretName {
   readonly signIn: string;
 }
 
+/** The secret of one sign-in on a server, or every secret of that server when which one it uses is not known. */
+export type KeptSecrets = SecretName | { readonly environment: EnvironmentKey };
+
 /**
  * Where a server's sign-in is stored: its reference in app storage, its secret in the protected store. Each operation
  * is one step with no lock and no recovery of its own; `Environments` orders them, and nothing else may call them.
  */
 interface Credentials {
-  /** The server's saved sign-in, without its secret; none when absent or unreadable. */
+  /** The server's saved sign-in, without its secret. An unreadable one stays stored: a secret may belong to it. */
   readonly reference: (
     environment: EnvironmentKey,
-  ) => Effect.Effect<Option.Option<SignInReference>, StorageFailure>;
+  ) => Effect.Effect<Read<SignInReference>, StorageFailure>;
   readonly setReference: (
     environment: EnvironmentKey,
     reference: SignInDetails & { readonly id: string },
@@ -55,13 +64,17 @@ interface Credentials {
     secret: Redacted.Redacted<string>,
   ) => Effect.Effect<void, SecretFailure>;
   readonly removeSecret: (name: SecretName) => Effect.Effect<void, SecretFailure>;
+  /** Removes every secret but the one of the sign-in `kept`, or but all of a server's when it names no sign-in. */
   readonly removeSecretsExcept: (
-    kept: ReadonlyArray<SecretName>,
+    kept: Option.Option<KeptSecrets>,
   ) => Effect.Effect<void, SecretFailure>;
 }
 
 const referenceKey = (environment: EnvironmentKey) => `${environmentPrefix(environment)}sign-in`;
-const secretId = ({ environment, signIn }: SecretName) => `${environment}/${signIn}`;
+const secretPrefix = (environment: EnvironmentKey) => `${environment}/`;
+const secretId = ({ environment, signIn }: SecretName) => `${secretPrefix(environment)}${signIn}`;
+const isKept = (kept: KeptSecrets, id: string) =>
+  'signIn' in kept ? id === secretId(kept) : id.startsWith(secretPrefix(kept.environment));
 
 export const credentialsIn = (
   store: KeyValueStore.KeyValueStore,
@@ -70,7 +83,7 @@ export const credentialsIn = (
   const references = records(store, SignInReference);
   const secrets = tracedSecrets(secretStore);
   return {
-    reference: (environment) => references.get(referenceKey(environment)),
+    reference: (environment) => references.read(referenceKey(environment)),
     setReference: (environment, reference) => references.set(referenceKey(environment), reference),
     removeReference: (environment) => references.remove(referenceKey(environment)),
     secret: (name) => secrets.get(secretId(name)),
@@ -78,9 +91,8 @@ export const credentialsIn = (
     removeSecret: (name) => secrets.remove(secretId(name)),
     removeSecretsExcept: (kept) =>
       Effect.gen(function* () {
-        const keptIds = new Set(kept.map(secretId));
         for (const id of yield* secrets.ids) {
-          if (!keptIds.has(id)) yield* secrets.remove(id);
+          if (!Option.exists(kept, (these) => isKept(these, id))) yield* secrets.remove(id);
         }
       }),
   };
