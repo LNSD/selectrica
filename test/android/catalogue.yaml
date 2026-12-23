@@ -23,31 +23,36 @@ appId: ${APP_ID}
     timeout: 120000
 - takeScreenshot: ${PASS}-3-text-fields
 - scrollUntilVisible:
+    element: "Code field"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-4-code-field
+- scrollUntilVisible:
     element: "Rows"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-4-rows
+- takeScreenshot: ${PASS}-5-rows
 - scrollUntilVisible:
     element: "Statuses"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-5-statuses
+- takeScreenshot: ${PASS}-6-statuses
 - scrollUntilVisible:
     element: "Steps"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-6-steps
+- takeScreenshot: ${PASS}-7-steps
 - scrollUntilVisible:
     element: "Messages"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-7-messages
+- takeScreenshot: ${PASS}-8-messages
 - scrollUntilVisible:
     element: "Toasts"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-8-toasts
+- takeScreenshot: ${PASS}-9-toasts
 - scrollUntilVisible:
     element: "Waiting and dates"
     timeout: 120000
-- takeScreenshot: ${PASS}-9-waiting-and-dates
+- takeScreenshot: ${PASS}-10-waiting-and-dates

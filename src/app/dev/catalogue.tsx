@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
+import { CodeField } from '../../design/code-field';
 import { DatedLine } from '../../design/dated-line';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link } from '../../design/link';
@@ -61,6 +62,35 @@ const Foundations = () => {
           </View>
         </View>
       ))}
+    </Section>
+  );
+};
+
+// The code field in each state it can be put in. A tap on one shows it being edited, a double tap on its digits shows
+// them all selected.
+const CodeFields = () => {
+  const [empty, setEmpty] = useState('');
+  const [complete, setComplete] = useState('418302');
+  const [refused, setRefused] = useState('418203');
+  const [error, setError] = useState<string | undefined>('This code is wrong or has expired.');
+  return (
+    <Section title="Code field">
+      <CodeField label="Empty" length={6} value={empty} onChangeCode={setEmpty} />
+      <CodeField label="Complete" length={6} value={complete} onChangeCode={setComplete} />
+      <CodeField
+        label="Refused"
+        length={6}
+        value={refused}
+        onChangeCode={(code) => {
+          setRefused(code);
+          setError(undefined);
+        }}
+        error={error}
+      />
+      <CodeField label="Being checked" length={6} value="418302" onChangeCode={() => {}} disabled />
+      <Text variant="footnote" color="textSecondary">
+        Tap a field to edit it. Double tap its digits to select them all.
+      </Text>
     </Section>
   );
 };
@@ -162,10 +192,8 @@ const Catalogue = () => {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [address, setAddress] = useState('');
-  const [code, setCode] = useState('');
-  const [codeError, setCodeError] = useState<string | undefined>(
-    'That code is not right. Check it and try again.',
-  );
+  const [token, setToken] = useState('');
+  const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
   const run = (set: (on: boolean) => void) => () => {
     set(true);
@@ -204,14 +232,14 @@ const Catalogue = () => {
           helper="For example, multica.example.com"
         />
         <TextField
-          label="Code"
-          kind="code"
-          value={code}
+          label="Personal access token"
+          kind="token"
+          value={token}
           onChangeText={(text) => {
-            setCode(text);
-            setCodeError(undefined);
+            setToken(text);
+            setTokenError(undefined);
           }}
-          error={codeError}
+          error={tokenError}
         />
         <TextField
           label="Email"
@@ -221,6 +249,8 @@ const Catalogue = () => {
           disabled
         />
       </Section>
+
+      <CodeFields />
 
       <Section title="Rows">
         <View>

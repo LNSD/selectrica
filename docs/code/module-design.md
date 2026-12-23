@@ -12,7 +12,8 @@ scope: "module:design"
 A screen draws through `src/design/`, so the 48 target, the name and role, the themed text and the measured
 colours come with every control without anyone asking for them:
 
-- Text is the design system's `Text`, a control is one of its controls, a field is its `TextField`. A screen
+- Text is the design system's `Text`, a control is one of its controls, a field is its `TextField`, or its
+  `CodeField` for a sign-in code. A screen
   never imports `Text`, `Pressable`, `TextInput` or a `Touchable*` from `react-native`; the lint refuses it and
   names the component to use.
 - A colour is a palette member read from the theme. A screen writes no colour literal, in a style or in a

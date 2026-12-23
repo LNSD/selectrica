@@ -3,11 +3,10 @@ import { type StaticScreenProps, useNavigation } from '@react-navigation/native'
 import { Exit } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
-import { space } from '../../design/space';
+import { FormPage } from '../form-page';
 import { tryAgainLabel } from '../request-state/messages';
 import { sessionView, signOut } from '../session';
 import { SignInForm } from './form';
@@ -70,14 +69,14 @@ export default function SignIn({
   // One still running is not shown: signing in waits for it, and nothing here says that it ended.
   if (session?.status === 'signing-out' && session.stopped)
     return (
-      <ScrollView contentContainerStyle={styles.content}>
+      <FormPage>
         <UnfinishedSignOut onFinished={() => navigation.setParams({ signedOut: true })} />
         {otherServer}
-      </ScrollView>
+      </FormPage>
     );
   const mayWork = session?.status === 'signed-out' && session.tokenMayWork;
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <FormPage>
       {url === undefined ? null : (
         <>
           {mayWork ? (
@@ -96,8 +95,6 @@ export default function SignIn({
           {otherServer}
         </>
       )}
-    </ScrollView>
+    </FormPage>
   );
 }
-
-const styles = StyleSheet.create({ content: { padding: space[4], gap: space[4] } });
