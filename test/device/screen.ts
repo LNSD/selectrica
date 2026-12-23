@@ -164,15 +164,18 @@ export const typeText = async (text: string) => {
 export const launch = () =>
   shell(`am start -W -S -a android.intent.action.VIEW -d selectrica:// ${appId}`);
 
+/** The screen as a PNG. The launcher's wallpaper alone, as after a crash, is larger than Node's default buffer. */
+const capture = () =>
+  execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 30_000,
+    killSignal: 'SIGKILL',
+  });
+
 /** Keeps the step's screen. */
 export const keep = (step: string) => {
-  writeFileSync(
-    join(evidence, `${step}.png`),
-    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
-      timeout: 30_000,
-      killSignal: 'SIGKILL',
-    }),
-  );
+  screenshots.push(`${step}.png`);
+  writeFileSync(join(evidence, `${step}.png`), capture());
 };
 
 /** Whatever of the device's state can still be read; a failure here must not hide the step's own failure. */
@@ -184,22 +187,38 @@ const attempt = (read: () => string | Buffer) => {
   }
 };
 
+/** How a scenario that ran ended. A prerequisite or device failure says nothing about the scenario's own claim. */
+export type Outcome =
+  'passed' | 'assertion-failed' | 'prerequisite-failed' | 'device-failed' | 'timed-out';
+type Result = {
+  readonly outcome: Outcome;
+  readonly screenshots: ReadonlyArray<string>;
+  readonly message?: string;
+};
+/** The result of each scenario that ran, by its test's name. */
+export const results = new Map<string, Result>();
+/** The screenshots of the current scenario. */
+let screenshots: Array<string> = [];
+
+const kinds = {
+  'assertion-failed': 'app',
+  'prerequisite-failed': 'prerequisite',
+  'device-failed': 'device',
+  'timed-out': 'timeout',
+} as const;
+
 /**
  * Keeps the first failed step's evidence: the last UIAutomator dump or the dump's error output, the screen, the
  * app's log and the timings so far, and returns the failure's message naming where they are.
  */
-const keepFailure = (step: string, error: unknown) => {
-  const kind = error instanceof DeviceFailure ? 'device' : 'app';
+const keepFailure = (step: string, outcome: Exclude<Outcome, 'passed'>, error: unknown) => {
+  const kind = kinds[outcome];
+  const message = (error as Error).message;
   writeFileSync(join(evidence, 'failure-dump.xml'), lastDump);
-  writeFileSync(
-    join(evidence, 'failure-screen.png'),
-    attempt(() =>
-      execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
-        timeout: 30_000,
-        killSignal: 'SIGKILL',
-      }),
-    ),
-  );
+  const screen = attempt(capture);
+  writeFileSync(join(evidence, 'failure-screen.png'), screen);
+  if (typeof screen !== 'string') screenshots.push('failure-screen.png');
+  results.set(step, { outcome, screenshots: [...screenshots], message });
   writeFileSync(
     join(evidence, 'failure-logcat.txt'),
     attempt(() => {
@@ -211,28 +230,51 @@ const keepFailure = (step: string, error: unknown) => {
   );
   writeFileSync(
     join(evidence, 'failure.json'),
-    `${JSON.stringify({ step, kind, message: (error as Error).message, timings }, null, 2)}\n`,
+    `${JSON.stringify({ step, kind, message, timings }, null, 2)}\n`,
   );
-  // The code-test skill's evidence.ts reads `[device failure; evidence:` to tell a device fault from an app failure.
-  return `${(error as Error).message}\n[${kind} failure; evidence: ${evidence}]`;
+  // The code-test skill's evidence.ts reads `[device failure; evidence:` and `[prerequisite failure; evidence:` as a
+  // scenario that was not judged, and any other failure as the app's.
+  return `${message}\n[${kind} failure; evidence: ${evidence}]`;
 };
 
 /** The step that failed first; every step after it depends on its screen, so it is skipped. */
 let failedStep: string | undefined;
 
-/** Runs a step of the journey, unless an earlier one failed, keeping its timing and, if it fails, its evidence. */
+/**
+ * Runs a step of the journey, unless an earlier one failed, keeping its timing and, if it fails, its evidence.
+ * `prepare` brings the app to where the step starts; its failure is a prerequisite failure, not the step's.
+ */
 export const step =
-  (body: () => Promise<void>) =>
-  async ({ task, skip }: TestContext) => {
+  (body: () => Promise<void>, prepare?: () => Promise<void>) =>
+  async ({ task, skip, onTestFailed }: TestContext) => {
     if (failedStep) skip(`depends on "${failedStep}", which failed`);
     currentStep = task.name;
     lastDump = 'no dump in this step\n';
-    try {
-      await timed('step', body);
-    } catch (error) {
+    screenshots = [];
+    // Vitest's timeout abandons the step but does not stop it: the step can still end, as late as in the teardown.
+    // Its result is already recorded then, and a late end changes nothing.
+    onTestFailed(() => {
+      if (results.has(task.name)) return;
       failedStep = task.name;
-      const failure = new Error(keepFailure(task.name, error));
-      failure.stack = (error as Error).stack;
+      keepFailure(task.name, 'timed-out', new Error(`no result within ${task.timeout / 1000}s`));
+    });
+    let prepared = false;
+    try {
+      if (prepare) await timed('prerequisites', prepare);
+      prepared = true;
+      await timed('step', body);
+      if (results.has(task.name)) return;
+      results.set(task.name, { outcome: 'passed', screenshots });
+    } catch (error) {
+      if (results.has(task.name)) throw error;
+      failedStep = task.name;
+      const ran = error instanceof DeviceFailure ? 'device-failed' : 'assertion-failed';
+      const failure = new Error(
+        keepFailure(task.name, prepared ? ran : 'prerequisite-failed', error),
+      );
+      // Vitest's JSON results hold the stack and not the message, so the stack names the kind of failure too.
+      const { message, stack } = error as Error;
+      failure.stack = stack?.replace(message, () => failure.message);
       throw failure;
     } finally {
       writeFileSync(join(evidence, 'timings.json'), JSON.stringify(timings, null, 2));

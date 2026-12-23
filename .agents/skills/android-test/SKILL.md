@@ -105,7 +105,7 @@ nix develop .#android -c just android-self-hosted
 ```
 
 The suite gets its emulator in Vitest's global setup (`test/device/device.setup.ts`), by the same rule as a journey, and
-returns it in the teardown. A filter that matches no file boots nothing. Ctrl-C or a killed Vitest skips the teardown;
+returns it in the teardown. A file filter that matches no file boots nothing. Ctrl-C or a killed Vitest skips the teardown;
 the daemon then stops the emulator within seconds. Start it only through `just`, which gives Vitest the process group
 that the daemon ends with the lease.
 
@@ -117,7 +117,8 @@ it stills the device's animations for the run and restores them after, and its M
 when it ends. It never runs in CI.
 
 Each run leaves its evidence in a new directory under `.android-target/run/self-hosted/`: a screenshot for each
-step, the server's config reply and a `summary.json` with the run's `requestId` and `leaseId`. None holds the token.
+step, the server's config reply, `scenarios.json` (see [Run one scenario](#run-one-scenario)) and a `summary.json` with
+the run's `requestId` and `leaseId`, and `"emulator": "returned"` once the emulator was given back. None holds the token.
 
 A failed step ends the run fast. The steps after it depend on its screen, so they are reported as skipped and not run
 to their own timeouts. Cleanup still runs. The failure message ends with its kind and the evidence directory:
@@ -126,6 +127,8 @@ to their own timeouts. Cleanup still runs. The failure message ends with its kin
   returned. A failed dump is retried 3 times, a second apart, and the message gives UIAutomator's own error, the
   attempts and the time they took. The cause is the device or a screen
   that never settles, such as a busy ring that keeps turning: read `failure-screen.png` before calling it either.
+- `prerequisite failure`: the app did not get to where the scenario starts, so the scenario itself was not judged.
+- `timeout failure`: the scenario ran out of its whole budget; the message has no evidence line, `failure.json` does.
 - `app failure`: the tree was read but the text never appeared, or an assertion failed. This is an app result, as
   before: a text gets its full wait, and retrying a dump never shortens it.
 
@@ -133,6 +136,39 @@ The first failed step also leaves `failure.json` (the step, the kind, the messag
 wait so far), `failure-dump.xml` (the last UIAutomator dump, or the dump command's error output),
 `failure-screen.png` and `failure-logcat.txt` (the app's log, or the last 1000 device log lines if the app is not
 running). The log is not masked: read it before attaching any of it.
+
+## Run one scenario
+
+The standard journey is a list of scenarios, each with an ID. After a late failure, or for a recheck of one behaviour,
+run that scenario alone. `--scenario ID` comes first; other Vitest flags may follow.
+
+```bash
+nix develop .#android -c just android-self-hosted --scenario switch-workspace
+```
+
+| ID | Starts from |
+|---|---|
+| `token-format` | a fresh install |
+| `sign-in` | the token form |
+| `refused-credential`, `reopen-dated`, `no-workspace`, `workspace-list` | signed in, with no workspace |
+| `server-config` | the server alone |
+| `agents-refresh`, `switch-workspace`, `scroll-frames`, `failed-refresh` | signed in, with one workspace |
+
+A selected run gets a fresh server, account and app like any other. It then does only what brings the app to the
+scenario's start, without the earlier scenarios' assertions, and cleans up the same way. An unknown or empty ID exits 2
+before anything boots and lists the IDs. A `-t` pattern that matches nothing fails only after the emulator has booted.
+
+**One scenario is never the full journey.** A partial run says so on its last lines and in `scenarios.json`. It does
+not satisfy tier 1 or tier 2: run the command without a selection for those. `scenarios.json` holds:
+
+- `run`: `full` when every scenario of the file was selected, else `partial`. It says what was selected, not that it
+  passed: read each `outcome`.
+- `selected`: how many scenarios were selected.
+- `setup`: whether the server, Metro and the app came up. When `failed`, no scenario ran.
+- `scenarios`: each `id`, `title` and `outcome`, with `seconds`, prerequisites included, and `screenshots` for one that
+  ran. The outcomes are `passed`, `assertion-failed`, `prerequisite-failed`, `device-failed`, `timed-out` and
+  `skipped`, which has a `reason`: not selected, the setup failed, or an earlier scenario failed.
+- `teardown`: `done` or the error for the animations, the ports, Metro and the server. An error fails the run.
 
 ## Reuse a device scenario
 
@@ -170,7 +206,11 @@ it(
 );
 ```
 
-With a current debug build, select the whole file. A later step can depend on an earlier screen.
+With a current debug build, select the whole file. A later step can depend on an earlier screen, unless it says where
+it starts: `step({ needs: 'workspace' }, async (session) => { ... })` first brings the app there. The places are
+`token-form`, `signed-in` and `workspace`, in `test/device/self-hosted.ts`; a step that moves the app on to one says
+`leaves`. Begin a test's name with `<id>: `, a literal, to make it selectable with `--scenario`.
+Never end an ID in a word such as `token` or `password`: `just evidence` takes `token: ...` for a secret and refuses it.
 
 ```bash
 nix develop .#android -c just android-self-hosted test/device/token-entry.test.ts

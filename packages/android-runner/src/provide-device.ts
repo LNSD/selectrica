@@ -44,8 +44,10 @@ function prepareEvidence(requestId: string, runId: string, { serial, leaseId }: 
   const evidence = join(process.cwd(), '.android-target/run/self-hosted', stamp);
   mkdirSync(evidence, { recursive: true });
   const summary = { startedAt, target: serial, runId, requestId, leaseId };
-  writeFileSync(join(evidence, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  return evidence;
+  const write = (record: object) =>
+    writeFileSync(join(evidence, 'summary.json'), `${JSON.stringify(record, null, 2)}\n`);
+  write(summary);
+  return { evidence, markReturned: () => write({ ...summary, emulator: 'returned' }) };
 }
 
 /** Gets this Vitest run an emulator. `release` returns it and says whether the tests passed. */
@@ -59,6 +61,7 @@ export async function provideDevice() {
   }
   const provided = Promise.withResolvers<ProvidedDevice>();
   const over = Promise.withResolvers<number>();
+  let markReturned = () => {};
   const request = recordRequest('self-hosted', {
     needsLease: true,
     run: async (_env, { hold, evidence, requestId, runId }) => {
@@ -68,10 +71,11 @@ export async function provideDevice() {
           throw new Error('the self-hosted journey needs a disposable emulator');
         }
         const unlock = await lockSerial(device.serial);
-        const directory = prepareEvidence(requestId, runId, device);
-        await evidence(directory);
+        const prepared = prepareEvidence(requestId, runId, device);
+        markReturned = prepared.markReturned;
+        await evidence(prepared.evidence);
         const { serial, metroPort } = device;
-        provided.resolve({ serial, metroPort, evidence: directory });
+        provided.resolve({ serial, metroPort, evidence: prepared.evidence });
         const exitCode = await over.promise;
         unlock();
         return exitCode;
@@ -89,6 +93,7 @@ export async function provideDevice() {
       release: async (passed: boolean) => {
         over.resolve(passed ? 0 : 1);
         await request;
+        markReturned();
       },
     };
   } catch (error) {
