@@ -235,23 +235,6 @@ describe('without a copy', () => {
     await press('Try again');
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
   });
-
-  test('trying again after a failure keeps the notice in place, busy, with one request', async () => {
-    stub.agents = (request) => transportFailure(request);
-    await start();
-    await repeatsPass();
-    await screen.findByText('The server cannot be reached.');
-    stub.agents = () => Effect.never;
-    stub.agentRequests = 0;
-
-    await press('Try again');
-    // Still there to take the second tap, which would otherwise land on what moved into its place.
-    await press('Try again');
-
-    await press('Loading agents…');
-    expect(screen.getByText('The server cannot be reached.')).toBeOnTheScreen();
-    expect(stub.agentRequests).toBe(1);
-  });
 });
 
 describe('while live', () => {

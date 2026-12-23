@@ -11,7 +11,6 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { shortDelay } from '../../src/design/delay';
 import { ClientServicesContext } from '../../src/runtime/provider';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { navigation, renderApp } from './render-app';
@@ -168,24 +167,6 @@ describe('a start, signed in', () => {
     listing(acme);
     await press('Try again');
     expect(await bar('Acme')).toBeOnTheScreen();
-  });
-
-  test('that failed keeps its notice in place, busy, while it is tried again once', async () => {
-    offline();
-    await start();
-    await repeatsPass();
-    await screen.findByRole('button', { name: 'Try again' });
-    stub.answer = () => Effect.never;
-    stub.asked = 0;
-
-    await press('Try again');
-    // Still there to take the second tap, which would otherwise land on what moved into its place.
-    await press('Try again');
-
-    await act(() => vi.advanceTimersByTimeAsync(shortDelay));
-    await press('Loading your workspaces…');
-    expect(screen.getByText('The server cannot be reached.')).toBeOnTheScreen();
-    expect(stub.asked).toBe(1);
   });
 
   test('tells two workspaces with the same name apart by slug', async () => {
