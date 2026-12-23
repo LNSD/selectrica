@@ -3,7 +3,12 @@ import type { Account } from '../../client/account';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
 import { Server, type ServerSession } from '../../client/server';
 import type { SignInKind } from '../../services/environment/environments';
-import { type Completion, Session, type SignInNotSaved } from '../../services/session';
+import {
+  type Completion,
+  Session,
+  type SignInNotSaved,
+  type SignInServer,
+} from '../../services/session';
 
 /** What a method hands over once the server accepted what the person entered: the credential and its account. */
 interface Accepted {
@@ -17,16 +22,21 @@ export type Ending =
   | { readonly kind: Completion }
   | { readonly kind: 'not-saved'; readonly retry: SignInNotSaved['retry'] };
 
+/** The client's session on the server a form signs in to. */
+export const sessionOn = (on: SignInServer) =>
+  on === 'active' ? Effect.flatMap(Server, (server) => server.current) : Effect.succeed(on.server);
+
 /**
  * Saves the sign-in a method's check was accepted for: the one way every method completes. The server is taken before
- * the check, so a reply that outlives a change of server is saved nowhere. Only the check fails it, so a phone that
- * could not save is never told as the server's refusal.
+ * the check, so what the person entered goes to that server only, and a reply that outlives it is saved nowhere.
+ * Only the check fails it, so a phone that could not save is never told as the server's refusal.
  */
 export const completeWith = <R>(
+  on: SignInServer,
   check: (server: ServerSession) => Effect.Effect<Accepted, ClientFailure, R>,
 ) =>
   Effect.gen(function* () {
-    const server = yield* (yield* Server).current;
+    const server = yield* sessionOn(on);
     const { secret, kind, account } = yield* check(server);
     return yield* endingOf((yield* Session).complete(secret, kind, account, server));
   });

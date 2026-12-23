@@ -3,16 +3,18 @@ import {
   Context,
   Data,
   Effect,
+  Exit,
   Layer,
   Option,
   type Redacted,
   Ref,
   Schema,
+  Scope,
   Semaphore,
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import type { AccountId } from '../../client/account';
-import { cloudUrl, Server, type ServerSession } from '../../client/server';
+import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
 import type { WorkspaceId } from '../../client/workspaces';
 import { credentialsIn, type SecretName, type SignInDetails } from './credentials';
@@ -69,6 +71,15 @@ export interface ActiveSession {
   readonly server: ServerSession;
 }
 
+/**
+ * A staged replacement with the client's session on it. Signing in to it runs on this session, so nothing meant for it
+ * reaches the active server, and nothing of the active server reaches it (adr-014 decision 7).
+ */
+export interface StagedServer {
+  readonly environment: Environment;
+  readonly server: ServerSession;
+}
+
 /** `commit` was called with no replacement staged. */
 export class NothingStaged extends Data.TaggedError('NothingStaged') {}
 
@@ -91,27 +102,44 @@ export class Environments extends Context.Service<
      */
     readonly activeSession: Effect.Effect<Option.Option<ActiveSession>>;
     readonly pending: Effect.Effect<Option.Option<Environment>>;
-    /** Stages a replacement under a new key; an earlier staged one is discarded. The active server is untouched. */
+    /** The staged replacement and the client's session on it, read together. */
+    readonly staged: Effect.Effect<Option.Option<StagedServer>>;
+    /**
+     * Stages a replacement; the active server is untouched. The server already staged keeps its key and what was
+     * entered for it, so an interrupted sign-in goes on; any other earlier one is discarded.
+     */
     readonly stage: (url: string) => Effect.Effect<Environment, StorageFailure>;
     /**
-     * Cancel or failure: removes only the staged replacement and its data. It fails while data is left to remove; asked
-     * again, it goes on.
+     * Cancel or failure: removes only the staged replacement `environment` and its data, and stops its requests. It
+     * leaves one staged since, and one that became active. It fails while data is left to remove; asked again, it goes
+     * on.
      */
-    readonly discard: Effect.Effect<void, StorageFailure>;
+    readonly discard: (environment: EnvironmentKey) => Effect.Effect<void, StorageFailure>;
     /**
      * Makes the staged replacement active in one write and stops the old server's requests. It fails only when nothing
      * changed: removing the old server's data follows, and what that leaves is removed by the next change or start.
      */
     readonly commit: Effect.Effect<Environment, StorageFailure | NothingStaged>;
     /**
+     * Commits the staged replacement together with its sign-in, accepted on the session `issuer`. The write that
+     * switches servers is the one that makes the sign-in count: before it the old server and its sign-in are
+     * untouched, and a secret left by a failure or a restart is an orphan. Returns whether it switched: not when
+     * `issuer` is no longer the staged session, and nothing is then saved.
+     */
+    readonly commitSignedIn: (
+      issuer: ServerSession,
+      secret: Redacted.Redacted<string>,
+      details: SignInDetails,
+    ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
+    /**
      * Removes the active server and everything stored under it, and stops its requests. It fails while data is left to
      * remove; asked again, it goes on.
      */
     readonly forget: Effect.Effect<void, StorageFailure>;
     /**
-     * Saves a new sign-in on a server: the secret first, then its reference; the previous secret is then removed
-     * (decision 1). Returns the sign-in's ID, or none when the server is neither active nor staged, as for a late
-     * reply after a change of server; nothing is then saved.
+     * Saves a new sign-in on the active server: the secret first, then its reference; the previous secret is then removed
+     * (decision 1). Returns the sign-in's ID, or none when the server is not active, as for a late reply after a change
+     * of server; nothing is then saved. A staged server's sign-in is saved only by `commitSignedIn`.
      */
     readonly signIn: (
       environment: EnvironmentKey,
@@ -243,9 +271,10 @@ const retiringWith = (current: Index, environment: Option.Option<Environment>) =
 
 /**
  * Reads the stored index, finishes any cleanup a restart interrupted, discards orphaned secrets (decisions 1 and 9)
- * and points `Server` at the active server. A staged replacement survives the restart so its sign-in can resume
- * (decision 8). Only an index that cannot be read fails the start: nothing is then known of the servers, and starting
- * with none would replace them. Cleanup that fails waits for the next change or start.
+ * and points `Server` at the active server. A staged replacement survives the restart, with what was entered for it, so
+ * its sign-in can resume (decision 8); a sign-in that was not committed with it does not. Only an index that cannot be
+ * read fails the start: nothing is then known of the servers, and starting with none would replace them. Cleanup that
+ * fails waits for the next change or start.
  */
 export const layer = Layer.effect(
   Environments,
@@ -265,8 +294,29 @@ export const layer = Layer.effect(
 
     // Moves the client with the index, so an interruption never leaves it on a server that is no longer active.
     // The move closes the previous server's scope, which interrupts its requests (adr-004 decision 6).
-    const saveAndMove = (next: Index, url: string) =>
-      Effect.uninterruptible(Effect.andThen(save(next), server.change(url)));
+    const saveAndMove = (next: Index, move: Effect.Effect<void>) =>
+      Effect.uninterruptible(Effect.andThen(save(next), move));
+
+    // The session on the staged server: there is one exactly while the index has a pending server. Both change under
+    // the lock.
+    const stagedSession = yield* Ref.make(
+      yield* Option.match((yield* Ref.get(index)).pending, {
+        onNone: () => Effect.succeed(Option.none<ServerSession>()),
+        onSome: ({ url }) => Effect.asSome(openSession(url)),
+      }),
+    );
+    const closeStaged = Effect.flatMap(
+      Ref.getAndSet(stagedSession, Option.none()),
+      Option.match({
+        onNone: () => Effect.void,
+        onSome: ({ scope }) => Scope.close(scope, Exit.void),
+      }),
+    );
+    yield* Effect.addFinalizer(() => closeStaged);
+    const readStaged = Effect.gen(function* () {
+      const { pending } = yield* Ref.get(index);
+      return Option.all({ environment: pending, server: yield* Ref.get(stagedSession) });
+    });
 
     // The data cleared in this run. It changes, and decides on a write, only under the lock. `generation` reads it
     // without: what it returns is checked again at the write.
@@ -298,13 +348,13 @@ export const layer = Layer.effect(
         Effect.catch((failure) => Effect.logWarning('cleanup postponed', Cause.fail(failure))),
       );
 
-    // Removes every secret no active or staged sign-in refers to.
+    // Removes every secret but the active sign-in's. A staged server never has a sign-in of its own: its secret is
+    // written in the same locked step that makes it active, so one found here was never committed.
     const discardOrphans = Effect.gen(function* () {
       const current = yield* Ref.get(index);
       const kept: Array<SecretName> = [];
-      for (const environment of [current.active, current.pending]) {
-        if (Option.isNone(environment)) continue;
-        const { key } = environment.value;
+      if (Option.isSome(current.active)) {
+        const { key } = current.active.value;
         const reference = yield* credentials.reference(key);
         if (Option.isSome(reference)) kept.push({ environment: key, signIn: reference.value.id });
       }
@@ -327,8 +377,25 @@ export const layer = Layer.effect(
     const startedOn = (yield* Ref.get(index)).active;
     if (Option.isSome(startedOn)) yield* server.change(startedOn.value.url);
 
+    // The one write that switches servers: the replacement becomes active and the old key is retired. The client goes on
+    // with the session the replacement was signed in to on.
+    const switchTo = (current: Index, { environment, server: session }: StagedServer) =>
+      Effect.andThen(
+        saveAndMove(
+          {
+            active: Option.some(environment),
+            pending: Option.none(),
+            retiring: retiringWith(current, current.active),
+          },
+          Effect.andThen(Ref.set(stagedSession, Option.none()), server.moveTo(session)),
+        ),
+        orPostpone(cleanUp),
+      );
+
+    const isActive = (key: EnvironmentKey, current: Index) =>
+      Option.exists(current.active, (environment) => environment.key === key);
     const isActiveOrStaged = (key: EnvironmentKey, current: Index) =>
-      Option.exists(current.active, (environment) => environment.key === key) ||
+      isActive(key, current) ||
       Option.exists(current.pending, (environment) => environment.key === key);
 
     return Environments.of({
@@ -341,50 +408,66 @@ export const layer = Layer.effect(
         }),
       ),
       pending: Effect.map(Ref.get(index), (current) => current.pending),
+      staged: lock.withPermits(1)(readStaged),
       stage: (url) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
             const current = yield* Ref.get(index);
+            if (Option.isSome(current.pending) && current.pending.value.url === url)
+              return current.pending.value;
             const environment: Environment = { key: EnvironmentKey.make(yield* randomHex), url };
-            yield* save({
-              ...current,
-              pending: Option.some(environment),
-              retiring: retiringWith(current, current.pending),
-            });
+            const session = yield* openSession(url);
+            yield* saveAndMove(
+              {
+                ...current,
+                pending: Option.some(environment),
+                retiring: retiringWith(current, current.pending),
+              },
+              Effect.andThen(closeStaged, Ref.set(stagedSession, Option.some(session))),
+            );
             yield* orPostpone(cleanUp);
             return environment;
           }),
         ),
-      discard: lock.withPermits(1)(
-        Effect.gen(function* () {
-          const current = yield* Ref.get(index);
-          if (Option.isSome(current.pending))
-            yield* save({
-              ...current,
-              pending: Option.none(),
-              retiring: retiringWith(current, current.pending),
-            });
-          yield* cleanUp;
-        }),
-      ),
+      discard: (environment) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const current = yield* Ref.get(index);
+            if (Option.exists(current.pending, ({ key }) => key === environment))
+              yield* saveAndMove(
+                {
+                  ...current,
+                  pending: Option.none(),
+                  retiring: retiringWith(current, current.pending),
+                },
+                closeStaged,
+              );
+            yield* cleanUp;
+          }),
+        ),
       commit: lock.withPermits(1)(
         Effect.gen(function* () {
           const current = yield* Ref.get(index);
-          if (Option.isNone(current.pending)) return yield* new NothingStaged();
-          const next = current.pending.value;
-          // The one write that switches servers: the replacement becomes active and the old key is retired.
-          yield* saveAndMove(
-            {
-              active: Option.some(next),
-              pending: Option.none(),
-              retiring: retiringWith(current, current.active),
-            },
-            next.url,
-          );
-          yield* orPostpone(cleanUp);
-          return next;
+          const staged = yield* readStaged;
+          if (Option.isNone(staged)) return yield* new NothingStaged();
+          yield* switchTo(current, staged.value);
+          return staged.value.environment;
         }),
       ),
+      commitSignedIn: (issuer, secret, details) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const current = yield* Ref.get(index);
+            const staged = yield* readStaged;
+            if (Option.isNone(staged) || staged.value.server !== issuer) return false;
+            const environment = staged.value.environment.key;
+            const id = yield* randomHex;
+            yield* credentials.setSecret({ environment, signIn: id }, secret);
+            yield* credentials.setReference(environment, { id, ...details });
+            yield* switchTo(current, staged.value);
+            return true;
+          }).pipe(Effect.tapError(() => orPostpone(discardOrphans))),
+        ),
       forget: lock.withPermits(1)(
         Effect.gen(function* () {
           const current = yield* Ref.get(index);
@@ -396,7 +479,7 @@ export const layer = Layer.effect(
                 active: Option.none(),
                 retiring: retiringWith(current, current.active),
               },
-              cloudUrl,
+              server.change(cloudUrl),
             );
           yield* cleanUp;
         }),
@@ -404,7 +487,7 @@ export const layer = Layer.effect(
       signIn: (environment, secret, details) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
-            if (!isActiveOrStaged(environment, yield* Ref.get(index))) return Option.none();
+            if (!isActive(environment, yield* Ref.get(index))) return Option.none();
             const id = yield* randomHex;
             yield* credentials.setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
@@ -419,7 +502,7 @@ export const layer = Layer.effect(
       renew: (environment, signIn, secret) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
-            if (!isActiveOrStaged(environment, yield* Ref.get(index))) return false;
+            if (!isActive(environment, yield* Ref.get(index))) return false;
             const reference = yield* credentials.reference(environment);
             if (!Option.exists(reference, ({ id }) => id === signIn)) return false;
             yield* credentials.setSecret({ environment, signIn }, secret);

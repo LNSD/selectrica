@@ -61,6 +61,11 @@ export const testRecording = () => recording;
 /** The token a test credential carries unless a test supplies its own. */
 export const testToken = 'mul_test';
 
+/** Runs a call that names its server on the one the client is on. */
+export const onServerHere = <A, E, R>(
+  call: (server: Server.ServerSession) => Effect.Effect<A, E, R>,
+) => Effect.flatMap(Server.Server, (server) => Effect.flatMap(server.current, call));
+
 /** The given token as a credential of the server the client is on. */
 export const credentialHere = (token: string) =>
   Effect.gen(function* () {

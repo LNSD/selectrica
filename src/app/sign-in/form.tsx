@@ -7,6 +7,7 @@ import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { appRuntime } from '../../runtime/runtime';
+import type { SignInServer } from '../../services/session';
 import { tryAgainLabel } from '../request-state/messages';
 import { type Ending, endingOf } from './completion';
 import { EmailCodeMethod } from './email-code';
@@ -21,10 +22,17 @@ const saveAgain = appRuntime.fn(({ retry }: NotSaved) => endingOf(retry));
  * Signing in with an emailed code or a pasted personal access token (prd-007, "Connect and sign in"). It owns which
  * method is shown, that one request runs at a time, and what follows a completed sign-in; each method owns its
  * fields, checks and errors. Both stay mounted, so what was entered in one survives a look at the other.
- * `onSignedIn` runs once the sign-in is saved and the form's screen is in front: under another screen it waits for the
- * person to return, and after they left the form it never runs, so a late reply moves nobody.
+ * What is entered goes to the server `on`, and to no other. `onSignedIn` runs once the sign-in is saved
+ * and the form's screen is in front: under another screen it waits for the person to return, and after they left the
+ * form it never runs, so a late reply moves nobody.
  */
-export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) => {
+export const SignInForm = ({
+  on,
+  onSignedIn,
+}: {
+  readonly on: SignInServer;
+  readonly onSignedIn: () => void;
+}) => {
   const [method, setMethod] = useState<'email-code' | 'token'>('email-code');
   // One for both methods: a request left running in the hidden one must not end after another sign-in and replace it.
   const [busy, setBusy] = useState(false);
@@ -82,6 +90,7 @@ export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) 
         />
       )}
       <EmailCodeMethod
+        on={on}
         shown={notSaved === undefined && method === 'email-code'}
         busy={busy}
         onBusy={setBusy}
@@ -89,6 +98,7 @@ export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) 
         onUseToken={() => setMethod('token')}
       />
       <TokenMethod
+        on={on}
         shown={notSaved === undefined && method === 'token'}
         busy={busy}
         onBusy={setBusy}

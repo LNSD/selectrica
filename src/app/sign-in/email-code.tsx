@@ -8,9 +8,9 @@ import { NavigationRow } from '../../design/rows';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
-import { Session } from '../../services/session';
+import { Session, type SignInServer } from '../../services/session';
 import type { FailureMessage } from '../request-state/messages';
-import { completeWith, type Ending, failureIn } from './completion';
+import { completeWith, type Ending, failureIn, sessionOn } from './completion';
 import { useEmailDraft } from './draft';
 import {
   changeEmailLabel,
@@ -52,25 +52,33 @@ type Step =
   | { readonly at: 'email'; readonly email?: never; readonly code?: never }
   | { readonly at: 'code'; readonly email: EmailAddress; readonly code: string };
 
-const askForCode = appRuntime.fn((email: EmailAddress) =>
-  Effect.gen(function* () {
-    const requestedAt = yield* DateTime.now;
-    yield* sendCode(email);
-    yield* (yield* Session).saveDraft({ email, requestedAt });
-    return requestedAt;
-  }).pipe(Effect.withSpan('sign-in.ask-for-code')),
+const askForCode = appRuntime.fn(
+  ({ on, email }: { readonly on: SignInServer; readonly email: EmailAddress }) =>
+    Effect.gen(function* () {
+      const requestedAt = yield* DateTime.now;
+      yield* sendCode(yield* sessionOn(on), email);
+      yield* (yield* Session).saveDraft(on, { email, requestedAt });
+      return requestedAt;
+    }).pipe(Effect.withSpan('sign-in.ask-for-code')),
 );
 
 const checkCode = appRuntime.fn(
-  ({ email, code }: { readonly email: EmailAddress; readonly code: string }) => {
-    const accepted = Effect.map(verifyCode(email, code), ({ token, user }) => ({
-      secret: token,
-      kind: 'session' as const,
-      account: user,
-    }));
-    // The code goes to the server current by then. If that is another one, `complete` finds the reply stale.
-    return completeWith(() => accepted).pipe(Effect.withSpan('sign-in.check-code'));
-  },
+  ({
+    on,
+    email,
+    code,
+  }: {
+    readonly on: SignInServer;
+    readonly email: EmailAddress;
+    readonly code: string;
+  }) =>
+    completeWith(on, (server) =>
+      Effect.map(verifyCode(server, email, code), ({ token, user }) => ({
+        secret: token,
+        kind: 'session' as const,
+        account: user,
+      })),
+    ).pipe(Effect.withSpan('sign-in.check-code')),
 );
 
 /** When a new code may be asked for: none before any request. */
@@ -92,12 +100,14 @@ const mayResend = (requestedAt: Option.Option<DateTime.Utc>, now: DateTime.Utc) 
  * `shown` it draws nothing and keeps its step, so a code sent meanwhile is waiting to be entered on return.
  */
 export const EmailCodeMethod = ({
+  on,
   shown,
   busy,
   onBusy,
   onAccepted,
   onUseToken,
 }: {
+  readonly on: SignInServer;
   readonly shown: boolean;
   /** Whether either method has a request running: nothing else is sent until it ends. */
   readonly busy: boolean;
@@ -116,7 +126,7 @@ export const EmailCodeMethod = ({
   const [now, setNow] = useState(DateTime.nowUnsafe);
 
   // The kept email, and the code step when a code was asked for, as they were before a restart.
-  const keep = useEmailDraft((kept) => {
+  const keep = useEmailDraft(on, (kept) => {
     setTypedEmail(kept.email);
     const email = emailIn(kept.email);
     if (kept.requestedAt === undefined || Option.isNone(email)) return;
@@ -142,7 +152,7 @@ export const EmailCodeMethod = ({
     if (busy) return;
     clear();
     onBusy(true);
-    const exit = await ask(email);
+    const exit = await ask({ on, email });
     onBusy(false);
     setNow(DateTime.nowUnsafe());
     if (Exit.isSuccess(exit)) {
@@ -164,7 +174,7 @@ export const EmailCodeMethod = ({
     const entered = code.trim();
     if (entered === '') return setFieldError(enterCode.what);
     onBusy(true);
-    const exit = await check({ email, code: entered });
+    const exit = await check({ on, email, code: entered });
     onBusy(false);
     if (Exit.isSuccess(exit)) return onAccepted(exit.value);
     const failure = failureIn(exit);

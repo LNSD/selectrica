@@ -6,6 +6,7 @@ import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { Server } from '../../src/client/server';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
+import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
 import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
 import type { RouteCalls } from './check';
@@ -34,8 +35,8 @@ export const calls: RouteCalls = {
     return yield* readReadiness((yield* (yield* Server).current).url);
   }),
   account: underCredential(readAccountWith),
-  'send-code': sendCode(recordedEmail),
-  'verify-code': verifyCode(recordedEmail, recordedCode),
+  'send-code': onServerHere((here) => sendCode(here, recordedEmail)),
+  'verify-code': onServerHere((here) => verifyCode(here, recordedEmail, recordedCode)),
   tokens: underCredential(listTokens),
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
   // The workspace the exchange was recorded in, as the app names the chosen one.

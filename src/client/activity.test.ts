@@ -16,6 +16,7 @@ import {
   credentialHere,
   fixedCredential,
   json,
+  onServerHere,
   testServerUrl,
   transportFailure,
 } from './test-transport';
@@ -307,7 +308,9 @@ describe('the record', () => {
           const sent: Array<string> = [];
           const kept = yield* Effect.gen(function* () {
             yield* Effect.exit(readWorkspaces);
-            yield* Effect.exit(verifyCode(secrets.email, secrets.code));
+            yield* Effect.exit(
+              onServerHere((here) => verifyCode(here, secrets.email, secrets.code)),
+            );
             yield* Effect.exit(
               deleteToken(yield* credentialHere(secrets.token), TokenId.make(secrets.tokenId)),
             );

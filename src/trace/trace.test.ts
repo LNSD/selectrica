@@ -20,6 +20,7 @@ import {
   credentialHere,
   fixedCredential,
   json,
+  onServerHere,
   testServerUrl,
   testToken,
   transportFailure,
@@ -103,7 +104,7 @@ describe('a client call', () => {
           }),
         ),
       );
-      const codeCheck = verifyCode('person@example.test', code).pipe(
+      const codeCheck = onServerHere((here) => verifyCode(here, 'person@example.test', code)).pipe(
         Effect.provide(
           clientLayer(() =>
             json(200, {
@@ -133,7 +134,7 @@ describe('a reply the app cannot fully read', () => {
     Effect.gen(function* () {
       //* Given
       const reply = { token: 7, user: { id: marker, name: { [marker]: marker } } };
-      const call = verifyCode('person@example.test', '731904').pipe(
+      const call = onServerHere((here) => verifyCode(here, 'person@example.test', '731904')).pipe(
         Effect.provide(clientLayer(() => json(200, reply))),
       );
 
@@ -774,8 +775,9 @@ describe('a write to the protected store', () => {
           Environments.layer.pipe(Layer.provideMerge(Server.layer())),
         );
         const environments = Context.get(services, Environments.Environments);
-        const staged = yield* environments.stage(testServerUrl);
-        yield* environments.signIn(staged.key, Redacted.make(secret), {
+        yield* environments.stage(testServerUrl);
+        const active = yield* environments.commit;
+        yield* environments.signIn(active.key, Redacted.make(secret), {
           kind: 'token',
           account: AccountId.make('account-1'),
         });

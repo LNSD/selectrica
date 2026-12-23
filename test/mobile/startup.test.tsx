@@ -3,13 +3,15 @@ import { cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { appClientLayer } from '../../src/client/test-transport';
+import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
 import { renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
-// A server that never answers: nothing a start shows may wait for it.
-const services = appClientLayer(() => Effect.never);
+// A server that never answers unless a test says otherwise: nothing a start shows may wait for it.
+const silent: Answer = () => Effect.never;
+let answer = silent;
+const services = appClientLayer((request) => answer(request));
 
 const withSilentServer = ({ children }: { readonly children: ReactNode }) => (
   <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
@@ -26,6 +28,7 @@ const allowRemovals = () => {
 
 afterEach(async () => {
   allowRemovals();
+  answer = silent;
   await cleanup();
   await AsyncStorage.clear();
 });
@@ -61,9 +64,9 @@ describe('a start', () => {
 });
 
 describe('a change of server whose cleanup fails', () => {
-  test('opens sign-in on the new server, with no failure, and so does every restart', async () => {
+  test('opens the new server, with no failure, and so does every restart', async () => {
     await signedIn();
-    // Setup alone: over the account, that screen would open sign-in itself and hide a failure told here.
+    answer = (request) => json(200, new URL(request.url).pathname === '/api/me' ? testAccount : []);
     await open('/setup');
     const cloud = await screen.findByRole('button', { name: 'Multica Cloud, multica.ai' });
     removeItem.mockRejectedValue(new Error('storage busy'));
@@ -71,17 +74,23 @@ describe('a change of server whose cleanup fails', () => {
     await userEvent.press(cloud);
 
     expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
-    expect(screen.queryByText("Couldn't save the server")).not.toBeOnTheScreen();
+    await userEvent.press(
+      screen.getByRole('button', { name: 'Use a personal access token instead' }),
+    );
+    await userEvent.type(await screen.findByLabelText('Personal access token'), 'mul_new');
+    await userEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(screen.queryByText('This phone could not save your sign-in.')).not.toBeOnTheScreen();
 
     // Removals are still refused: the start leaves the old data for later and opens all the same.
     await cleanup();
-    await open('/sign-in');
-    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    await open('/account');
+    expect(await screen.findByText('https://api.multica.ai')).toBeOnTheScreen();
 
     await cleanup();
     allowRemovals();
-    await open('/sign-in');
-    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    await open('/account');
+    expect(await screen.findByText('https://api.multica.ai')).toBeOnTheScreen();
     const left = (await AsyncStorage.getAllKeys()).filter((key) =>
       key.startsWith('environment/e0/'),
     );

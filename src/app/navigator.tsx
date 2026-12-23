@@ -1,4 +1,4 @@
-import { useAtomValue } from '@effect/atom-react';
+import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import {
   CommonActions,
   createNavigationContainerRef,
@@ -29,11 +29,12 @@ import Account from './account/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Start from './index';
-import { promptOpen } from './session';
+import { closePrompt, promptOpen } from './session';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
 import { WelcomeScreen as Setup } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
+import SignInToReplacement from './sign-in/replacement';
 import SignIn from './sign-in/screen';
 import { StartupGate } from './startup-gate';
 import { ScreenEdgesReport, Toasts } from './toasts';
@@ -88,6 +89,11 @@ const screens = {
     linking: 'setup/self-hosted',
   },
   SignIn: { screen: SignIn, options: { title: 'Sign in' }, linking: 'sign-in' },
+  SignInToReplacement: {
+    screen: SignInToReplacement,
+    options: { title: 'Sign in' },
+    linking: 'setup/sign-in',
+  },
   SignInAgain: {
     screen: SignInAgain,
     options: { title: promptTitle, presentation: 'modal' as const },
@@ -228,10 +234,15 @@ const PromptHost = ({
 }) => {
   const open = useAtomValue(promptOpen);
   const asked = AsyncResult.isSuccess(open) && open.value;
+  const close = useAtomSet(closePrompt);
   // Opened once each time the session asks; closing it, by signing in or by Back, ends that ask.
   useEffect(() => {
-    if (asked && navigation.isReady()) navigation.navigate('SignInAgain');
-  }, [asked, navigation]);
+    if (!asked || !navigation.isReady()) return;
+    // The prompt is for the server in use and does not name it. Over the sign-in to its replacement, the person could
+    // take one for the other and send a credential to the wrong server. The workspace they return to still offers it.
+    if (navigation.getCurrentRoute()?.name === 'SignInToReplacement') close();
+    else navigation.navigate('SignInAgain');
+  }, [asked, close, navigation]);
   return null;
 };
 

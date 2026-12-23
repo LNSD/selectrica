@@ -7,7 +7,7 @@ import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
-import { useConnect } from './connect';
+import { useChooseServer } from './choose-server';
 import { notSaved } from './messages';
 
 const logo = require('../../../assets/images/logo-rounded.png');
@@ -18,7 +18,7 @@ const logo = require('../../../assets/images/logo-rounded.png');
  */
 export const WelcomeScreen = () => {
   const navigation = useNavigation();
-  const { saving, unsaved, connect, clearUnsaved } = useConnect();
+  const { saving, unsaved, chooseAndOpen, clearUnsaved } = useChooseServer();
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Image source={logo} style={styles.logo} accessibilityLabel="Multica" />
@@ -32,7 +32,7 @@ export const WelcomeScreen = () => {
           title="Multica Cloud"
           line="multica.ai"
           disabled={saving}
-          onPress={() => connect(cloudUrl)}
+          onPress={() => chooseAndOpen(cloudUrl)}
         />
         <ChoiceCard
           symbol="server"
@@ -53,7 +53,9 @@ export const WelcomeScreen = () => {
           kind="error"
           title={notSaved.title}
           body={notSaved.cloud}
-          actions={<Button kind="secondary" label="Try again" onPress={() => connect(unsaved)} />}
+          actions={
+            <Button kind="secondary" label="Try again" onPress={() => chooseAndOpen(unsaved)} />
+          }
         />
       )}
       <NavigationRow title="About this app" onPress={() => navigation.navigate('About')} />

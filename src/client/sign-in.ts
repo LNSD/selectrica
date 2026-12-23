@@ -2,15 +2,17 @@ import { Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { Account } from './account';
 import { send, sendIgnoringBody } from './call';
+import type { ServerSession } from './server';
 
 /**
- * Asks the server to email a sign-in code (adr-014 decision 2). It is sent once: a second request within the server's
+ * Asks `server` to email a sign-in code (adr-014 decision 2). It is sent once: a second request within the server's
  * wait is refused as too many requests.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
-export const sendCode = (email: string) =>
+export const sendCode = (server: ServerSession, email: string) =>
   sendIgnoringBody(
+    server,
     'send sign-in code',
     HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/send-code'), { email }),
     { userEntered: true },
@@ -24,13 +26,14 @@ export const sendCode = (email: string) =>
 const SignedIn = Schema.Struct({ token: Schema.RedactedFromValue(Schema.String), user: Account });
 
 /**
- * Checks an emailed code and returns the session it opens and its account (adr-014 decision 2). A wrong or expired
+ * Checks an emailed code with `server` and returns the session it opens and its account (adr-014 decision 2). A wrong or expired
  * code is refused as not accepted, with change it and try again as its next step.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
-export const verifyCode = (email: string, code: string) =>
+export const verifyCode = (server: ServerSession, email: string, code: string) =>
   send(
+    server,
     'check sign-in code',
     HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/auth/verify-code'), { email, code }),
     SignedIn,

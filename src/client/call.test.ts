@@ -5,13 +5,15 @@ import { TestClock } from 'effect/testing';
 import { read, send, sendIgnoringBody } from './call';
 import { parameters } from './parameters';
 import { Server } from './server';
-import { type Answer, clientLayer, json, transportFailure } from './test-transport';
+import { type Answer, clientLayer, json, onServerHere, transportFailure } from './test-transport';
 
 const Reply = Schema.Struct({ name: Schema.String });
 const getThing = read('load workspaces', HttpClientRequest.get('/api/thing'), Reply);
-const sendThing = sendIgnoringBody('withdraw access token', HttpClientRequest.post('/api/thing'), {
-  userEntered: false,
-});
+const sendThing = onServerHere((here) =>
+  sendIgnoringBody(here, 'withdraw access token', HttpClientRequest.post('/api/thing'), {
+    userEntered: false,
+  }),
+);
 
 // Counts the requests the stub receives, answering each by its number.
 const counting = (
@@ -164,9 +166,11 @@ describe('a send that decodes its reply', () => {
     Effect.gen(function* () {
       //* Given
       const stub = yield* counting(() => json(503, {}));
-      const sendDecoded = send('check sign-in code', HttpClientRequest.post('/api/thing'), Reply, {
-        userEntered: false,
-      });
+      const sendDecoded = onServerHere((here) =>
+        send(here, 'check sign-in code', HttpClientRequest.post('/api/thing'), Reply, {
+          userEntered: false,
+        }),
+      );
 
       //* When
       const exit = yield* settle(

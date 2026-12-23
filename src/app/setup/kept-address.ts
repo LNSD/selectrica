@@ -2,7 +2,7 @@ import { useAtomValue } from '@effect/atom-react';
 import { AsyncResult } from 'effect/reactivity';
 import { useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
-import { keptAddress } from './draft';
+import { keptAddress } from '../../services/server-choice';
 
 /**
  * The self-hosted address kept on this phone when the screen opened, empty when there is none; undefined until it is

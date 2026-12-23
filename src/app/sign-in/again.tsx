@@ -20,7 +20,7 @@ export default function SignInAgain() {
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text>{promptIntro}</Text>
-      <SignInForm onSignedIn={() => navigation.goBack()} />
+      <SignInForm on="active" onSignedIn={() => navigation.goBack()} />
     </ScrollView>
   );
 }

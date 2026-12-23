@@ -6,7 +6,7 @@ import { useEffect } from 'react';
  * to the screen it replaced. A screen under another waits until it is in front, since replacing acts on the screen in
  * front, such as the account while it signs out.
  */
-export const Replace = ({ to }: { readonly to: 'Workspace' | 'SignIn' | 'Setup' }) => {
+export const Replace = ({ to }: { readonly to: 'Home' | 'Workspace' | 'SignIn' | 'Setup' }) => {
   const navigation = useNavigation();
   const focused = useIsFocused();
   useEffect(() => {

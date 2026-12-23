@@ -10,7 +10,12 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { readAgents } from '../../src/client/agents';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
-import { clientServices, credentialFrom, credentialHere } from '../../src/client/test-transport';
+import {
+  clientServices,
+  credentialFrom,
+  credentialHere,
+  onServerHere,
+} from '../../src/client/test-transport';
 import { deleteToken, TokenId } from '../../src/client/tokens';
 import { calls, recordedCode, recordedEmail } from '../exchanges/calls';
 import type { CredentialKind, Exchange } from '../exchanges/exchange';
@@ -372,7 +377,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
         );
         const verified = await sendCall(
           server.url,
-          verifyCode(recordedEmail, server.code),
+          onServerHere((here) => verifyCode(here, recordedEmail, server.code)),
           undefined,
         );
         await record(

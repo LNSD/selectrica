@@ -136,7 +136,7 @@ describe('the active environment', () => {
         yield* saveCopy(environments, stampB, 'agents of B');
 
         //* When
-        yield* environments.discard;
+        yield* environments.discard(b.key);
 
         //* Then
         expect(yield* environments.active).toEqual(Option.some(a));
@@ -415,26 +415,63 @@ describe('the sign-in on a server', () => {
       ),
   );
 
-  it.effect('keeps a sign-in on a staged replacement through a restart and the commit', () =>
+  it.effect(
+    'comes with the switch to a replacement, and the old one goes, after a restart too',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const { environments, server, a } = yield* withA;
+          yield* environments.signIn(a.key, Redacted.make('mul_a'), details);
+          const b = yield* environments.stage(serverB);
+          const issuer = Option.getOrThrow(yield* environments.staged).server;
+
+          //* When
+          const switched = yield* environments.commitSignedIn(
+            issuer,
+            Redacted.make('mul_b'),
+            details,
+          );
+          const restarted = yield* start;
+
+          //* Then
+          expect(switched).toBe(true);
+          expect(yield* server.current).toBe(issuer);
+          const store = yield* KeyValueStore.KeyValueStore;
+          expect(yield* keysOf(store, a.key)).toEqual([]);
+          expect(yield* (yield* SecretStore).ids).toHaveLength(1);
+          for (const app of [environments, restarted.environments]) {
+            expect(yield* app.active).toEqual(Option.some(b));
+            expect(yield* secretOf(app, b.key)).toBe('mul_b');
+          }
+        }),
+      ),
+  );
+
+  it.effect('of a replacement is not kept by a restart that came before the switch', () =>
     run(
       Effect.gen(function* () {
         //* Given
-        const { environments } = yield* withA;
+        const { environments, a } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_a'), details);
         const b = yield* environments.stage(serverB);
-        const signIn = yield* environments.signIn(b.key, Redacted.make('mul_b'), details);
+        // The app ended with B's secret and its reference written, and not the switch.
+        const store = yield* KeyValueStore.KeyValueStore;
+        const secrets = yield* SecretStore;
+        yield* secrets.set(`${b.key}/accepted`, Redacted.make('mul_b'));
+        yield* store.set(
+          `${environmentPrefix(b.key)}sign-in`,
+          JSON.stringify({ version: 1, value: { id: 'accepted', ...details } }),
+        );
 
         //* When
         const restarted = yield* start;
-        const afterRestart = yield* restarted.environments.signedIn(b.key);
-        yield* restarted.environments.commit;
-        const afterCommit = yield* restarted.environments.signedIn(b.key);
 
         //* Then
-        expect(Option.isSome(signIn)).toBe(true);
-        for (const read of [afterRestart, afterCommit])
-          expect(Option.map(read, ({ secret }) => Redacted.value(secret))).toEqual(
-            Option.some('mul_b'),
-          );
+        expect(yield* restarted.environments.active).toEqual(Option.some(a));
+        expect(yield* secretOf(restarted.environments, a.key)).toBe('mul_a');
+        expect(yield* secrets.ids).toHaveLength(1);
+        expect(yield* restarted.environments.pending).toEqual(Option.some(b));
       }),
     ),
   );
@@ -551,15 +588,16 @@ describe('the sign-in on a server', () => {
         //* Given
         const { environments, a } = yield* withA;
         yield* environments.signIn(a.key, Redacted.make('mul_a'), details);
-        const b = yield* environments.stage(serverB);
-        yield* environments.signIn(b.key, Redacted.make('mul_b'), details);
+        yield* environments.stage(serverB);
         const store = yield* KeyValueStore.KeyValueStore;
         const failing = KeyValueStore.make({
           ...store,
-          set: () =>
-            Effect.fail(
-              new KeyValueStore.KeyValueStoreError({ method: 'set', message: 'disk full' }),
-            ),
+          set: (key, value) =>
+            key === 'environments'
+              ? Effect.fail(
+                  new KeyValueStore.KeyValueStoreError({ method: 'set', message: 'disk full' }),
+                )
+              : store.set(key, value),
         });
         const interrupted = yield* Effect.provideService(
           start,
@@ -568,12 +606,17 @@ describe('the sign-in on a server', () => {
         );
 
         //* When
-        yield* Effect.flip(interrupted.environments.commit);
+        const { server: issuer } = Option.getOrThrow(yield* interrupted.environments.staged);
+        yield* Effect.flip(
+          interrupted.environments.commitSignedIn(issuer, Redacted.make('mul_b'), details),
+        );
+        const secretsLeft = yield* (yield* SecretStore).ids;
         const restarted = yield* start;
 
         //* Then
         expect(yield* restarted.environments.active).toEqual(Option.some(a));
         expect(yield* secretOf(restarted.environments, a.key)).toBe('mul_a');
+        expect(secretsLeft).toHaveLength(1);
       }),
     ),
   );
@@ -845,6 +888,41 @@ describe('the stored records', () => {
         //* Then
         expect(yield* listCopy(environments, stampOf(sharedWorkspace))).toBeUndefined();
         expect(yield* listCopy(environments, stampOf(sibling))).toBe('agents of the sibling');
+      }),
+    ),
+  );
+
+  it.effect('keeps what was entered for a replacement staged again', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments } = yield* withA;
+        const b = yield* environments.stage(serverB);
+        yield* saveCopy(environments, inSharedWorkspace(b.key), 'entered for B');
+
+        //* When
+        const again = yield* environments.stage(serverB);
+
+        //* Then
+        expect(again).toEqual(b);
+        expect(yield* listCopy(environments, inSharedWorkspace(again.key))).toBe('entered for B');
+      }),
+    ),
+  );
+
+  it.effect('keeps a replacement staged since the one a late discard is for', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments } = yield* withA;
+        const b = yield* environments.stage(serverB);
+        const c = yield* environments.stage('https://c.example.test');
+
+        //* When
+        yield* environments.discard(b.key);
+
+        //* Then
+        expect(yield* environments.pending).toEqual(Option.some(c));
       }),
     ),
   );
