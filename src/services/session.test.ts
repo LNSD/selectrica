@@ -31,11 +31,7 @@ import {
 } from '../client/test-transport';
 import { readWorkspaces } from '../client/workspaces';
 import * as Environments from './environment/environments';
-import {
-  type SecretFailure,
-  SecretStore,
-  layerMemory as secretsInMemory,
-} from './environment/secrets';
+import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
 
@@ -111,15 +107,10 @@ const replaceServer = (app: App, url: string) =>
   Effect.andThen(app.environments.stage(url), app.environments.commit);
 
 /**
- * Restarts the app signed in to the test server, with nothing read from the protected store yet. After `readsBefore`
- * more reads, the next read of a secret takes its value, completes `reading` and waits for `resume`; the reads after it do not wait.
+ * Restarts the app signed in to the test server, with nothing read from the protected store yet. The next read of a
+ * secret takes its value, completes `reading` and waits for `resume`; the reads after it do not wait.
  */
-const restartedWithPausedRead = (
-  answer: Answer,
-  kind: Environments.SignInKind,
-  secret = pasted,
-  readsBefore = 0,
-) =>
+const restartedWithPausedRead = (answer: Answer, kind: Environments.SignInKind, secret = pasted) =>
   Effect.gen(function* () {
     // Its own scope ends the first run, so nothing it started sends anything later.
     yield* Effect.scoped(signedIn(answer, kind, alice, secret));
@@ -140,7 +131,7 @@ const restartedWithPausedRead = (
               reads === startReads ? Deferred.succeed(started, undefined) : Effect.void,
               Effect.fail({ _tag: 'SecretFailure', cause: 'locked' } as unknown as SecretFailure),
             );
-          if (reads !== startReads + readsBefore + 1) return store.get(name);
+          if (reads !== startReads + 1) return store.get(name);
           return Effect.tap(store.get(name), () =>
             Effect.andThen(Deferred.succeed(reading, undefined), Deferred.await(resume)),
           );
@@ -181,6 +172,54 @@ const run = <A, E>(
     Effect.scoped,
     Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
   );
+
+const locked = Effect.fail(new SecretFailure({ cause: 'locked' }));
+
+/** The phone's stores, whose operations a test fails or holds by replacing them; `restore` puts them back. */
+const faultyPhone = Effect.gen(function* () {
+  const secrets = yield* SecretStore;
+  const store = yield* KeyValueStore.KeyValueStore;
+  const faults: {
+    secrets: Partial<SecretStore['Service']>;
+    /** App storage refuses to write a key that ends so. */
+    unwritable: string | undefined;
+    /** App storage refuses to remove a key that ends so. */
+    unremovable: string | undefined;
+  } = { secrets: {}, unwritable: undefined, unremovable: undefined };
+  const layer = Layer.merge(
+    Layer.succeed(SecretStore, {
+      get: (id) => (faults.secrets.get ?? secrets.get)(id),
+      set: (id, secret) => (faults.secrets.set ?? secrets.set)(id, secret),
+      remove: (id) => (faults.secrets.remove ?? secrets.remove)(id),
+      ids: Effect.suspend(() => faults.secrets.ids ?? secrets.ids),
+    }),
+    Layer.succeed(KeyValueStore.KeyValueStore, {
+      ...store,
+      set: (key, value) =>
+        faults.unwritable !== undefined && key.endsWith(faults.unwritable)
+          ? Effect.fail(
+              new KeyValueStore.KeyValueStoreError({ method: 'set', key, message: 'disk full' }),
+            )
+          : store.set(key, value),
+      remove: (key) =>
+        faults.unremovable !== undefined && key.endsWith(faults.unremovable)
+          ? Effect.fail(
+              new KeyValueStore.KeyValueStoreError({ method: 'remove', key, message: 'disk full' }),
+            )
+          : store.remove(key),
+    }),
+  );
+  return {
+    faults,
+    layer,
+    secrets,
+    restore: Effect.sync(() => {
+      faults.secrets = {};
+      faults.unwritable = undefined;
+      faults.unremovable = undefined;
+    }),
+  };
+});
 
 const refused = () => json(401, { error: 'invalid token' });
 const workspaces = () => json(200, []);
@@ -234,11 +273,7 @@ describe('a sign-in', () => {
           const server = serverWith({ 'GET /api/workspaces': workspaces });
           yield* signedIn(server.answer, 'token');
           const store = yield* SecretStore;
-          const failing = Layer.succeed(SecretStore, {
-            ...store,
-            get: () =>
-              Effect.fail({ _tag: 'SecretFailure', cause: 'locked' } as unknown as SecretFailure),
-          });
+          const failing = Layer.succeed(SecretStore, { ...store, get: () => locked });
 
           //* When
           const restarted = yield* start(server.answer).pipe(Effect.provide(failing));
@@ -375,13 +410,7 @@ describe('a change of server', () => {
           'GET /api/tokens': () => json(200, []),
           'GET /api/me': () => json(200, alice),
         });
-        const { app, reading, resume } = yield* restartedWithPausedRead(
-          server.answer,
-          'token',
-          pasted,
-          // Sign-out reads it once to learn the account; the read held is the one the withdrawal uses.
-          1,
-        );
+        const { app, reading, resume } = yield* restartedWithPausedRead(server.answer, 'token');
         const signingOut = yield* Effect.forkChild(app.session.signOut);
         yield* Deferred.await(reading);
 
@@ -725,18 +754,19 @@ describe('renewing a session', () => {
 });
 
 describe('a start with a sign-out left unfinished', () => {
-  /** A phone whose sign-out was cut short while the server did not answer. */
+  /** A phone whose app was closed during a sign-out, while the server did not answer. */
   const cutShort = (answer: Answer) =>
-    Effect.gen(function* () {
-      const app = yield* signedIn(answer, 'token');
-      const signingOut = yield* Effect.forkChild(app.session.signOut);
-      yield* TestClock.adjust('1 second');
-      yield* Fiber.interrupt(signingOut);
-    });
+    Effect.scoped(
+      Effect.gen(function* () {
+        const app = yield* signedIn(answer, 'token');
+        yield* Effect.forkChild(app.session.signOut);
+        yield* TestClock.adjust('1 second');
+      }),
+    );
 
   const stalled = () => serverWith({ 'GET /api/tokens': () => Effect.never });
 
-  it.effect('shows it signed out at once, uses the sign-in no more and finishes behind it', () =>
+  it.effect('opens at once, uses the sign-in no more and finishes behind it', () =>
     run(
       Effect.gen(function* () {
         //* Given
@@ -748,16 +778,22 @@ describe('a start with a sign-out left unfinished', () => {
         const restarted = yield* start(server.answer);
 
         //* Then
-        expect(yield* view(restarted)).toMatchObject({
-          status: 'signed-out',
-          account: Option.none(),
-          connected: true,
+        expect(yield* view(restarted)).toEqual({
+          status: 'signing-out',
+          url: testServerUrl,
+          stopped: false,
         });
         expect(yield* currentSecret(restarted)).toEqual(Option.none());
         const secrets = yield* SecretStore;
         expect(yield* secrets.ids).toHaveLength(1);
         yield* TestClock.adjust(parameters.waitLimit);
         expect(yield* secrets.ids).toEqual([]);
+        expect(yield* view(restarted)).toMatchObject({
+          status: 'signed-out',
+          account: Option.none(),
+          connected: true,
+          tokenMayWork: true,
+        });
         const store = yield* KeyValueStore.KeyValueStore;
         expect((yield* store.keys).filter((key) => key.endsWith('/sign-out'))).toEqual([]);
       }),
@@ -846,9 +882,10 @@ describe('a start with a sign-out left unfinished', () => {
         const restarted = yield* start(server.answer).pipe(Effect.provide(refusing));
 
         //* Then
-        expect(yield* view(restarted)).toMatchObject({
-          status: 'signed-out',
-          account: Option.none(),
+        expect(yield* view(restarted)).toEqual({
+          status: 'signing-out',
+          url: testServerUrl,
+          stopped: true,
         });
         expect(yield* currentSecret(restarted)).toEqual(Option.none());
       }),
@@ -906,10 +943,10 @@ describe('signing out', () => {
         yield* (yield* copyOf(app, alice.id)).set('agents', 'agents of Alice');
 
         //* When
-        const withdrawal = yield* app.session.signOut;
+        yield* app.session.signOut;
 
         //* Then
-        expect(withdrawal).toBe('withdrawn');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: false });
         expect(yield* currentSecret(app)).toEqual(Option.none());
         expect(yield* (yield* copyOf(app, alice.id)).get('agents')).toEqual(Option.none());
         expect(yield* view(app)).toMatchObject({ status: 'signed-out', account: Option.none() });
@@ -930,6 +967,8 @@ describe('signing out', () => {
           ({ activity }) => activity.entries,
         );
         const signingOut = yield* Effect.forkChild(app.session.signOut);
+        // The first step lets the withdrawal send its request, the second ends its wait.
+        yield* TestClock.adjust(1);
         yield* TestClock.adjust(parameters.waitLimit);
         yield* Fiber.join(signingOut);
 
@@ -956,10 +995,10 @@ describe('signing out', () => {
         const app = yield* signedIn(server.answer, 'token');
 
         //* When
-        const withdrawal = yield* app.session.signOut;
+        yield* app.session.signOut;
 
         //* Then
-        expect(withdrawal).toBe('unconfirmed');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
         expect(server.sent.map(({ method }) => method)).not.toContain('DELETE');
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
@@ -978,10 +1017,10 @@ describe('signing out', () => {
         const app = yield* signedIn(server.answer, 'token');
 
         //* When
-        const withdrawal = yield* app.session.signOut;
+        yield* app.session.signOut;
 
         //* Then
-        expect(withdrawal).toBe('unconfirmed');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),
@@ -1000,10 +1039,10 @@ describe('signing out', () => {
         //* When
         const fiber = yield* Effect.forkChild(app.session.signOut);
         yield* TestClock.adjust(parameters.waitLimit);
-        const withdrawal = yield* Fiber.join(fiber);
+        yield* Fiber.join(fiber);
 
         //* Then
-        expect(withdrawal).toBe('unconfirmed');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),
@@ -1019,10 +1058,10 @@ describe('signing out', () => {
         //* When
         const fiber = yield* Effect.forkChild(app.session.signOut);
         yield* TestClock.adjust(parameters.waitLimit);
-        const withdrawal = yield* Fiber.join(fiber);
+        yield* Fiber.join(fiber);
 
         //* Then
-        expect(withdrawal).toBe('unconfirmed');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
         expect(yield* currentSecret(app)).toEqual(Option.none());
         expect(yield* view(app)).toMatchObject({ status: 'signed-out', connected: true });
       }),
@@ -1035,13 +1074,15 @@ describe('signing out', () => {
         //* Given
         const server = serverWith({ 'GET /api/me': () => json(200, alice) });
         const app = yield* signedIn(server.answer, 'session', alice, 'session-one');
+        // The renewal of the start is over, so what is sent next is the sign-out's.
+        yield* TestClock.adjust(parameters.waitLimit);
         const sentBefore = server.sent.length;
 
         //* When
-        const withdrawal = yield* app.session.signOut;
+        yield* app.session.signOut;
 
         //* Then
-        expect(withdrawal).toBe('not-needed');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: false });
         expect(server.sent).toHaveLength(sentBefore);
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
@@ -1067,6 +1108,290 @@ describe('signing out', () => {
         //* Then
         expect(yield* currentSecret(restarted)).toEqual(Option.none());
         expect(yield* (yield* copyOf(restarted, alice.id)).get('agents')).toEqual(Option.none());
+      }),
+    ),
+  );
+});
+
+describe('signing out on a phone that fails', () => {
+  it.effect('changes nothing when the sign-out cannot be recorded', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+          Effect.provide(phone.layer),
+        );
+        phone.faults.unwritable = '/sign-out';
+
+        //* When
+        const failure = yield* Effect.flip(app.session.signOut);
+
+        //* Then
+        expect(failure._tag).toBe('SignOutNotStarted');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-in', account: alice });
+        expect(yield* currentSecret(app)).toEqual(Option.some(pasted));
+      }),
+    ),
+  );
+
+  it.effect('is unfinished and stops using the token when the token cannot be read', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+          Effect.provide(phone.layer),
+        );
+        phone.faults.secrets = { get: () => locked };
+
+        //* When
+        const failure = yield* Effect.flip(app.session.signOut);
+        yield* phone.restore;
+
+        //* Then
+        expect(failure._tag).toBe('SignOutUnfinished');
+        expect(yield* view(app)).toMatchObject({ status: 'signing-out' });
+        expect(yield* phone.secrets.ids).toHaveLength(1);
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('stops using the token when the account cannot be removed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+          Effect.provide(phone.layer),
+        );
+        phone.faults.unremovable = '/account';
+
+        //* When
+        const failure = yield* Effect.flip(app.session.signOut);
+
+        //* Then
+        expect(failure._tag).toBe('SignOutUnfinished');
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('stays unfinished after a restart while the phone is still locked', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const server = serverWith({});
+        const app = yield* signedIn(server.answer, 'token').pipe(Effect.provide(phone.layer));
+        phone.faults.secrets = { get: () => locked };
+        yield* Effect.flip(app.session.signOut);
+
+        //* When
+        const restarted = yield* start(server.answer).pipe(Effect.provide(phone.layer));
+        yield* TestClock.adjust('1 second');
+
+        //* Then
+        expect(yield* view(restarted)).toMatchObject({ status: 'signing-out', stopped: true });
+        expect(yield* phone.secrets.ids).toHaveLength(1);
+      }),
+    ),
+  );
+
+  it.effect('is finished by the next start, which still warns of an unconfirmed withdrawal', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const server = serverWith({});
+        const app = yield* signedIn(server.answer, 'token').pipe(Effect.provide(phone.layer));
+        phone.faults.secrets = { get: () => locked };
+        yield* Effect.flip(app.session.signOut);
+        yield* phone.restore;
+
+        //* When
+        const starting = yield* Effect.forkChild(start(server.answer));
+        yield* TestClock.adjust(parameters.waitLimit);
+        const restarted = yield* Fiber.join(starting);
+
+        //* Then
+        expect(yield* view(restarted)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* phone.secrets.ids).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('is finished by a return to the app', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const signals = yield* fakeSignals;
+        const app = yield* signedIn(
+          serverWith({}).answer,
+          'session',
+          alice,
+          'session-one',
+          signals.layer,
+        ).pipe(Effect.provide(phone.layer));
+        yield* TestClock.adjust(parameters.waitLimit);
+        phone.faults.secrets = { get: () => locked };
+        yield* Effect.flip(app.session.signOut);
+        yield* phone.restore;
+
+        //* When
+        yield* signals.app('background');
+        yield* signals.app('active');
+        yield* TestClock.adjust(parameters.waitLimit);
+
+        //* Then
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out' });
+        expect(yield* phone.secrets.ids).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('keeps its warning when the token is removed only on a second try', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+          Effect.provide(phone.layer),
+        );
+        phone.faults.secrets = { remove: () => locked };
+        const first = yield* Effect.forkChild(Effect.flip(app.session.signOut));
+        yield* TestClock.adjust(parameters.waitLimit);
+        expect((yield* Fiber.join(first))._tag).toBe('SignOutUnfinished');
+        const stillLocked = yield* Effect.flip(app.session.signOut);
+        yield* phone.restore;
+
+        //* When
+        yield* app.session.signOut;
+
+        //* Then
+        expect(stillLocked._tag).toBe('SignOutUnfinished');
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* phone.secrets.ids).toEqual([]);
+      }),
+    ),
+  );
+});
+
+describe('a read of the sign-in that ends after signing out', () => {
+  /** An app back from the background, whose next read of the secret is held with what it read before the sign-out. */
+  const withHeldRead = (answer: Answer, kind: Environments.SignInKind) =>
+    Effect.gen(function* () {
+      const phone = yield* faultyPhone;
+      const signals = yield* fakeSignals;
+      const app = yield* signedIn(answer, kind, alice, pasted, signals.layer).pipe(
+        Effect.provide(phone.layer),
+      );
+      yield* TestClock.adjust(parameters.waitLimit);
+      const reading = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      phone.faults.secrets = {
+        get: (id) =>
+          Effect.gen(function* () {
+            phone.faults.secrets = {};
+            const secret = yield* phone.secrets.get(id);
+            yield* Deferred.succeed(reading, undefined);
+            yield* Deferred.await(release);
+            return secret;
+          }),
+      };
+      yield* signals.app('background');
+      yield* signals.app('active');
+      yield* Deferred.await(reading);
+      return { app, release };
+    });
+
+  it.effect('brings back neither the account nor its credential', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { app, release } = yield* withHeldRead(serverWith({}).answer, 'session');
+        yield* app.session.signOut;
+
+        //* When
+        yield* Deferred.succeed(release, undefined);
+        yield* TestClock.adjust(parameters.waitLimit);
+
+        //* Then
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', account: Option.none() });
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('brings back nothing while signing out still waits for the server', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const silent = serverWith({ 'GET /api/tokens': () => Effect.never });
+        const { app, release } = yield* withHeldRead(silent.answer, 'token');
+        yield* Effect.forkChild(app.session.signOut);
+        yield* TestClock.adjust('1 second');
+
+        //* When
+        yield* Deferred.succeed(release, undefined);
+        yield* TestClock.adjust('1 second');
+
+        //* Then
+        expect(yield* view(app)).toMatchObject({ status: 'signing-out', stopped: false });
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+});
+
+describe('a sign-in the phone cannot save', () => {
+  it.effect('leaves nothing signed in, and is saved by its retry', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const app = yield* start(serverWith({}).answer).pipe(Effect.provide(phone.layer));
+        yield* app.environments.stage(testServerUrl);
+        yield* app.environments.commit;
+        phone.faults.unwritable = '/account';
+
+        //* When
+        const failure = yield* Effect.flip(signInHere(app.services, pasted, 'token', alice));
+        const before = { view: yield* view(app), secret: yield* currentSecret(app) };
+        yield* phone.restore;
+        const retried = yield* failure.retry;
+
+        //* Then
+        expect(before.view).toMatchObject({ status: 'signed-out' });
+        expect(before.secret).toEqual(Option.none());
+        expect(retried).toBe('signed-in');
+        expect(yield* currentSecret(app)).toEqual(Option.some(pasted));
+      }),
+    ),
+  );
+
+  it.effect('is not saved on another server by its retry', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const app = yield* start(serverWith({}).answer).pipe(Effect.provide(phone.layer));
+        yield* app.environments.stage(testServerUrl);
+        yield* app.environments.commit;
+        phone.faults.secrets = { set: () => locked };
+        const failure = yield* Effect.flip(signInHere(app.services, pasted, 'token', alice));
+        yield* phone.restore;
+        yield* app.environments.stage('https://other.test');
+        yield* app.environments.commit;
+
+        //* When
+        const retried = yield* failure.retry;
+
+        //* Then
+        expect(retried).toBe('stale');
+        expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),
   );

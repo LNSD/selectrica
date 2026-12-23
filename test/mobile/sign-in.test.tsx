@@ -14,7 +14,9 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import * as DeviceSecrets from '../../src/runtime/device-secrets';
+import { ClientServicesContext, SecretStoreContext } from '../../src/runtime/provider';
+import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
 import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
@@ -41,9 +43,43 @@ const services = appClientLayer((request) => {
   return answer === undefined ? transportFailure(request) : answer(request);
 });
 
+/** The phone's protected store, which fails every read and write while `locked`. */
+const protectedStore = { locked: false };
+const secrets = Layer.effect(
+  SecretStore,
+  Effect.map(SecretStore, (store) => {
+    const unlessLocked = <A,>(work: Effect.Effect<A, SecretFailure>) =>
+      Effect.suspend(() =>
+        protectedStore.locked ? Effect.fail(new SecretFailure({ cause: 'locked' })) : work,
+      );
+    return SecretStore.of({
+      get: (id) => unlessLocked(store.get(id)),
+      set: (id, secret) => unlessLocked(store.set(id, secret)),
+      remove: (id) => unlessLocked(store.remove(id)),
+      ids: unlessLocked(store.ids),
+    });
+  }),
+).pipe(Layer.provide(DeviceSecrets.layer));
+
 const withStub = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
+  <ClientServicesContext.Provider value={services}>
+    <SecretStoreContext.Provider value={secrets}>{children}</SecretStoreContext.Provider>
+  </ClientServicesContext.Provider>
 );
+
+/** App storage refuses to write `refused` until the returned function is called. */
+const refuseWrites = (refused: string) => {
+  const setItem = AsyncStorage.setItem;
+  const restore = () => {
+    AsyncStorage.setItem = setItem;
+  };
+  AsyncStorage.setItem = async (key, value) => {
+    if (key === refused) throw new Error('disk full');
+    return setItem(key, value);
+  };
+  onTestFinished(restore);
+  return restore;
+};
 
 const record = (value: unknown) => JSON.stringify({ version: 1, value });
 
@@ -106,6 +142,7 @@ beforeEach(() => {
   // A signed-in start loads the workspace list; an account with none unless a test says otherwise.
   stub.answers = new Map([['GET /api/workspaces', () => json(200, [])]]);
   stub.sent = [];
+  protectedStore.locked = false;
 });
 
 describe('signing in with an emailed code', () => {
@@ -863,6 +900,40 @@ describe('signing out', () => {
     expect(await AsyncStorage.getItem('environment/e0/account')).toBeNull();
   });
 
+  test('from the account over the workspace leaves only sign-in, which says it is done', async () => {
+    await signedIn({ kind: 'session' });
+    confirmSignOut();
+    await open('/workspace');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    await act(async () => navigation.navigate('Account'));
+    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
+
+    await press('Sign out');
+
+    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['SignIn']);
+  });
+
+  test('that is still running is not told as unfinished after going back', async () => {
+    await signedIn({ kind: 'token' });
+    stub.answers.set('GET /api/tokens', () => Effect.never);
+    confirmSignOut();
+    await open('/workspace');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    await act(async () => navigation.navigate('Account'));
+    await press('Sign out');
+
+    await act(async () => navigation.goBack());
+
+    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(screen.queryByText('Signing out is not finished.')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/signed out/i)).not.toBeOnTheScreen();
+    await pause(30_000);
+    expect(
+      await screen.findByText('Signed out on this phone, but the token may still work.'),
+    ).toBeOnTheScreen();
+  });
+
   test('does nothing when the person cancels', async () => {
     await signedIn();
     vi.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -872,5 +943,104 @@ describe('signing out', () => {
 
     expect(screen.getByText(testAccount.name)).toBeOnTheScreen();
     expect(await AsyncStorage.getItem('environment/e0/account')).not.toBeNull();
+  });
+
+  test('that the phone cannot record leaves the account signed in, and works on a second try', async () => {
+    await signedIn({ kind: 'token' });
+    confirmSignOut();
+    const allowWrites = refuseWrites('environment/e0/sign-out');
+    await open('/account');
+
+    await press('Sign out');
+
+    expect(
+      await screen.findByText('This phone could not start signing out. Nothing changed.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(testAccount.name)).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('Account');
+
+    allowWrites();
+    await press('Sign out');
+    await pause(30_000);
+    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect([...secureStore.values()]).not.toContain('mul_test');
+  });
+
+  test('that the phone cannot record says so where the account has no workspace', async () => {
+    await signedIn({ kind: 'token' });
+    confirmSignOut();
+    refuseWrites('environment/e0/sign-out');
+    await open('/workspace');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+
+    await press('Sign out');
+
+    expect(
+      await screen.findByText('This phone could not start signing out. Nothing changed.'),
+    ).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+  });
+
+  test('that the locked phone cannot end says so, and ends on the next start with its warning', async () => {
+    await signedIn({ kind: 'token' });
+    confirmSignOut();
+    await open('/account');
+    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
+    protectedStore.locked = true;
+
+    await press('Sign out');
+
+    expect(await screen.findByText('Signing out is not finished.')).toBeOnTheScreen();
+    expect(screen.queryByText(/signed out/i)).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText('Email')).not.toBeOnTheScreen();
+    expect([...secureStore.values()]).toContain('mul_test');
+
+    await cleanup();
+    protectedStore.locked = false;
+    await open('/');
+    await pause(30_000);
+    expect(
+      await screen.findByText('Signed out on this phone, but the token may still work.'),
+    ).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+    expect([...secureStore.values()]).not.toContain('mul_test');
+  });
+
+  test('that the locked phone cannot end is finished by trying again', async () => {
+    await signedIn({ kind: 'session' });
+    confirmSignOut();
+    await open('/account');
+    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
+    protectedStore.locked = true;
+    await press('Sign out');
+    expect(await screen.findByText('Signing out is not finished.')).toBeOnTheScreen();
+
+    protectedStore.locked = false;
+    await press('Try again');
+
+    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Email')).toBeOnTheScreen();
+    expect([...secureStore.values()]).not.toContain('mul_test');
+  });
+});
+
+describe('a sign-in the phone cannot save', () => {
+  test('names the phone and is saved again without using the code twice', async () => {
+    await remembered();
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '123456');
+    protectedStore.locked = true;
+
+    await press('Sign in');
+
+    expect(await screen.findByText('This phone could not save your sign-in.')).toBeOnTheScreen();
+    expect(screen.queryByText("The server's reply could not be read.")).not.toBeOnTheScreen();
+    protectedStore.locked = false;
+    await press('Try again');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
   });
 });

@@ -10,6 +10,7 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { sharedNames } from '../../services/workspace';
 import { useSignOut } from '../account/sign-out';
+import { SigningOutOrGone } from '../account/signing-out';
 import { AgentsSection } from '../agents/parts';
 import { agentsView, refreshAgents } from '../agents/view';
 import { Replace } from '../replace';
@@ -21,6 +22,7 @@ import {
   signedOutNotice,
   signingOutText,
   signOutLabel,
+  signOutNotStarted,
   unreadableNotice,
 } from '../sign-in/messages';
 import { accountLabel, chooseHeading, loadingWorkspacesText, noWorkspace } from './messages';
@@ -42,15 +44,16 @@ export default function Workspace() {
   const reloadAgents = useAtomSet(refreshAgents);
   const choose = useAtomSet(chooseWorkspace);
   const prompt = useAtomSet(openPrompt);
-  const { signingOut, onSignOut } = useSignOut();
+  const { signingOut, notStarted, onSignOut } = useSignOut();
 
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
   if (!AsyncResult.isSuccess(session)) return null;
   const signedIn = session.value;
   if (signedIn.status === 'none') return <Replace to="Setup" />;
+  if (signedIn.status === 'signing-out') return <SigningOutOrGone signingOut={signingOut} />;
   const account =
     signedIn.status === 'signed-in' ? Option.some(signedIn.account) : signedIn.account;
-  if (Option.isNone(account)) return signingOut ? null : <Replace to="SignIn" />;
+  if (Option.isNone(account)) return <SigningOutOrGone signingOut={signingOut} />;
   if (view === undefined || view.status === 'none') return null;
 
   const onRefresh = () => refresh();
@@ -123,6 +126,9 @@ export default function Workspace() {
             <Text>{noWorkspace.body(signedIn.url)}</Text>
             {dated}
             {failure}
+            {notStarted ? (
+              <Message kind="error" title={signOutNotStarted.what} body={signOutNotStarted.next} />
+            ) : null}
             <View style={styles.actions}>
               <Button
                 kind="primary"

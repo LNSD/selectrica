@@ -100,7 +100,7 @@ export interface Owner extends AccountOwner {
 
 /** The account a session view shows, on the view's own server; none when it shows no account. */
 const ownerOf = (session: SessionView): Option.Option<AccountOwner> => {
-  if (session.status === 'none') return Option.none();
+  if (session.status === 'none' || session.status === 'signing-out') return Option.none();
   const { environment } = session;
   const account = session.status === 'signed-in' ? Option.some(session.account) : session.account;
   return Option.map(account, ({ id }) => ({ environment, account: id }));
