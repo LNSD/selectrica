@@ -31,6 +31,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Workspaces](workspaces.test.tsx): choosing a workspace over a stub transport: none, one and several, names
   told apart by slug, the choice kept across a restart and offline, switching from the bar, and a lost workspace
   named once, with an incomplete or failed list establishing nothing.
+- [Recovery](recovery.test.tsx): the agents through a held, late and failed reply, an offline restart the next day, a
+  lost saved copy and a new phone, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
 - [Request states](request-states.test.tsx): the shared states given a result directly, for the empty state.
 - [Paged lists](paged-lists.test.tsx): two test-only paging styles scrolled to their ends with one failed part,
   items shifted between parts, and a refresh three parts down.

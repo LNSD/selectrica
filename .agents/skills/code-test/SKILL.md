@@ -173,6 +173,36 @@ The JSON report at `.expo/mutation/report.json` is the contract; `.expo/mutation
 To list its survivors, in the files given or in every file without arguments, run
 `just test-mutation-survivors src/<file> ...`.
 
+## Controlling the connection, the clock and a restart
+
+For a screen test of an outage, a late reply or a restart, use `controlledPhone` from
+`test/mobile/controlled-phone.tsx`. It replaces only the transport,
+the clock and the phone's storage. Answer with a recorded reply from `test/exchanges/fixtures/`.
+
+```tsx
+const phone = controlledPhone(new Date(2026, 11, 21, 9, 0));
+afterEach(() => phone.reset());
+
+phone.answer('/api/agents', () => json(200, recorded.response.body));
+await phone.start();
+await phone.pass(dateDelay); // no live updates here, so "Refresh agents" shows after this
+
+const refresh = phone.hold('/api/agents'); // later requests wait
+await userEvent.press(await screen.findByRole('button', { name: 'Refresh agents' }));
+await act(() => refresh.asked); // the request was sent
+await refresh.release(() => json(503, {})); // it ends now, however late
+
+phone.disconnect(); // later requests fail to reach the server
+await phone.pass('5 seconds'); // the repeats run out, with no real wait
+await phone.restart({ keep: (key) => !key.endsWith('/agents') }); // lose one saved copy, keep the rest
+```
+
+- For a late reply, set a new `answer` after `hold`: the held request stays held while later ones get the new answer.
+- Restart with `restart`, or `stop` then `start`, never `cleanup()` then `renderApp()`. Unmounting leaves the app's
+  services and requests running for 500 ms, and `renderApp` drops the timer that ends them. `stop` waits that out
+  and fails when a request or a timer is left.
+- `test/mobile/recovery.test.tsx` shows each control in use.
+
 ## Negative assertions about asynchronous effects
 
 A test that asserts an effect did **not** happen (no prompt opened, no request sent, a counter still at zero)
