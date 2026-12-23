@@ -111,10 +111,8 @@ const get = (name: RequestName, url: string) =>
           )
           .execute(HttpClientRequest.get(url)),
     ).pipe(
-      Effect.catch((error) =>
-        error.reason._tag === 'StatusCodeError'
-          ? Effect.succeed(error.reason.response)
-          : Effect.fail(error),
+      Effect.catchReason('HttpClientError', 'StatusCodeError', ({ response }) =>
+        Effect.succeed(response),
       ),
     );
   });
