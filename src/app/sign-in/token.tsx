@@ -8,9 +8,8 @@ import { NavigationRow } from '../../design/rows';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
-import type { SignInServer } from '../../services/session';
 import type { FailureMessage } from '../request-state/messages';
-import { completeWith, type Ending, failureIn } from './completion';
+import { completeWith, type Ending, type FormServer, failureIn } from './completion';
 import {
   checkingTokenText,
   enterToken,
@@ -29,10 +28,10 @@ const AccessToken = Schema.String.check(Schema.isStartingWith('mul_')).pipe(
 const accessToken = Schema.decodeUnknownOption(AccessToken);
 
 const checkToken = appRuntime.fn(
-  ({ on, token }: { readonly on: SignInServer; readonly token: typeof AccessToken.Type }) => {
+  ({ form, token }: { readonly form: FormServer; readonly token: typeof AccessToken.Type }) => {
     const secret = Redacted.make<string>(token);
     // Checked against the account before it is saved (adr-014 decision 4).
-    return completeWith(on, (server) =>
+    return completeWith(form, (server) =>
       Effect.map(readAccountWith({ secret, server }), (account) => ({
         secret,
         kind: 'token' as const,
@@ -47,14 +46,14 @@ const checkToken = appRuntime.fn(
  * `shown` it draws nothing and keeps what was pasted, in memory only (adr-014 decision 16).
  */
 export const TokenMethod = ({
-  on,
+  form,
   shown,
   busy,
   onBusy,
   onAccepted,
   onUseEmail,
 }: {
-  readonly on: SignInServer;
+  readonly form: FormServer;
   readonly shown: boolean;
   /** Whether either method has a request running: nothing else is sent until it ends. */
   readonly busy: boolean;
@@ -81,7 +80,7 @@ export const TokenMethod = ({
     const token = accessToken(pasted);
     if (Option.isNone(token)) return setProblem(notAToken);
     onBusy(true);
-    const exit = await check({ on, token: token.value });
+    const exit = await check({ form, token: token.value });
     onBusy(false);
     if (Exit.isSuccess(exit)) return onAccepted(exit.value);
     const failure = failureIn(exit);

@@ -10,9 +10,9 @@ import { NavigationRow } from '../../design/rows';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
-import { Session, type SignInServer } from '../../services/session';
+import { Session } from '../../services/session';
 import type { FailureMessage } from '../request-state/messages';
-import { completeWith, type Ending, failureIn, sessionOn } from './completion';
+import { completeWith, type Ending, type FormServer, failureIn, sessionOn } from './completion';
 import { useEmailDraft } from './draft';
 import {
   changeEmailLabel,
@@ -58,26 +58,26 @@ type Step =
   | { readonly at: 'code'; readonly email: EmailAddress; readonly code: string };
 
 const askForCode = appRuntime.fn(
-  ({ on, email }: { readonly on: SignInServer; readonly email: EmailAddress }) =>
+  ({ form, email }: { readonly form: FormServer; readonly email: EmailAddress }) =>
     Effect.gen(function* () {
       const requestedAt = yield* DateTime.now;
-      yield* sendCode(yield* sessionOn(on), email);
-      yield* (yield* Session).saveDraft(on, { email, requestedAt });
+      yield* sendCode(yield* sessionOn(form), email);
+      yield* (yield* Session).saveDraft(form.on, { email, requestedAt });
       return requestedAt;
     }).pipe(Effect.withSpan('sign-in.ask-for-code')),
 );
 
 const checkCode = appRuntime.fn(
   ({
-    on,
+    form,
     email,
     code,
   }: {
-    readonly on: SignInServer;
+    readonly form: FormServer;
     readonly email: EmailAddress;
     readonly code: string;
   }) =>
-    completeWith(on, (server) =>
+    completeWith(form, (server) =>
       Effect.map(verifyCode(server, email, code), ({ token, user }) => ({
         secret: token,
         kind: 'session' as const,
@@ -105,14 +105,14 @@ const mayResend = (requestedAt: Option.Option<DateTime.Utc>, now: DateTime.Utc) 
  * `shown` it draws nothing and keeps its step, so a code sent meanwhile is waiting to be entered on return.
  */
 export const EmailCodeMethod = ({
-  on,
+  form,
   shown,
   busy,
   onBusy,
   onAccepted,
   onUseToken,
 }: {
-  readonly on: SignInServer;
+  readonly form: FormServer;
   readonly shown: boolean;
   /** Whether either method has a request running: nothing else is sent until it ends. */
   readonly busy: boolean;
@@ -131,7 +131,7 @@ export const EmailCodeMethod = ({
   const [now, setNow] = useState(DateTime.nowUnsafe);
 
   // The kept email, and the code step when a code was asked for, as they were before a restart.
-  const keep = useEmailDraft(on, (kept) => {
+  const keep = useEmailDraft(form, (kept) => {
     setTypedEmail(kept.email);
     const email = emailIn(kept.email);
     if (kept.requestedAt === undefined || Option.isNone(email)) return;
@@ -158,7 +158,7 @@ export const EmailCodeMethod = ({
     // A refused code stays refused until its digits change or a new code is sent.
     setProblem(undefined);
     onBusy(true);
-    const exit = await ask({ on, email });
+    const exit = await ask({ form, email });
     onBusy(false);
     setNow(DateTime.nowUnsafe());
     if (Exit.isSuccess(exit)) {
@@ -180,7 +180,7 @@ export const EmailCodeMethod = ({
     if (busy || code.length < codeLength) return;
     clear();
     onBusy(true);
-    const exit = await check({ on, email, code });
+    const exit = await check({ form, email, code });
     onBusy(false);
     if (Exit.isSuccess(exit)) return onAccepted(exit.value);
     const failure = failureIn(exit);

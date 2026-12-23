@@ -22,9 +22,25 @@ export type Ending =
   | { readonly kind: Completion }
   | { readonly kind: 'not-saved'; readonly retry: SignInNotSaved['retry'] };
 
-/** The client's session on the server a form signs in to. */
-export const sessionOn = (on: SignInServer) =>
-  on === 'active' ? Effect.flatMap(Server, (server) => server.current) : Effect.succeed(on.server);
+/** The server a form was drawn for: what is entered in it goes to `url`, and to no other. */
+export interface FormServer {
+  readonly on: SignInServer;
+  /** The address the form was drawn for: none before the session is read, or with no server. */
+  readonly url: string | undefined;
+}
+
+/**
+ * The client's session on the server a form was drawn for. The client moves to another server before the screens hear
+ * of it, so an action of a form still drawn for the previous one is interrupted here, before it sends or keeps anything
+ * (adr-014 decision 7). The address is compared, not the session: another session on it is still the credential's issuer.
+ */
+export const sessionOn = ({ on, url }: FormServer) =>
+  (on === 'active'
+    ? Effect.flatMap(Server, (server) => server.current)
+    : Effect.succeed(on.server)
+  ).pipe(
+    Effect.flatMap((server) => (server.url === url ? Effect.succeed(server) : Effect.interrupt)),
+  );
 
 /**
  * Saves the sign-in a method's check was accepted for: the one way every method completes. The server is taken before
@@ -32,11 +48,11 @@ export const sessionOn = (on: SignInServer) =>
  * Only the check fails it, so a phone that could not save is never told as the server's refusal.
  */
 export const completeWith = <R>(
-  on: SignInServer,
+  form: FormServer,
   check: (server: ServerSession) => Effect.Effect<Accepted, ClientFailure, R>,
 ) =>
   Effect.gen(function* () {
-    const server = yield* sessionOn(on);
+    const server = yield* sessionOn(form);
     const { secret, kind, account } = yield* check(server);
     return yield* endingOf((yield* Session).complete(secret, kind, account, server));
   });
