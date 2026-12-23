@@ -36,7 +36,14 @@ export type { SignInDetails, SignInKind } from './credentials';
  */
 export interface Stamp {
   readonly environment: EnvironmentKey;
-  readonly account?: { readonly id: AccountId; readonly workspace?: WorkspaceId };
+  readonly account?: {
+    readonly id: AccountId;
+    readonly workspace?: WorkspaceId;
+    /**
+     * The `generation` the work began under. Its writes are dropped once this data has been cleared since.
+     */
+    readonly generation: number;
+  };
 }
 
 /** An account on a server, which owns what is stored for it. */
@@ -128,7 +135,18 @@ export class Environments extends Context.Service<
       environment: EnvironmentKey,
       signIn: string,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
-    /** Removes everything stored for an account on a server (adr-014 decisions 11 and 13). */
+    /**
+     * Which life of an account's data, or of one workspace's, is current: clearing it starts another. None from the
+     * moment the account is cleared until it signs in again. Work that may end late captures it before it starts and
+     * stamps its records with it (adr-014 decision 14).
+     */
+    readonly generation: (
+      owner: AccountOwner & { readonly workspace?: WorkspaceId },
+    ) => Effect.Effect<Option.Option<number>>;
+    /**
+     * Removes everything stored for an account on a server (adr-014 decisions 11 and 13). Nothing is written for it
+     * again until its next `signIn`, whatever work is still running.
+     */
     readonly clearAccount: (owner: AccountOwner) => Effect.Effect<void, StorageFailure>;
     /** Removes everything stored for one workspace of an account, once it is no longer listed (adr-014 decision 10). */
     readonly clearWorkspace: (owner: WorkspaceOwner) => Effect.Effect<void, StorageFailure>;
@@ -142,7 +160,8 @@ export class Environments extends Context.Service<
     ) => Effect.Effect<Option.Option<SignIn>, StorageFailure | SecretFailure>;
     /**
      * Versioned records of one schema, filed under the stamp (decision 17). A write for a server that is neither
-     * active nor staged is dropped, so a retired server's data never comes back (decisions 9 and 14).
+     * active nor staged is dropped, so a retired server's data never comes back (decisions 9 and 14); so is one for
+     * an account or workspace cleared since the stamp's generation.
      */
     readonly records: <A, I>(stamp: Stamp, schema: Schema.Codec<A, I>) => Records<A>;
     /**
@@ -167,16 +186,47 @@ type Index = typeof Index.Type;
 const emptyIndex: Index = { active: Option.none(), pending: Option.none(), retiring: [] };
 const indexKey = 'environments';
 
+/** Where a stamp's data is kept, whatever its generation. */
+interface Location {
+  readonly environment: EnvironmentKey;
+  readonly account?: Omit<NonNullable<Stamp['account']>, 'generation'>;
+}
+
 // Both forms of a stamp's prefix come from here, so an ID added to one is masked in the other.
-const prefixWith = (issuedId: (id: string) => string, { environment, account }: Stamp) =>
+const prefixWith = (issuedId: (id: string) => string, { environment, account }: Location) =>
   environmentPrefix(environment) +
   (account === undefined ? '' : `account/${issuedId(account.id)}/`) +
   (account?.workspace === undefined ? '' : `workspace/${issuedId(account.workspace)}/`);
 
-const stampPrefix = (stamp: Stamp) => prefixWith((id) => id, stamp);
+const stampPrefix = (stamp: Location) => prefixWith((id) => id, stamp);
 
 /** The prefix as a trace may hold it: `*` stands for each ID the server issued. */
-const stampLabel = (stamp: Stamp) => prefixWith(() => '*', stamp);
+const stampLabel = (stamp: Location) => prefixWith(() => '*', stamp);
+
+/** How often the data under a prefix was cleared in this run, and whether it may be written. */
+interface Life {
+  readonly generation: number;
+  readonly open: boolean;
+}
+
+const lifeOf = (lives: ReadonlyMap<string, Life>, location: Location): Life =>
+  lives.get(stampPrefix(location)) ?? { generation: 0, open: true };
+
+/** The generation of a stamp's data: it changes when either its account or its workspace is cleared. */
+const generationIn = (
+  lives: ReadonlyMap<string, Life>,
+  environment: EnvironmentKey,
+  { id, workspace }: NonNullable<Location['account']>,
+) => {
+  const account = lifeOf(lives, { environment, account: { id } });
+  if (!account.open) return Option.none<number>();
+  return Option.some(
+    account.generation +
+      (workspace === undefined
+        ? 0
+        : lifeOf(lives, { environment, account: { id, workspace } }).generation),
+  );
+};
 
 const storageFailure = (cause: unknown) => new StorageFailure({ cause });
 
@@ -213,17 +263,35 @@ export const layer = Layer.effect(
     const saveAndMove = (next: Index, url: string) =>
       Effect.uninterruptible(Effect.andThen(save(next), server.change(url)));
 
+    // The data cleared in this run. It changes, and decides on a write, only under the lock. `generation` reads it
+    // without: what it returns is checked again at the write.
+    const lives = yield* Ref.make<ReadonlyMap<string, Life>>(new Map());
+    const setLife = (location: Location, change: (life: Life) => Life) =>
+      Ref.update(lives, (all) =>
+        new Map(all).set(stampPrefix(location), change(lifeOf(all, location))),
+      );
+
+    // Ends the data's life first, so a write that waits for the lock is dropped even if removing fails. An interrupted
+    // removal could go on in the platform's store after the lock is released, so it is not interruptible.
+    const clear = (location: Location, { open }: Pick<Life, 'open'>) =>
+      lock.withPermits(1)(
+        Effect.andThen(
+          setLife(location, ({ generation }) => ({ generation: generation + 1, open })),
+          store
+            .clearPrefix(stampPrefix(location))
+            .pipe(
+              Effect.mapError(storageFailure),
+              storageSpan('storage.clear', stampLabel(location)),
+            ),
+        ).pipe(Effect.uninterruptible),
+      );
+
     // Cleanup that a change already made, or a start, does not depend on. Its failure is recorded and fails neither;
     // what is left is still listed, or is still an orphan, so the next change or start tries again.
     const orPostpone = (cleanup: Effect.Effect<void, StorageFailure | SecretFailure>) =>
       cleanup.pipe(
         Effect.catch((failure) => Effect.logWarning('cleanup postponed', Cause.fail(failure))),
       );
-
-    const clear = (stamp: Stamp) =>
-      store
-        .clearPrefix(stampPrefix(stamp))
-        .pipe(Effect.mapError(storageFailure), storageSpan('storage.clear', stampLabel(stamp)));
 
     // Removes every secret no active or staged sign-in refers to.
     const discardOrphans = Effect.gen(function* () {
@@ -335,6 +403,10 @@ export const layer = Layer.effect(
             const id = yield* randomHex;
             yield* credentials.setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
+            yield* setLife({ environment, account: { id: details.account } }, (life) => ({
+              ...life,
+              open: true,
+            }));
             yield* orPostpone(discardOrphans);
             return Option.some(id);
           }),
@@ -359,9 +431,17 @@ export const layer = Layer.effect(
             return true;
           }),
         ),
-      clearAccount: ({ environment, account }) => clear({ environment, account: { id: account } }),
+      generation: ({ environment, account, workspace }) =>
+        Effect.map(Ref.get(lives), (all) =>
+          generationIn(all, environment, {
+            id: account,
+            ...(workspace === undefined ? {} : { workspace }),
+          }),
+        ),
+      clearAccount: ({ environment, account }) =>
+        clear({ environment, account: { id: account } }, { open: false }),
       clearWorkspace: ({ environment, account, workspace }) =>
-        clear({ environment, account: { id: account, workspace } }),
+        clear({ environment, account: { id: account, workspace } }, { open: true }),
       signedIn: (environment) =>
         Effect.gen(function* () {
           const reference = yield* credentials.reference(environment);
@@ -372,18 +452,28 @@ export const layer = Layer.effect(
           return Option.map(secret, (value): SignIn => ({ id, kind, account, secret: value }));
         }),
       records: (stamp, schema) => {
-        const filed = records(KeyValueStore.prefix(store, stampPrefix(stamp)), schema);
-        return {
-          ...filed,
-          // Under the lock, so a change of server cannot land between the check and the write.
-          set: (key, value) =>
-            lock.withPermits(1)(
-              Effect.gen(function* () {
-                if (isActiveOrStaged(stamp.environment, yield* Ref.get(index)))
-                  yield* filed.set(key, value);
-              }),
-            ),
-        };
+        const { environment, account } = stamp;
+        const isCurrent = Effect.gen(function* () {
+          if (!isActiveOrStaged(environment, yield* Ref.get(index))) return false;
+          if (account === undefined) return true;
+          const generation = generationIn(yield* Ref.get(lives), environment, account);
+          return Option.contains(generation, account.generation);
+        });
+        // Under the lock, so neither a change of server nor a clear can land between the check and the write, nor
+        // while an interrupted write is still landing.
+        const ifCurrent = <E>(write: Effect.Effect<void, E>) =>
+          lock.withPermits(1)(
+            Effect.uninterruptible(Effect.flatMap(isCurrent, (yes) => (yes ? write : Effect.void))),
+          );
+        const filed = KeyValueStore.prefix(store, stampPrefix(stamp));
+        return records(
+          {
+            ...filed,
+            set: (key, value) => ifCurrent(filed.set(key, value)),
+            remove: (key) => ifCurrent(filed.remove(key)),
+          },
+          schema,
+        );
       },
       keepIfActiveOrStaged: (environment, value) =>
         Effect.map(Ref.get(index), (current) =>

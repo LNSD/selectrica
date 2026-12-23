@@ -2,17 +2,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import type { ReactNode } from 'react';
+import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   type Answer,
   appClientLayer,
   json,
+  testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
+import { shortDelay } from '../../src/design/delay';
 import { ClientServicesContext } from '../../src/runtime/provider';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { navigation, renderApp } from './render-app';
-import { signedIn } from './signed-in';
+import { signedIn, testAccount } from './signed-in';
 
 // Only the transport is replaced: the session, the stored choice and the screens run as they ship.
 const stub = { answer: (() => Effect.never) as Answer, asked: 0 };
@@ -68,7 +71,24 @@ const press = async (name: string) => userEvent.press(await screen.findByRole('b
 const choose = async (name: string) =>
   userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
 
+/** Holds the next write of a key that ends with `key`, as a slow phone would; it still happens once released. */
+const holdWrite = (key: string) => {
+  const reached = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  let waiting = true;
+  vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (name, value) => {
+    if (waiting && name.endsWith(key)) {
+      waiting = false;
+      reached.resolve();
+      await released.promise;
+    }
+    await AsyncStorage.multiSet([[name, value]]);
+  });
+  return { held: reached.promise, release: () => act(async () => released.resolve()) };
+};
+
 afterEach(async () => {
+  vi.restoreAllMocks();
   await cleanup();
   await AsyncStorage.clear();
 });
@@ -124,6 +144,24 @@ describe('a start, signed in', () => {
     listing(acme);
     await press('Try again');
     expect(await bar('Acme')).toBeOnTheScreen();
+  });
+
+  test('that failed keeps its notice in place, busy, while it is tried again once', async () => {
+    offline();
+    await start();
+    await repeatsPass();
+    await screen.findByRole('button', { name: 'Try again' });
+    stub.answer = () => Effect.never;
+    stub.asked = 0;
+
+    await press('Try again');
+    // Still there to take the second tap, which would otherwise land on what moved into its place.
+    await press('Try again');
+
+    await act(() => vi.advanceTimersByTimeAsync(shortDelay));
+    await press('Loading your workspaces…');
+    expect(screen.getByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(stub.asked).toBe(1);
   });
 
   test('tells two workspaces with the same name apart by slug', async () => {
@@ -354,5 +392,60 @@ describe('a lost workspace', () => {
     await press('Workspace: Beta. Switch workspace');
     expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
+  });
+});
+
+describe('a refresh that ends late', () => {
+  test('leaves a newer choice and a dismissed notice as they are, after a restart too', async () => {
+    listing(acme, beta, gamma);
+    await start();
+    await choose('Beta');
+    await bar('Beta');
+    listing(acme, gamma);
+    await restart();
+    const notice = '“Beta” is no longer available to you.';
+    await screen.findByText(notice);
+    await act(async () => {});
+    const saving = holdWrite('/workspaces');
+    await press('Refresh workspaces');
+    await act(() => saving.held);
+
+    await press('Dismiss');
+    await choose('Gamma');
+    await saving.release();
+
+    expect(await bar('Gamma')).toBeOnTheScreen();
+    expect(screen.queryByText(notice)).not.toBeOnTheScreen();
+    offline();
+    await restart();
+    expect(await bar('Gamma')).toBeOnTheScreen();
+    expect(screen.queryByText(notice)).not.toBeOnTheScreen();
+  });
+
+  test('brings nothing of the account back after signing out, on screen or on the phone', async () => {
+    // Signed in with a code: its sign-out ends on the phone, with no token to withdraw from the server.
+    await signedIn({ kind: 'session' });
+    listing(acme, beta);
+    await start();
+    await choose('Beta');
+    await bar('Beta');
+    vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
+      buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
+    );
+    const saving = holdWrite('/workspace/chosen');
+    await restart();
+    await act(() => saving.held);
+    offline();
+
+    await press('Account');
+    await press('Sign out');
+    await saving.release();
+
+    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    const keys = await AsyncStorage.getAllKeys();
+    expect(keys.filter((key) => key.includes(testAccount.id))).toEqual([]);
+    await restart();
+    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(screen.queryByText('Beta')).not.toBeOnTheScreen();
   });
 });

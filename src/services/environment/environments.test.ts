@@ -52,7 +52,7 @@ const secretOf = (environments: Environments['Service'], environment: Environmen
 
 const inSharedWorkspace = (environment: EnvironmentKey, id = firstUser): Stamp => ({
   environment,
-  account: { id, workspace: sharedWorkspace },
+  account: { id, workspace: sharedWorkspace, generation: 0 },
 });
 
 /** A started app with A active and a copy of A's shared workspace stored. */
@@ -785,6 +785,66 @@ describe('the stored records', () => {
         expect(yield* listCopy(environments, stampA)).toBeUndefined();
         expect(yield* listCopy(environments, otherAccount)).toBe('agents of user-2');
         expect(yield* listCopy(environments, otherServer)).toBe('agents of B');
+      }),
+    ),
+  );
+
+  it.effect('drops an account’s late writes from its clearing on, and past its next sign-in', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const owner = { environment: a.key, account: details.account };
+        yield* environments.signIn(a.key, Redacted.make('mul_first'), details);
+        const before = Option.getOrThrow(yield* environments.generation(owner));
+        const stampOf = (generation: number): Stamp => ({
+          environment: a.key,
+          account: { id: details.account, workspace: sharedWorkspace, generation },
+        });
+
+        //* When
+        yield* environments.clearAccount(owner);
+        const whileOut = yield* environments.generation(owner);
+        yield* saveCopy(environments, stampOf(before), 'late, signed out');
+        const signedOut = yield* listCopy(environments, stampOf(before));
+        yield* environments.signIn(a.key, Redacted.make('mul_second'), details);
+        yield* saveCopy(environments, stampOf(before), 'late, signed in again');
+        const signedInAgain = yield* listCopy(environments, stampOf(before));
+
+        //* Then
+        expect(whileOut).toEqual(Option.none());
+        expect(signedOut).toBeUndefined();
+        expect(signedInAgain).toBeUndefined();
+        const now = Option.getOrThrow(yield* environments.generation(owner));
+        yield* saveCopy(environments, stampOf(now), 'current');
+        expect(yield* listCopy(environments, stampOf(now))).toBe('current');
+      }),
+    ),
+  );
+
+  it.effect('drops a late write for a workspace cleared since, and keeps its siblings’', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const sibling = WorkspaceId.make('workspace-2');
+        const stampOf = (workspace: WorkspaceId): Stamp => ({
+          environment: a.key,
+          account: { id: firstUser, workspace, generation: 0 },
+        });
+
+        //* When
+        yield* environments.clearWorkspace({
+          environment: a.key,
+          account: firstUser,
+          workspace: sharedWorkspace,
+        });
+        yield* saveCopy(environments, stampOf(sharedWorkspace), 'late');
+        yield* saveCopy(environments, stampOf(sibling), 'agents of the sibling');
+
+        //* Then
+        expect(yield* listCopy(environments, stampOf(sharedWorkspace))).toBeUndefined();
+        expect(yield* listCopy(environments, stampOf(sibling))).toBe('agents of the sibling');
       }),
     ),
   );

@@ -3,9 +3,9 @@ import {
   Clock,
   Context,
   Effect,
+  Fiber,
   Layer,
   Option,
-  Ref,
   Schema,
   Stream,
   SubscriptionRef,
@@ -17,6 +17,7 @@ import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
+import { makeSharedLoads } from './shared-loads';
 import { awayLimit, type Owner, WorkspaceChoice } from './workspace';
 
 /**
@@ -45,15 +46,19 @@ export type Copy = typeof Copy.Type;
 
 const copyKey = 'agents';
 
-/** Whose agents are shown: an account on a server, and the workspace chosen there. */
+/**
+ * Whose agents are shown: an account on a server, and the workspace chosen there. `generation` tells the workspace from
+ * the same one before its data was cleared, whose late work must not reach it.
+ */
 interface Place {
   readonly owner: Owner;
   readonly workspace: WorkspaceId;
+  readonly generation: number;
 }
 
-/** A place's identity: its server, account and workspace. */
-const placeKey = ({ owner, workspace }: Place) =>
-  `${owner.environment}/${owner.account}/${workspace}`;
+/** A place's identity: its server, account, workspace and generation. */
+const placeKey = ({ owner, workspace, generation }: Place) =>
+  `${owner.environment}/${owner.account}/${workspace}/${generation}`;
 
 const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>
   Option.isSome(a) && Option.isSome(b)
@@ -63,24 +68,28 @@ const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>
 /**
  * What the screen shows of the chosen workspace's agents:
  * - `none`: no workspace is chosen;
- * - `ready`: the workspace, its dated copy if any, whether a refresh runs, and how the last one failed.
+ * - `ready`: the workspace and whose it is, its dated copy if any, whether a refresh runs, and how the last one failed.
  */
 export type AgentsView =
   | { readonly status: 'none' }
-  | {
+  | (Place & {
       readonly status: 'ready';
-      readonly workspace: WorkspaceId;
       readonly copy: Option.Option<Copy>;
       readonly refreshing: boolean;
       readonly failure: Option.Option<Failure>;
-    };
+    });
+
+type Ready = Extract<AgentsView, { status: 'ready' }>;
 
 export class AgentList extends Context.Service<
   AgentList,
   {
     /** The agents now, then every change. */
     readonly view: Stream.Stream<AgentsView>;
-    /** Loads the list again; while one load runs for the workspace, asking again starts no other. */
+    /**
+     * Loads the list again, or joins the load already running for the workspace. The load goes on when the caller
+     * leaves.
+     */
     readonly refresh: Effect.Effect<void>;
   }
 >()('agents/AgentList') {}
@@ -125,33 +134,33 @@ export const layer = Layer.effect(
     const choice = yield* WorkspaceChoice;
     const signals = yield* DeviceSignals;
     const client = yield* Effect.context<ClientServices>();
-    const scope = yield* Effect.scope;
 
     const view = yield* SubscriptionRef.make<AgentsView>({ status: 'none' });
-    const place = yield* Ref.make(Option.none<Place>());
-    // The places whose load is running, so asking again while it runs starts no second one.
-    const loading = yield* Ref.make<ReadonlySet<string>>(new Set());
+    const shareLoad = yield* makeSharedLoads;
 
-    const stored = ({ owner, workspace }: Place) =>
+    const stored = ({ owner, workspace, generation }: Place) =>
       environments.records(
-        { environment: owner.environment, account: { id: owner.account, workspace } },
+        { environment: owner.environment, account: { id: owner.account, workspace, generation } },
         Copy,
       );
 
-    const isCurrent = (of: Place) =>
-      Effect.map(Ref.get(place), (current) => samePlace(current, Option.some(of)));
+    /** Changes what is shown, only while `of` is still the place shown, and says whether it was. */
+    const update = (of: Place, change: (ready: Ready) => AgentsView) =>
+      SubscriptionRef.modify(view, (shown): [boolean, AgentsView] =>
+        shown.status === 'ready' && samePlace(Option.some(shown), Option.some(of))
+          ? [true, change(shown)]
+          : [false, shown],
+      );
 
-    /** Changes what is shown, only while `of` is still the place shown. */
-    const update = (
-      of: Place,
-      change: (ready: Extract<AgentsView, { status: 'ready' }>) => AgentsView,
-    ) =>
-      Effect.gen(function* () {
-        if (!(yield* isCurrent(of))) return;
-        yield* SubscriptionRef.update(view, (shown) =>
-          shown.status === 'ready' ? change(shown) : shown,
-        );
-      });
+    const placeOf = (owner: Owner, workspace: WorkspaceId) =>
+      Effect.map(
+        environments.generation({
+          environment: owner.environment,
+          account: owner.account,
+          workspace,
+        }),
+        Option.map((generation): Place => ({ owner, workspace, generation })),
+      );
 
     const show = (of: Place) =>
       Effect.gen(function* () {
@@ -160,7 +169,7 @@ export const layer = Layer.effect(
           .pipe(Effect.orElseSucceed(() => Option.none<Copy>()));
         yield* SubscriptionRef.set(view, {
           status: 'ready',
-          workspace: of.workspace,
+          ...of,
           copy,
           // A load follows at once when the sign-in can send requests, so the first frame shows it loading.
           refreshing: of.owner.signedIn,
@@ -168,37 +177,29 @@ export const layer = Layer.effect(
         });
       });
 
-    const refresh = Effect.gen(function* () {
-      const of = yield* Ref.get(place);
-      if (Option.isNone(of) || !of.value.owner.signedIn) return;
-      const key = placeKey(of.value);
-      const first = yield* Ref.modify(loading, (running): [boolean, ReadonlySet<string>] =>
-        running.has(key) ? [false, running] : [true, new Set([...running, key])],
-      );
-      if (!first) return;
-      yield* Effect.gen(function* () {
-        yield* update(of.value, (shown) => ({ ...shown, refreshing: true }));
-        const result = yield* Effect.result(
-          readAgents(of.value.workspace).pipe(Effect.provide(client)),
-        );
+    const load = (of: Place) =>
+      Effect.gen(function* () {
+        yield* update(of, (shown) => ({ ...shown, refreshing: true }));
+        const result = yield* Effect.result(readAgents(of.workspace).pipe(Effect.provide(client)));
         if (result._tag === 'Failure') {
           const failure = result.failure.failure;
-          return yield* update(of.value, (shown) => ({
+          yield* update(of, (shown) => ({
             ...shown,
             refreshing: false,
             failure: Option.some(failure),
           }));
+          return;
         }
-        if (!(yield* isCurrent(of.value))) return;
         const copy = toCopy(result.success, yield* Clock.currentTimeMillis);
-        yield* update(of.value, (shown) => ({
+        const isShown = yield* update(of, (shown) => ({
           ...shown,
           copy: Option.some(copy),
           refreshing: false,
           failure: Option.none(),
         }));
+        if (!isShown) return;
         // The list shows even when it cannot be stored; the failure is logged.
-        yield* stored(of.value)
+        yield* stored(of)
           .set(copyKey, copy)
           .pipe(
             Effect.catch((failure) =>
@@ -209,20 +210,18 @@ export const layer = Layer.effect(
           );
       }).pipe(
         Effect.ensuring(
-          Effect.andThen(
-            Ref.update(
-              loading,
-              (running) => new Set([...running].filter((other) => other !== key)),
-            ),
-            update(of.value, (shown) =>
-              shown.refreshing ? { ...shown, refreshing: false } : shown,
-            ),
-          ),
+          update(of, (shown) => (shown.refreshing ? { ...shown, refreshing: false } : shown)),
         ),
       );
-    });
 
-    const refreshInBackground = Effect.asVoid(Effect.forkIn(refresh, scope));
+    /** Starts a load for the place shown, or finds the one running for it; none when no request can be sent. */
+    const startLoad = Effect.gen(function* () {
+      const shown = yield* SubscriptionRef.get(view);
+      if (shown.status !== 'ready' || !shown.owner.signedIn) return Option.none();
+      const { owner, workspace, generation } = shown;
+      const of = { owner, workspace, generation };
+      return Option.some(yield* shareLoad(placeKey(of), load(of)));
+    });
 
     // Follows the chosen workspace: another one shows its own copy at once, never the previous one's agents.
     yield* Effect.forkScoped(
@@ -231,22 +230,28 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             const next: Option.Option<Place> =
               workspaces.status === 'ready'
-                ? Option.map(
+                ? yield* Option.match(
                     Option.flatMap(workspaces.snapshot, ({ chosen }) => chosen),
-                    ({ id }) => ({ owner: workspaces.owner, workspace: id }),
+                    {
+                      onNone: () => Effect.succeedNone,
+                      onSome: ({ id }) => placeOf(workspaces.owner, id),
+                    },
                   )
                 : Option.none();
-            const previous = yield* Ref.getAndSet(place, next);
+            const shown = yield* SubscriptionRef.get(view);
+            const previous: Option.Option<Place> =
+              shown.status === 'ready' ? Option.some(shown) : Option.none();
             if (Option.isNone(next)) {
               if (Option.isSome(previous)) yield* SubscriptionRef.set(view, { status: 'none' });
               return;
             }
             const changed = !samePlace(previous, next);
             if (changed) yield* show(next.value);
+            else yield* update(next.value, (ready) => ({ ...ready, owner: next.value.owner }));
             const signedInNow =
               next.value.owner.signedIn &&
               (changed || !Option.exists(previous, ({ owner }) => owner.signedIn));
-            if (signedInNow) yield* refreshInBackground;
+            if (signedInNow) yield* startLoad;
           }),
         ),
       ),
@@ -254,9 +259,18 @@ export const layer = Layer.effect(
 
     // A return after the away limit loads the list again.
     yield* Effect.forkScoped(
-      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => refreshInBackground),
+      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => startLoad),
     );
 
-    return AgentList.of({ view: SubscriptionRef.changes(view), refresh });
+    return AgentList.of({
+      view: SubscriptionRef.changes(view),
+      refresh: Effect.flatMap(
+        startLoad,
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: (load) => Effect.asVoid(Fiber.await(load)),
+        }),
+      ),
+    });
   }),
 );

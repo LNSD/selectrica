@@ -160,7 +160,15 @@ const carrying = (sent: ReadonlyArray<HttpClientRequest.HttpClientRequest>, secr
 const copyOf = (app: App, account: AccountId) =>
   Effect.gen(function* () {
     const environment = Option.getOrThrow(yield* app.environments.active).key;
-    return app.environments.records({ environment, account: { id: account } }, Schema.String);
+    // None once signed out, when the copy is only read.
+    const generation = Option.getOrElse(
+      yield* app.environments.generation({ environment, account }),
+      () => 0,
+    );
+    return app.environments.records(
+      { environment, account: { id: account, generation } },
+      Schema.String,
+    );
   });
 
 const promptOpen = (app: App) => Effect.map(Stream.runHead(app.session.prompt), Option.getOrThrow);
