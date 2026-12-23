@@ -11,7 +11,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Effect, Layer, Option, type Redacted } from 'effect';
+import { Effect, Layer, Option } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, inject, it, type TestContext } from 'vitest';
 import app from '../../app.json' with { type: 'json' };
@@ -434,7 +434,7 @@ describe('the app against a self-hosted server', () => {
       );
       expect(reply.status).toBe(200);
       const none = Layer.succeed(Credential, {
-        current: Effect.succeed(Option.none<Redacted.Redacted>()),
+        current: Effect.succeedNone,
       });
       const capabilities = await Effect.runPromise(
         Effect.provide(

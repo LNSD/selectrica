@@ -68,7 +68,8 @@ const checkCode = appRuntime.fn(
       kind: 'session' as const,
       account: user,
     }));
-    return completeWith(accepted).pipe(Effect.withSpan('sign-in.check-code'));
+    // The code goes to the server current by then. If that is another one, `complete` finds the reply stale.
+    return completeWith(() => accepted).pipe(Effect.withSpan('sign-in.check-code'));
   },
 );
 

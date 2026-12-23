@@ -31,12 +31,13 @@ const accessToken = Schema.decodeUnknownOption(AccessToken);
 const checkToken = appRuntime.fn((token: typeof AccessToken.Type) => {
   const secret = Redacted.make<string>(token);
   // Checked against the account before it is saved (adr-014 decision 4).
-  const accepted = Effect.map(readAccountWith(secret), (account) => ({
-    secret,
-    kind: 'token' as const,
-    account,
-  }));
-  return completeWith(accepted).pipe(Effect.withSpan('sign-in.check-token'));
+  return completeWith((server) =>
+    Effect.map(readAccountWith({ secret, server }), (account) => ({
+      secret,
+      kind: 'token' as const,
+      account,
+    })),
+  ).pipe(Effect.withSpan('sign-in.check-token'));
 });
 
 /**

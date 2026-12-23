@@ -5,7 +5,15 @@ import { TestClock } from 'effect/testing';
 import { readCapabilities } from './capabilities';
 import { Credential } from './credential';
 import { parameters } from './parameters';
-import { type Answer, clientLayer, json, recordedRefusals, testToken } from './test-transport';
+import {
+  type Answer,
+  type ClientLayerOptions,
+  clientLayer,
+  credentialFrom,
+  json,
+  recordedRefusals,
+  testToken,
+} from './test-transport';
 import { isUnreadable, openLiterals, tolerantArray } from './tolerant';
 import { inWorkspace } from './workspace';
 import { readWorkspaces, WorkspaceId } from './workspaces';
@@ -92,7 +100,7 @@ describe('the workspace list', () => {
 });
 
 describe('a refused credential (adr-004 decision 13)', () => {
-  const run = (answer: Answer, credential?: Layer.Layer<Credential>) =>
+  const run = (answer: Answer, credential?: ClientLayerOptions['credential']) =>
     Effect.gen(function* () {
       const stamps = yield* Ref.make<ReadonlyArray<Option.Option<string>>>([]);
       const fiber = yield* Effect.forkChild(
@@ -112,9 +120,9 @@ describe('a refused credential (adr-004 decision 13)', () => {
     Effect.gen(function* () {
       //* Given
       const token = yield* Ref.make('mul_old');
-      const credential = Layer.succeed(Credential, {
-        current: Effect.map(Ref.get(token), (value) => Option.some(Redacted.make(value))),
-      });
+      const credential = credentialFrom(
+        Effect.map(Ref.get(token), (value) => Option.some(Redacted.make(value))),
+      );
       // The credential changes while the request is in flight; its 401 arrives after.
       const answer: Answer = () =>
         Effect.as(Ref.set(token, 'mul_new'), json(401, { error: 'invalid token' }));

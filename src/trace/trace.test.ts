@@ -17,6 +17,7 @@ import {
   type Answer,
   appClientLayer,
   clientLayer,
+  credentialHere,
   fixedCredential,
   json,
   testServerUrl,
@@ -30,7 +31,8 @@ import { layer as agentsLayer } from '../services/agents';
 import * as Environments from '../services/environment/environments';
 import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
-import { Session, layer as sessionLayer } from '../services/session';
+import { layer as sessionLayer } from '../services/session';
+import { signInHere } from '../services/test-sign-in';
 import { layer as choiceLayer } from '../services/workspace';
 import { layer, writeTo } from './trace';
 
@@ -257,9 +259,9 @@ describe('a request naming something by its ID', () => {
     Effect.gen(function* () {
       //* Given
       const id = 'token_id_marker_4b8e';
-      const call = deleteToken(Redacted.make(testToken), id).pipe(
-        Effect.provide(clientLayer(() => new Response(null, { status: 204 }))),
-      );
+      const call = Effect.flatMap(credentialHere(testToken), (credential) =>
+        deleteToken(credential, id),
+      ).pipe(Effect.provide(clientLayer(() => new Response(null, { status: 204 }))));
 
       //* When
       const { parsed, lines } = yield* recorded(call);
@@ -330,8 +332,7 @@ describe('a list the phone refuses to store', () => {
           const environments = Context.get(services, Environments.Environments);
           yield* environments.stage(testServerUrl);
           yield* environments.commit;
-          const session = Context.get(services, Session);
-          yield* session.complete(Redacted.make('mul_secret_marker_2d7c'), 'token', account);
+          yield* signInHere(services, 'mul_secret_marker_2d7c', 'token', account);
           yield* Deferred.await(refused);
           // The refused write fails right after it says so: lets the fiber that logs it run on.
           for (let i = 0; i < 50; i++) yield* Effect.yieldNow;
@@ -377,7 +378,9 @@ describe('a session renewal', () => {
   const reply = 'renewal_reply_7c3e';
   const renewal = (answer: Answer) =>
     recorded(
-      renewSession(testServerUrl, Redacted.make(session)).pipe(Effect.provide(clientLayer(answer))),
+      Effect.flatMap(credentialHere(session), renewSession).pipe(
+        Effect.provide(clientLayer(answer)),
+      ),
     );
   const failures: ReadonlyArray<[string, Answer, string]> = [
     ['the server refuses', () => json(401, { error: reply }), 'signed-out'],

@@ -5,7 +5,7 @@ import {
   type HttpClientRequest,
   HttpClientResponse,
 } from 'effect/http';
-import { Credential, RefusedCredential } from './credential';
+import { Credential, type CredentialUnavailable, RefusedCredential } from './credential';
 import * as NoRedirect from './no-redirect';
 import * as Server from './server';
 import { noSignals } from './test-signals';
@@ -61,9 +61,32 @@ export const testRecording = () => recording;
 /** The token a test credential carries unless a test supplies its own. */
 export const testToken = 'mul_test';
 
+/** The given token as a credential of the server the client is on. */
+export const credentialHere = (token: string) =>
+  Effect.gen(function* () {
+    const server = yield* (yield* Server.Server).current;
+    return { secret: Redacted.make(token), server };
+  });
+
+/** The credential whose secret `read` yields, belonging to the server current when the read starts. */
+export const credentialFrom = (
+  read: Effect.Effect<Option.Option<Redacted.Redacted<string>>, CredentialUnavailable>,
+) =>
+  Layer.effect(
+    Credential,
+    Effect.map(Server.Server, ({ current }) => ({
+      current: Effect.flatMap(current, (server) =>
+        Effect.map(
+          read,
+          Option.map((secret) => ({ secret, server })),
+        ),
+      ),
+    })),
+  );
+
 /** A credential that is always `token`. */
 export const fixedCredential = (token: string = testToken) =>
-  Layer.succeed(Credential, { current: Effect.succeed(Option.some(Redacted.make(token))) });
+  credentialFrom(Effect.succeed(Option.some(Redacted.make(token))));
 
 /** A refused-credential signal that does nothing. */
 export const ignoredRefusals = Layer.succeed(RefusedCredential, { signal: () => Effect.void });
@@ -72,12 +95,15 @@ export const ignoredRefusals = Layer.succeed(RefusedCredential, { signal: () => 
 export const recordedRefusals = (stamps: Ref.Ref<ReadonlyArray<Option.Option<string>>>) =>
   Layer.succeed(RefusedCredential, {
     signal: (sentUnder) =>
-      Ref.update(stamps, (all) => [...all, Option.map(sentUnder, Redacted.value)]),
+      Ref.update(stamps, (all) => [
+        ...all,
+        Option.map(sentUnder, ({ secret }) => Redacted.value(secret)),
+      ]),
   });
 
 export interface ClientLayerOptions {
   readonly url?: string;
-  readonly credential?: Layer.Layer<Credential>;
+  readonly credential?: Layer.Layer<Credential, never, Server.Server>;
   readonly refused?: Layer.Layer<RefusedCredential>;
   readonly os?: 'ios' | 'android';
 }
@@ -102,8 +128,7 @@ export const clientServices = (
     wired,
     // The no-redirect client runs over the same answers; a test answer follows no redirect by itself.
     NoRedirect.over(wired),
-    Server.layer(url),
-    credential,
+    Layer.provideMerge(credential, Server.layer(url)),
     refused,
     recording,
   );

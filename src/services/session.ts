@@ -15,13 +15,19 @@ import {
 import type { HttpClient } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { type Account, AccountId, readAccountWith, renewSession } from '../client/account';
-import { Credential, CredentialUnavailable, RefusedCredential } from '../client/credential';
+import {
+  Credential,
+  CredentialUnavailable,
+  type IssuedCredential,
+  RefusedCredential,
+} from '../client/credential';
 import type { ClientFailure } from '../client/failure';
 import { parameters } from '../client/parameters';
-import { type Server, Server as ServerService } from '../client/server';
+import { type Server, Server as ServerService, type ServerSession } from '../client/server';
 import { appMoves, DeviceSignals } from '../client/signals';
 import { deleteToken, listTokens } from '../client/tokens';
 import {
+  type ActiveSession,
   Environments as EnvironmentsService,
   type SignIn,
   type SignInKind,
@@ -90,14 +96,16 @@ export class Session extends Context.Service<
     /** Keeps the email and when its code was asked for; never the code (adr-014 decision 16). */
     readonly saveDraft: (draft: Draft) => Effect.Effect<void>;
     /**
-     * Saves a sign-in on the active server for the account the server named, after finishing any interrupted
-     * sign-out there. Data of a different account stored on this server is removed first (adr-014 decisions 1, 11
-     * and 13).
+     * Saves a sign-in on the server session `issuer`, where the credential was accepted, for the account the server
+     * named, after finishing any interrupted sign-out there. Data of a different account stored on this server is
+     * removed first (adr-014 decisions 1, 11 and 13). Once the server has changed the reply is stale, even when the
+     * new server has the same address.
      */
     readonly complete: (
       secret: Redacted.Redacted<string>,
       kind: SignInKind,
       account: Account,
+      issuer: ServerSession,
     ) => Effect.Effect<Completion>;
     /** Signs out on the active server and keeps the server (adr-014 decision 11). */
     readonly signOut: Effect.Effect<Withdrawal>;
@@ -126,21 +134,22 @@ const signedOutOf = (url: string): SessionView => ({
   connected: true,
 });
 
-const sameSecret = Option.makeEquivalence(Redacted.makeEquivalence(Equivalence.String));
+const sameSecret = Redacted.makeEquivalence(Equivalence.String);
 
 /**
  * Withdraws a pasted token, within one wait limit for the list, the deletion and the check (adr-014 decision 11). It
  * deletes only for one unambiguous prefix match across a complete list, and only an invalid-credential refusal, at
- * any step, confirms the withdrawal. Nothing it sends signals a refused credential.
+ * any step, confirms the withdrawal. Nothing it sends signals a refused credential, and all of it goes to the
+ * server session the token belongs to.
  */
-export const withdraw = (token: Redacted.Redacted<string>) => {
+export const withdraw = (token: IssuedCredential) => {
   const refusedAsInvalid = (error: ClientFailure) => error.failure.kind === 'signed-out';
   return Effect.gen(function* () {
     const listed = yield* Effect.result(listTokens(token));
     if (listed._tag === 'Failure') {
       if (refusedAsInvalid(listed.failure)) return 'withdrawn' as const;
     } else {
-      const value = Redacted.value(token);
+      const value = Redacted.value(token.secret);
       const matches = listed.success.filter(
         ({ token_prefix }) => token_prefix !== '' && value.startsWith(token_prefix),
       );
@@ -201,14 +210,15 @@ export const layer = Layer.effectContext(
       );
 
     /**
-     * Reads the sign-in of the active server, with the server it belongs to: none when signed out. It is read from
-     * memory once read, a signed-out server included; a failed read is kept for the next try.
+     * Reads the sign-in of the active server, with the server and the session on it that it belongs to: none when
+     * signed out. It is read from memory once read, a signed-out server included; a failed read is kept for the next
+     * try.
      */
     const readSignIn = Effect.gen(function* () {
-      const active = yield* activeServer;
-      if (Option.isNone(active))
-        return Option.none<{ environment: EnvironmentKey; signIn: SignIn }>();
-      const environment = active.value.key;
+      const active = yield* environments.activeSession;
+      if (Option.isNone(active)) return Option.none<ActiveSession & { signIn: SignIn }>();
+      // Taken before the read of the protected store, which may outlast a change of server.
+      const { environment, server } = active.value;
       const cached = yield* Ref.get(loaded);
       const signIn =
         Option.isSome(cached) && cached.value.environment === environment
@@ -216,7 +226,7 @@ export const layer = Layer.effectContext(
           : yield* usableSignIn(environment).pipe(
               Effect.tap((signIn) => Ref.set(loaded, Option.some({ environment, signIn }))),
             );
-      return Option.map(signIn, (signIn) => ({ environment, signIn }));
+      return Option.map(signIn, (signIn) => ({ environment, server, signIn }));
     });
 
     /** Rebuilds what the screens show from storage; a protected store that fails shows the sign-in as kept. */
@@ -264,25 +274,30 @@ export const layer = Layer.effectContext(
 
     const current = Effect.gen(function* () {
       const read = yield* readSignIn.pipe(Effect.mapError(() => new CredentialUnavailable()));
-      return Option.map(read, ({ signIn }) => signIn.secret);
+      return Option.map(read, ({ server, signIn }) => ({ secret: signIn.secret, server }));
     });
 
     /**
      * Ends the active sign-in after a refusal of the credential it was sent under, keeping its account's copy
      * (adr-014 decision 12), and offers the prompt once for it. A refusal of an older credential, such as a session
      * renewed since, or a request sent before signing in again, changes nothing (adr-004 decision 13).
+     * Neither does one from another server session, even for the same secret at the same address.
      */
-    const signal = (sentUnder: Option.Option<Redacted.Redacted<string>>) =>
+    const signal = (sentUnder: Option.Option<IssuedCredential>) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
           if (Option.isNone(sentUnder)) return;
           const read = Option.flatten(yield* Effect.option(readSignIn));
           if (Option.isNone(read)) return;
-          const { environment, signIn } = read.value;
-          if (!sameSecret(sentUnder, Option.some(signIn.secret))) return;
+          const { environment, server, signIn } = read.value;
+          if (server !== sentUnder.value.server) return;
+          if (!sameSecret(sentUnder.value.secret, signIn.secret)) return;
           yield* environments.endSignIn(environment, signIn.id).pipe(Effect.ignore);
           yield* forget;
           yield* refreshView;
+          // The server may have changed while the sign-in ended; its new sign-in is not the one refused.
+          const now = yield* environments.activeSession;
+          if (!Option.exists(now, (active) => active.server === server)) return;
           const first = yield* Ref.modify(offered, (was) => [
             !Option.contains(was, signIn.id),
             Option.some(signIn.id),
@@ -304,9 +319,9 @@ export const layer = Layer.effectContext(
 
     /**
      * Finishes a started sign-out on the given server, if there is one (adr-014 decision 11). It waits for the server
-     * to withdraw a pasted token, which it asks through `services`.
+     * to withdraw a pasted token.
      */
-    const finishSignOut = (environment: EnvironmentKey, services = client) =>
+    const finishSignOut = ({ environment, server }: ActiveSession) =>
       Effect.gen(function* () {
         if (!(yield* clearSignedOut(environment))) return 'not-needed' as const;
         const signIn = yield* environments
@@ -314,7 +329,7 @@ export const layer = Layer.effectContext(
           .pipe(Effect.orElseSucceed(() => Option.none<SignIn>()));
         const withdrawal: Withdrawal = Option.isSome(signIn)
           ? signIn.value.kind === 'token'
-            ? yield* withdraw(signIn.value.secret).pipe(Effect.provide(services))
+            ? yield* withdraw({ secret: signIn.value.secret, server }).pipe(Effect.provide(client))
             : 'not-needed'
           : 'not-needed';
         if (Option.isSome(signIn)) yield* environments.endSignIn(environment, signIn.value.id);
@@ -331,24 +346,18 @@ export const layer = Layer.effectContext(
      * server session of the start and stops with it, so a change of server never receives the token. What fails is
      * recorded, and the marker leaves it to the next start or sign-in.
      */
-    const resumeSignOut = (environment: EnvironmentKey) =>
+    const resumeSignOut = (active: ActiveSession) =>
       Effect.gen(function* () {
-        if (!(yield* clearSignedOut(environment))) return;
-        const server = yield* ServerService;
-        const session = yield* server.current;
-        const services = Context.add(client, ServerService, {
-          ...server,
-          current: Effect.succeed(session),
-        });
+        if (!(yield* clearSignedOut(active.environment))) return;
         const finish = Effect.gen(function* () {
           // A sign-in that came first has finished the sign-out: this then finds none, and leaves the new sign-in.
-          yield* finishSignOut(environment, services);
+          yield* finishSignOut(active);
           yield* forget;
           yield* refreshView;
         });
         yield* lock
           .withPermits(1)(finish)
-          .pipe(Effect.catch(signOutPostponed), Effect.forkIn(session.scope));
+          .pipe(Effect.catch(signOutPostponed), Effect.forkIn(active.server.scope));
       }).pipe(Effect.catch(signOutPostponed));
 
     const activeKey = Effect.map(
@@ -357,31 +366,26 @@ export const layer = Layer.effectContext(
     );
 
     const renew = Effect.gen(function* () {
-      const active = yield* activeServer;
-      if (Option.isNone(active)) return;
-      const signIn = Option.map(
-        Option.flatten(yield* Effect.option(readSignIn)),
-        ({ signIn }) => signIn,
-      );
+      const read = Option.flatten(yield* Effect.option(readSignIn));
       // Only a code session is renewed; a pasted token never is (adr-014 decision 5).
-      if (Option.isNone(signIn) || signIn.value.kind !== 'session') return;
-      const renewed = yield* renewSession(active.value.url, signIn.value.secret).pipe(
+      if (Option.isNone(read) || read.value.signIn.kind !== 'session') return;
+      const { environment, server, signIn } = read.value;
+      const renewed = yield* renewSession({ secret: signIn.secret, server }).pipe(
         Effect.provide(client),
       );
       if (Option.isNone(renewed)) return;
       yield* lock
         .withPermits(1)(
           Effect.gen(function* () {
-            if (yield* environments.renew(active.value.key, signIn.value.id, renewed.value))
-              yield* forget;
+            if (yield* environments.renew(environment, signIn.id, renewed.value)) yield* forget;
           }),
         )
         .pipe(Effect.ignore);
     }).pipe(Effect.withSpan('session.renew'));
 
     // Start: show the session without waiting for the network, then renew it; and renew on each return to the app.
-    const startKey = yield* activeKey;
-    if (Option.isSome(startKey)) yield* resumeSignOut(startKey.value);
+    const startedOn = yield* environments.activeSession;
+    if (Option.isSome(startedOn)) yield* resumeSignOut(startedOn.value);
     yield* refreshView;
     yield* Effect.forkScoped(renew);
     // A change of server, as setup's Continue or forgetting a server makes, shows that server's session.
@@ -412,14 +416,14 @@ export const layer = Layer.effectContext(
           const key = yield* activeKey;
           if (Option.isSome(key)) yield* draftOf(key.value).set(draftKey, draft);
         }).pipe(Effect.ignore),
-      complete: (secret, kind, account) =>
+      complete: (secret, kind, account, issuer) =>
         lock
           .withPermits(1)(
             Effect.gen(function* () {
-              const key = yield* activeKey;
-              if (Option.isNone(key)) return 'stale' as const;
-              const environment = key.value;
-              yield* finishSignOut(environment);
+              const active = yield* environments.activeSession;
+              if (Option.isNone(active) || active.value.server !== issuer) return 'stale' as const;
+              const { environment } = active.value;
+              yield* finishSignOut(active.value);
               const previous = yield* accountOf(environment).get(accountKey);
               // A different account sees nothing of the previous one (adr-014 decision 13).
               if (Option.isSome(previous) && previous.value.id !== account.id)
@@ -446,9 +450,9 @@ export const layer = Layer.effectContext(
       signOut: lock
         .withPermits(1)(
           Effect.gen(function* () {
-            const key = yield* activeKey;
-            if (Option.isNone(key)) return 'not-needed' as const;
-            const environment = key.value;
+            const active = yield* environments.activeSession;
+            if (Option.isNone(active)) return 'not-needed' as const;
+            const { environment, server } = active.value;
             const account = yield* accountOf(environment).get(accountKey);
             const signIn = yield* environments
               .signedIn(environment)
@@ -460,11 +464,8 @@ export const layer = Layer.effectContext(
             if (Option.isNone(owner)) return 'not-needed' as const;
             // The marker first, so a restart finishes the job; then hidden at once from every screen.
             yield* markerOf(environment).set(signOutKey, { account: owner.value });
-            yield* SubscriptionRef.set(
-              view,
-              signedOutOf(Option.getOrThrow(yield* activeServer).url),
-            );
-            const withdrawal = yield* finishSignOut(environment);
+            yield* SubscriptionRef.set(view, signedOutOf(server.url));
+            const withdrawal = yield* finishSignOut(active.value);
             yield* forget;
             yield* refreshView;
             return withdrawal;
