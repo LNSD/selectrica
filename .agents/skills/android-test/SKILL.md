@@ -170,6 +170,13 @@ not satisfy tier 1 or tier 2: run the command without a selection for those. `sc
   `skipped`, which has a `reason`: not selected, the setup failed, or an earlier scenario failed.
 - `teardown`: `done` or the error for the animations, the ports, Metro and the server. An error fails the run.
 
+## Check native input
+
+`test/device/native-input.test.ts` checks what the host tests of sign-in and of trying again cannot: a paste from
+Android's clipboard, both error lines of the code field above the real number pad on a phone 360 units wide, upright
+and on its side, and two taps on one spot of **Try again**. Its steps depend on each other, so select the whole file.
+`bounds.json` in its evidence holds what it measured. The unfiltered command runs it after the standard journey.
+
 ## Reuse a device scenario
 
 Check the maintained journeys and the issue's attachments before writing a probe. Independently

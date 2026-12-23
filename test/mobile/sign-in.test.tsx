@@ -366,6 +366,45 @@ describe('signing in with an emailed code', () => {
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
   });
 
+  test.each([
+    ['with a dash', '418-302'],
+    ['in a sentence', 'Your code is 418302, valid until 14:30.'],
+  ])('sends once only the digits of a code pasted %s', async (_, text) => {
+    //* Given
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    const field = await openCodeEntry();
+    await userEvent.type(field, '41');
+
+    //* When
+    await userEvent.paste(field, text);
+    await press('Sign in');
+
+    //* Then
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(sentTo('POST', '/auth/verify-code').map(({ body }) => JSON.parse(body))).toEqual([
+      { email: testAccount.email, code: '418302' },
+    ]);
+  });
+
+  test.each([
+    ['no code', 'hello there'],
+    ['two codes', '418302 or 555666'],
+    ['a longer number', '4183021'],
+  ])('sends nothing after a paste that holds %s', async (_, text) => {
+    //* Given
+    const field = await openCodeEntry();
+
+    //* When
+    await userEvent.paste(field, text);
+    await press('Sign in');
+    await fireEvent(field, 'submitEditing');
+
+    //* Then
+    expect(screen.getByText("That isn't a 6-digit code.")).toBeOnTheScreen();
+    expect(field).toHaveDisplayValue('');
+    expect(sentTo('POST', '/auth/verify-code')).toEqual([]);
+  });
+
   test('sends no partial code from the go key', async () => {
     const field = await openCodeEntry();
 
