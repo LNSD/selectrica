@@ -3,7 +3,7 @@ import { Cause, Data, Effect, Queue, Schema } from 'effect';
 import type { PHASES } from './android-phases.ts';
 
 /** Raise it when a message changes shape. A daemon and a client of two versions never cooperate. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 const MAX_LINE_BYTES = 64 * 1024;
 
@@ -103,8 +103,67 @@ const Booting = Schema.Struct({
   attempt: Schema.Int,
 });
 export type Booting = typeof Booting.Type;
+
+/** One line that is compared or shown. Nothing opens or runs what it names. */
+const Fact = shortText(/^[^\p{Cc}]{0,500}$/u);
+/** What an emulator can render with. Each has a baseline of its own. */
+export const RENDERERS = ['software', 'host'] as const;
+export const Renderer = Schema.Literals(RENDERERS);
+export type Renderer = typeof Renderer.Type;
+
+/** What a saved boot depends on, as the worktree that will boot it sees it. */
+export const BaselineFacts = Schema.Struct({
+  sdk: Fact,
+  emulator: Fact,
+  image: Fact,
+  cores: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 })),
+  flags: Fact,
+  renderer: Renderer,
+  /** The GPU and its driver, for the host renderer. */
+  gpu: Schema.optionalKey(Schema.Struct({ adapter: Fact, driver: Fact })),
+  /** The hash of the public ADB key the guest trusts. Empty when there is no key. */
+  adbKey: shortText(/^([0-9a-f]{64})?$/),
+});
+export type BaselineFacts = typeof BaselineFacts.Type;
+
+/** Asks for an AVD in the worktree for the next boot, whatever was there before. */
+const PrepareAvd = Schema.Struct({
+  type: Schema.Literal('prepare-avd'),
+  protocol,
+  facts: BaselineFacts,
+  /** Which boot of this start it is for. Only the first one trusts a snapshot or builds a baseline. */
+  attempt: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2 })),
+  /** How long this start can still wait for a baseline that another worktree builds. */
+  waitMs: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 24 * 3_600_000 })),
+});
+export type PrepareAvd = typeof PrepareAvd.Type;
+/** The new AVD has settled, saved its snapshot and shut down. `drawnWith` is the renderer that its emulator named. */
+const BaselineBuilt = Schema.Struct({
+  type: Schema.Literal('baseline-built'),
+  protocol,
+  drawnWith: Fact,
+});
+const BaselineFailed = Schema.Struct({
+  type: Schema.Literal('baseline-failed'),
+  protocol,
+  reason: Fact,
+});
+/**
+ * An `android-stop` whose emulator is gone has the AVD of its lease deleted. `unleased` when there is no lease,
+ * `avd-refused` when it is kept.
+ */
+const DiscardAvd = Schema.Struct({ type: Schema.Literal('discard-avd'), protocol });
 /** The emulator has booted. Once this is recorded, the lease outlives the command that asked for it. */
-const Ready = Schema.Struct({ type: Schema.Literal('ready'), protocol });
+const Ready = Schema.Struct({
+  type: Schema.Literal('ready'),
+  protocol,
+  boot: Schema.Literals(['snapshot', 'cold']),
+  /** Why the boot was a cold one. */
+  reason: Schema.optionalKey(Fact),
+  /** The renderer that the emulator named, with its adapter and driver. */
+  drawnWith: Fact,
+});
+export type Ready = typeof Ready.Type;
 export type Finish = typeof Finish.Type;
 /**
  * Asks for a turn on a target: to run against it while no timing is taken, or to be the only one that runs. `held`
@@ -170,7 +229,19 @@ const Read = Schema.Struct({ type: Schema.Literal('read'), protocol, query: Read
 /** What a connection may open with. */
 export const Opening = Schema.Union([Hello, StatusQuery, Read]);
 /** What may follow a `hello`. */
-export const Following = Schema.Union([Acquire, Booting, Ready, Use, Evidence, EndRuns, Finish]);
+export const Following = Schema.Union([
+  Acquire,
+  PrepareAvd,
+  BaselineBuilt,
+  BaselineFailed,
+  Booting,
+  Ready,
+  DiscardAvd,
+  Use,
+  Evidence,
+  EndRuns,
+  Finish,
+]);
 
 /** The part of a first message that every version keeps, so two versions can name each other. */
 export const Envelope = Schema.Struct({ type: Schema.String, protocol: Schema.Int });
@@ -187,7 +258,12 @@ const Welcome = Schema.Struct({
   daemonPid: Schema.Int,
 });
 /** Answers every message of a request that asks for nothing. */
-const Recorded = Schema.Struct({ type: Schema.Literal('recorded'), protocol });
+const Recorded = Schema.Struct({
+  type: Schema.Literal('recorded'),
+  protocol,
+  /** Something the user should know about it. */
+  note: Schema.optionalKey(Schema.String),
+});
 
 /** What takes up one place of the limit. */
 const Holder = Schema.Struct({
@@ -222,6 +298,33 @@ const Occupied = Schema.Struct({
 });
 export type Occupied = typeof Occupied.Type;
 
+/** Another worktree builds or copies the baseline this start needs. */
+const AvdWaiting = Schema.Struct({ type: Schema.Literal('avd-waiting'), protocol });
+/**
+ * What the worktree's next boot is:
+ *
+ *   build     there is nothing there; create an AVD, settle it, save `snapshot` and report the baseline
+ *   restore   a copy of the baseline is there; load `snapshot`
+ *   copy      a copy of the baseline is there; boot it cold
+ *   new       there is nothing there; create an AVD and boot it cold
+ *
+ * `reason` says why it is not `restore`. For `restore` it says how to rebuild the baseline if the snapshot does not load.
+ */
+const AvdPlaced = Schema.Struct({
+  type: Schema.Literal('avd'),
+  protocol,
+  place: Schema.Literals(['build', 'restore', 'copy', 'new']),
+  snapshot: Schema.String,
+  reason: Schema.String,
+});
+export type AvdPlaced = typeof AvdPlaced.Type;
+const AvdRefused = Schema.Struct({
+  type: Schema.Literal('avd-refused'),
+  protocol,
+  reason: Schema.String,
+});
+export type AvdNews = typeof AvdWaiting.Type | AvdPlaced | typeof AvdRefused.Type;
+
 /** What a run waits for: other runs, boots, or a timing that is taken or came first. */
 const Waiting = Schema.Struct({
   type: Schema.Literal('waiting'),
@@ -236,7 +339,7 @@ const Turn = Schema.Struct({
   leaseId: Schema.optionalKey(Uuid),
 });
 export type Turn = typeof Turn.Type;
-/** The target is an emulator without a lease, or its lease is over. */
+/** There is no lease, or not any more, on the target or in the worktree. */
 const Unleased = Schema.Struct({ type: Schema.Literal('unleased'), protocol });
 export type Unleased = typeof Unleased.Type;
 /** The daemon is ending the run, and why. */
@@ -266,6 +369,8 @@ const LeaseState = Schema.Struct({
   emulatorLog: Schema.String,
   evidence: Schema.String,
   runEvidence: Schema.Array(Schema.String),
+  /** Where its AVD comes from: `placing` while that is undecided, `building`, `baseline` or `new`, and the renderer. */
+  avd: Schema.optionalKey(Schema.String),
   bootMs: Schema.optionalKey(Schema.Number),
   cpuMs: Schema.optionalKey(Schema.Number),
   peakMemoryBytes: Schema.optionalKey(Schema.Number),
@@ -374,6 +479,9 @@ export const Reply = Schema.Union([
   Queued,
   Granted,
   Occupied,
+  AvdWaiting,
+  AvdPlaced,
+  AvdRefused,
   Waiting,
   Turn,
   Unleased,

@@ -38,8 +38,9 @@ nix develop .#android -c just android-stop            # stop the emulator, or re
 - The emulator needs KVM; a physical device does not. `ANDROID_BOOT_TIMEOUT` (seconds, default 300) bounds the
   wait per attempt. A failed boot is retried once. Both attempts count as one infrastructure retry.
 - `ANDROID_GPU` picks the renderer; see [Choose the renderer](#choose-the-renderer).
-- `android-start` boots a fresh copy of a clean baseline AVD, and `android-stop` deletes the copy: nothing installed
-  or set on an emulator survives a stop. See [the baseline](#the-clean-baseline).
+- `android-start` boots a fresh copy of a clean baseline AVD, and the copy is deleted when the lease ends, by
+  `android-stop` or in any other way: nothing installed or set on an emulator survives it. See
+  [the baseline](#the-clean-baseline).
 - `android-start` returns once the package manager answers, the network reaches this host and the launcher is in
   front with no dialog. On a timeout it names what was still missing.
 - The host runs a limited number of emulators at once. When all are taken, `android-start` waits in line, says who
@@ -85,9 +86,13 @@ ANDROID_GPU=software nix develop .#android -c just android-start
 ## The clean baseline
 
 The baseline is one settled AVD with a saved boot snapshot, in `~/.cache/selectrica/avd-baseline/<renderer>/`, shared
-by every worktree, with one for `host` and one for `software`. The first `android-start` with a renderer builds its
-baseline, which takes one extra boot. A start rebuilds it when the SDK, the core count, the launch flags, the ADB key,
-or the GPU and its driver changed. A start in another worktree waits for a build that is under way.
+by every worktree, with one for `host` and one for `software`. The daemon keeps it: it alone decides whether a start
+builds, copies or does without, and it deletes each copy once its emulator is gone, also after a Ctrl-C, a killed
+client or a crash of the daemon itself. A physical device has nothing to do with it.
+
+The first `android-start` with a renderer builds its baseline under its own lease, which takes one extra boot. A start
+rebuilds it when the SDK, the core count, the launch flags, the ADB key, or the GPU and its driver changed. A start in
+another worktree waits for a build that is under way, one from before the daemon kept baselines included.
 
 The last line of the start, also in `.android-target/logs/start.log`, says how the emulator booted:
 
@@ -96,6 +101,23 @@ The last line of the start, also in `.android-target/logs/start.log`, says how t
   reason names the snapshot on every start, delete the baseline directory it prints and start again.
 
 When a build fails, the start says so and boots a new AVD cold. Read `.android-target/logs/emulator-baseline.log`.
+
+Every step is an event with its `leaseId`, so the log tells what a start did after it is over:
+
+```bash
+nix develop -c just android-logs events --lease <id>
+```
+
+| Event | Means |
+|---|---|
+| `baseline building` | No baseline fits; `reason` says that there is none, or names what changed |
+| `waiting for the baseline` | Another worktree builds or copies it |
+| `baseline published`, `baseline build failed` | How the build ended |
+| `baseline copied` | This boot starts from a copy |
+| `snapshot not used`, `avd without a baseline` | This boot is a cold one, with the reason |
+| `emulator ready` | `boot` is `snapshot` or `cold`, `coldReason` says why, `drawnWith` is the GPU and driver |
+| `baseline marked stale` | The emulator draws with another GPU or driver than the baseline; the next start rebuilds it |
+| `avd discarded`, `avd not discarded` | The copy is gone, or an emulator still uses it |
 
 ## The target contract
 

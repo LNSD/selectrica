@@ -34,6 +34,10 @@ const RECLAIMED: ReadonlySet<ReleaseReason> = new Set([
 /** What the end of a lease needs from the one who keeps them all. */
 interface Keeper {
   readonly forget: (lease: Lease) => void;
+  /** Stops what the daemon does about the lease's AVD. */
+  readonly abandonAvd: (lease: Lease) => Effect.Effect<void>;
+  /** Deletes the lease's AVD, once no emulator is left to use it. */
+  readonly endAvd: (lease: Lease, reason: ReleaseReason) => Effect.Effect<void>;
   /** Whether a run under the lease still lives. */
   readonly inUse: (lease: Lease) => boolean;
   /** How many emulators the host runs, for the log. */
@@ -61,11 +65,13 @@ export const release = (lease: Lease, reason: ReleaseReason) =>
     );
   });
 
-const end = (lease: Lease, reason: ReleaseReason, { forget, census }: Keeper) =>
+const end = (lease: Lease, reason: ReleaseReason, { forget, census, endAvd }: Keeper) =>
   Effect.gen(function* () {
     const { record } = lease;
     // The wrapper writes the status just after the emulator is gone.
     if (record.emulator && !endingOf(record)) yield* Effect.sleep('100 millis');
+    // While the lease still keeps the worktree from starting another one.
+    yield* endAvd(lease, reason);
     const pids = [record.launcher.pid, ...(record.emulator ? [record.emulator.pid] : [])];
     yield* withSlotsLocked(Effect.try(() => clearSlot(record.slot, pids))).pipe(
       // A slot that names a dead process is free all the same.
@@ -163,6 +169,7 @@ export const observe = (lease: Lease, stopRequested: boolean, keeper: Keeper) =>
     const { stop } = lease;
     const now = lease.record.stage;
     if (now.name !== 'releasing' || !stop) return;
+    yield* keeper.abandonAvd(lease);
     // The runs end while their emulator still answers.
     if (keeper.inUse(lease)) return;
     yield* adopt(lease);

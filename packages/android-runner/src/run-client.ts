@@ -1,4 +1,5 @@
 import { Clock, Data, Effect } from 'effect';
+import { AvdUnavailable } from './avd-copy.ts';
 import { type DaemonKeepsDying, keepConnected } from './daemon-connection.ts';
 import type { Daemon, DaemonUnavailable } from './runner-client.ts';
 import { PROTOCOL_VERSION, type Turn, type Use, type Waiting } from './runner-protocol.ts';
@@ -104,6 +105,21 @@ export const makeRunClient = (
       Effect.gen(function* () {
         yield* daemon.send({ type: 'end-runs', protocol: PROTOCOL_VERSION });
         while ((yield* daemon.receive).type !== 'recorded');
+      }),
+    ),
+
+    /** Has the AVD of this worktree's lease deleted, whose emulator is gone. */
+    discardAvd: persist((daemon) =>
+      Effect.gen(function* () {
+        yield* daemon.send({ type: 'discard-avd', protocol: PROTOCOL_VERSION });
+        while (true) {
+          const reply = yield* daemon.receive;
+          if (reply.type === 'recorded') return;
+          if (reply.type === 'unleased') return yield* new TargetUnleased();
+          if (reply.type === 'avd-refused') {
+            return yield* new AvdUnavailable({ reason: reply.reason });
+          }
+        }
       }),
     ),
 

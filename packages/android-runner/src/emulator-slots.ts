@@ -1,18 +1,16 @@
 // The lock directory every launcher of this user shares. Worktrees from before the daemon allocate from it on their
 // own, so the daemon claims its capacity here too: a slot file names the live process that holds it.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { Data, Effect } from 'effect';
+import { lockFile } from './file-lock.ts';
 import { identify, readText } from './host-processes.ts';
 
 const runtimeDir = `/run/user/${userInfo().uid}`;
 
 /** Found from the user, not from XDG_RUNTIME_DIR: the daemon has no environment and serves every shell. */
 export const LOCK_ROOT = `${existsSync(runtimeDir) ? runtimeDir : '/tmp'}/selectrica-android-ports`;
-
-export class SlotsBusy extends Data.TaggedError('SlotsBusy') {}
 
 export class SlotNotWritten extends Data.TaggedError('SlotNotWritten')<{
   readonly file: string;
@@ -21,25 +19,13 @@ export class SlotNotWritten extends Data.TaggedError('SlotNotWritten')<{
 
 const slotFile = (slot: number) => join(LOCK_ROOT, `slot-${slot}`);
 
-/** Runs `use` while no other launcher can claim a slot. The kernel frees the lock if this process dies. */
+/** Runs `use` while no other launcher can claim a slot. */
 export const withSlotsLocked = <A, E, R>(use: Effect.Effect<A, E, R>) =>
-  Effect.acquireUseRelease(
-    Effect.callback<ReturnType<typeof spawn>, SlotsBusy>((resume) => {
-      mkdirSync(LOCK_ROOT, { recursive: true });
-      const holder = spawn(
-        'flock',
-        ['-w', '5', join(LOCK_ROOT, '.slots'), 'sh', '-c', 'echo; read -r _'],
-        { stdio: ['pipe', 'pipe', 'ignore'] },
-      );
-      holder.stdin.on('error', () => {});
-      holder.stdout.once('data', () => resume(Effect.succeed(holder)));
-      holder.once('error', () => resume(Effect.fail(new SlotsBusy())));
-      holder.once('exit', () => resume(Effect.fail(new SlotsBusy())));
-      return Effect.sync(() => holder.kill());
-    }),
-    () => use,
-    (holder) => Effect.sync(() => holder.stdin?.end()),
-  );
+  Effect.gen(function* () {
+    mkdirSync(LOCK_ROOT, { recursive: true });
+    yield* lockFile(join(LOCK_ROOT, '.slots'), { waitMs: 5_000 });
+    return yield* use;
+  }).pipe(Effect.scoped);
 
 /** The live process that holds a slot. Any live process counts, as it does for an older launcher. */
 export const slotHolder = (slot: number) => identify(Number(readText(slotFile(slot))));

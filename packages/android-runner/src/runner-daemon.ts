@@ -103,6 +103,30 @@ const makeHandler = (
           case 'booting':
             yield* confirm(yield* scheduler.booting(opening, message));
             break;
+          case 'prepare-avd':
+            if (!(yield* scheduler.prepareAvd(opening, message, lines.send))) yield* confirm(false);
+            break;
+          case 'baseline-built': {
+            const { drawnWith } = message;
+            const known = yield* scheduler.baselineBuilt(opening, drawnWith, lines.send);
+            if (!known) yield* confirm(false);
+            break;
+          }
+          case 'baseline-failed':
+            yield* confirm(yield* scheduler.baselineFailed(opening, message.reason));
+            break;
+          case 'discard-avd':
+            yield* scheduler.discardAvd(opening).pipe(
+              Effect.flatMap((leased) =>
+                leased
+                  ? confirm(true)
+                  : lines.send({ type: 'unleased', protocol: PROTOCOL_VERSION }),
+              ),
+              Effect.catchTag('AvdUnavailable', ({ reason }) =>
+                lines.send({ type: 'avd-refused', protocol: PROTOCOL_VERSION, reason }),
+              ),
+            );
+            break;
           case 'ready': {
             // A loop asks for a turn with each journey, at its own time. Any other run boots an emulator to use it now.
             const run = [...running.values()].find(
@@ -110,7 +134,9 @@ const makeHandler = (
                 runId === opening.runId && command !== 'start' && command !== 'loop',
             );
             if (run) yield* scheduler.runs.expect(run);
-            yield* confirm(yield* scheduler.ready(opening));
+            const known = yield* scheduler.ready(opening, message);
+            if (!known) yield* confirm(false);
+            else yield* lines.send({ type: 'recorded', protocol: PROTOCOL_VERSION, ...known });
             break;
           }
           case 'use': {

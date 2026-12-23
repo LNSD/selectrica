@@ -1,61 +1,22 @@
 # shellcheck shell=bash
 # The launcher assigns and reads the variables these two warnings name.
 # shellcheck disable=SC2154,SC2034
-# The clean baseline AVD and the fresh copies made from it. Sourced by `_android-target` in the
+# Boots and looks at the AVDs that the android-runner-daemon places. Sourced by `_android-target` in the
 # justfile, which owns the ports, the slot and the emulator process.
 #
-# The baseline is one settled AVD with a saved boot snapshot, kept per user and per renderer:
+# The daemon keeps the clean baselines and decides what a boot starts from: packages/android-runner/src/lease-avds.ts.
+# This file does what takes the SDK or the guest: it creates an AVD, prepares one for a baseline, and tells
+# whether a guest is ready.
 #
-#   ~/.cache/selectrica/avd-baseline/<renderer>/        selectrica.avd, selectrica.ini, fingerprint,
-#                                                       and renderer, what the emulator said it drew with
-#   ~/.cache/selectrica/avd-baseline/<renderer>.new/    a baseline being published
-#   ~/.cache/selectrica/avd-baseline/<renderer>.lock    exclusive to build it, shared to copy it
-#
-# <renderer> is software or host. It is $gpu_mode, which can go from host to software during a start.
-#
-# The launcher sets AVD_HOME, AVD_NAME, LOG_DIR, EMULATOR_FLAGS, BOOT_TIMEOUT, gpu_mode, image,
-# package, port and slot, and defines die, say, is_alive, ends_within, adb_until, launch_emulator,
-# screen_works, graphics_failure, clear_failed_boot and hold_slot.
+# The launcher sets AVD_HOME, AVD_NAME, LOG_DIR, EMULATOR_FLAGS, BOOT_TIMEOUT, gpu_mode, package, port, slot,
+# boots and baseline_limit, and defines die, say, ask, must_ask, is_alive, ends_within, adb_until,
+# launch_emulator, screen_works, graphics_failure, clear_failed_boot, use_software and hold_slot.
 
 # A snapshot does not load under another core count, so the AVD states it.
 AVD_CORES=4
-# Not default_boot: the emulator deletes that one when it exits with -no-snapshot-save.
-SNAPSHOT=selectrica_clean
 # Set in the guest just before the snapshot is saved. It lives only in memory, so a guest that
 # has it was restored from the snapshot, and one without it booted cold.
 SNAPSHOT_MARK=debug.selectrica.snapshot
-
-BASELINE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/selectrica/avd-baseline"
-
-# Sets BASELINE, the directory of the baseline for the current renderer.
-select_baseline() {
-  BASELINE="$BASELINE_ROOT/${gpu_mode:?}"
-  mkdir -p "$BASELINE_ROOT"
-}
-
-# Everything the snapshot depends on. A baseline with another fingerprint is stale.
-baseline_fingerprint() {
-  echo "layout=2"
-  # The SDK's store path changes with every change to the emulator or the image.
-  echo "sdk=$(readlink -f "$ANDROID_HOME")"
-  echo "emulator=$(grep -s '^Pkg.Revision' "$ANDROID_HOME/emulator/source.properties" || true)"
-  echo "image=$package $(grep -s '^Pkg.Revision' "$image/source.properties" || true)"
-  echo "cores=$AVD_CORES"
-  echo "snapshot=$SNAPSHOT"
-  echo "flags=${EMULATOR_FLAGS[*]}"
-  echo "renderer=$gpu_mode"
-  if [[ "$gpu_mode" == host ]]; then
-    # The GPU and the driver: Mesa's from the Android shell, NixOS's own, or one the caller chose.
-    echo "adapter=$(just _android-gpu detect)"
-    echo "driver=${ANDROID_GPU_DRIVERS:-} $(readlink -f /run/opengl-driver || true) ${__GLX_VENDOR_LIBRARY_NAME:-}"
-  fi
-  # The guest trusts the ADB key it booted with; a snapshot would refuse a newer one.
-  echo "adb-key=$({ sha256sum "$HOME/.android/adbkey.pub" 2>/dev/null || true; } | cut -d ' ' -f 1)"
-}
-
-baseline_is_current() {
-  [[ -f "$BASELINE/fingerprint" && "$(cat "$BASELINE/fingerprint")" == "$(baseline_fingerprint)" ]]
-}
 
 # Creates an AVD that has never booted.
 create_avd() {
@@ -69,54 +30,19 @@ create_avd() {
   echo "hw.cpu.ncore=$AVD_CORES" >>"$config"
 }
 
-# The emulator processes that use this worktree's AVD, recorded in target.env or not.
-avd_users() {
-  local environ pid
-  # A shell that sourced target.env has the same variable, so the command line decides.
-  for environ in $(grep -lszFx "ANDROID_AVD_HOME=$AVD_HOME" /proc/[0-9]*/environ 2>/dev/null); do
-    pid=${environ#/proc/}
-    pid=${pid%/environ}
-    if { tr '\0' ' ' <"/proc/$pid/cmdline"; } 2>/dev/null | grep -qF -- "-avd $AVD_NAME "; then echo "$pid"; fi
-  done
-}
-
-# Deletes this worktree's AVD. Fails, and deletes nothing, while an emulator still uses it.
-discard_avd() {
-  local user
-  [[ -e "$AVD_HOME" ]] || return 0
-  for user in $(avd_users); do
-    if ! ends_within "$user" 5; then
-      echo "process $user still uses $AVD_HOME; the AVD is kept" >&2
-      return 1
-    fi
-  done
-  rm -rf "${AVD_HOME:?}"
-}
-
-# Copies the baseline into this worktree. The AVD keeps its name and its files keep their
-# timestamps, because the snapshot loads only when both match.
-copy_baseline() {
-  mkdir -p "$AVD_HOME"
-  cp -a --reflink=auto "$BASELINE/$AVD_NAME.avd" "$AVD_HOME/" || return 1
-  {
-    grep -v '^path=' "$BASELINE/$AVD_NAME.ini"
-    echo "path=$AVD_HOME/$AVD_NAME.avd"
-  } >"$AVD_HOME/$AVD_NAME.ini"
-}
-
-# Replaces this worktree's AVD with a copy of the baseline or, without a current baseline, with a
-# new AVD. Sets avd_source to baseline or new.
-place_fresh_avd() {
-  discard_avd || die "an emulator still uses this worktree's AVD" "stop that process, then start again"
-  avd_source=new
-  select_baseline
-  exec 7>"$BASELINE.lock"
-  if flock -s -w 60 7 && baseline_is_current; then
-    copy_baseline || die "could not copy the baseline to $AVD_HOME" "free disk space there, then start again"
-    avd_source=baseline
-  fi
-  exec 7>&-
-  if [[ "$avd_source" == new ]]; then create_avd; fi
+# Has the daemon place this worktree's AVD for boot $boots. Sets avd_place to build, restore, copy or new, and SNAPSHOT
+# to the name of the baseline's snapshot. avd_reason says why it is not restore, or how to rebuild the baseline when a
+# restore fails. Creates the AVD unless it is a copy.
+place_avd() {
+  local left=$((baseline_limit - SECONDS))
+  if ((left < 0)); then left=0; fi
+  ask avd "$boots" "$gpu_mode" "$left" "$AVD_CORES" "$package" "${EMULATOR_FLAGS[@]}" || die "the client of this start is gone"
+  read -r avd_place SNAPSHOT avd_reason <<<"$answer"
+  case "$avd_place" in
+  restore | copy) ;;
+  build | new) create_avd ;;
+  *) die "the daemon placed no AVD for this start" "run: just android-diagnostics" ;;
+  esac
 }
 
 # Says which step of the build failed, and fails.
@@ -125,11 +51,10 @@ build_failed() {
   return 1
 }
 
-# Boots a new AVD, saves its snapshot once it has settled and shuts it down cleanly.
+# Boots the new AVD, saves its snapshot once it has settled and shuts it down cleanly.
 # Sets built_renderer. Fails when anything goes wrong before the time $1.
 prepare_baseline_avd() {
   local limit=$1 serial="emulator-$port" ready_by installed reply
-  create_avd
   launch_emulator -no-snapshot-load
   echo "preparing the baseline on $serial (pid $pid)"
   # It gets as long as any other boot, or less when waiting for the lock used up the time.
@@ -138,10 +63,6 @@ prepare_baseline_avd() {
   wait_until_ready "$serial" "$pid" "$ready_by" 10 || return 1
   screen_works || return 1
   built_renderer=$(just _android-gpu read "$LOG_DIR/emulator.log")
-  if [[ "$built_renderer" != "$gpu_mode "* ]]; then
-    build_failed "the emulator was started with the renderer $gpu_mode and reports: $built_renderer"
-    return
-  fi
 
   installed=$(adb_until "$limit" 30 -s "$serial" shell pm list packages -3) ||
     { build_failed "could not list the installed apps"; return; }
@@ -170,73 +91,27 @@ prepare_baseline_avd() {
     build_failed "the emulator kept running after the guest was powered off"
     return
   fi
-  if [[ ! -s "$AVD_HOME/$AVD_NAME.avd/snapshots/$SNAPSHOT/ram.bin" ]]; then
-    build_failed "the saved snapshot was gone once the emulator had exited"
-    return
-  fi
 }
 
-# Moves the prepared AVD to its place. The last step is a rename, so nobody sees half a baseline.
-publish_baseline() {
-  local staging="${BASELINE:?}.new" avd="${AVD_HOME:?}/${AVD_NAME:?}.avd"
-  rm -rf "${staging:?}"
-  mkdir -p "$staging" || return 1
-  # A lock file left by the emulator that prepared it must not lock the copies.
-  find "$avd" -maxdepth 1 -type f -name '*.lock' -delete || return 1
-  mv "$avd" "$AVD_HOME/$AVD_NAME.ini" "$staging/" || return 1
-  echo "$built_renderer" >"$staging/renderer" || return 1
-  baseline_fingerprint >"$staging/fingerprint" || return 1
-  # Reach the disk before the rename does, or a power loss could leave half a baseline in place.
-  find "$staging" -type f -exec sync {} + || return 1
-  rm -rf "${BASELINE:?}" || return 1
-  mv -T "$staging" "$BASELINE"
-}
-
-# Builds the baseline when it is missing or stale. Another worktree may be building it: this one
-# then waits and uses that result. Fails when there is no current baseline at the time $1, and sets
-# gpu_failure when the host's graphics are the reason.
-ensure_baseline() {
-  local limit=$1
-  gpu_failure=""
-  select_baseline
-  exec 7>"$BASELINE.lock"
-  if flock -s -n 7 && baseline_is_current; then
-    exec 7>&-
-    return 0
-  fi
-
-  if ! flock -x -n 7; then
-    say "waiting for another worktree that builds or copies the baseline"
-    # In short waits: bash acts on a signal only between two commands.
-    until flock -x -w 1 7; do
-      ((SECONDS < limit)) && continue
-      say "the baseline is still locked; this start goes on without it"
-      exec 7>&-
-      return 1
-    done
-  fi
-  if baseline_is_current; then
-    exec 7>&-
-    return 0
-  fi
-
-  say "building the baseline in $BASELINE: it is missing, or the SDK, the GPU or the launch settings changed"
-  discard_avd || die "an emulator still uses this worktree's AVD" "stop that process, then start again"
-  # Without 7>&- the emulator, or an ADB server started here, would inherit the lock and keep it.
-  if prepare_baseline_avd "$limit" 7>&- && publish_baseline; then
+# Prepares the baseline that the daemon asked for and hands it over. Goes on in software when the host's graphics
+# made it fail. Without a baseline the daemon places a new AVD next, so this never fails the start.
+build_baseline() {
+  local gpu_failure=""
+  say "building the baseline for the renderer $gpu_mode: $avd_reason"
+  if prepare_baseline_avd "$baseline_limit"; then
     mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-baseline.log"
-    say "the baseline is built ($(du -sh "$BASELINE" | cut -f 1))"
-    exec 7>&-
-    return 0
+    if ask baseline-built "$built_renderer" && [[ "$answer" == ok ]]; then
+      say "the baseline is built"
+      return
+    fi
+  else
+    gpu_failure=$(graphics_failure)
+    clear_failed_boot
+    mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-baseline.log"
+    must_ask baseline-failed "${gpu_failure:-read $LOG_DIR/emulator-baseline.log}"
   fi
-
-  gpu_failure=$(graphics_failure)
-  clear_failed_boot
-  mv "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-baseline.log"
-  rm -rf "${BASELINE:?}.new"
   say "the baseline could not be built; the next start tries again (read $LOG_DIR/emulator-baseline.log)"
-  exec 7>&-
-  return 1
+  if [[ -n "$gpu_failure" ]]; then use_software "$gpu_failure"; fi
 }
 
 # Prints what the guest still lacks, or "ready snapshot" or "ready cold" once it can take an
@@ -299,26 +174,14 @@ wait_until_ready() {
   return 1
 }
 
-# Marks the baseline stale when an emulator restored from it reports another adapter or driver
-# version than the one that built it. The fingerprint is taken before a boot, so it can miss that.
-check_restored_renderer() {
-  local restored
-  restored=$(just _android-gpu read "$LOG_DIR/emulator.log")
-  if [[ "$restored" != "$(cat "$BASELINE/renderer")" ]]; then
-    say "the baseline was built with another renderer ($(cat "$BASELINE/renderer")); the next start rebuilds it"
-    rm -f "${BASELINE:?}/fingerprint"
-  fi
-}
-
-# Says in one line why boot attempt $1 was a cold one.
+# Says in one line why this boot was a cold one.
 cold_boot_reason() {
-  local from_log
-  if [[ "$avd_source" == new ]]; then
-    echo "there is no baseline to copy"
-  elif [[ "$1" == 2 ]]; then
-    echo "the first boot failed, read $LOG_DIR/emulator-first.log"
+  local from_log why=$avd_reason
+  if [[ "$avd_place" != restore ]]; then
+    if [[ "$boots" == 2 ]]; then why+="; the log of the first boot is $LOG_DIR/emulator-first.log"; fi
+    echo "$why"
   else
     from_log=$(grep -iE 'snapshot|cold boot' "$LOG_DIR/emulator.log" | tail -n 1 | sed 's/^[A-Z_]* *| *//' || true)
-    echo "${from_log:-the snapshot did not load}; to rebuild the baseline, delete $BASELINE"
+    echo "${from_log:-the snapshot did not load}; $avd_reason"
   fi
 }

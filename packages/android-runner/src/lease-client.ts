@@ -6,7 +6,9 @@ import {
   type Booting,
   type Holder,
   PROTOCOL_VERSION,
+  type PrepareAvd,
   type Queued,
+  type Ready,
 } from './runner-protocol.ts';
 
 export class WaitLimitReached extends Data.TaggedError('WaitLimitReached')<{
@@ -17,12 +19,15 @@ export class WorktreeOccupied extends Data.TaggedError('WorktreeOccupied')<{
   readonly pid?: number;
 }> {}
 class LeaseLost extends Data.TaggedError('LeaseLost') {}
+export class AvdRefused extends Data.TaggedError('AvdRefused')<{ readonly reason: string }> {}
 
 export type LeaseFailure =
   WaitLimitReached | WorktreeOccupied | LeaseLost | DaemonKeepsDying | DaemonUnavailable;
 
 type Wanted = Omit<Acquire, 'type' | 'protocol' | 'waitedMs'>;
 type BootReport = Omit<Booting, 'type' | 'protocol'>;
+type AvdWanted = Omit<PrepareAvd, 'type' | 'protocol'>;
+type ReadyReport = Omit<Ready, 'type' | 'protocol'>;
 
 /**
  * One start's side of its lease. Each step is asked until the daemon answers it. When the daemon dies in between,
@@ -42,6 +47,16 @@ export const makeLeaseClient = (
     send({ type: 'acquire', protocol: PROTOCOL_VERSION, waitedMs, ...ask });
   const sendBooting = ({ send }: Daemon, report: BootReport) =>
     send({ type: 'booting', protocol: PROTOCOL_VERSION, ...report });
+
+  /** Waits until the daemon has recorded something. Returns what it adds for the user. */
+  const recorded = ({ receive }: Daemon) =>
+    Effect.gen(function* () {
+      while (true) {
+        const reply = yield* receive;
+        if (reply.type === 'recorded') return reply.note;
+        if (reply.type === 'avd-refused') return yield* new AvdRefused({ reason: reply.reason });
+      }
+    });
 
   const { connected, persist } = keepConnected(first, reconnect, onRetry, (next) =>
     Effect.gen(function* () {
@@ -100,12 +115,55 @@ export const makeLeaseClient = (
         }),
       ),
 
-    ready: persist((current) =>
+    /** Has the daemon place the AVD for the next boot. */
+    prepareAvd: (wanted: AvdWanted, onWaiting: Effect.Effect<void>) =>
       Effect.gen(function* () {
-        yield* current.send({ type: 'ready', protocol: PROTOCOL_VERSION });
-        yield* current.receive;
+        const since = yield* Clock.currentTimeMillis;
+        return yield* persist((current) =>
+          Effect.gen(function* () {
+            const waited = (yield* Clock.currentTimeMillis) - since;
+            yield* current.send({
+              type: 'prepare-avd',
+              protocol: PROTOCOL_VERSION,
+              ...wanted,
+              waitMs: Math.max(0, wanted.waitMs - waited),
+            });
+            while (true) {
+              const reply = yield* current.receive;
+              if (reply.type === 'avd') return reply;
+              if (reply.type === 'avd-waiting') yield* onWaiting;
+              if (reply.type === 'avd-refused') {
+                return yield* new AvdRefused({ reason: reply.reason });
+              }
+            }
+          }),
+        );
       }),
-    ),
+
+    baselineBuilt: (drawnWith: string) =>
+      persist((current) =>
+        Effect.andThen(
+          current.send({ type: 'baseline-built', protocol: PROTOCOL_VERSION, drawnWith }),
+          recorded(current),
+        ),
+      ),
+
+    baselineFailed: (reason: string) =>
+      persist((current) =>
+        Effect.andThen(
+          current.send({ type: 'baseline-failed', protocol: PROTOCOL_VERSION, reason }),
+          recorded(current),
+        ),
+      ),
+
+    /** The emulator has booted. Returns what the user should know about it. */
+    ready: (report: ReadyReport) =>
+      persist((current) =>
+        Effect.andThen(
+          current.send({ type: 'ready', protocol: PROTOCOL_VERSION, ...report }),
+          recorded(current),
+        ),
+      ),
 
     /** The connection to report the end of the request on. */
     current: connected,

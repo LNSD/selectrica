@@ -1,10 +1,12 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename } from 'node:path';
 import { Schema } from 'effect';
 
 /** Where the launcher keeps a worktree's emulator data, and how an emulator is traced to its worktree. */
 const AVD_SUFFIX = '/.android-target/avd';
+/** The name every worktree's AVD has. The launcher in the justfile starts it by the same one. */
+export const AVD_NAME = 'selectrica';
 const TICKS_PER_SECOND = 100;
 
 /** One process. The start time tells it from a later process that was given the same PID. */
@@ -84,11 +86,29 @@ export function worktreeOf(pid: number): string | undefined {
   return avd?.endsWith(AVD_SUFFIX) ? avd.slice(0, -AVD_SUFFIX.length) : undefined;
 }
 
+/** Every live process that was given this worktree's AVD to run, an emulator that is just starting included. */
+export const avdUsers = (worktree: string) =>
+  processes().flatMap((entry): ProcessId[] => {
+    // A shell that sourced target.env has the same variable, so the command line decides.
+    if (!readText(`/proc/${entry}/cmdline`).includes(`-avd\0${AVD_NAME}\0`)) return [];
+    const id = identify(Number(entry));
+    return id && worktreeOf(id.pid) === worktree ? [id] : [];
+  });
+
+/** Whether the process works in exactly this directory. */
+export function worksIn({ pid }: ProcessId, directory: string) {
+  try {
+    return readlinkSync(`/proc/${pid}/cwd`) === directory;
+  } catch {
+    return false;
+  }
+}
+
 /** Every live Selectrica emulator of this user, whoever started it. */
 export function emulatorProcesses(): EmulatorProcess[] {
   return processes().flatMap((entry): EmulatorProcess[] => {
     const args = readText(`/proc/${entry}/cmdline`).split('\0');
-    if (!basename(args[0]).startsWith('qemu-system') || !args.includes('selectrica')) return [];
+    if (!basename(args[0]).startsWith('qemu-system') || !args.includes(AVD_NAME)) return [];
     const id = identify(Number(entry));
     if (!id) return [];
     const port = args.includes('-port') ? args[args.indexOf('-port') + 1] : undefined;
