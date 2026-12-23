@@ -66,18 +66,17 @@ the diagnostics detail and its copied text, so the person who runs the server ca
 ### Settings and updates
 
 After first connection keep Settings available, even after forgetting a server. Show the server,
-reported version or its absence and last failure in diagnostics. About identifies the installed release,
-running update or original build, and selectrica's independence from Multica. Use declared capabilities
-for feature availability. A version alone never blocks a server.
+reported version or its absence and last failure in diagnostics. About identifies the installed release
+and selectrica's independence from Multica. Use declared capabilities for feature availability. A version
+alone never blocks a server.
 
 Confirm sign-out. Clear local account data, keeping the server. Forgetting also clears the server.
 A replacement takes effect only after successful sign-in. Cancel or failure leaves the old workspace
 usable. Try to revoke a pasted token on all three exits. If unconfirmed, finish locally and explain
 how to revoke it elsewhere.
 
-Ship compatible updates without reinstalling. When a new build is necessary, link to the release page.
-Keep the session, workspace, copies and unfinished address or email across restarts and both upgrade
-paths. Never save a sign-in code.
+Every new version is a new build, installed over the old one. Keep the session, workspace, copies and
+unfinished address or email across restarts and that upgrade. Never save a sign-in code.
 
 ### Speed and size
 
@@ -90,6 +89,10 @@ with a stated reason.
 
 This release is read-only. Manual and foreground refresh cover the check-in, so leave live connections,
 live indicators, editing agents and managing multiple active servers for later.
+
+Over-the-air updates and release automation wait for a later release: updating without a reinstall, the
+notice that a new build is needed, publishing from a version tag and uploading to the store. Until then
+builds are made and published by hand.
 
 Accessibility is out of scope for 0.0.1: screen-reader support, reduced motion, the phone's contrast
 setting and support for text sizes beyond the default wait for a later release.
@@ -106,18 +109,10 @@ setting and support for text sizes beyond the default wait for a later release.
 - **Use one hand.** Complete setup, read statuses and refresh in light and dark. Follow system appearance.
   Preserve contrast, full labels and 48-point targets. Use shared controls, Inter, open-licence
   icons, neutral surfaces and sparse selectrica red (`#f43c29`) accents. Colour alone never carries meaning.
-- **Upgrade.** Test both upgrade paths over an existing installation, including an interrupted sign-in.
-  Verify the retained state and the notice for an incompatible build.
+- **Upgrade.** Install a new build over an existing installation, including an interrupted sign-in.
+  Verify the retained state.
 - **Stay fast and light.** Make a change that slows the cold launch past its budget, or grows the
   JavaScript past its budget, and run the launch profile and the bundle size check. Each fails its command.
-- **Release.** Rehearse a revision without publishing. Publish updates only from stable semantic-version
-  tags on main. Upload the first build automatically to internal testing only. Stop dependent steps on
-  check, version or upload failure. Report the revision, tag, delivery outcomes and recovery step.
-  Resume a partial publication without duplicating any delivery.
-
-## Open Questions
-
-Should every subsequent release upload a store build, or only releases requiring a new install?
 
 ## References
 
