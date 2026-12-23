@@ -106,7 +106,8 @@ If none fire, the change is internal — the edited module's tests are enough.
 ## Record evidence
 
 To hand a check to another role or worktree, export it with `just evidence export` and attach the files it writes to
-the issue. The receiver runs `just evidence review` before relying on any record.
+the issue. The receiver runs `just evidence review` before relying on any record. On a new head,
+`just evidence compare` says which records still hold and what to run for the others.
 [references/evidence.md](references/evidence.md) has the format, an example and the limits.
 
 ## Mutation testing

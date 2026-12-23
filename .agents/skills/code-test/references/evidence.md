@@ -5,7 +5,7 @@ outlives the worktree: the files are flat and hold no machine path, so they trav
 `scripts/evidence.ts` is the format's definition; this page says how to use it.
 
 A record without problems is only a candidate. The review never compares its revision with yours: whether the
-evidence still covers a later revision is a separate decision.
+evidence still covers a later revision is what [Compare](#compare-with-a-later-revision) decides.
 
 ## Export
 
@@ -111,6 +111,46 @@ When another test or file failed in the same run, an error outside the tests can
 alone for a clean record.
 
 The digests catch a lost, swapped or edited file. They do not prove who ran the check: the issue comment does.
+
+## Compare with a later revision
+
+Before repeating checks on a new head, ask which of them the change can affect:
+
+```bash
+nix develop -c just evidence compare <directory> [<candidate>] [--recheck <criterion>=<reason>]...
+```
+
+The candidate is `HEAD` unless you name another commit, and the worktree must be clean. For each record it compares the
+files of the revision the check ran at with the candidate's, so what a rebase brought in counts too. It prints `keep` or
+`recheck` with every reason, the changed files behind it and the command that repeats the check, and writes the same to
+`comparison-<candidate>.json` in the directory. It exits 0 when every record is kept, 1 when one needs a recheck and 2
+when it refuses the input. It changes no record.
+
+A record is kept only when none of these holds:
+
+| Reason | When |
+|---|---|
+| `not-reusable` | The review finds a problem: the result is not `passed`, a field or a revision is missing, the tree was dirty |
+| `unknown-candidate` | The candidate is not in this checkout |
+| `scenario-changed` | The scenario file differs or is gone |
+| `dependency-changed` | A declared dependency, or a file under one, differs |
+| `import-changed` | The scenario, a dependency or a setup file reaches a changed file through imports or other quoted paths, at either revision |
+| `uncertain-dependency` | A changed file is not TypeScript and no code names it; an import cannot be followed, such as one under an unknown alias; or, on a device, a changed file of the app is not reached from the declared dependencies |
+| `shared-input-changed` | The packages, the configuration, the toolchain, the `justfile`, a setup file or the runner changed |
+| `reviewer-request` | You gave `--recheck` |
+
+- **Use `--recheck` for what Git cannot show**: the acceptance wording changed since the check, a review raised a credible
+  concern about the criterion, or the issue asks for the check on every revision. A record holds the criterion's ID, not
+  its wording, so nothing else notices.
+- **Any change to the app's code rechecks every device record.** A device scenario imports no screen, so nothing shows
+  that its record declares all the ones it goes through. Its dependencies only make the reason more precise. A change to
+  tests or documents alone keeps it.
+- **A change to the tests is listed apart**, with the tests that changed or import a changed helper, and the mutation run.
+  Name the production files they are about with `--also`: a change to tests alone selects none.
+- **`keep` is not an approval.** Tier 0, the device tiers, reviews and QA stay due on the candidate. A recheck runs at the
+  record's own level: an `L3` record is rechecked on a device, by its scenario alone when it has an ID.
+
+A recheck gets a new record beside the old one. When the owner of a kept record agrees, carry it forward.
 
 ## Carry forward
 

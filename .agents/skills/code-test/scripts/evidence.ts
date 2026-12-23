@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Exports, reviews and carries verification evidence. The format is in ../references/evidence.md.
+// Exports, reviews, compares and carries verification evidence. The format is in ../references/evidence.md.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -15,9 +15,10 @@ import {
 import { homedir, hostname, userInfo } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { LoopSummary } from '@selectrica/android-runner/summary';
 import { Result, Schema } from 'effect';
+import { compareEvidence, printComparison } from './evidence-compare.ts';
 
 const VERSION = 1;
 const RECORDS = 'evidence.json';
@@ -590,6 +591,49 @@ const print = ({ criterion, record, problems }: Reviewed) => {
   for (const problem of problems) console.log(`  - ${problem.replaceAll('\n', '\n    ')}`);
 };
 
+// --- Compare --------------------------------------------------------------------------------
+
+/** Returns whether every record is kept. Writes the decisions beside the records and leaves the records alone. */
+const compareRecords = (args: ReadonlyArray<string>): boolean => {
+  const { values, positionals } = (() => {
+    try {
+      return parseArgs({
+        args: [...args],
+        allowPositionals: true,
+        options: { recheck: { type: 'string', multiple: true } },
+      });
+    } catch (error) {
+      return refuse(`${(error as Error).message}\n${USAGE}`);
+    }
+  })();
+  const [directory, name = 'HEAD', ...rest] = positionals;
+  if (directory === undefined || rest.length > 0) return refuse(USAGE);
+  if (git('status', '--porcelain') !== '')
+    refuse('the worktree has uncommitted changes, which no revision holds; commit them first');
+  const found = gitObject(`${name}^{commit}`);
+  // A full revision can be right and only not fetched; any other name is a mistake.
+  const candidate = found ?? (/^[0-9a-f]{40}$/.test(name) ? name : refuse(`${name} is no commit`));
+
+  const reviewed = reviewEvidence(directory);
+  const requests = (values.recheck ?? []).map((request) => {
+    const [, criterion, reason] = /^([^=]+)=\s*(\S.*)$/s.exec(request) ?? [];
+    if (criterion === undefined) return refuse(`--recheck takes <criterion>=<reason>`);
+    if (!reviewed.some((one) => one.criterion === criterion)) refuse(`no record of ${criterion}`);
+    return [criterion, reason] as const;
+  });
+  const comparison = compareEvidence(reviewed, candidate, found !== undefined, requests);
+  const file = `comparison-${candidate.slice(0, 12)}.json`;
+  writeJson(join(directory, file), comparison);
+  try {
+    refusePrivate(directory, [file]);
+  } catch (error) {
+    rmSync(join(directory, file));
+    throw error;
+  }
+  printComparison(comparison);
+  return comparison.decisions.every(({ decision }) => decision === 'keep');
+};
+
 // --- Carry ----------------------------------------------------------------------------------
 
 const carryEvidence = (directory: string, criterion: string, step: Record<string, string>) => {
@@ -625,6 +669,7 @@ const carryEvidence = (directory: string, criterion: string, step: Record<string
 
 const USAGE = `usage: just evidence export <entries.json> <new directory>
        just evidence review <directory>
+       just evidence compare <directory> [<candidate>] [--recheck <criterion>=<reason>]...
        just evidence carry <directory> <criterion> <full revision> <owner> <reason>`;
 
 const show = (directory: string) => {
@@ -633,7 +678,7 @@ const show = (directory: string) => {
   return reviewed.every(({ problems }) => problems.length === 0);
 };
 
-/** Returns the exit code: 0, 1 when a reviewed record is not reusable, or 2 for a wrong command. */
+/** Returns the exit code: 0, 1 when a reviewed record is not reusable, or is to be rechecked, or 2 for a wrong command. */
 const main = ([command, ...args]: ReadonlyArray<string>): number => {
   if (command === 'export' && args.length === 2) {
     exportEvidence(args[0], args[1]);
@@ -642,6 +687,7 @@ const main = ([command, ...args]: ReadonlyArray<string>): number => {
     return 0;
   }
   if (command === 'review' && args.length === 1) return show(args[0]) ? 0 : 1;
+  if (command === 'compare') return compareRecords(args) ? 0 : 1;
   if (command === 'carry' && args.length === 5) {
     carryEvidence(args[0], args[1], { revision: args[2], owner: args[3], reason: args[4] });
     show(args[0]);

@@ -261,7 +261,7 @@ _record-source RESULTS TARGET="host":
     fi
     printf '{"revision":"%s","dirty":%s,"target":"%s","environment":%s}\n' "$revision" "$dirty" "{{TARGET}}" "$environment" >"{{RESULTS}}.source"
 
-# Export verification evidence from the runners' summaries, review it or carry it forward (no arguments: usage)
+# Export, review, compare with another revision or carry forward verification evidence (no arguments: usage)
 [group: 'test']
 [positional-arguments]
 evidence *ARGS:

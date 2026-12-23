@@ -106,7 +106,7 @@ Check tiers: every change gets tier 0, and a device change adds tier 1 or tier 2
 | Tier | What | When |
 |---|---|---|
 | 0 | `/code-format`, `/code-check` and the tests above | Every push, locally. Hand off without waiting for CI |
-| 1 | `/android-loop` on one build, checking only what the diff touches. Evidence for unchanged files stands, cited with the head it was taken at | Every return after the first device pass |
+| 1 | `/android-loop` on one build, checking only what the diff touches. Evidence that `just evidence compare` keeps stands, cited with the head it was taken at (`/code-test`) | Every return after the first device pass |
 | 2 | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
 
 Tiers 1 and 2 use `just android-self-hosted` as the functional device journey: it reads every state from the
