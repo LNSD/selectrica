@@ -1,0 +1,181 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, cleanup, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
+import { type ComponentRef, createRef, type ReactNode } from 'react';
+import { DeviceEventEmitter, StyleSheet, View } from 'react-native';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { appClientLayer, json } from '../../src/client/test-transport';
+import { ClientServicesContext } from '../../src/runtime/provider';
+import { renderApp } from './render-app';
+import { remembered, signedIn, testAccount } from './signed-in';
+
+// The test renderer lays nothing out, so each test supplies what the phone would measure: where the error line is on
+// the page, how much of the page the number pad leaves, and how far the page is scrolled. The real height of the pad is
+// a device check.
+
+type HostView = ComponentRef<typeof View>;
+
+/** Every server has no workspace, and refuses every code. */
+const services = appClientLayer((request) =>
+  new URL(request.url).pathname === '/api/workspaces'
+    ? json(200, [])
+    : json(400, { error: 'invalid code' }),
+);
+const withRefusals = ({ children }: { readonly children: ReactNode }) => (
+  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
+);
+
+const open = (initialUrl: string) => renderApp({ initialUrl, wrapper: withRefusals });
+const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
+
+const openSignIn = async () => {
+  await remembered();
+  await open('/sign-in');
+};
+
+const openChangeServer = async () => {
+  await signedIn();
+  await open('/');
+  await press('Change server');
+  await press('Multica Cloud, multica.ai');
+  await screen.findByText('Sign in to https://api.multica.ai');
+};
+
+const codeField = 'Code from the email';
+const refused = 'This code is wrong or has expired.';
+const notACode = "That isn't a 6-digit code.";
+
+/** The scrolling page around the code field. */
+const page = () => {
+  let view: ReturnType<typeof screen.getByLabelText> | null = screen.getByLabelText(codeField);
+  while (view !== null && String(view.type) !== 'RCTScrollView') view = view.parent;
+  if (view === null) throw new Error('The code field is on no scrolling page.');
+  return view;
+};
+
+/** Leaves `height` of the page showing, as the number pad does when it opens or closes. */
+const showHeight = (height: number) =>
+  fireEvent(page(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height } } });
+
+const scrollPageTo = (y: number) =>
+  fireEvent(page(), 'scroll', { nativeEvent: { contentOffset: { x: 0, y } } });
+
+/** Puts what a page measures at 320 to 340. Views share their methods, reached here through a view of the test's own. */
+const placeLine = async () => {
+  const ref = createRef<HostView>();
+  await render(<View ref={ref} />);
+  let methods: object | null = ref.current;
+  while (methods !== null && !Object.hasOwn(methods, 'measureLayout'))
+    methods = Object.getPrototypeOf(methods);
+  if (methods === null) throw new Error('No measureLayout to replace.');
+  await cleanup();
+  vi.spyOn(methods as HostView, 'measureLayout').mockImplementation((_page, answer) =>
+    answer(0, 320, 300, 20),
+  );
+};
+
+/** Records where the page is told to scroll to, each time. */
+const recordScrolls = async () => {
+  const { default: commands } = await vi.importActual<{
+    default: { scrollTo: (view: unknown, x: number, y: number, animated: boolean) => void };
+  }>('react-native/Libraries/Components/ScrollView/ScrollViewCommands');
+  const scrollTo = vi.spyOn(commands, 'scrollTo').mockImplementation(() => {});
+  return () => scrollTo.mock.calls.map(([, , y]) => y);
+};
+
+let scrolls: () => readonly number[];
+
+beforeEach(async () => {
+  await placeLine();
+  scrolls = await recordScrolls();
+});
+
+afterEach(async () => {
+  await cleanup();
+  vi.restoreAllMocks();
+  await AsyncStorage.clear();
+});
+
+describe.each([
+  { name: 'The first sign-in', openPage: openSignIn },
+  { name: 'The sign-in to another server', openPage: openChangeServer },
+])('$name, with the number pad open', ({ openPage }) => {
+  const openCodeEntry = async () => {
+    await openPage();
+    await userEvent.type(await screen.findByLabelText('Email'), testAccount.email);
+    await press('I already have a code');
+    return screen.findByLabelText(codeField);
+  };
+
+  // 300 of the page shows and the line ends at 340, with 8 of space under it.
+  const lineAbovePad = 48;
+
+  test('scrolls to the line about a refused code', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await showHeight(300);
+
+    //* When
+    await userEvent.type(field, '418302', { submitEditing: true });
+
+    //* Then
+    expect(await screen.findByText(refused)).toBeOnTheScreen();
+    expect(scrolls()).toEqual([lineAbovePad]);
+  });
+
+  test('scrolls to the line about a rejected paste', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await showHeight(300);
+
+    //* When
+    await userEvent.paste(field, 'hello');
+
+    //* Then
+    expect(await screen.findByText(notACode)).toBeOnTheScreen();
+    expect(scrolls()).toEqual([lineAbovePad]);
+  });
+
+  test('scrolls to the line when the pad opens again over it', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await showHeight(600);
+    await userEvent.paste(field, 'hello');
+    expect(await screen.findByText(notACode)).toBeOnTheScreen();
+    expect(scrolls()).toEqual([]);
+
+    //* When
+    await showHeight(300);
+
+    //* Then
+    expect(scrolls()).toEqual([lineAbovePad]);
+  });
+
+  test('stays where it is when the line is already in view', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await showHeight(300);
+    await scrollPageTo(100);
+
+    //* When
+    await userEvent.paste(field, 'hello');
+
+    //* Then
+    expect(await screen.findByText(notACode)).toBeOnTheScreen();
+    expect(scrolls()).toEqual([]);
+  });
+
+  test('ends above the pad', async () => {
+    //* Given
+    await openCodeEntry();
+    const bottomSpace = () => StyleSheet.flatten(page().parent?.props.style).paddingBottom;
+    const closed = bottomSpace();
+
+    //* When
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+
+    //* Then
+    expect(bottomSpace()).toBe(closed + 300);
+  });
+});

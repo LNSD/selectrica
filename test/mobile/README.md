@@ -21,6 +21,9 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Change of server](change-server.test.tsx): choosing another server while one is in use, over a stub transport that
   tells the two apart: what the phone holds for the old one before and after the choice, Back, a failed or cancelled
   check, a refused sign-in, a restart, the switch, and the server in use chosen again.
+- [Number pad](number-pad.test.tsx): the first sign-in and the sign-in to another server with the number pad open:
+  the page ending above it and scrolling to the line about a refused code or a rejected paste. The test supplies the
+  measurements, so the real height of the pad is a device check.
 - [Inbox fixture](inbox.test.tsx): a test-only route showing a stub service, a press and a `vi.mock`.
 - [Server check](server-check.test.tsx): the development proof screen over a stub transport: loading, content,
   each failure kind in place of loading, failure beside content, refreshing, the stated wait of a 429, leaving
