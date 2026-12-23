@@ -221,6 +221,7 @@ Use the relevant skill before running covered operations:
 | Run a journey on the Android target | `/android-test` |
 | Time or trace the Android cold launch | `/android-profile` |
 | Check a change on Android in one command, or replay a result | `/android-loop` |
+| Measure delivery time, tokens, repeated checks and defects per merge | `/delivery-report` |
 | Commit message help | `/commit` |
 
 Only run direct `pnpm`, `just`, or tool-specific commands when no skill covers the operation, or when the skill explicitly instructs you to run that command.
