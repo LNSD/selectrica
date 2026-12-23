@@ -132,7 +132,7 @@ describe('the record of a server check', () => {
     }),
   );
 
-  it.effect('says the server was unreachable when nothing answers', () =>
+  it.effect('says the server was unreachable, with no status, when nothing answers', () =>
     Effect.gen(function* () {
       //* When
       const { entries } = yield* recordOf(transportFailure);
@@ -140,7 +140,11 @@ describe('the record of a server check', () => {
       //* Then
       expect(entries).toMatchObject([
         { _tag: 'ServerCheck', step: 'reach', end: 'unreachable' },
-        { name: 'check server address', end: 'unreachable' },
+        {
+          name: 'check server address',
+          end: 'unreachable',
+          tries: [{ end: 'unreachable', status: Option.none() }],
+        },
       ]);
     }),
   );
