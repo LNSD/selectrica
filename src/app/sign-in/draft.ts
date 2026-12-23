@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Effect, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { type Draft, Session } from '../../services/session';
 
@@ -20,15 +20,21 @@ const keepEmail = appRuntime.fn((email: string) =>
 
 /**
  * The email kept on the phone until sign-in succeeds (adr-014 decision 16): hands what an earlier run kept to
- * `restore`, once, and returns how to keep a typed email.
+ * `restore`, once and only while nothing was typed, and returns how to keep a typed email. Clearing the field is
+ * typing too, so a read that ends late never puts back what the person removed.
  */
 export const useEmailDraft = (restore: (kept: Draft) => void) => {
   const kept = useAtomValue(keptDraft);
-  const [restored, setRestored] = useState(false);
+  const keep = useAtomSet(keepEmail);
+  // A ref, not state: an edit counts at once, even when the read has ended and its effect has yet to run.
+  const settled = useRef(false);
   useEffect(() => {
-    if (restored || !AsyncResult.isSuccess(kept)) return;
-    setRestored(true);
+    if (settled.current || !AsyncResult.isSuccess(kept)) return;
+    settled.current = true;
     if (Option.isSome(kept.value)) restore(kept.value.value);
-  }, [kept, restored, restore]);
-  return useAtomSet(keepEmail);
+  }, [kept, restore]);
+  return (email: string) => {
+    settled.current = true;
+    keep(email);
+  };
 };

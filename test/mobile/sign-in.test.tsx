@@ -355,6 +355,35 @@ describe('signing in with an emailed code', () => {
     expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDisabled();
     expect(stub.sent).toEqual([]);
   });
+
+  test.each([
+    { edit: 'typed', cleared: false, shown: 'new@example.test' },
+    { edit: 'typed and cleared', cleared: true, shown: '' },
+  ])('keeps an email $edit before a slow kept one is read', async ({ cleared, shown }) => {
+    await remembered();
+    const kept = record({ email: testAccount.email, requestedAt: Date.now() });
+    const reading = Deferred.makeUnsafe<string | null>();
+    const getItem = AsyncStorage.getItem;
+    const read = vi.fn<typeof getItem>((key) =>
+      key === 'environment/e0/sign-in/draft'
+        ? Effect.runPromise(Deferred.await(reading))
+        : getItem(key),
+    );
+    AsyncStorage.getItem = read;
+    onTestFinished(() => {
+      AsyncStorage.getItem = getItem;
+    });
+    await open('/sign-in');
+    await type('Email', 'new@example.test');
+    if (cleared) await userEvent.clear(screen.getByLabelText('Email'));
+    expect(read).toHaveBeenCalledWith('environment/e0/sign-in/draft');
+
+    await act(() => Effect.runPromise(Deferred.succeed(reading, kept)));
+    await pause(1_000);
+
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue(shown);
+    expect(screen.queryByLabelText('Code from the email')).not.toBeOnTheScreen();
+  });
 });
 
 describe('signing in with a pasted token', () => {
@@ -610,6 +639,97 @@ describe('a token check that ends after choosing another server', () => {
     expect(routes()).toEqual(before);
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
     expect([...secureStore.values()]).not.toContain('mul_pasted0123');
+
+    // A completion held back while its form was covered would show only once the person returns to it.
+    await act(async () => navigation.goBack());
+    await act(async () => navigation.goBack());
+    expect(routes()).toEqual(before?.slice(0, 1));
+  });
+});
+
+describe('a sign-in that ends after the person left it', () => {
+  const routes = () => navigation.getRootState()?.routes.map((route) => route.key);
+
+  /** Sends a pasted token whose check stays held. */
+  const submitToken = async () => {
+    const checking = held();
+    stub.answers.set('GET /api/me', checking.answer);
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    expect(sentTo('GET', '/api/me')).toHaveLength(1);
+    return async () => {
+      await checking.give(json(200, testAccount));
+      await pause(1_000);
+      expect([...secureStore.values()]).toContain('mul_pasted0123');
+    };
+  };
+
+  /** Sends an emailed code whose check stays held. */
+  const submitCode = async () => {
+    const checking = held();
+    stub.answers.set('POST /auth/verify-code', checking.answer);
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type('Code from the email', '123456');
+    await press('Sign in');
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+    return async () => {
+      await checking.give(json(200, session));
+      await pause(1_000);
+      expect([...secureStore.values()]).toContain(session.token);
+    };
+  };
+
+  test.each([
+    { method: 'a pasted token', submit: submitToken },
+    { method: 'an emailed code', submit: submitCode },
+  ])('leaves the screen opened after Back as it is, with $method', async ({ submit }) => {
+    // From home, as a start opens: it stays under the others and hands over to the workspace once signed in.
+    await open('/');
+    await press('Multica Cloud, multica.ai');
+    const finish = await submit();
+    await act(async () => navigation.goBack());
+    await act(async () => navigation.navigate('About'));
+    const before = routes();
+
+    await finish();
+
+    expect(routes()).toEqual(before);
+    expect(navigation.getCurrentRoute()?.name).toBe('About');
+
+    await act(async () => navigation.goBack());
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+  });
+
+  test('waits under a screen opened over it, and goes on when the person returns', async () => {
+    await remembered();
+    await open('/sign-in');
+    const finish = await submitToken();
+    await act(async () => navigation.navigate('About'));
+
+    await finish();
+    expect(navigation.getCurrentRoute()?.name).toBe('About');
+
+    await act(async () => navigation.goBack());
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Workspace']);
+  });
+
+  test('leaves the screen opened after dismissing the prompt as it is', async () => {
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    await open('/');
+    expect(await screen.findByText('Sign in again')).toBeOnTheScreen();
+    const finish = await submitToken();
+    await act(async () => navigation.goBack());
+    await act(async () => navigation.navigate('About'));
+    const before = routes();
+    stub.answers.set('GET /api/workspaces', () => json(200, []));
+
+    await finish();
+
+    expect(routes()).toEqual(before);
   });
 });
 
