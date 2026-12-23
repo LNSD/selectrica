@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Mutates only the production files changed between two commits, report-only: `just test-mutation-changed BASE [HEAD]`.
-// Every run mutates from scratch and writes to a directory of its own, so it neither reads nor replaces the full
-// run's report and incremental results in .expo/mutation/.
+// A run writes to a directory of its own, so it neither reads nor replaces the full run's report and incremental
+// results in .expo/mutation/. It reuses the last run's results only when nothing that can change them did, and
+// otherwise mutates from scratch: Stryker alone keeps a result after a change to a dependency, a setup file or the
+// configuration.
 // Exit status: 0 when mutants were tested, survivors or not; 1 when the run failed; 2 for a wrong invocation;
 // 3 when there was nothing to test, which says nothing about coverage.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseArgs, stripVTControlCharacters } from 'node:util';
 import config from '../../../../stryker.config.mjs';
 
 type Outcome = 'running' | 'tested' | 'no applicable targets' | 'no testable mutants' | 'failed';
@@ -36,6 +40,15 @@ interface FileResult {
   coveredBy: { logic: string[]; mobile: string[] };
 }
 
+// The last tested run's report, kept for the next run in this worktree.
+interface Kept {
+  // The digest of everything that can change a result.
+  inputs: string;
+  // When the oldest result in the report was obtained.
+  since: string;
+  report: MutationReport;
+}
+
 // The contract of run.json.
 interface Run {
   outcome: Outcome;
@@ -47,6 +60,9 @@ interface Run {
   durationMs?: number;
   selected: { path: string; reason: string }[];
   excluded: { path: string; reason: string }[];
+  // How many mutants kept an earlier result and how many ran. `since` dates the oldest result kept; `fresh` says why
+  // none was.
+  reuse?: { reused: number; executed: number } & ({ since: string } | { fresh: string });
   results?: Record<string, FileResult>;
   report?: string;
   error?: string;
@@ -110,12 +126,79 @@ const summarize = (report: MutationReport, paths: string[]) => {
   return { results, survivors };
 };
 
-const usage = 'usage: just test-mutation-changed BASE [HEAD] [--also FILE]... [--concurrency N]';
+// A digest of what can change a result: every tracked file Stryker copies, the installed packages, and the runtime.
+// The worktree is clean, so the head's tree is what is on disk.
+const digestInputs = (): string => {
+  const ignored: string[] = config.ignorePatterns ?? [];
+  const files = git('ls-tree', '-r', '-z', 'HEAD')
+    .split('\0')
+    .filter((entry) => {
+      const path = entry.slice(entry.indexOf('\t') + 1);
+      return !ignored.some((name) => path === name || path.startsWith(`${name}/`));
+    });
+  const environment = Object.entries(process.env)
+    .filter(([name]) => /^(EXPO_|NODE_|LC_|LANG$|TZ$|CI$)/.test(name))
+    .sort();
+  const runtime = [process.version, process.platform, process.arch, environment];
+  return createHash('sha256')
+    .update(JSON.stringify([files, runtime]))
+    .update(readFileSync('node_modules/.pnpm/lock.yaml'))
+    .digest('hex');
+};
+
+// The results a run may start from, or why it starts from none.
+const readKept = (file: string, inputs: string): Kept | string => {
+  if (!existsSync(file)) return 'no earlier results in this worktree';
+  let kept: Partial<Kept> | null;
+  try {
+    kept = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return 'the earlier results are unreadable';
+  }
+  if (kept?.inputs !== inputs) return 'the code, tests, configuration or environment changed';
+  return kept as Kept;
+};
+
+// The part of a kept report this run may reuse: the selected files, so its own report holds no other, without the
+// mutants that timed out or failed to run, which may have been the host's doing.
+const reusable = (report: MutationReport): MutationReport => ({
+  ...report,
+  files: Object.fromEntries(
+    Object.entries(report.files)
+      .filter(([path]) => run.selected.some((file) => file.path === path))
+      .map(([path, file]) => [
+        path,
+        {
+          ...file,
+          mutants: file.mutants.filter(({ status }) => /^(Killed|Survived)$/.test(status)),
+        },
+      ]),
+  ),
+});
+
+// Replaces the results the next run starts from. Renamed into place, so a run cut short leaves the earlier ones.
+const keep = (file: string, kept: Kept) => {
+  writeFileSync(`${output}/kept.json`, JSON.stringify(kept));
+  renameSync(`${output}/kept.json`, file);
+};
+
+// How many of the report's mutants ran: those with a verdict that was not reused.
+const countExecuted = (report: MutationReport, reused: number) =>
+  Object.values(report.files)
+    .flatMap((file) => file.mutants)
+    .filter(({ status }) => status !== 'Ignored' && status !== 'NoCoverage').length - reused;
+
+const usage =
+  'usage: just test-mutation-changed BASE [HEAD] [--also FILE]... [--concurrency N] [--fresh]';
 const { values, positionals } = (() => {
   try {
     return parseArgs({
       allowPositionals: true,
-      options: { also: { type: 'string', multiple: true }, concurrency: { type: 'string' } },
+      options: {
+        also: { type: 'string', multiple: true },
+        concurrency: { type: 'string' },
+        fresh: { type: 'boolean' },
+      },
     });
   } catch (error) {
     return refuse(`${(error as Error).message}\n${usage}`);
@@ -189,12 +272,16 @@ console.log(`Changes from ${mergeBase} to ${head}`);
 for (const { path, reason } of run.selected) console.log(`  mutate  ${path} (${reason})`);
 for (const { path, reason } of run.excluded) console.log(`  skip    ${path} (${reason})`);
 
-// Runs Stryker on the selected files and reads its report.
-const mutate = (): MutationReport => {
+// Runs Stryker on the selected files, starting from the kept results when given. Returns its report and how many
+// results it reused.
+const mutate = async (kept: Kept | undefined) => {
+  const incrementalFile = `${output}/incremental.json`;
+  if (kept !== undefined) writeFileSync(incrementalFile, JSON.stringify(reusable(kept.report)));
   const settings = {
     ...config,
     mutate: run.selected.map((file) => file.path),
-    incremental: false,
+    incremental: kept !== undefined,
+    incrementalFile,
     tempDirName: `${output}/tmp`,
     jsonReporter: { fileName: `${output}/report.json` },
     htmlReporter: { fileName: `${output}/report.html` },
@@ -202,10 +289,24 @@ const mutate = (): MutationReport => {
   };
   writeFileSync(`${output}/stryker.config.json`, `${JSON.stringify(settings, null, 2)}\n`);
   // Started as the full run is: the screen tests do not load without the environment `pnpm exec` sets.
-  execFileSync('pnpm', ['exec', 'stryker', 'run', `${output}/stryker.config.json`], {
-    stdio: 'inherit',
+  const stryker = spawn('pnpm', ['exec', 'stryker', 'run', `${output}/stryker.config.json`], {
+    stdio: ['inherit', 'pipe', 'inherit'],
   });
-  return JSON.parse(readFileSync(`${output}/report.json`, 'utf8'));
+  const ended = once(stryker, 'exit');
+  let log = '';
+  for await (const chunk of stryker.stdout.setEncoding('utf8')) {
+    process.stdout.write(chunk);
+    log += chunk;
+  }
+  const [status, signal] = await ended;
+  if (status !== 0) throw new Error(`Stryker ended with ${status ?? signal}`);
+
+  const report: MutationReport = JSON.parse(readFileSync(`${output}/report.json`, 'utf8'));
+  // Only Stryker's log says how many results it kept.
+  const count = /(\d+) of \d+ mutant result\(s\) are reused/.exec(stripVTControlCharacters(log));
+  if (kept !== undefined && count === null)
+    throw new Error('Stryker did not say how many results it reused');
+  return { report, reused: Number(count?.[1] ?? 0) };
 };
 
 if (run.selected.length === 0) {
@@ -215,7 +316,19 @@ if (run.selected.length === 0) {
   save('running');
   let report: MutationReport | undefined;
   try {
-    report = mutate();
+    const inputs = digestInputs();
+    const keptFile = '.expo/mutation/changed/kept.json';
+    const kept = values.fresh ? 'asked for with --fresh' : readKept(keptFile, inputs);
+    const reusing = typeof kept !== 'string';
+    console.log(reusing ? `Reusing results since ${kept.since}` : `Running every mutant: ${kept}`);
+    const result = await mutate(reusing ? kept : undefined);
+    const { reused } = result;
+    const executed = countExecuted(result.report, reused);
+    run.reuse = { reused, executed, ...(reusing ? { since: kept.since } : { fresh: kept }) };
+    const since = reusing ? kept.since : run.started;
+    keep(keptFile, { inputs, since, report: result.report });
+    // Last, so a run that failed at any step above is never summed up as tested.
+    report = result.report;
   } catch (error) {
     run.error = error instanceof Error ? error.message : String(error);
     console.error(run.error);
@@ -238,6 +351,7 @@ if (run.selected.length === 0) {
     const tested = Object.values(results).some(({ mutants }) =>
       Object.keys(mutants).some((status) => status !== 'Ignored'),
     );
+    console.log(`${run.reuse?.reused} results reused, ${run.reuse?.executed} mutants run`);
     if (tested) finish('tested', 0);
     else finish('no testable mutants', 3);
   }

@@ -124,7 +124,7 @@ the merge base of the two commits and `<head>` (default `HEAD`), against both Vi
 just test-mutation-changed origin/main
 ```
 
-The head must be checked out with no uncommitted changes. Every mutant runs afresh, and the results go to
+The head must be checked out with no uncommitted changes. The results go to
 `.expo/mutation/changed/<merge-base>..<head>/`, so the full run's report and incremental results stay as they are.
 Do not pass `--mutate` to `just test-mutation`: that replaces the full report with a partial one.
 
@@ -142,13 +142,35 @@ skipped. On a busy host, limit the workers with `--concurrency <n>`.
 
 A `run.json` that still says `running` is from a run that is not over or was cut short, and is no evidence.
 
+#### Reused results
+
+A run keeps the results of the last tested run in the same worktree, whatever its range, when every tracked file
+outside `docs/`, the installed packages, the Node version and the environment variables that reach the tests
+(`EXPO_*`, `NODE_*`, `CI`, time zone and locale) are the same. So a rerun, a reworded commit or one more `--also`
+file runs only the mutants without a result. The tests themselves always run once first, and a timed-out mutant
+always runs again. Any other change, and missing or unreadable results, mean that every mutant runs.
+
+The run says which it did, and `reuse` in `run.json` records it: `reused` and `executed` count mutants, `since` dates
+the oldest result kept, and `fresh` gives the reason when none was. To run every mutant anyway, pass `--fresh`; do so
+before relying on a survivor or a kill that surprises you.
+
+Limits:
+
+- One changed line in any test, source or configuration file discards everything. Stryker's own reuse is finer, but it
+  keeps a result after a change to a dependency, a shared test helper or a setup file.
+- It does not see a package edited by hand under `node_modules/`, a file Git ignores, or the date. Use `--fresh` then.
+- The results stay in the worktree, in `.expo/mutation/changed/kept.json`. Do not copy that file to another worktree:
+  run there instead. Run one mutation command at a time in a worktree.
+
+#### Selecting more files
+
 The selection does not follow imports. Widen it when a change can alter how unchanged files are tested:
 
 - **A changed or deleted module that others import**, or a weakened test: name each affected production file with
   `--also src/<file>`.
 - **A test-only change** meant to kill survivors: name the file under test with `--also`.
 - **Shared inputs**, such as `package.json`, the lockfile, `vitest.config.ts`, a `test/*.setup.ts` file or a helper
-  many tests use: name the production files most exposed to it with `--also`. Only `just test-mutation --force`
+  many tests use: name the production files most exposed to it with `--also`. Only `just test-mutation`
   covers every file, and it outlasts CI's 30 minutes, so say which files you left out instead of starting it for a
   routine change.
 
@@ -166,12 +188,15 @@ must rerun, and when a device is justified.
 
 ### The full run
 
-`just test-mutation` is incremental: it reuses the results of mutants whose code and tests did not change, from
-`.expo/mutation/incremental.json`. `just test-mutation --force` runs every mutant.
+`just test-mutation` runs every mutant. `just test-mutation --incremental` starts from
+`.expo/mutation/incremental.json`, which an interrupted `--incremental` run also leaves behind. It keeps results that a
+changed dependency, helper or setup file may have made wrong, so use it only to resume a run on unchanged code, and add
+`--force` to run every mutant while writing that file.
 
 The JSON report at `.expo/mutation/report.json` is the contract; `.expo/mutation/report.html` is for people.
 To list its survivors, in the files given or in every file without arguments, run
-`just test-mutation-survivors src/<file> ...`.
+`just test-mutation-survivors src/<file> ...`. It fails when a file is not in the report or has changed since; no output
+and exit 0 means no survivors in that file, as of the tests the report was made with.
 
 ## Controlling the connection, the clock and a restart
 

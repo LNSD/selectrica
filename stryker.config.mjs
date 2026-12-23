@@ -18,7 +18,9 @@ export default {
   ignorePatterns: ['.claude', 'docs', 'android', '.expo'],
   // Static mutants (module-level code such as StyleSheet.create) would rerun every test per mutant.
   ignoreStatic: true,
-  incremental: true,
+  // Off: Stryker keeps a result after a change to a dependency, a setup file or the configuration.
+  // `--incremental` turns it on for one run, such as to resume an interrupted one.
+  incremental: false,
   incrementalFile: '.expo/mutation/incremental.json',
   tempDirName: '.expo/mutation/tmp',
   // Survivors are listed by `just test-mutation-survivors`; the log keeps only the score table.
