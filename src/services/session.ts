@@ -60,7 +60,8 @@ const draftKey = 'sign-in/draft';
 const connectedKey = 'first-connection';
 
 /**
- * What the screens show of the session on the active server:
+ * What the screens show of the session on the active server. A view may be read after a change of server, so
+ * `environment` says which server its account belongs to:
  * - `none`: no server is remembered yet;
  * - `signed-out`: nothing is signed in; `account` is the account whose copy stays readable after a refusal;
  * - `signed-in`: a sign-in is saved; `unreadable` when the protected store could not be read, which keeps it.
@@ -69,12 +70,14 @@ export type SessionView =
   | { readonly status: 'none' }
   | {
       readonly status: 'signed-out';
+      readonly environment: EnvironmentKey;
       readonly url: string;
       readonly account: Option.Option<AccountRecord>;
       readonly connected: boolean;
     }
   | {
       readonly status: 'signed-in';
+      readonly environment: EnvironmentKey;
       readonly url: string;
       readonly account: AccountRecord;
       readonly unreadable: boolean;
@@ -127,8 +130,9 @@ interface Loaded {
 }
 
 /** What a server shows from the moment a sign-out starts: nothing of the account. */
-const signedOutOf = (url: string): SessionView => ({
+const signedOutOf = (environment: EnvironmentKey, url: string): SessionView => ({
   status: 'signed-out',
+  environment,
   url,
   account: Option.none(),
   connected: true,
@@ -235,10 +239,10 @@ export const layer = Layer.effectContext(
     const refreshView = Effect.gen(function* () {
       const active = yield* activeServer;
       if (Option.isNone(active)) return yield* SubscriptionRef.set(view, { status: 'none' });
-      const { key, url } = active.value;
-      if (yield* isSigningOut(key).pipe(Effect.orElseSucceed(() => false)))
-        return yield* SubscriptionRef.set(view, signedOutOf(url));
-      const account = yield* accountOf(key)
+      const { key: environment, url } = active.value;
+      if (yield* isSigningOut(environment).pipe(Effect.orElseSucceed(() => false)))
+        return yield* SubscriptionRef.set(view, signedOutOf(environment, url));
+      const account = yield* accountOf(environment)
         .get(accountKey)
         .pipe(Effect.orElseSucceed(() => Option.none<AccountRecord>()));
       const connected = Option.getOrElse(
@@ -251,11 +255,18 @@ export const layer = Layer.effectContext(
         if (Option.isSome(account))
           return yield* SubscriptionRef.set(view, {
             status: 'signed-in',
+            environment,
             url,
             account: account.value,
             unreadable: true,
           });
-        return yield* SubscriptionRef.set(view, { status: 'signed-out', url, account, connected });
+        return yield* SubscriptionRef.set(view, {
+          status: 'signed-out',
+          environment,
+          url,
+          account,
+          connected,
+        });
       }
       const signIn = Option.map(read.success, ({ signIn }) => signIn);
       if (
@@ -265,11 +276,18 @@ export const layer = Layer.effectContext(
       )
         return yield* SubscriptionRef.set(view, {
           status: 'signed-in',
+          environment,
           url,
           account: account.value,
           unreadable: false,
         });
-      return yield* SubscriptionRef.set(view, { status: 'signed-out', url, account, connected });
+      return yield* SubscriptionRef.set(view, {
+        status: 'signed-out',
+        environment,
+        url,
+        account,
+        connected,
+      });
     });
 
     const forget = Ref.set(loaded, Option.none());
@@ -466,7 +484,7 @@ export const layer = Layer.effectContext(
             if (Option.isNone(owner)) return 'not-needed' as const;
             // The marker first, so a restart finishes the job; then hidden at once from every screen.
             yield* markerOf(environment).set(signOutKey, { account: owner.value });
-            yield* SubscriptionRef.set(view, signedOutOf(server.url));
+            yield* SubscriptionRef.set(view, signedOutOf(environment, server.url));
             const withdrawal = yield* finishSignOut(active.value);
             yield* forget;
             yield* refreshView;

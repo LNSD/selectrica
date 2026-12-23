@@ -12,14 +12,13 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import type { AccountId } from '../client/account';
 import type { Failure } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
 import { type AccountOwner, Environments } from './environment/environments';
-import { Session } from './session';
+import { Session, type SessionView } from './session';
 import { makeSharedLoads } from './shared-loads';
 
 /** A workspace as the phone keeps it: its server-issued ID, and the name and slug that tell it apart. */
@@ -98,6 +97,14 @@ export interface Owner extends AccountOwner {
   readonly generation: number;
   readonly signedIn: boolean;
 }
+
+/** The account a session view shows, on the view's own server; none when it shows no account. */
+const ownerOf = (session: SessionView): Option.Option<AccountOwner> => {
+  if (session.status === 'none') return Option.none();
+  const { environment } = session;
+  const account = session.status === 'signed-in' ? Option.some(session.account) : session.account;
+  return Option.map(account, ({ id }) => ({ environment, account: id }));
+};
 
 /** An owner's identity: its server, account and generation, whether or not its sign-in can send requests. */
 const ownerKey = ({ environment, account, generation }: Owner) =>
@@ -345,30 +352,16 @@ export const layer = Layer.effect(
       session.view.pipe(
         Stream.runForEach((session) =>
           Effect.gen(function* () {
-            const active = yield* environments.active;
-            const account =
-              session.status === 'signed-in'
-                ? Option.some(session.account.id)
-                : session.status === 'signed-out'
-                  ? Option.map(session.account, ({ id }) => id)
-                  : Option.none<AccountId>();
+            const owner = ownerOf(session);
             const shown = yield* SubscriptionRef.get(view);
             const previous = shown.status === 'ready' ? Option.some(shown.owner) : Option.none();
-            const next: Option.Option<Owner> =
-              Option.isSome(active) && Option.isSome(account)
-                ? Option.map(
-                    yield* environments.generation({
-                      environment: active.value.key,
-                      account: account.value,
-                    }),
-                    (generation) => ({
-                      environment: active.value.key,
-                      account: account.value,
-                      generation,
-                      signedIn: session.status === 'signed-in',
-                    }),
-                  )
-                : Option.none();
+            const next: Option.Option<Owner> = Option.isSome(owner)
+              ? Option.map(yield* environments.generation(owner.value), (generation) => ({
+                  ...owner.value,
+                  generation,
+                  signedIn: session.status === 'signed-in',
+                }))
+              : Option.none();
             const changed = !sameOwner(previous, next);
             // Hidden before the next owner's copy is read, which may take a while.
             if (changed && Option.isSome(previous))

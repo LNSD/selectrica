@@ -28,13 +28,20 @@ const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alic
 const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
 const workspace = (id: string) => ({ id, name: id, slug: id });
 
-/** Starts the app's session and workspace choice over the phone's stores, with the test server active. */
-const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>) =>
+/**
+ * Starts the app's session and workspace choice over the phone's stores, with the test server active. `session`, when
+ * given, stands in for the app's session layer.
+ */
+const start = (
+  answer: Answer,
+  signals?: Layer.Layer<DeviceSignals>,
+  session: typeof sessionLayer = sessionLayer,
+) =>
   Effect.gen(function* () {
     const client = appClientLayer(answer);
     const services = yield* Layer.build(
       choiceLayer.pipe(
-        Layer.provideMerge(sessionLayer),
+        Layer.provideMerge(session),
         Layer.provideMerge(Environments.layer),
         Layer.provideMerge(signals === undefined ? client : Layer.merge(client, signals)),
       ),
@@ -104,6 +111,51 @@ describe('the workspace choice', () => {
         expect(chosenIn(shown)).toEqual(Option.none());
         const keys = yield* (yield* KeyValueStore.KeyValueStore).keys;
         expect(keys.filter((key) => key.includes(alice.id))).toEqual([]);
+      }),
+    ),
+  );
+
+  it.live('never pairs an account with a server chosen after its session was shown', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const held = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        // The session, whose view of Alice signed in reaches the workspaces only once released.
+        const holding = Layer.effect(
+          Session,
+          Effect.map(Session, (session) => ({
+            ...session,
+            view: Stream.tap(session.view, (view) =>
+              view.status === 'signed-in' && view.account.id === alice.id
+                ? Effect.andThen(Deferred.succeed(held, undefined), Deferred.await(release))
+                : Effect.void,
+            ),
+          })),
+        ).pipe(Layer.provideMerge(sessionLayer));
+        const app = yield* start(() => Effect.never, undefined, holding);
+        const first = Option.getOrThrow(yield* app.environments.active).key;
+        // Every owner shown, until Bob's workspaces are.
+        const owners = yield* app.choice.view.pipe(
+          Stream.filter((view) => view.status === 'ready'),
+          Stream.map(({ owner }) => owner),
+          Stream.takeUntil(({ account }) => account === bob.id),
+          Stream.runCollect,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* signInHere(app.services, 'mul_alice', 'token', alice);
+        yield* Deferred.await(held);
+        const { key: second } = yield* app.environments.stage('https://other.test');
+        yield* app.environments.commit;
+        yield* signInHere(app.services, 'mul_bob', 'token', bob);
+
+        //* When
+        yield* Deferred.succeed(release, undefined);
+        const shown = yield* Fiber.join(owners);
+
+        //* Then
+        const pairs = new Set(shown.map(({ environment, account }) => `${environment}/${account}`));
+        expect([...pairs]).toEqual([`${first}/${alice.id}`, `${second}/${bob.id}`]);
       }),
     ),
   );
