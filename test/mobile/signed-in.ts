@@ -5,6 +5,13 @@ import { secureStore } from './secure-store.setup';
 /** A stored record, in the format the app writes (adr-014 decision 17). */
 const record = (value: unknown) => JSON.stringify({ version: 1, value });
 
+/** A phone that remembered the test server in setup and has not signed in. */
+export const remembered = () =>
+  AsyncStorage.setItem(
+    'environments',
+    record({ active: { key: 'e0', url: testServerUrl }, pending: null, retiring: [] }),
+  );
+
 export const testAccount = { id: 'account-1', name: 'Test Person', email: 'person@example.test' };
 
 /**

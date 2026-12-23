@@ -20,7 +20,7 @@ import { SecretFailure, SecretStore } from '../../src/services/environment/secre
 import { writeTo } from '../../src/trace/trace';
 import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
-import { signedIn, testAccount } from './signed-in';
+import { remembered, signedIn, testAccount } from './signed-in';
 
 // Every request the app sends reaches this stub, by method and path; each test sets its own answers. Only the
 // transport is replaced: the session, the stored sign-in and the screens run as they ship (adr-004 decision 27).
@@ -83,13 +83,6 @@ const refuseWrites = (refused: string) => {
 };
 
 const record = (value: unknown) => JSON.stringify({ version: 1, value });
-
-/** A phone that remembered the test server in setup and has not signed in. */
-const remembered = () =>
-  AsyncStorage.setItem(
-    'environments',
-    record({ active: { key: 'e0', url: testServerUrl }, pending: null, retiring: [] }),
-  );
 
 const open = (initialUrl: string) => renderApp({ initialUrl, wrapper: withStub });
 
