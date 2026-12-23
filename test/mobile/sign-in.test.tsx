@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
-import { Deferred, Effect } from 'effect';
+import { Clock, DateTime, Deferred, Duration, Effect, Layer } from 'effect';
+import { TestClock } from 'effect/testing';
 import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { timeOfDay } from '../../src/app/request-state/messages';
 import { resendWait } from '../../src/app/sign-in/email-code';
 import {
   type Answer,
@@ -170,7 +172,7 @@ describe('signing in with an emailed code', () => {
 
     const resend = await screen.findByRole('button', { name: 'Send a new code' });
     expect(resend).toBeDisabled();
-    await pause(resendWait);
+    await pause(Duration.toMillis(resendWait));
     await press('Send a new code');
 
     expect(sentTo('POST', '/auth/send-code')).toHaveLength(2);
@@ -328,6 +330,30 @@ describe('signing in with an emailed code', () => {
     expect(JSON.stringify([...secureStore])).not.toContain('987654');
   });
 
+  test('keeps the time of the Effect clock as when a code was asked for', async () => {
+    const askedAt = Date.parse('2026-01-01T09:00:00.000Z');
+    const clock = Layer.effect(
+      Clock.Clock,
+      Effect.tap(TestClock.make(), (testClock) => testClock.setTime(askedAt)),
+    );
+    await remembered();
+    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+    await renderApp({
+      initialUrl: '/sign-in',
+      wrapper: ({ children }) => (
+        <ClientServicesContext.Provider value={Layer.merge(services, clock)}>
+          {children}
+        </ClientServicesContext.Provider>
+      ),
+    });
+
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+
+    expect(await screen.findByLabelText('Code from the email')).toBeOnTheScreen();
+    expect(await keptDraft()).toEqual({ email: testAccount.email, requestedAt: askedAt });
+  });
+
   test('puts back an email typed before a restart, with no code asked for', async () => {
     await remembered();
     await AsyncStorage.setItem(
@@ -342,9 +368,10 @@ describe('signing in with an emailed code', () => {
 
   test('opens on the code step after a restart, with the kept email', async () => {
     await remembered();
+    const requestedAt = Date.now();
     await AsyncStorage.setItem(
       'environment/e0/sign-in/draft',
-      record({ email: testAccount.email, requestedAt: Date.now() }),
+      record({ email: testAccount.email, requestedAt }),
     );
 
     await open('/sign-in');
@@ -353,7 +380,47 @@ describe('signing in with an emailed code', () => {
       await screen.findByText(`Enter the code we sent to ${testAccount.email}.`),
     ).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDisabled();
+    const until = timeOfDay(DateTime.makeUnsafe(requestedAt + 60_000));
+    expect(screen.getByText(`You can ask for a new code at ${until}.`)).toBeOnTheScreen();
     expect(stub.sent).toEqual([]);
+  });
+
+  test('turns a new code on when the original wait ends, after a restart partway through', async () => {
+    await remembered();
+    await AsyncStorage.setItem(
+      'environment/e0/sign-in/draft',
+      record({ email: testAccount.email, requestedAt: Date.now() - 45_000 }),
+    );
+    await open('/sign-in');
+    expect(await screen.findByRole('button', { name: 'Send a new code' })).toBeDisabled();
+
+    await pause(14_000);
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDisabled();
+    expect(screen.getByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+
+    await pause(1_000);
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
+    expect(screen.queryByText(/^You can ask for a new code at/)).not.toBeOnTheScreen();
+  });
+
+  test('allows a new code after the clock moved back, and tells the wait when the server refuses it', async () => {
+    await remembered();
+    const requestedAt = Date.now() + 3_600_000;
+    await AsyncStorage.setItem(
+      'environment/e0/sign-in/draft',
+      record({ email: testAccount.email, requestedAt }),
+    );
+    stub.answers.set('POST /auth/send-code', () =>
+      json(429, { error: 'please wait before requesting another code' }),
+    );
+    await open('/sign-in');
+
+    await press('Send a new code');
+
+    const until = timeOfDay(DateTime.makeUnsafe(requestedAt + 60_000));
+    expect(
+      await screen.findByText(`Enter that code. You can ask for a new code at ${until}.`),
+    ).toBeOnTheScreen();
   });
 
   test.each([

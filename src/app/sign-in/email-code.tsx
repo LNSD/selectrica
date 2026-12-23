@@ -1,5 +1,5 @@
 import { useAtomSet } from '@effect/atom-react';
-import { Effect, Exit, Option, Schema } from 'effect';
+import { DateTime, Duration, Effect, Exit, Option, Schema } from 'effect';
 import { useEffect, useState } from 'react';
 import { sendCode, verifyCode } from '../../client/sign-in';
 import { Button } from '../../design/button';
@@ -36,7 +36,7 @@ import {
  * How long after a code is asked for a new one may be: the server refuses another within a minute and says no wait
  * (adr-014, "Server evidence"), so the app keeps this one.
  */
-export const resendWait = 60_000;
+export const resendWait = Duration.minutes(1);
 
 /** An email a code can be sent to or checked for: never empty, and trimmed by `emailIn`. The server judges the rest. */
 const EmailAddress = Schema.NonEmptyString.pipe(Schema.brand('EmailAddress'));
@@ -54,7 +54,7 @@ type Step =
 
 const askForCode = appRuntime.fn((email: EmailAddress) =>
   Effect.gen(function* () {
-    const requestedAt = Date.now();
+    const requestedAt = yield* DateTime.now;
     yield* sendCode(email);
     yield* (yield* Session).saveDraft({ email, requestedAt });
     return requestedAt;
@@ -74,14 +74,16 @@ const checkCode = appRuntime.fn(
 );
 
 /** When a new code may be asked for: none before any request. */
-const resendTime = (requestedAt: Option.Option<number>) =>
-  Option.map(requestedAt, (at) => at + resendWait);
+const resendTime = (requestedAt: Option.Option<DateTime.Utc>) =>
+  Option.map(requestedAt, DateTime.addDuration(resendWait));
 
 /** Whether a new code may be asked for now; a clock moved back before the request allows it. */
-const mayResend = (requestedAt: Option.Option<number>, now: number) =>
+const mayResend = (requestedAt: Option.Option<DateTime.Utc>, now: DateTime.Utc) =>
   Option.match(requestedAt, {
     onNone: () => true,
-    onSome: (at) => now < at || now >= at + resendWait,
+    onSome: (at) =>
+      DateTime.isLessThan(now, at) ||
+      DateTime.isGreaterThanOrEqualTo(now, DateTime.addDuration(at, resendWait)),
   });
 
 /**
@@ -108,10 +110,10 @@ export const EmailCodeMethod = ({
 
   const [step, setStep] = useState<Step>({ at: 'email' });
   const [typedEmail, setTypedEmail] = useState('');
-  const [requestedAt, setRequestedAt] = useState(Option.none<number>());
+  const [requestedAt, setRequestedAt] = useState(Option.none<DateTime.Utc>());
   const [problem, setProblem] = useState<FailureMessage | undefined>(undefined);
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(DateTime.nowUnsafe);
 
   // The kept email, and the code step when a code was asked for, as they were before a restart.
   const keep = useEmailDraft((kept) => {
@@ -126,7 +128,8 @@ export const EmailCodeMethod = ({
   useEffect(() => {
     const at = resendTime(requestedAt);
     if (step.at !== 'code' || mayResend(requestedAt, now) || Option.isNone(at)) return;
-    const timer = setTimeout(() => setNow(Date.now()), at.value - now);
+    const left = Duration.toMillis(DateTime.distance(now, at.value));
+    const timer = setTimeout(() => setNow(DateTime.nowUnsafe()), left);
     return () => clearTimeout(timer);
   }, [step.at, requestedAt, now]);
 
@@ -141,7 +144,7 @@ export const EmailCodeMethod = ({
     onBusy(true);
     const exit = await ask(email);
     onBusy(false);
-    setNow(Date.now());
+    setNow(DateTime.nowUnsafe());
     if (Exit.isSuccess(exit)) {
       setRequestedAt(Option.some(exit.value));
       setStep({ at: 'code', email, code: '' });
@@ -152,7 +155,7 @@ export const EmailCodeMethod = ({
     // A code sent moments ago can still be entered; the wait for a new one counts from the kept request.
     if (failure.value.kind === 'too-many-requests')
       setStep((current) => (current.at === 'code' ? current : { at: 'code', email, code: '' }));
-    setProblem(sendFailure(failure.value, Option.getOrUndefined(resendTime(requestedAt))));
+    setProblem(sendFailure(failure.value, resendTime(requestedAt)));
   };
 
   const signIn = async ({ email, code }: Extract<Step, { at: 'code' }>) => {

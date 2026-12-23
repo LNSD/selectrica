@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
   Context,
+  DateTime,
   Deferred,
   Effect,
   Exit,
@@ -1080,7 +1081,8 @@ describe('the sign-in draft', () => {
         const app = yield* start(server.answer);
         yield* app.environments.stage(testServerUrl);
         yield* app.environments.commit;
-        yield* app.session.saveDraft({ email: alice.email, requestedAt: 1000 });
+        const requestedAt = DateTime.makeUnsafe(1000);
+        yield* app.session.saveDraft({ email: alice.email, requestedAt });
 
         //* When
         const restarted = yield* start(server.answer);
@@ -1088,7 +1090,7 @@ describe('the sign-in draft', () => {
         yield* signInHere(restarted.services, 'session-one', 'session', alice);
 
         //* Then
-        expect(kept).toEqual(Option.some({ email: alice.email, requestedAt: 1000 }));
+        expect(kept).toEqual(Option.some({ email: alice.email, requestedAt }));
         expect(yield* restarted.session.draft).toEqual(Option.none());
       }),
     ),
