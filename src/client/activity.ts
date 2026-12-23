@@ -1,6 +1,7 @@
 import { Clock, DateTime, Duration, Effect, type Exit, Option, Ref } from 'effect';
 import type { Failure } from './failure';
 import type { LiveEndReason } from './live';
+import type { Problem, StepId } from './server-check';
 import type { NetworkType } from './signals';
 
 /**
@@ -51,19 +52,8 @@ export interface RequestEntry {
   readonly tries: ReadonlyArray<Try>;
 }
 
-export type CheckStep = 'reach' | 'secure' | 'identify';
-
-export type CheckEnd =
-  | 'passed'
-  | 'cancelled'
-  | 'timed-out'
-  | 'unreachable'
-  | 'downgrade'
-  | 'forbidden-http'
-  | 'moved'
-  | 'too-many-redirects'
-  | 'not-multica'
-  | 'not-ready';
+/** How a server check ended: passed, stopped by the person, or why it failed. */
+export type CheckEnd = 'passed' | 'cancelled' | Problem['reason'];
 
 /** One thing the client did or was told by the phone. `at` is when it started. */
 export type Entry =
@@ -72,7 +62,8 @@ export type Entry =
       readonly _tag: 'ServerCheck';
       readonly at: DateTime.Utc;
       readonly duration: Duration.Duration;
-      readonly step: CheckStep;
+      /** The step it ended at. */
+      readonly step: StepId;
       readonly end: CheckEnd;
     }
   | {

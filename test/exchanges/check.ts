@@ -5,6 +5,7 @@ import { type HttpClientRequest, UrlParams } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { Credential } from '../../src/client/credential';
 import type { ClientFailure } from '../../src/client/failure';
+import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { parameters } from '../../src/client/parameters';
 import type { ClientServices } from '../../src/client/services';
 import { clientLayer, fixedCredential } from '../../src/client/test-transport';
@@ -19,7 +20,7 @@ import {
   routes,
 } from './outcomes';
 
-type Call = Effect.Effect<unknown, ClientFailure, ClientServices>;
+type Call = Effect.Effect<unknown, ClientFailure, ClientServices | NoRedirectClient>;
 /** Each route's call; a route inside a workspace builds it from the workspace stored with the exchange. */
 export type RouteCalls = Readonly<Record<RouteId, Call | ((exchange: Exchange) => Call)>>;
 export type Release = { readonly tag: string; readonly sha: string };

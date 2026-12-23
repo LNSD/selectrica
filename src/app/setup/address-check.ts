@@ -1,12 +1,11 @@
 import { useAtomValue } from '@effect/atom-react';
-import { Data, Effect, Result, Stream } from 'effect';
-import { HttpClient } from 'effect/http';
+import { Data, Result } from 'effect';
 import { AsyncResult, Atom } from 'effect/reactivity';
 import { useEffect, useState } from 'react';
-import { NoRedirectClient } from '../../client/no-redirect';
+import { type ApiRoot, rootText } from '../../client/api-root';
+import { check, type Progress } from '../../client/server-check';
 import { appRuntime } from '../../runtime/runtime';
-import { type AddressProblem, type ApiRoot, parseAddress, rootText } from './address';
-import { check, type Progress } from './check';
+import { type AddressProblem, parseAddress } from './address';
 
 /** How long typing must pause before the address is checked (prd-007, "Connect and sign in"). */
 export const typingPause = 700;
@@ -32,16 +31,7 @@ class RootKey extends Data.Class<ApiRoot> {}
 class RunKey extends Data.Class<{ readonly root: RootKey; readonly attempt: number }> {}
 
 /** The check of one run; leaving it unread interrupts it. */
-const checkRun = Atom.family(({ root }: RunKey) =>
-  appRuntime.atom(
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const client = yield* NoRedirectClient;
-        return check(root).pipe(Stream.provideService(HttpClient.HttpClient, client));
-      }),
-    ),
-  ),
-);
+const checkRun = Atom.family(({ root }: RunKey) => appRuntime.atom(check(root)));
 
 /** What is read while no check runs. */
 const noRun = Atom.make(AsyncResult.initial<Progress>());
