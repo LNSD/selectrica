@@ -1,7 +1,7 @@
 import { DateTime, Option } from 'effect';
 import type { Capability } from '../../client/capabilities';
 import type { Failure } from '../../client/failure';
-import type { StopReason } from '../../client/live';
+import type { StopReason } from '../../client/live-end';
 
 // Every text the request states show, in one place so a later change can revise the wording at once (NFR-002).
 // Each failure message says what failed and the next step; one with no next step says that none applies (FR-014).

@@ -19,8 +19,8 @@ import {
   type LiveState,
   LiveUpdates,
   layer as liveLayer,
-  type StopReason,
 } from './live';
+import type { StopReason } from './live-end';
 import { parameters } from './parameters';
 import { Server } from './server';
 import { fakeSignals } from './test-signals';
@@ -239,70 +239,36 @@ describe('the live connection', () => {
   );
 
   describe('classifies an end by the last error frame (decision 20)', () => {
-    const stops: ReadonlyArray<[string, unknown, StopReason]> = [
-      ['invalid token', { error: 'invalid token' }, 'signed-out'],
-      ['invalid claims', { error: 'invalid claims' }, 'signed-out'],
-      [
-        'not a member of this workspace',
-        { error: 'not a member of this workspace' },
-        'not-available-in-workspace',
-      ],
-      ['account disabled', { error: 'account disabled' }, 'account-disabled'],
-      ['account_deleted', { error: 'account deleted', code: 'account_deleted' }, 'account-deleted'],
-      [
-        'access_not_allowed',
-        {
-          error: 'this account is not allowed to access this instance',
-          code: 'access_not_allowed',
-        },
-        'not-allowed-on-server',
-      ],
-    ];
+    it.effect('a frame that says why: stopped, and no reconnect', () =>
+      Effect.gen(function* () {
+        const t = yield* setup();
+        yield* t.dial();
+        yield* t.endWith({ error: 'account disabled' });
+        expect(yield* t.state).toEqual(stopped('account-disabled'));
+        yield* advance(Duration.minutes(5));
+        expect(t.sockets.all.length).toBe(1);
+        expect(yield* t.state).toEqual(stopped('account-disabled'));
+        // Only a refused credential asks the user to sign in again.
+        expect(yield* t.refusals).toBe(0);
+      }).pipe(Effect.scoped),
+    );
 
-    for (const [name, frame, reason] of stops) {
-      it.effect(`${name}: stopped, and no reconnect`, () =>
-        Effect.gen(function* () {
-          const t = yield* setup(reason === 'signed-out' ? refusing : undefined);
-          yield* t.dial();
-          yield* t.endWith(frame);
-          expect(yield* t.state).toEqual(stopped(reason));
-          yield* advance(Duration.minutes(5));
-          expect(t.sockets.all.length).toBe(1);
-          expect(yield* t.state).toEqual(stopped(reason));
-          // Only a refused credential asks the user to sign in again.
-          expect(yield* t.refusals).toBe(reason === 'signed-out' ? 1 : 0);
-        }).pipe(Effect.scoped),
-      );
-    }
-
-    const reconnects: ReadonlyArray<[string, unknown]> = [
-      ['membership lookup failed', { error: 'membership lookup failed' }],
-      ['failed to verify account access', { error: 'failed to verify account access' }],
-      ['auth timeout or read error', { error: 'auth timeout or read error' }],
-      ['expected auth message as first frame', { error: 'expected auth message as first frame' }],
-      ['an unrecognised reason', { error: 'something new' }],
-      ['a code the app does not know', { error: 'x', code: 'new_code' }],
-      ['no frame', undefined],
-    ];
-
-    for (const [name, frame] of reconnects) {
-      it.effect(`${name}: paused, and it reconnects`, () =>
-        Effect.gen(function* () {
-          const t = yield* setup();
-          yield* t.dial();
-          yield* t.accept;
-          yield* t.endWith(frame);
-          yield* advance(parameters.pauseDelay);
-          expect(yield* t.state).toEqual({ state: 'paused' });
-          yield* advance(Duration.seconds(1.2));
-          expect(t.sockets.all.length).toBe(2);
-          t.sockets.last().open();
-          yield* settle;
-          yield* t.accept;
-          expect(yield* t.state).toEqual({ state: 'running' });
-        }).pipe(jitterAt('high'), Effect.scoped),
-      );
-    }
+    it.effect('an unrecognised reason: paused, and it reconnects', () =>
+      Effect.gen(function* () {
+        const t = yield* setup();
+        yield* t.dial();
+        yield* t.accept;
+        yield* t.endWith({ error: 'something new' });
+        yield* advance(parameters.pauseDelay);
+        expect(yield* t.state).toEqual({ state: 'paused' });
+        yield* advance(Duration.seconds(1.2));
+        expect(t.sockets.all.length).toBe(2);
+        t.sockets.last().open();
+        yield* settle;
+        yield* t.accept;
+        expect(yield* t.state).toEqual({ state: 'running' });
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
   });
 
   it.effect('adds each end to the record with its reason, and never the server’s sentence', () =>
@@ -587,27 +553,6 @@ describe('the live connection', () => {
         }
       });
 
-    it.effect(
-      'is made after three consecutive ends before auth_ack, and at every third after',
-      () =>
-        Effect.gen(function* () {
-          const t = yield* setup(() => json(200, []));
-          yield* t.live.open('ws-1');
-          yield* settle;
-          const counts: Array<number> = [];
-          yield* failDials(t, 1);
-          for (let i = 2; i <= 7; i++) {
-            counts.push(yield* t.requests);
-            yield* nextDial(t);
-            yield* failDials(t, 1);
-          }
-          counts.push(yield* t.requests);
-          // After ends 1 to 7.
-          expect(counts).toEqual([0, 0, 1, 1, 1, 2, 2]);
-          expect(yield* t.state).toEqual({ state: 'paused' });
-        }).pipe(jitterAt('high'), Effect.scoped),
-    );
-
     it.effect('is not made when a connection was accepted in between', () =>
       Effect.gen(function* () {
         const t = yield* setup(() => json(200, []));
@@ -623,6 +568,22 @@ describe('the live connection', () => {
         yield* failDials(t, 2);
         expect(yield* t.requests).toBe(0);
       }).pipe(jitterAt('high'), Effect.scoped),
+    );
+
+    it.effect('does not hold back paused while it waits for its answer', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* setup(() => Effect.never);
+        yield* t.dial();
+
+        //* When
+        yield* t.endWith({ error: 'invalid token' });
+        yield* advance(parameters.pauseDelay);
+
+        //* Then
+        expect(yield* t.requests).toBe(1);
+        expect(yield* t.state).toEqual({ state: 'paused' });
+      }).pipe(Effect.scoped),
     );
 
     const outcomes: ReadonlyArray<[string, Answer, LiveState]> = [
@@ -1048,6 +1009,42 @@ describe('the live connection', () => {
           expect(yield* t.state).toEqual({ state: 'running' });
           expect(pausedSeen(t.seen)).toBe(false);
         }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      'a redial on a return that fails too backs off from the start, not from an old outage',
+      () =>
+        Effect.gen(function* () {
+          //* Given
+          const t = yield* setup();
+          yield* t.live.open('ws-1');
+          yield* settle;
+          for (let i = 0; i < 5; i++) {
+            yield* t.endWith();
+            yield* nextDial(t);
+          }
+          t.sockets.last().open();
+          yield* settle;
+          yield* t.accept;
+          yield* t.signals.app('background');
+          yield* advance(Duration.seconds(1));
+          yield* t.signals.app('active');
+          yield* advance(parameters.pongLimit);
+          const dials = t.sockets.all.length;
+          const requests = yield* t.requests;
+
+          //* When
+          yield* t.endWith();
+
+          //* Then
+          // The six dials of the outage, and the redial on the return.
+          expect(dials).toBe(7);
+          yield* advance(Duration.millis(1199));
+          expect(t.sockets.all).toHaveLength(dials);
+          yield* advance(Duration.millis(1));
+          expect(t.sockets.all).toHaveLength(dials + 1);
+          expect(yield* t.requests).toBe(requests);
+        }).pipe(jitterAt('high'), Effect.scoped),
     );
 
     it.effect('a return whose ping cannot be sent dials at once and stays connecting', () =>

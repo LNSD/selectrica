@@ -22,7 +22,18 @@ import { Socket } from 'effect/socket';
 import type { Activity, Entry } from './activity';
 import { CallRecord } from './call';
 import { Credential, RefusedCredential } from './credential';
-import { accessNotAllowedCode, accountDeletedCode, type Failure } from './failure';
+import {
+  afterEnd,
+  Dropped,
+  type End,
+  endReason,
+  type LiveEndReason,
+  type StopEnd,
+  type StopReason,
+  stopEndsOn,
+  stopFromFailure,
+  type Tally,
+} from './live-end';
 import { decideFrame, type Frame, type FrameDecision } from './live-frame';
 import { parameters } from './parameters';
 import { runOn, Server, type ServerSession } from './server';
@@ -31,50 +42,10 @@ import { appMoves, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
 import { readWorkspaces, type WorkspaceId } from './workspaces';
 
-/** Why live updates stopped (adr-004 decision 20). Each has its own wording and next step on screen. */
-export type StopReason =
-  | 'signed-out'
-  | 'not-available-in-workspace'
-  | 'account-disabled'
-  | 'account-deleted'
-  | 'not-allowed-on-server';
-
 /** The four states of the live connection, as shown (decision 19). */
 export type LiveState =
   | { readonly state: 'connecting' | 'running' | 'paused' }
   | { readonly state: 'stopped'; readonly reason: StopReason };
-
-/**
- * What the server's last error frame says of an end (decision 20): a reason that stops live updates, or
- * `token-refused`, which is not yet signed out. A request settles that, and its own entry in the record says so.
- */
-type ErrorFrameReason = Exclude<StopReason, 'signed-out'> | 'token-refused';
-
-/**
- * Why a connection ended, for its span and the record (decision 14): what the server said, how the connection was
- * lost, or `closed-by-app` when the client closed it itself.
- */
-export type LiveEndReason =
-  | ErrorFrameReason
-  | 'error-frame'
-  | 'took-too-long'
-  | 'no-pong'
-  | 'send-failed'
-  | 'closed'
-  | 'unreachable'
-  | 'closed-by-app';
-
-/** An event that can end a stop (decision 20, "Ends on"). App start ends every stop by building a new client. */
-type StopEnd = 'sign-in' | 'workspace-chosen' | 'server-change';
-
-/** What ends each stop, row for row as decision 20's table states it. */
-const stopEndsOn: Readonly<Record<StopReason, ReadonlySet<StopEnd>>> = {
-  'signed-out': new Set(['sign-in', 'server-change']),
-  'not-available-in-workspace': new Set(['workspace-chosen', 'server-change']),
-  'account-disabled': new Set(['sign-in', 'server-change']),
-  'account-deleted': new Set(['sign-in', 'server-change']),
-  'not-allowed-on-server': new Set(['sign-in', 'server-change']),
-};
 
 /**
  * What the connection should do: the workspace to hold it for, the stop that keeps it closed, and whether the
@@ -105,52 +76,6 @@ interface Link {
    */
   readonly probe: (onReturn: boolean) => Effect.Effect<boolean>;
 }
-
-/** @server since Multica v0.1.28 */
-const invalidTokenFrame = 'invalid token';
-/** @server since Multica v0.1.28 */
-const invalidClaimsFrame = 'invalid claims';
-/** @server since Multica v0.1.28 */
-const notMemberFrame = 'not a member of this workspace';
-/** @server since Multica v0.4.27 */
-const accountDisabledFrame = 'account disabled';
-
-/**
- * Decision 20: what the last error frame says, or none when the end pauses and reconnects. A frame with a `code`
- * is recognised by its code before its sentence; `membership lookup failed` (since Multica v0.6.3),
- * `failed to verify account access` (since Multica v0.14.0), `auth timeout or read error` and
- * `expected auth message as first frame` (since Multica v0.1.28) reconnect like any reason the app does not know.
- */
-const classifyEnd = (lastErrorFrame: Option.Option<Frame>): Option.Option<ErrorFrameReason> =>
-  Option.flatMap(lastErrorFrame, (frame): Option.Option<ErrorFrameReason> => {
-    if (frame.code === accountDeletedCode) return Option.some('account-deleted');
-    if (frame.code === accessNotAllowedCode) return Option.some('not-allowed-on-server');
-    switch (frame.error) {
-      case invalidTokenFrame:
-      case invalidClaimsFrame:
-        return Option.some('token-refused');
-      case notMemberFrame:
-        return Option.some('not-available-in-workspace');
-      case accountDisabledFrame:
-        return Option.some('account-disabled');
-      default:
-        return Option.none();
-    }
-  });
-
-/** The classifying request's result (decision 20): only these failures stop live updates. */
-const stopFromFailure = (failure: Failure): Option.Option<StopReason> => {
-  if (failure.kind === 'signed-out') return Option.some('signed-out');
-  if (failure.kind !== 'not-allowed') return Option.none();
-  switch (failure.reason) {
-    case 'account-deleted':
-      return Option.some('account-deleted');
-    case 'not-allowed-on-server':
-      return Option.some('not-allowed-on-server');
-    case 'role':
-      return Option.none();
-  }
-};
 
 /** PAR-005: the delay before reconnect `attempt` (from 0), with a jitter factor drawn in PAR-003's range. */
 export const backoffDelay = (attempt: number, jitter: number): Duration.Duration => {
@@ -190,38 +115,8 @@ export class LiveConnection extends Context.Service<
   }
 >()('client/LiveConnection') {}
 
-/** The client gave up on a connection: no `auth_ack` within the connect limit, or no `pong`. */
-class Dropped extends Data.TaggedError('Dropped')<{
-  readonly why: 'took-too-long' | 'no-pong';
-}> {}
-
-/** What the supervisor reads from a connection that ended. */
-interface End {
-  readonly acked: boolean;
-  readonly lastError: Option.Option<Frame>;
-  readonly reason: LiveEndReason;
-  /** The ping on a return got no `pong` or could not be sent: dial at once and stay connecting (decision 23). */
-  readonly redialAtOnce: boolean;
-}
-
 /** Fails the `live.connection` span, so a trace shows the end as a failure; the supervisor gets its `end`. */
 class ConnectionEnded extends Data.TaggedError('ConnectionEnded')<{ readonly end: End }> {}
-
-/**
- * Why a connection ended, for its span and the record; decision 20 classifies by the error frame alone. The server's
- * sentence is never recorded: a frame the app does not know is `error-frame`.
- */
-const endReason = (
-  error: Dropped | Socket.SocketError,
-  lastError: Option.Option<Frame>,
-): LiveEndReason => {
-  if (Option.isSome(lastError))
-    return Option.getOrElse(classifyEnd(lastError), () => 'error-frame' as const);
-  if (error._tag === 'Dropped') return error.why;
-  if (error.reason._tag === 'SocketWriteError') return 'send-failed';
-  if (error.reason._tag !== 'SocketOpenError') return 'closed';
-  return error.reason.kind === 'Timeout' ? 'took-too-long' : 'unreachable';
-};
 
 /** @server since Multica v0.1.8 */
 const livePath = '/ws';
@@ -513,8 +408,7 @@ export const layer = Layer.effect(
 
     const supervise = (workspaceId: WorkspaceId) =>
       Effect.gen(function* () {
-        let attempt = 0;
-        let endsBeforeAck = 0;
+        let tally: Tally = { attempt: 0, endsBeforeAck: 0 };
         while (true) {
           const read = yield* Effect.option(credential.current);
           // A credential the phone cannot read is kept; the connection waits and reads it again (adr-014 decision 1).
@@ -545,35 +439,25 @@ export const layer = Layer.effect(
             Effect.onInterrupt(() => closedByApp(session.activity)),
           );
           const end = yield* runOn(session, connection);
-          if (end.acked) {
-            attempt = 0;
-            endsBeforeAck = 0;
-          } else endsBeforeAck += 1;
-          const reason = classifyEnd(end.lastError);
-          if (Option.isSome(reason) && reason.value !== 'token-refused') {
+          const [nextTally, next] = afterEnd(tally, end);
+          tally = nextTally;
+          if (next._tag === 'Stop') {
             // It comes once and says why, so it has its own entry even during an outage.
-            yield* add(session.activity, reason.value);
-            return yield* stop(reason.value);
+            yield* add(session.activity, next.reason);
+            return yield* stop(next.reason);
           }
           yield* ended(session.activity, end.reason);
-          if (end.redialAtOnce) continue;
+          if (next._tag === 'RedialAtOnce') continue;
           yield* dropped;
-          // A server that cannot look a token up, as when its database is down, refuses it in the words of an invalid
-          // one. A request gets a 503 then, so it settles whether the person is signed out (decision 20).
-          const tokenRefused = Option.isSome(reason);
-          if (
-            tokenRefused ||
-            (endsBeforeAck > 0 && endsBeforeAck % parameters.classifyEvery === 0)
-          ) {
+          if (next.classifyFirst) {
             // The workspace list signals a refused credential itself.
             const found = yield* classifyingRequest(session);
             if (Option.isSome(found)) return yield* stop(found.value);
           }
           const jitter = yield* Random.nextBetween(parameters.jitter.min, parameters.jitter.max);
-          yield* waitToReconnect(backoffDelay(attempt, jitter)).pipe(
-            Effect.withSpan('live.back-off', { attributes: { 'live.attempt': attempt } }),
+          yield* waitToReconnect(backoffDelay(next.attempt, jitter)).pipe(
+            Effect.withSpan('live.back-off', { attributes: { 'live.attempt': next.attempt } }),
           );
-          attempt += 1;
         }
       });
 
