@@ -87,6 +87,20 @@ const holdWrite = (key: string) => {
   return { held: reached.promise, release: () => act(async () => released.resolve()) };
 };
 
+/** Holds every read of a key that ends with `key`, as a slow phone would, until released. */
+const holdRead = (key: string) => {
+  const reached = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (name) => {
+    if (name.endsWith(key)) {
+      reached.resolve();
+      await released.promise;
+    }
+    return (await AsyncStorage.multiGet([name]))[0]?.[1] ?? null;
+  });
+  return { held: reached.promise, release: () => act(async () => released.resolve()) };
+};
+
 afterEach(async () => {
   vi.restoreAllMocks();
   await cleanup();
@@ -119,6 +133,17 @@ describe('a start, signed in', () => {
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
     expect(screen.queryByText('Choose a workspace')).not.toBeOnTheScreen();
+  });
+
+  test('refused before any list loaded says, on the next start, that none has loaded yet', async () => {
+    stub.answer = () => json(401, {});
+    await start();
+    // The sign-in prompt opens over the screen, which hides what the screen says from a query by role.
+    await screen.findAllByText('You are signed out.', { includeHiddenElements: true });
+
+    await restart();
+    expect(await screen.findByText(/^Your workspaces have not been loaded yet/)).toBeOnTheScreen();
+    expect(screen.queryByText('Loading your workspaces…')).not.toBeOnTheScreen();
   });
 
   test('with none says how to get access and offers refresh, sign-out and a change of server', async () => {
@@ -253,6 +278,31 @@ describe('switching', () => {
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(screen.queryByText('Acme')).not.toBeOnTheScreen();
   });
+
+  test("shows none of the previous workspace's agents while the next one's copy is read", async () => {
+    const agent = (name: string) => ({ id: name, name, status: 'idle', runtime_bound: true });
+    stub.answer = (request) =>
+      request.url.endsWith('/api/agents')
+        ? json(200, [agent(request.headers['x-workspace-id'] === 'a' ? 'Builder' : 'Critic')])
+        : json(200, [acme, beta]);
+    await start();
+    await choose('Beta');
+    await screen.findByTestId('agent Critic');
+    await press('Workspace: Beta. Switch workspace');
+    await choose('Acme');
+    await screen.findByTestId('agent Builder');
+    offline();
+    const reading = holdRead('/b/agents');
+
+    await press('Workspace: Acme. Switch workspace');
+    await choose('Beta');
+    await act(() => reading.held);
+    expect(await bar('Beta')).toBeOnTheScreen();
+    expect(screen.queryByTestId('agent Builder')).not.toBeOnTheScreen();
+
+    await reading.release();
+    expect(await screen.findByTestId('agent Critic')).toBeOnTheScreen();
+  });
 });
 
 describe('a failed refresh', () => {
@@ -276,6 +326,26 @@ describe('a failed refresh', () => {
     expect(await screen.findByRole('radio', { name: 'Gamma' })).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
     expect(screen.queryByText('The server cannot be reached.')).not.toBeOnTheScreen();
+  });
+});
+
+describe('signed out, with a saved list', () => {
+  test('a refresh on the switcher offers to sign in again', async () => {
+    listing(acme, beta);
+    await start();
+    await choose('Acme');
+    await bar('Acme');
+    stub.answer = () => json(401, {});
+    await restart();
+    await screen.findAllByText('You are signed out.', { includeHiddenElements: true });
+    await restart();
+    await press('Workspace: Acme. Switch workspace');
+    await screen.findByRole('radio', { name: 'Beta' });
+    expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();
+
+    await press('Refresh workspaces');
+    expect(await screen.findByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
   });
 });
 

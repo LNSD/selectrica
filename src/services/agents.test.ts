@@ -22,9 +22,10 @@ import { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
 import * as Environments from './environment/environments';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { loadPolicy } from './load-policy';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
-import { awayLimit, layer as choiceLayer, WorkspaceChoice } from './workspace';
+import { layer as choiceLayer, WorkspaceChoice } from './workspace';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
 const workspace = (id: string) => ({ id, name: id, slug: id });
@@ -93,6 +94,32 @@ const run = <A, E>(
     Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
   );
 
+/** The phone's store, where reads of keys that end with `suffix` wait from `hold` until `release`, as a slow phone's. */
+const heldReads = (suffix: string) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    const reached = yield* Deferred.make<void>();
+    const released = yield* Deferred.make<void>();
+    let holding = false;
+    return {
+      store: KeyValueStore.KeyValueStore.of({
+        ...store,
+        get: (key) =>
+          holding && key.endsWith(suffix)
+            ? Deferred.succeed(reached, undefined).pipe(
+                Effect.andThen(Deferred.await(released)),
+                Effect.andThen(store.get(key)),
+              )
+            : store.get(key),
+      }),
+      hold: () => {
+        holding = true;
+      },
+      reached: Deferred.await(reached),
+      release: Deferred.succeed(released, undefined),
+    };
+  });
+
 describe('the agent list', () => {
   it.live('drops a reply for a workspace that is no longer shown, and keeps no copy of it', () =>
     run(
@@ -138,6 +165,135 @@ describe('the agent list', () => {
         expect(names(backOnA)).toEqual(Option.none());
       }),
     ),
+  );
+
+  it.live("hides the previous workspace's agents while the next one's copy is read", () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const reads = yield* heldReads('/b/agents');
+        let answers = true;
+        const app = yield* start(
+          server([workspace('a'), workspace('b')], (id) =>
+            answers ? json(200, [agent(`${id}-1`)]) : Effect.never,
+          ),
+        ).pipe(Effect.provideService(KeyValueStore.KeyValueStore, reads.store));
+        yield* Stream.runHead(
+          Stream.filter(
+            app.choice.view,
+            (view) => view.status === 'ready' && Option.isSome(view.snapshot),
+          ),
+        );
+        const on = (id: string) =>
+          until(
+            app.agents,
+            (view) => view.status === 'ready' && view.workspace === id && loaded(view),
+          );
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* on('b');
+        yield* settle;
+        yield* app.choice.choose(WorkspaceId.make('a'));
+        yield* on('a');
+        yield* settle;
+        // Nothing more is answered, so what shows of `b` below is its stored copy.
+        answers = false;
+        reads.hold();
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* reads.reached;
+        const during = yield* until(app.agents, () => true);
+        yield* reads.release;
+        const after = yield* until(app.agents, (view) => view.status === 'ready');
+
+        //* Then
+        expect(during).toEqual({ status: 'none' });
+        expect(after).toMatchObject({ workspace: 'b' });
+        expect(names(after)).toEqual(Option.some(['b-1']));
+      }),
+    ),
+  );
+
+  it.live("ends on the last workspace chosen when an earlier one's copy is still being read", () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const reads = yield* heldReads('/b/agents');
+        let answers = true;
+        const app = yield* start(
+          server([workspace('a'), workspace('b'), workspace('c')], (id) =>
+            answers ? json(200, [agent(`${id}-1`)]) : Effect.never,
+          ),
+        ).pipe(Effect.provideService(KeyValueStore.KeyValueStore, reads.store));
+        yield* Stream.runHead(
+          Stream.filter(
+            app.choice.view,
+            (view) => view.status === 'ready' && Option.isSome(view.snapshot),
+          ),
+        );
+        for (const id of ['b', 'c', 'a']) {
+          yield* app.choice.choose(WorkspaceId.make(id));
+          yield* until(
+            app.agents,
+            (view) => view.status === 'ready' && view.workspace === id && loaded(view),
+          );
+          yield* settle;
+        }
+        // Nothing more is answered, so what shows below is a stored copy.
+        answers = false;
+        reads.hold();
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* reads.reached;
+        yield* app.choice.choose(WorkspaceId.make('c'));
+        yield* settle;
+        yield* reads.release;
+        yield* settle;
+
+        //* Then
+        const shown = yield* until(app.agents, () => true);
+        expect(shown).toMatchObject({ status: 'ready', workspace: 'c' });
+        expect(names(shown)).toEqual(Option.some(['c-1']));
+      }),
+    ),
+  );
+
+  it.live(
+    'shows nothing and asks for nothing when the account signs out while a copy is read',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const reads = yield* heldReads('/a/agents');
+          reads.hold();
+          const asked = yield* Ref.make(0);
+          const lists = server([workspace('a')], () =>
+            Effect.as(
+              Ref.update(asked, (n) => n + 1),
+              json(200, [agent('a-1')]),
+            ),
+          );
+          const app = yield* start((request) =>
+            request.url.includes('/api/tokens') ? json(401, {}) : lists(request),
+          ).pipe(Effect.provideService(KeyValueStore.KeyValueStore, reads.store));
+          yield* reads.reached;
+          const shown = yield* Ref.make<ReadonlyArray<AgentsView['status']>>([]);
+          yield* app.agents.view.pipe(
+            Stream.runForEach(({ status }) => Ref.update(shown, (all) => [...all, status])),
+            Effect.forkScoped,
+          );
+
+          //* When
+          yield* app.session.signOut;
+          yield* reads.release;
+          yield* settle;
+
+          //* Then
+          expect(yield* Ref.get(shown)).toEqual(['none']);
+          expect(yield* Ref.get(asked)).toBe(0);
+        }),
+      ),
   );
 
   it.live('keeps a late failure for a workspace that is no longer shown off the one that is', () =>
@@ -335,9 +491,9 @@ describe('the agent list', () => {
           });
 
         //* When
-        yield* away(Duration.subtract(awayLimit, Duration.seconds(1)));
+        yield* away(Duration.subtract(loadPolicy.awayLimit, Duration.seconds(1)));
         const before = yield* Ref.get(asked);
-        yield* away(awayLimit);
+        yield* away(loadPolicy.awayLimit);
 
         //* Then
         expect(before).toBe(1);

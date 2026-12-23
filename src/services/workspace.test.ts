@@ -20,9 +20,10 @@ import { type Answer, appClientLayer, json, testServerUrl } from '../client/test
 import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { loadPolicy } from './load-policy';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
-import { awayLimit, layer as choiceLayer, WorkspaceChoice, type WorkspaceView } from './workspace';
+import { layer as choiceLayer, WorkspaceChoice, type WorkspaceView } from './workspace';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
 const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
@@ -364,9 +365,9 @@ describe('the workspace choice', () => {
           });
 
         //* When
-        yield* away(Duration.subtract(awayLimit, Duration.seconds(1)));
+        yield* away(Duration.subtract(loadPolicy.awayLimit, Duration.seconds(1)));
         const before = calls;
-        yield* away(awayLimit);
+        yield* away(loadPolicy.awayLimit);
 
         //* Then
         expect(before).toBe(1);

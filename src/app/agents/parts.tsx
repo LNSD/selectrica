@@ -68,18 +68,16 @@ export const AgentsSection = ({
   if (ready === undefined) return null;
 
   const body = Option.match(ready.copy, {
-    onNone: () =>
-      ready.refreshing || Option.isSome(ready.failure) ? (
-        <NotLoaded
-          failure={ready.failure}
-          loading={ready.refreshing}
-          loadingText={loadingAgentsText}
-          onTryAgain={onRefresh}
-          onSignInAgain={onSignInAgain}
-        />
-      ) : (
-        <Text color="textSecondary">{notLoadedText}</Text>
-      ),
+    onNone: () => (
+      <NotLoaded
+        failure={ready.failure}
+        loading={ready.refreshing}
+        loadingText={loadingAgentsText}
+        notLoadedText={notLoadedText}
+        onTryAgain={onRefresh}
+        onSignInAgain={onSignInAgain}
+      />
+    ),
     onSome: (copy) => (
       <>
         {copy.agents.length === 0 ? null : (

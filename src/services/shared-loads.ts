@@ -1,4 +1,4 @@
-import { Effect, type Fiber, FiberMap, Option } from 'effect';
+import { Effect, Fiber, FiberMap, Option } from 'effect';
 
 /**
  * The loads a service shares between everyone who asks: one at a time for each key. A load runs in the service's scope,
@@ -18,3 +18,13 @@ export const makeSharedLoads = Effect.gen(function* () {
       ),
     );
 });
+
+/** Starts a load, or finds the one running, and waits for its end; returns at once when none can start. */
+export const joinLoad = (startLoad: Effect.Effect<Option.Option<Fiber.Fiber<void>>>) =>
+  Effect.flatMap(
+    startLoad,
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: (load) => Effect.asVoid(Fiber.await(load)),
+    }),
+  );

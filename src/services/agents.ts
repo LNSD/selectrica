@@ -3,7 +3,6 @@ import {
   Clock,
   Context,
   Effect,
-  Fiber,
   Layer,
   Option,
   Schema,
@@ -17,8 +16,9 @@ import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
-import { makeSharedLoads } from './shared-loads';
-import { awayLimit, type Owner, WorkspaceChoice } from './workspace';
+import { loadPolicy, loadsOnArrival } from './load-policy';
+import { joinLoad, makeSharedLoads } from './shared-loads';
+import { type Owner, WorkspaceChoice } from './workspace';
 
 /**
  * An agent as the phone keeps it: what the server sent for its state, as it sent it, so the word it shows is decided
@@ -162,11 +162,13 @@ export const layer = Layer.effect(
         Option.map((generation): Place => ({ owner, workspace, generation })),
       );
 
+    /** Shows a place's copy from the phone, before anything is sent, unless its data was cleared meanwhile. */
     const show = (of: Place) =>
       Effect.gen(function* () {
         const copy = yield* stored(of)
           .get(copyKey)
           .pipe(Effect.orElseSucceed(() => Option.none<Copy>()));
+        if (!samePlace(yield* placeOf(of.owner, of.workspace), Option.some(of))) return;
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           ...of,
@@ -241,17 +243,16 @@ export const layer = Layer.effect(
             const shown = yield* SubscriptionRef.get(view);
             const previous: Option.Option<Place> =
               shown.status === 'ready' ? Option.some(shown) : Option.none();
-            if (Option.isNone(next)) {
-              if (Option.isSome(previous)) yield* SubscriptionRef.set(view, { status: 'none' });
-              return;
-            }
             const changed = !samePlace(previous, next);
+            // Hidden before the next place's copy is read, which may take a while.
+            if (changed && Option.isSome(previous))
+              yield* SubscriptionRef.set(view, { status: 'none' });
+            if (Option.isNone(next)) return;
             if (changed) yield* show(next.value);
             else yield* update(next.value, (ready) => ({ ...ready, owner: next.value.owner }));
-            const signedInNow =
-              next.value.owner.signedIn &&
-              (changed || !Option.exists(previous, ({ owner }) => owner.signedIn));
-            if (signedInNow) yield* startLoad;
+            const wasSignedIn = Option.exists(previous, ({ owner }) => owner.signedIn);
+            if (loadsOnArrival({ changed, wasSignedIn, isSignedIn: next.value.owner.signedIn }))
+              yield* startLoad;
           }),
         ),
       ),
@@ -259,18 +260,12 @@ export const layer = Layer.effect(
 
     // A return after the away limit loads the list again.
     yield* Effect.forkScoped(
-      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => startLoad),
+      Stream.runForEach(returnsAfter(signals.appPhases, loadPolicy.awayLimit), () => startLoad),
     );
 
     return AgentList.of({
       view: SubscriptionRef.changes(view),
-      refresh: Effect.flatMap(
-        startLoad,
-        Option.match({
-          onNone: () => Effect.void,
-          onSome: (load) => Effect.asVoid(Fiber.await(load)),
-        }),
-      ),
+      refresh: joinLoad(startLoad),
     });
   }),
 );

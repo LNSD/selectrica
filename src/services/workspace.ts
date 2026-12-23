@@ -2,7 +2,6 @@ import {
   Cause,
   Clock,
   Context,
-  Duration,
   Effect,
   Fiber,
   Layer,
@@ -18,8 +17,9 @@ import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
 import { type AccountOwner, Environments } from './environment/environments';
+import { loadPolicy, loadsOnArrival } from './load-policy';
 import { Session, type SessionView } from './session';
-import { makeSharedLoads } from './shared-loads';
+import { joinLoad, makeSharedLoads } from './shared-loads';
 
 /** A workspace as the phone keeps it: its server-issued ID, and the name and slug that tell it apart. */
 const Listed = Schema.Struct({ id: WorkspaceId, name: Schema.String, slug: Schema.String });
@@ -42,9 +42,6 @@ const Choice = Schema.Struct({ id: WorkspaceId });
 
 const copyKey = 'workspaces';
 const choiceKey = 'workspace/chosen';
-
-/** How long the app is away before a return refreshes the list, as the agents screen will (prd-007). */
-export const awayLimit = Duration.minutes(5);
 
 /**
  * An account's dated copy and the workspace chosen from it, published together: a choice exists only beside the copy
@@ -243,7 +240,8 @@ export const layer = Layer.effect(
             chosen: Option.flatMap(choice, ({ id }) => find(copy.workspaces, id)),
           })),
           lost: Option.none(),
-          refreshing: false,
+          // A load follows at once when the sign-in can send requests, so the first frame shows it loading.
+          refreshing: of.signedIn,
           failure: Option.none(),
         });
       });
@@ -339,7 +337,10 @@ export const layer = Layer.effect(
         ),
       );
 
-    /** Starts a load for the owner shown, or finds the one running for it. */
+    /**
+     * Starts a load for the owner shown, or finds the one running for it. Unlike the agents, it starts one signed out
+     * too: the client sends nothing and fails as signed out, which is how the switcher offers to sign in again.
+     */
     const startLoad = Effect.gen(function* () {
       const shown = yield* SubscriptionRef.get(view);
       if (shown.status !== 'ready') return Option.none();
@@ -369,10 +370,9 @@ export const layer = Layer.effect(
             if (Option.isNone(next)) return;
             if (changed) yield* show(next.value);
             else yield* update(next.value, (ready) => ({ ...ready, owner: next.value }));
-            const signedInNow =
-              next.value.signedIn &&
-              (changed || !Option.exists(previous, ({ signedIn }) => signedIn));
-            if (signedInNow) yield* startLoad;
+            const wasSignedIn = Option.exists(previous, ({ signedIn }) => signedIn);
+            if (loadsOnArrival({ changed, wasSignedIn, isSignedIn: next.value.signedIn }))
+              yield* startLoad;
           }),
         ),
       ),
@@ -380,18 +380,12 @@ export const layer = Layer.effect(
 
     // A return after the away limit loads the list again.
     yield* Effect.forkScoped(
-      Stream.runForEach(returnsAfter(signals.appPhases, awayLimit), () => startLoad),
+      Stream.runForEach(returnsAfter(signals.appPhases, loadPolicy.awayLimit), () => startLoad),
     );
 
     return WorkspaceChoice.of({
       view: SubscriptionRef.changes(view),
-      refresh: Effect.flatMap(
-        startLoad,
-        Option.match({
-          onNone: () => Effect.void,
-          onSome: (load) => Effect.asVoid(Fiber.await(load)),
-        }),
-      ),
+      refresh: joinLoad(startLoad),
       choose: (id) =>
         Effect.gen(function* () {
           const of = yield* SubscriptionRef.modify(

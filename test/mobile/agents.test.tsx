@@ -148,6 +148,17 @@ describe('without a copy', () => {
     expect(await screen.findByText('Loading agents…')).toBeOnTheScreen();
   });
 
+  test('signed out before any load, the list says none has loaded yet', async () => {
+    stub.agents = () => json(401, {});
+    await start();
+    // The sign-in prompt opens over the screen, which hides what the screen says from a query by role.
+    await screen.findAllByText('You are signed out.', { includeHiddenElements: true });
+
+    await restart();
+    expect(await screen.findByText(/^Agents have not been loaded yet/)).toBeOnTheScreen();
+    expect(screen.queryByText('Loading agents…')).not.toBeOnTheScreen();
+  });
+
   test('an empty list says the workspace has no agents', async () => {
     agents();
     await start();
