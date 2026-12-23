@@ -15,6 +15,7 @@ import {
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
 import { type RequestName, timed } from '../../client/activity';
 import { capabilityNames, ServerConfig } from '../../client/capabilities';
+import { recordRejection } from '../../client/evidence';
 import { recordRequest } from '../../client/record-request';
 import { Server } from '../../client/server';
 import { type ApiRoot, httpAllowedAt, parseUrl, rootText } from './address';
@@ -152,7 +153,7 @@ const follow = (root: ApiRoot, path: string, onResponse: Effect.Effect<void>) =>
     return yield* new SetupFailed({ problem: { step: 'secure', reason: 'too-many-redirects' } });
   });
 
-const decodeConfig = Schema.decodeUnknownEffect(ServerConfig);
+const decodeConfig = Schema.decodeUnknownEffect(ServerConfig, { errors: 'all' });
 const ReadinessReply = Schema.Struct({ status: Schema.String });
 const decodeReadiness = Schema.decodeUnknownEffect(ReadinessReply);
 
@@ -171,6 +172,7 @@ const identify = (
     const notMultica = new SetupFailed({ problem: { step: 'identify', reason: 'not-multica' } });
     if (response.status !== 200) return yield* notMultica;
     const config = yield* Effect.flatMap(response.json, decodeConfig).pipe(
+      Effect.tapError(recordRejection),
       Effect.mapError(() => notMultica),
     );
     if (!capabilityNames.some((name) => config[name] !== undefined)) return yield* notMultica;

@@ -1,6 +1,7 @@
 import { Effect, Option, Redacted, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 import { authorizationHeader, read } from './call';
+import { recordRejection } from './evidence';
 import { ClientFailure, classify, tookTooLong } from './failure';
 import { parameters } from './parameters';
 import { type NoteTries, recordRequest } from './record-request';
@@ -90,6 +91,7 @@ const renewOn = (issuer: string, session: Redacted.Redacted<string>, noteTries: 
       Redacted.make,
     );
   }).pipe(
+    Effect.tapError(recordRejection),
     Effect.catch((error) =>
       Effect.flatMap(classify(error, renewal), (failure) =>
         Effect.fail(new ClientFailure({ failure })),

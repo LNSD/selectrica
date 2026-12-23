@@ -1,4 +1,5 @@
 import {
+  Cause,
   Clock,
   Context,
   Effect,
@@ -196,17 +197,14 @@ export const layer = Layer.effect(
           refreshing: false,
           failure: Option.none(),
         }));
-        // The list shows even when it cannot be stored; the failure is logged with whose list it was.
+        // The list shows even when it cannot be stored; the failure is logged.
         yield* stored(of.value)
           .set(copyKey, copy)
           .pipe(
-            Effect.catch((cause) =>
-              Effect.logError('agent list not stored', {
-                environment: of.value.owner.environment,
-                account: of.value.owner.account,
-                workspace: of.value.workspace,
-                cause,
-              }),
+            Effect.catch((failure) =>
+              Effect.logError('agent list not stored', Cause.fail(failure)).pipe(
+                Effect.annotateLogs('operation', 'agents.store'),
+              ),
             ),
           );
       }).pipe(

@@ -1,4 +1,5 @@
 import {
+  Cause,
   Clock,
   Context,
   Duration,
@@ -287,15 +288,13 @@ export const layer = Layer.effect(
             failure: Option.some(failure),
           }));
         }
-        // The list loaded but could not be stored: the dated copy stays as it was, and the failure is logged with
-        // whose list it was, so it leaves evidence.
+        // The list loaded but could not be stored: the dated copy stays as it was, and the failure is logged so
+        // it leaves evidence.
         yield* apply(of.value, result.success).pipe(
-          Effect.catch((cause) =>
-            Effect.logError('workspace list not stored', {
-              environment: of.value.environment,
-              account: of.value.account,
-              cause,
-            }),
+          Effect.catch((failure) =>
+            Effect.logError('workspace list not stored', Cause.fail(failure)).pipe(
+              Effect.annotateLogs('operation', 'workspaces.store'),
+            ),
           ),
         );
       }).pipe(
