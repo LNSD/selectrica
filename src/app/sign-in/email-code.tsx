@@ -1,5 +1,5 @@
 import { useAtomSet } from '@effect/atom-react';
-import { Effect, Exit, Option, Redacted, Schema } from 'effect';
+import { Effect, Exit, Option, Schema } from 'effect';
 import { useEffect, useState } from 'react';
 import { sendCode, verifyCode } from '../../client/sign-in';
 import { Button } from '../../design/button';
@@ -64,7 +64,7 @@ const askForCode = appRuntime.fn((email: EmailAddress) =>
 const checkCode = appRuntime.fn(
   ({ email, code }: { readonly email: EmailAddress; readonly code: string }) => {
     const accepted = Effect.map(verifyCode(email, code), ({ token, user }) => ({
-      secret: Redacted.make(token),
+      secret: token,
       kind: 'session' as const,
       account: user,
     }));

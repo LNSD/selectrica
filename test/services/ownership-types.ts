@@ -1,5 +1,8 @@
 import type { AccountId } from '../../src/client/account';
 import { readAgents } from '../../src/client/agents';
+import type { IssuedCredential } from '../../src/client/credential';
+import type { LiveConnection } from '../../src/client/live';
+import { deleteToken, type TokenId } from '../../src/client/tokens';
 import { inWorkspace } from '../../src/client/workspace';
 import type { WorkspaceId } from '../../src/client/workspaces';
 import type {
@@ -18,6 +21,9 @@ export const wrongIds = (
   environment: EnvironmentKey,
   account: AccountId,
   workspace: WorkspaceId,
+  live: LiveConnection['Service'],
+  credential: IssuedCredential,
+  token: TokenId,
 ) => {
   environments.clearWorkspace({ environment, account, workspace });
   // @ts-expect-error: an account is not a server.
@@ -56,6 +62,20 @@ export const wrongIds = (
   inWorkspace(workspace);
   // @ts-expect-error: an account is not a workspace.
   inWorkspace(account);
+  // @ts-expect-error: a token is not a workspace.
+  inWorkspace(token);
+
+  live.open(workspace);
+  // @ts-expect-error: an account is not a workspace.
+  live.open(account);
+  // @ts-expect-error: a token is not a workspace.
+  live.open(token);
+
+  deleteToken(credential, token);
+  // @ts-expect-error: a workspace is not a token.
+  deleteToken(credential, workspace);
+  // @ts-expect-error: an account is not a token.
+  deleteToken(credential, account);
 
   return { stamp, wrongServer, wrongAccount, wrongWorkspace, details, wrongDetails };
 };

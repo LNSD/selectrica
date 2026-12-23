@@ -95,13 +95,14 @@ const readCode = (response: HttpClientResponse.HttpClientResponse) =>
     Effect.orElseSucceed(() => Option.none<string>()),
   );
 
-// Only `Retry-After` in whole seconds states a wait; X-RateLimit-Requests-Reset is not read (decision 12).
+// Only `Retry-After` in whole seconds states a wait; X-RateLimit-Requests-Reset is not read (decision 12). A wait that
+// ends past the last date a phone can hold states no time, as a missing header does.
 const retryAt = (response: HttpClientResponse.HttpClientResponse) =>
   Effect.gen(function* () {
     const header = response.headers[retryAfterHeader];
     if (header === undefined || !/^\d+$/.test(header.trim())) return Option.none<DateTime.Utc>();
     const now = yield* DateTime.now;
-    return Option.some(DateTime.add(now, { seconds: Number(header.trim()) }));
+    return DateTime.make(DateTime.toEpochMillis(now) + Number(header.trim()) * 1000);
   });
 
 /**

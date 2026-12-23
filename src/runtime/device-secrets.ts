@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Redacted, Schema } from 'effect';
+import { Data, Effect, Layer, Option, Redacted, Schema } from 'effect';
 import * as SecureStore from 'expo-secure-store';
 import { SecretFailure, SecretStore } from '../services/environment/secrets';
 
@@ -15,11 +15,30 @@ const options: SecureStore.SecureStoreOptions = {
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (cause) => new SecretFailure({ cause }) });
 
-const decodeIds = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)));
+const decodeIds = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)), {
+  errors: 'all',
+});
 
-const readIds = Effect.map(
-  attempt(() => SecureStore.getItemAsync(idsKey, options)),
-  (raw) => (raw === null ? [] : Option.getOrElse(decodeIds(raw), () => [])),
+/** The list of IDs is there and cannot be read. It carries nothing of what was found. */
+class UnreadableIds extends Data.TaggedError('UnreadableIds') {}
+
+/** The IDs held: empty before the first secret, none when the list is there and cannot be read. */
+const readIds = Effect.gen(function* () {
+  const raw = yield* attempt(() => SecureStore.getItemAsync(idsKey, options));
+  if (raw === null) return Option.some<ReadonlyArray<string>>([]);
+  const ids = decodeIds(raw);
+  if (Option.isNone(ids)) yield* Effect.logWarning('unreadable list of secret IDs kept');
+  return ids;
+});
+
+// An unreadable list fails and is never written over: a new one would leave the secrets it named where no cleanup
+// finds them.
+const knownIds = Effect.flatMap(
+  readIds,
+  Option.match({
+    onNone: () => Effect.fail(new SecretFailure({ cause: new UnreadableIds() })),
+    onSome: Effect.succeed,
+  }),
 );
 
 const writeIds = (ids: ReadonlyArray<string>) =>
@@ -37,16 +56,19 @@ export const layer = Layer.succeed(
     // The ID is listed before the secret is written, so a secret is never held unlisted, where no cleanup finds it.
     set: (id, secret) =>
       Effect.gen(function* () {
-        const ids = yield* readIds;
+        const ids = yield* knownIds;
         if (!ids.includes(id)) yield* writeIds([...ids, id]);
         yield* attempt(() => SecureStore.setItemAsync(keyOf(id), Redacted.value(secret), options));
       }),
+    // The secret goes even when the list cannot be read, so signing out still works: an ID listed with no secret is
+    // harmless.
     remove: (id) =>
       Effect.gen(function* () {
         yield* attempt(() => SecureStore.deleteItemAsync(keyOf(id), options));
         const ids = yield* readIds;
-        if (ids.includes(id)) yield* writeIds(ids.filter((each) => each !== id));
+        if (Option.isSome(ids) && ids.value.includes(id))
+          yield* writeIds(ids.value.filter((each) => each !== id));
       }),
-    ids: readIds,
+    ids: knownIds,
   }),
 );

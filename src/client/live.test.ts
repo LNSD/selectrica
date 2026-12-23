@@ -35,7 +35,7 @@ import {
   transportFailure,
 } from './test-transport';
 import { ClientIdentity } from './transport';
-import { readWorkspaces } from './workspaces';
+import { readWorkspaces, WorkspaceId } from './workspaces';
 
 // Lets every fiber that is ready run, with no time passing.
 const settle = Effect.gen(function* () {
@@ -117,7 +117,8 @@ const setup = (
     // Run in the client's services, as the app runs them, so what they do is recorded for a failing test.
     const live = {
       ...connection,
-      open: (workspaceId: string) => Effect.provideContext(connection.open(workspaceId), context),
+      open: (workspaceId: string) =>
+        Effect.provideContext(connection.open(WorkspaceId.make(workspaceId)), context),
       close: Effect.provideContext(connection.close, context),
       signedIn: Effect.provideContext(connection.signedIn, context),
     };
@@ -595,6 +596,30 @@ describe('the live connection', () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect('records a ping that cannot be sent apart from a missing pong, and dials again', () =>
+    Effect.gen(function* () {
+      //* Given
+      const t = yield* setup();
+      yield* t.dial();
+      yield* t.accept;
+      const socket = t.sockets.last();
+      socket.sendFails = true;
+
+      //* When
+      yield* advance(parameters.pingInterval);
+
+      //* Then
+      // At once: no pong is waited for when no ping left the phone.
+      expect(socket.isOpen).toBe(false);
+      const { activity } = yield* t.server.current;
+      expect(yield* activity.entries).toMatchObject([
+        { _tag: 'LiveConnectionEnded', reason: 'send-failed' },
+      ]);
+      yield* nextDial(t);
+      expect(t.sockets.all).toHaveLength(2);
+    }).pipe(jitterAt('low'), Effect.scoped),
+  );
+
   it.effect('passes live-update frames to the consumer, and keeps protocol frames from it', () =>
     Effect.gen(function* () {
       const t = yield* setup();
@@ -861,6 +886,25 @@ describe('the live connection', () => {
           expect(yield* t.state).toEqual({ state: 'running' });
           expect(pausedSeen(t.seen)).toBe(false);
         }).pipe(Effect.scoped),
+    );
+
+    it.effect('a return whose ping cannot be sent dials at once and stays connecting', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* running;
+        yield* t.signals.app('background');
+        yield* advance(Duration.seconds(1));
+        t.sockets.last().sendFails = true;
+
+        //* When
+        yield* t.signals.app('active');
+        yield* settle;
+
+        //* Then
+        expect(t.sockets.all).toHaveLength(2);
+        expect(yield* t.state).toEqual({ state: 'connecting' });
+        expect(pausedSeen(t.seen)).toBe(false);
+      }).pipe(Effect.scoped),
     );
 
     it.effect.each([
