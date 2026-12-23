@@ -28,6 +28,9 @@ export const loadingWorkspacesText = 'Loading your workspaces…';
 export const notLoadedText =
   'Your workspaces have not been loaded yet. They load once you are signed in.';
 
+/** A refresh failed over a dated copy, an empty one included: the copy stays and is marked as possibly out of date. */
+export const staleTitle = 'Your workspace list may be out of date.';
+
 export const refreshWorkspacesName = 'Refresh workspaces';
 export const chooseHeading = 'Choose a workspace';
 export const shownNowText = 'Shown now';

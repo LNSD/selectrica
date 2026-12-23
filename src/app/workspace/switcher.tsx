@@ -10,7 +10,7 @@ import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
 import { FailureNotice } from '../request-state/request-view';
 import { openPrompt } from '../session';
-import { closeLabel } from './messages';
+import { closeLabel, staleTitle } from './messages';
 import { DatedRow, LostNotice, WorkspaceRows } from './parts';
 import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
 
@@ -80,6 +80,7 @@ export default function SwitchWorkspace() {
             failure={failure}
             onTryAgain={() => refresh()}
             onSignInAgain={() => prompt()}
+            staleTitle={staleTitle}
           />
         ),
       })}

@@ -45,11 +45,16 @@ const acme = entry('a', 'Acme');
 const beta = entry('b', 'Beta');
 const gamma = entry('c', 'Gamma');
 
+const staleList = 'Your workspace list may be out of date.';
+
 const listing = (...workspaces: ReadonlyArray<unknown>) => {
   stub.answer = () => json(200, workspaces);
 };
 const offline = () => {
   stub.answer = (request) => transportFailure(request);
+};
+const busyServer = () => {
+  stub.answer = () => json(503, {});
 };
 
 /** Starts the app as a person opening it does: a start that is signed in opens the workspace. */
@@ -165,6 +170,7 @@ describe('a start, signed in', () => {
     await repeatsPass();
     expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
     expect(screen.queryByText('No workspace on this server')).not.toBeOnTheScreen();
+    expect(screen.queryByText(staleList)).not.toBeOnTheScreen();
 
     listing(acme);
     await press('Try again');
@@ -306,6 +312,37 @@ describe('switching', () => {
 });
 
 describe('a failed refresh', () => {
+  test('with none chosen marks the list to choose from as stale, and a success clears it', async () => {
+    listing(acme, beta);
+    await start();
+    await screen.findByText('Choose a workspace');
+    busyServer();
+    await press('Refresh workspaces');
+    await repeatsPass();
+
+    expect(await screen.findByText(staleList)).toBeOnTheScreen();
+    expect(screen.getByText(/^The server had a problem\./)).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Acme' })).toBeOnTheScreen();
+
+    listing(acme, beta, gamma);
+    await press('Try again');
+    expect(await screen.findByRole('radio', { name: 'Gamma' })).toBeOnTheScreen();
+    expect(screen.queryByText(staleList)).not.toBeOnTheScreen();
+  });
+
+  test('with no workspace on the server marks that answer as stale', async () => {
+    listing();
+    await start();
+    await screen.findByText('No workspace on this server');
+    busyServer();
+    await press('Check again');
+    await repeatsPass();
+
+    expect(await screen.findByText(staleList)).toBeOnTheScreen();
+    expect(screen.getByText('No workspace on this server')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+  });
+
   test('keeps the dated list and the choice readable after an offline restart, with a retry', async () => {
     listing(acme, beta);
     await start();
@@ -316,7 +353,8 @@ describe('a failed refresh', () => {
     await repeatsPass();
     await press('Workspace: Beta. Switch workspace');
 
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(await screen.findByText(staleList)).toBeOnTheScreen();
+    expect(screen.getByText(/^The server cannot be reached\./)).toBeOnTheScreen();
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Acme' })).toBeOnTheScreen();
@@ -325,7 +363,7 @@ describe('a failed refresh', () => {
     await press('Try again');
     expect(await screen.findByRole('radio', { name: 'Gamma' })).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
-    expect(screen.queryByText('The server cannot be reached.')).not.toBeOnTheScreen();
+    expect(screen.queryByText(staleList)).not.toBeOnTheScreen();
   });
 });
 
@@ -345,6 +383,7 @@ describe('signed out, with a saved list', () => {
 
     await press('Refresh workspaces');
     expect(await screen.findByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
+    expect(screen.getByText(staleList)).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
   });
 });
@@ -454,13 +493,14 @@ describe('a lost workspace', () => {
     listing(acme, beta);
     await start();
     await choose('Beta');
-    offline();
+    busyServer();
     await restart();
     await repeatsPass();
     expect(await bar('Beta')).toBeOnTheScreen();
     // The list's failure is told on the switcher, beside the list it concerns.
     await press('Workspace: Beta. Switch workspace');
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(await screen.findByText(staleList)).toBeOnTheScreen();
+    expect(screen.getByText(/^The server had a problem\./)).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
   });
 });

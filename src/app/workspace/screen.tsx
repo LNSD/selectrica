@@ -31,6 +31,7 @@ import {
   loadingWorkspacesText,
   notLoadedText,
   noWorkspace,
+  staleTitle,
 } from './messages';
 import { DatedRow, LostNotice, WorkspaceBar, WorkspaceRows } from './parts';
 import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
@@ -71,7 +72,12 @@ export default function Workspace() {
   const failure = Option.match(view.failure, {
     onNone: () => null,
     onSome: (failure) => (
-      <FailureNotice failure={failure} onTryAgain={onRefresh} onSignInAgain={() => prompt()} />
+      <FailureNotice
+        failure={failure}
+        onTryAgain={onRefresh}
+        onSignInAgain={() => prompt()}
+        staleTitle={staleTitle}
+      />
     ),
   });
   const sessionNotice =

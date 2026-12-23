@@ -19,7 +19,12 @@ import { noAgents, refreshAgentsName, staleTitle } from '../../src/app/agents/me
 
 import { failureMessage, refreshingText } from '../../src/app/request-state/messages';
 import { notAToken, promptIntro } from '../../src/app/sign-in/messages';
-import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
+import {
+  closeLabel,
+  noWorkspace,
+  staleTitle as staleWorkspacesTitle,
+  switchText,
+} from '../../src/app/workspace/messages';
 
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
@@ -272,7 +277,8 @@ describe('the app against a self-hosted server', () => {
       expect(tree.match(/content-desc="Try again"/g) ?? []).toHaveLength(1);
       keep('agents-stale');
       await tap(switchText);
-      await waitForText(serverProblem.what);
+      await waitForText(staleWorkspacesTitle);
+      await waitForText(`${serverProblem.what} ${serverProblem.next}`);
       keep('switcher-failure');
     }),
     stepTimeout,
