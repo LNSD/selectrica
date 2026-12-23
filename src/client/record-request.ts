@@ -31,10 +31,8 @@ interface Running {
   readonly status: Option.Option<number>;
 }
 
-const statusOf = ({ reason }: HttpClientError.HttpClientError): Option.Option<number> =>
-  'response' in reason && reason.response !== undefined
-    ? Option.some(reason.response.status)
-    : Option.none();
+const statusOf = (error: HttpClientError.HttpClientError): Option.Option<number> =>
+  Option.map(Option.fromUndefinedOr(error.response), ({ status }) => status);
 
 const endOf = (exit: Exit.Exit<unknown, unknown>, context: RequestContext) => {
   if (Exit.isSuccess(exit)) return Effect.succeed<RequestEnd>('succeeded');
