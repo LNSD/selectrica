@@ -101,7 +101,7 @@ describe('first-run setup', () => {
 
     await userEvent.press(await screen.findByRole('button', cloud));
 
-    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
     await pause(Duration.toMillis(setupLimit));
     expect(stub.asked).toEqual([]);
 
@@ -114,12 +114,89 @@ describe('first-run setup', () => {
     await typeAddress('multica.example.com');
     await act(async () => navigation.goBack());
     await userEvent.press(await screen.findByRole('button', cloud));
-    await screen.findByText('Sign in to https://api.multica.ai');
+    await screen.findByText('Sign in to Multica Cloud');
     await act(async () => navigation.goBack());
 
     await userEvent.press(await screen.findByRole('button', selfHosted));
 
     expect(await screen.findByLabelText('Server address')).toHaveDisplayValue('');
+  });
+
+  test('keeps the email typed for a self-hosted server chosen after Cloud, over Back and Continue', async () => {
+    //* Given
+    multicaAt('https://multica.example.com');
+    await openWelcome();
+    await userEvent.press(await screen.findByRole('button', cloud));
+    await screen.findByText('Sign in to Multica Cloud');
+    await act(async () => navigation.goBack());
+    await userEvent.press(await screen.findByRole('button', selfHosted));
+    await typeAddress('multica.example.com');
+    await userEvent.press(await screen.findByRole('button', { name: 'Check address' }));
+    await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+    await userEvent.type(await screen.findByLabelText('Email'), 'person@example.test');
+
+    //* When
+    await act(async () => navigation.goBack());
+    await pause(1_000);
+    await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+
+    //* Then
+    expect(await screen.findByText('Sign in to https://multica.example.com')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email')).toHaveDisplayValue('person@example.test'),
+    );
+  });
+
+  test('reopens the sign-in to a self-hosted server chosen after Cloud, after a restart', async () => {
+    //* Given
+    multicaAt('https://multica.example.com');
+    await openWelcome();
+    await userEvent.press(await screen.findByRole('button', cloud));
+    await screen.findByText('Sign in to Multica Cloud');
+    await act(async () => navigation.goBack());
+    await userEvent.press(await screen.findByRole('button', selfHosted));
+    await typeAddress('multica.example.com');
+    await userEvent.press(await screen.findByRole('button', { name: 'Check address' }));
+    await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+    await userEvent.type(await screen.findByLabelText('Email'), 'person@example.test');
+    await pause(1_000);
+
+    //* When
+    await cleanup();
+    await openWelcome();
+
+    //* Then
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email')).toHaveDisplayValue('person@example.test'),
+    );
+    expect(routes()).toEqual(['Setup', 'SelfHosted', 'SignInToReplacement']);
+  });
+
+  test('reopens the server step after a restart when another address was typed over the one chosen', async () => {
+    //* Given
+    multicaAt('https://multica.example.com');
+    await openWelcome();
+    await userEvent.press(await screen.findByRole('button', cloud));
+    await screen.findByText('Sign in to Multica Cloud');
+    await act(async () => navigation.goBack());
+    await userEvent.press(await screen.findByRole('button', selfHosted));
+    await typeAddress('multica.example.com');
+    await userEvent.press(await screen.findByRole('button', { name: 'Check address' }));
+    await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+    await screen.findByLabelText('Email');
+    await act(async () => navigation.goBack());
+    const field = await screen.findByLabelText('Server address');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'other.example.com');
+    await pause(100);
+
+    //* When
+    await cleanup();
+    await openWelcome();
+
+    //* Then
+    expect(await screen.findByLabelText('Server address')).toHaveDisplayValue('other.example.com');
+    expect(routes()).toEqual(['Setup', 'SelfHosted']);
   });
 
   test('stays on Welcome and offers to try again when the choice of Cloud cannot be stored', async () => {
@@ -130,7 +207,7 @@ describe('first-run setup', () => {
     expect(await screen.findByText("Couldn't save the server")).toBeOnTheScreen();
 
     await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
+    expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
     store.mockRestore();
   });
 

@@ -1,7 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  within,
+} from '@testing-library/react-native';
 import { type ComponentRef, createRef, type ReactNode } from 'react';
-import { DeviceEventEmitter, StyleSheet, View } from 'react-native';
+import { DeviceEventEmitter, Dimensions, StyleSheet, View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
@@ -37,7 +45,7 @@ const openChangeServer = async () => {
   await open('/');
   await press('Change server');
   await press('Multica Cloud, multica.ai');
-  await screen.findByText('Sign in to https://api.multica.ai');
+  await screen.findByText('Sign in to\nMultica Cloud');
 };
 
 const codeField = 'Code from the email';
@@ -122,6 +130,22 @@ describe.each([
     expect(scrolls()).toEqual([lineAbovePad]);
   });
 
+  test('scrolls back up to the line about a refused code when the page was scrolled past it', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await showHeight(300);
+    await userEvent.type(field, '418302');
+    await scrollPageTo(500);
+
+    //* When
+    await press('Sign in');
+
+    //* Then
+    expect(await screen.findByText(refused)).toBeOnTheScreen();
+    expect(screen.getByLabelText(codeField)).toHaveDisplayValue('418302');
+    expect(scrolls()).toEqual([lineAbovePad]);
+  });
+
   test('scrolls to the line about a rejected paste', async () => {
     //* Given
     const field = await openCodeEntry();
@@ -177,5 +201,21 @@ describe.each([
 
     //* Then
     expect(bottomSpace()).toBe(closed + 300);
+  });
+
+  test('scrolls "Sign in" with the page while the pad leaves no room to keep it in place', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await userEvent.type(field, '4183');
+    const inPage = () => within(page()).queryByRole('button', { name: 'Sign in' });
+    expect(inPage()).not.toBeOnTheScreen();
+
+    //* When
+    const height = Dimensions.get('window').height - 150;
+    await act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height } }));
+
+    //* Then
+    expect(inPage()).toBeOnTheScreen();
+    expect(screen.getByLabelText(codeField)).toHaveDisplayValue('4183');
   });
 });

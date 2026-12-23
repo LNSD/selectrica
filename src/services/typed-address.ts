@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from 'effect';
-import { KeyValueStore } from 'effect/persistence';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import { records } from './environment/record';
 
 // App settings, kept apart from any server's data (adr-014 decision 6).

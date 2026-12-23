@@ -6,10 +6,11 @@ import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
 import { DatedLine } from '../../design/dated-line';
 import { BackButton, RefreshButton } from '../../design/icon-button';
-import { Link } from '../../design/link';
+import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { shownOn } from '../../design/palette';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
+import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { Checks, StatusLabel } from '../../design/status';
 import { StepLine } from '../../design/step-line';
@@ -192,6 +193,7 @@ const Catalogue = () => {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [address, setAddress] = useState('');
+  const [method, setMethod] = useState<'code' | 'token'>('code');
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
@@ -217,6 +219,15 @@ const Catalogue = () => {
         <Button kind="primary" label="Continue" onPress={() => {}} disabled />
         <Button kind="secondary" label="Use this server" onPress={() => {}} disabled />
         <Link label="Multica documentation" onPress={() => {}} />
+        <TextAction label="Change" onPress={() => {}} />
+        <Segmented
+          options={[
+            { value: 'code', label: 'Emailed code' },
+            { value: 'token', label: 'Access token' },
+          ]}
+          value={method}
+          onChange={setMethod}
+        />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />
           <RefreshButton name="Refresh agents" onPress={run(setRefreshing)} busy={refreshing} />

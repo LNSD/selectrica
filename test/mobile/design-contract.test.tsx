@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react-native';
+import { screen, userEvent } from '@testing-library/react-native';
 import { describe, expect, test } from 'vitest';
 import { shownOn } from '../../src/design/palette';
 import { textStyles } from '../../src/design/text';
@@ -23,6 +23,27 @@ describe('the catalogue', () => {
     //* Then
     expect(screen.getByLabelText('Being checked')).toBeDisabled();
     expect(screen.getByLabelText('Complete')).toHaveDisplayValue('418302');
+  });
+
+  test('marks the side of a two-way choice that is shown, and moves the mark with a tap', async () => {
+    //* Given
+    const side = (name: string) => screen.getByRole('radio', { name });
+    await renderCatalogue();
+    expect(side('Emailed code')).toBeChecked();
+    expect(side('Access token')).not.toBeChecked();
+
+    //* When
+    await userEvent.press(side('Access token'));
+
+    //* Then
+    expect(side('Access token')).toBeChecked();
+    expect(side('Emailed code')).not.toBeChecked();
+  });
+
+  test('names an action shown as an underlined word as a button', async () => {
+    await renderCatalogue();
+
+    expect(screen.getByRole('button', { name: 'Change' })).toBeEnabled();
   });
 
   test('shows every text style and every member with a contrast target', async () => {

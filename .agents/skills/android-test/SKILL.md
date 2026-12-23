@@ -196,7 +196,7 @@ it(
     await openSignIn(serverAddress);
 
     //* When
-    await tap('Use a personal access token instead');
+    await tap('Access token');
 
     //* Then
     await waitForText('Personal access token');

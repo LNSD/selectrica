@@ -2,15 +2,19 @@ import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { cloudUrl } from '../client/server';
+import { appRuntime } from '../runtime/runtime';
+import { type LeftOff, leftOff } from '../services/server-choice';
 import { Replace } from './replace';
 import { sessionView } from './session';
-import { useKeptAddress } from './setup/kept-address';
 import { WelcomeScreen } from './setup/welcome';
+import { pagesOf } from './sign-in/pages';
 
 /**
  * Where a start opens: setup until the first connection (prd-007, "Connect and sign in"); the account's
- * screen once signed in, or after a refusal with its copy kept; sign-in after signing out, keeping the server.
+ * screen once signed in, or after a refusal with its copy kept; sign-in after signing out, keeping the server. A sign-in
+ * not finished opens on the page that was left.
  */
 export default function Start() {
   const view = useAtomValue(sessionView);
@@ -21,20 +25,49 @@ export default function Start() {
   if (session.status === 'signing-out') return <Replace to="SignIn" />;
   if (session.status === 'signed-out' && Option.isSome(session.account))
     return <Replace to="Workspace" />;
-  if (session.status === 'signed-out' && session.connected) return <Replace to="SignIn" />;
-  return <Setup />;
+  return <Resume connected={session.status === 'signed-out' && session.connected} />;
 }
 
-/** Welcome, in place; or, with a self-hosted address kept from before a restart, the server step over it. */
-const Setup = () => {
+/** The pages of a sign-in left unfinished, first to last, so Back goes through them as before the restart. */
+const signInPages = ({ server, enteringCode }: Extract<LeftOff, { at: 'sign-in' }>) => {
+  const { email, code } = pagesOf[server];
+  return enteringCode ? [email, code] : [email];
+};
+
+const pagesLeft = (left: LeftOff, connected: boolean) => {
+  switch (left.at) {
+    case 'welcome':
+      return [];
+    case 'server-step':
+      return ['Setup', 'SelfHosted'] as const;
+    case 'sign-in': {
+      if (connected) return signInPages(left);
+      const before =
+        left.url === cloudUrl ? (['Setup'] as const) : (['Setup', 'SelfHosted'] as const);
+      return [...before, ...signInPages(left)];
+    }
+  }
+};
+
+/**
+ * Welcome, in place; or the page left before a restart, over the ones that lead to it. Read once: a server chosen from
+ * Welcome leaves this under the pages it opens.
+ */
+const Resume = ({ connected }: { readonly connected: boolean }) => {
   const navigation = useNavigation();
-  const kept = useKeptAddress();
-  const resumes = kept !== undefined && kept !== '';
+  const [atOpening] = useState(() => ({
+    connected,
+    left: appRuntime.atom(leftOff(connected)),
+  }));
+  const result = useAtomValue(atOpening.left);
+  const left = AsyncResult.isSuccess(result) ? result.value : undefined;
   useEffect(() => {
-    if (resumes)
+    if (left === undefined) return;
+    const pages = pagesLeft(left, atOpening.connected);
+    if (pages.length > 0)
       navigation.dispatch(
-        CommonActions.reset({ index: 1, routes: [{ name: 'Setup' }, { name: 'SelfHosted' }] }),
+        CommonActions.reset({ index: pages.length - 1, routes: pages.map((name) => ({ name })) }),
       );
-  }, [navigation, resumes]);
-  return kept === '' ? <WelcomeScreen /> : null;
+  }, [navigation, left, atOpening]);
+  return left?.at === 'welcome' ? <WelcomeScreen /> : null;
 };

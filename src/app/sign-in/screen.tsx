@@ -8,9 +8,7 @@ import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { FormPage } from '../form-page';
 import { tryAgainLabel } from '../request-state/messages';
-import { sessionView, signOut } from '../session';
-import { SignInForm } from './form';
-import { ServerHeading } from './heading';
+import { sessionView, signOut, useActiveUrl } from '../session';
 import {
   otherServerLabel,
   signedOutDone,
@@ -18,6 +16,7 @@ import {
   signOutUnfinished,
   tokenMayWork,
 } from './messages';
+import { CodePage, EmailPage } from './pages';
 
 /**
  * A sign-out that the phone stopped, with the way to finish it. Signing in waits for it, so the previous account's sign-in
@@ -51,9 +50,9 @@ const UnfinishedSignOut = ({ onFinished }: { readonly onFinished: () => void }) 
 };
 
 /**
- * Signing in to the active server: the first one, as setup remembered it, or the one kept after signing out. Signing in
- * to another server to replace it is `SignInToReplacement`. Back returns to setup with the choice as it was; after signing
- * out, "Choose another server" opens setup. `signedOut` says that a sign-out just ended. That its token may still work
+ * The email page of signing in to the active server: the first one, as setup remembered it, or the one kept after
+ * signing out. Signing in to another server to replace it is `SignInToReplacement`. Back returns to setup with the
+ * choice as it was; after signing out, "Choose another server" opens setup. `signedOut` says that a sign-out just ended. That its token may still work
  * is the session's to say, so a restart says it too (adr-014 decision 11).
  */
 export default function SignIn({
@@ -62,7 +61,7 @@ export default function SignIn({
   const navigation = useNavigation();
   const view = useAtomValue(sessionView);
   const session = AsyncResult.isSuccess(view) ? view.value : undefined;
-  const url = session === undefined || session.status === 'none' ? undefined : session.url;
+  const url = useActiveUrl();
   const otherServer = navigation.canGoBack() ? null : (
     <NavigationRow title={otherServerLabel} onPress={() => navigation.navigate('Setup')} />
   );
@@ -75,24 +74,27 @@ export default function SignIn({
       </FormPage>
     );
   const mayWork = session?.status === 'signed-out' && session.tokenMayWork;
+  if (url === undefined) return null;
   return (
-    <FormPage>
-      {url === undefined ? null : (
-        <>
-          {mayWork ? (
-            <Message kind="warning" title={tokenMayWork.what} body={tokenMayWork.next} />
-          ) : route.params?.signedOut === true ? (
-            <Message kind="notice" body={signedOutDone} />
-          ) : null}
-          <ServerHeading url={url} />
-          <SignInForm
-            on="active"
-            // Signed in, nothing before it applies: Back from the account never returns to setup or a blank start.
-            onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Workspace' }] })}
-          />
-          {otherServer}
-        </>
-      )}
-    </FormPage>
+    <EmailPage
+      // This screen stays mounted under setup: what was typed for one server is never offered to another.
+      key={url}
+      on={{ server: 'active', url }}
+      before={
+        mayWork ? (
+          <Message kind="warning" title={tokenMayWork.what} body={tokenMayWork.next} />
+        ) : route.params?.signedOut === true ? (
+          <Message kind="notice" body={signedOutDone} />
+        ) : null
+      }
+      after={otherServer}
+    />
   );
+}
+
+/** Entering the emailed code for the active server. Back returns to its email. */
+export function SignInCode() {
+  const url = useActiveUrl();
+  // As for the email: a code typed for one server is never offered to another.
+  return url === undefined ? null : <CodePage key={url} on={{ server: 'active', url }} />;
 }

@@ -83,11 +83,11 @@ const inUse = async () => {
 const chooseCloud = async () => {
   await press('Change server');
   await press(cloud);
-  await screen.findByText(`Sign in to ${cloudServer}`);
+  await screen.findByText('Sign in to Multica Cloud');
 };
 
 const signInWithToken = async () => {
-  await press('Use a personal access token instead');
+  await userEvent.press(await screen.findByRole('radio', { name: 'Access token' }));
   await type('Personal access token', newToken);
   await press('Sign in');
 };
@@ -242,9 +242,15 @@ describe('choosing another server while one is in use', () => {
     await cleanup();
     await open();
     await screen.findByText(noWorkspace);
-    await chooseCloud();
+    stub.sent = [];
+    await press('Change server');
+    await press(cloud);
 
     expect(await screen.findByLabelText(codeField)).toBeOnTheScreen();
+    expect(stub.sent.filter(({ origin }) => origin === cloudServer)).toEqual([]);
+    await back();
+    expect(await screen.findByLabelText('Email')).toHaveDisplayValue(testAccount.email);
+    expect(screen.getByText('Sign in to Multica Cloud')).toBeOnTheScreen();
   });
 
   test('sends the email and code only to the new server', async () => {
@@ -312,6 +318,29 @@ describe('choosing another server while one is in use', () => {
     await userEvent.press(signInAgain);
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
   });
+
+  test('never covers the code of the new sign-in with that prompt either', async () => {
+    //* Given
+    await inUse();
+    const refusal = Promise.withResolvers<Response>();
+    stub.answers.set(`${testServerUrl}/api/workspaces`, () =>
+      Effect.promise(() => refusal.promise),
+    );
+    await press('Check again');
+    await chooseCloud();
+    await type('Email', testAccount.email);
+    await press('I already have a code');
+    await type(codeField, '123');
+
+    //* When
+    await act(async () => refusal.resolve(json(401, { error: 'invalid token' })));
+    await pause(1_000);
+
+    //* Then
+    // Over the code page, a code or token for one server could be typed for the other.
+    expect(navigation.getCurrentRoute()?.name).toBe('SignInToReplacementCode');
+    expect(screen.getByLabelText(codeField)).toHaveDisplayValue('123');
+  });
 });
 
 describe('choosing the server already in use', () => {
@@ -337,12 +366,31 @@ describe('choosing another server after signing out', () => {
 
     await press('Choose another server');
     await press(cloud);
-    expect(await screen.findByText(`Sign in to ${cloudServer}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
     await back();
     await back();
 
     expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
     expect(routes()).toEqual(['SignIn']);
+  });
+
+  test('opens on the old one after a restart, with the way to choose another', async () => {
+    //* Given
+    await signedIn();
+    await AsyncStorage.multiRemove(['environment/e0/sign-in', 'environment/e0/account']);
+    await open();
+    await press('Choose another server');
+    await press(cloud);
+    await type('Email', 'new@example.test');
+    await pause(1_000);
+
+    //* When
+    await cleanup();
+    await open();
+
+    //* Then
+    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Choose another server' })).toBeOnTheScreen();
   });
 });
 

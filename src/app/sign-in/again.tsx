@@ -19,7 +19,7 @@ export default function SignInAgain() {
   return (
     <FormPage>
       <Text>{promptIntro}</Text>
-      <SignInForm on="active" onSignedIn={() => navigation.goBack()} />
+      <SignInForm onSignedIn={() => navigation.goBack()} />
     </FormPage>
   );
 }

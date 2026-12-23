@@ -80,11 +80,19 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    |---|---|
    | Welcome | Out of the app on a first run, or the screen that opened it |
    | Self-hosted server | Welcome |
-   | Sign-in, after Multica Cloud | Welcome |
-   | Sign-in, after a self-hosted server | The server page, with its passed check still shown |
+   | Email or token, after Multica Cloud | Welcome |
+   | Email or token, after a self-hosted server | The server page, with its passed check still shown |
+   | Code | Email, with the address kept |
+   | Workspace, after signing in | Out of the app |
 
-   A start with a self-hosted address kept and no sign-in yet opens the server page over welcome, so Back is the
-   same as before the restart. A cold link to the server page shows it over nothing, and Back leaves the app.
+   Signing in has two pages. `/sign-in` takes an email or a personal access token, which are two sides of one
+   page, and `/sign-in/code` takes the emailed code. Signing in to a server chosen while another is in use has
+   the same two pages at `/setup/sign-in` and `/setup/sign-in/code`.
+
+   A start before the first sign-in opens the page the person left, over the pages Back leads to: the server page
+   with a self-hosted address kept, the email page with an email kept, or the code page while a code asked for is
+   being entered. A cold link to the server page shows it over nothing, and Back leaves the app. A link to the
+   code page with no code asked for opens the email page.
 4. **Back is unchanged where the screen is.** Android's system back and the app bar's back button take the
    person to the same screen from every screen as they do today. After a cold start from a link, back does what
    it does today for each path that opens the same screen before and after the change: `/` in a release build,

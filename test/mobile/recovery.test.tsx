@@ -209,7 +209,7 @@ describe('a workspace list the old server sends late', () => {
     await act(() => late.asked);
     await press('Change server');
     await press(cloud);
-    await screen.findByText(`Sign in to ${cloudUrl}`);
+    await screen.findByText('Sign in to Multica Cloud');
     return late;
   };
 
@@ -223,7 +223,7 @@ describe('a workspace list the old server sends late', () => {
     phone.answer(workspaces, () => json(200, [other]));
     phone.answer('/api/me', () => json(200, testAccount));
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
-    await press('Use a personal access token instead');
+    await userEvent.press(await screen.findByRole('radio', { name: 'Access token' }));
     await userEvent.type(await screen.findByLabelText('Personal access token'), newToken);
     await press('Sign in');
     await row('Other agent');

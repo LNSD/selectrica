@@ -73,7 +73,7 @@ export const openSignIn = async (serverAddress: string) => {
   await tap('Server address');
   await typeText(serverAddress);
   await tap('Continue without encryption');
-  await waitForText(`Sign in to ${serverAddress}`);
+  await waitForText(`Sign in to\n${serverAddress}`);
 };
 
 /** Replaces what the token form holds with `token`, and sends it. */

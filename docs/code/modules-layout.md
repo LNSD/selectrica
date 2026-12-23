@@ -41,7 +41,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const readSavedServers = Effect.promise(() => AsyncStorage.getItem('servers'));
 
 // ✅ Good — the service asks for a store; src/runtime/ provides the phone's, the logic test an in-memory one.
-import { KeyValueStore } from 'effect/persistence';
+// Imported from its own module: the 'effect/persistence' index puts the whole package in the app's bundle.
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 export const readSavedServers = Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.get('servers'));
 ```
 
