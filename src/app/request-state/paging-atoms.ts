@@ -1,6 +1,6 @@
 import { Cause, Effect, Option } from 'effect';
 import { Atom } from 'effect/reactivity';
-import { type ClientFailure, failureOf } from '../../client/failure';
+import { failureOf } from '../../client/failure';
 import { appendPart, type PagedList, type Pager } from '../../client/paging';
 import { appRuntime } from '../../runtime/runtime';
 
@@ -17,7 +17,7 @@ import { appRuntime } from '../../runtime/runtime';
  */
 export interface PagedListAtoms<Item, Next> {
   readonly state: Atom.Atom<PagedList<Item, Next>>;
-  readonly load: Atom.AtomResultFn<Option.Option<Next>, void, ClientFailure>;
+  readonly load: Atom.AtomResultFn<Option.Option<Next>, void>;
   readonly idOf: (item: Item) => string;
 }
 
@@ -39,7 +39,7 @@ export const pagedList = <Item, Next>(
       ),
       Effect.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause)
-          ? Effect.failCause(cause)
+          ? Effect.interrupt
           : Effect.sync(() =>
               get.set(state, { items, end: { _tag: 'Failed', from, failure: failureOf(cause) } }),
             ),

@@ -143,6 +143,18 @@ describe('a long list', () => {
     },
   );
 
+  test('whose next part is interrupted keeps its items and tells no failure', async () => {
+    stub.answer = (request) =>
+      Number(param(request, 'offset')) === 0 ? json(200, { items: items(0, 3) }) : Effect.interrupt;
+    await open('offset');
+    expect(await screen.findByText('Item 0')).toBeOnTheScreen();
+
+    await scrollToEnd();
+    expect(stub.requests).toBe(2);
+    expect(screen.getByText('Item 2')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+  });
+
   test('paged by offset shows no item twice when the items shift between parts', async () => {
     // An item added at the start shifts the second part by one, so it repeats item 2.
     stub.answer = (request) => {
