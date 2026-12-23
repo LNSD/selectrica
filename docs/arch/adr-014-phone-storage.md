@@ -75,6 +75,9 @@ The implementation and server evidence remain open.
      opens on the active server, and choosing the pending one again goes on from there.
    - A refused code or token keeps the pending server, so the person can try again. Going back from its
      sign-in is the cancel that discards it. Closing the app is not.
+   - Before the first sign-in there is no working account to return to, so the pending server is only the one
+     chosen last. Going back keeps it with its email, and the app opens on its sign-in. Choosing another
+     server discards it.
 9. Forgetting or retiring a server removes everything under its key, including diagnostics.
    Apply the token withdrawal procedure below before destroying its secret. Resume interrupted
    cleanup on startup. Never let old cleanup act on a new sign-in.
@@ -105,6 +108,8 @@ The implementation and server evidence remain open.
 15. Keep one dated agents copy per workspace without age expiry. Show its last successful load time.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
     server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
+    The code-request time also says that the person was entering a code, so a start opens the code page.
+    Going back to the email clears that time and keeps the email.
 17. Version stored records. Read all earlier formats and migrate each atomically on first read.
     Isolate unreadable items. Decide rollback compatibility before publishing a format change.
 

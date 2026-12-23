@@ -34,8 +34,9 @@ import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
 import { WelcomeScreen as Setup } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
-import SignInToReplacement from './sign-in/replacement';
-import SignIn from './sign-in/screen';
+import { pagesOf } from './sign-in/pages';
+import SignInToReplacement, { SignInToReplacementCode } from './sign-in/replacement';
+import SignIn, { SignInCode } from './sign-in/screen';
 import { StartupGate } from './startup-gate';
 import { ScreenEdgesReport, Toasts } from './toasts';
 import Workspace from './workspace/screen';
@@ -88,11 +89,18 @@ const screens = {
     options: { title: 'Self-hosted' },
     linking: 'setup/self-hosted',
   },
+  // The pages of a sign-in put the way the person came in the title bar, once they know the server.
   SignIn: { screen: SignIn, options: { title: 'Sign in' }, linking: 'sign-in' },
+  SignInCode: { screen: SignInCode, options: { title: 'Sign in' }, linking: 'sign-in/code' },
   SignInToReplacement: {
     screen: SignInToReplacement,
     options: { title: 'Sign in' },
     linking: 'setup/sign-in',
+  },
+  SignInToReplacementCode: {
+    screen: SignInToReplacementCode,
+    options: { title: 'Sign in' },
+    linking: 'setup/sign-in/code',
   },
   SignInAgain: {
     screen: SignInAgain,
@@ -223,6 +231,11 @@ const Themed = ({
   );
 };
 
+/** Where a person signs in to the server that will replace the one in use. */
+const replacementPages: ReadonlySet<string | undefined> = new Set(
+  Object.values(pagesOf.replacement),
+);
+
 /**
  * Shows the sign-in prompt when the session asks for it: once per refused sign-in, or on "Sign in again"
  * (adr-004 decision 13). It opens over the current screen, which stays in place beneath it.
@@ -240,7 +253,7 @@ const PromptHost = ({
     if (!asked || !navigation.isReady()) return;
     // The prompt is for the server in use and does not name it. Over the sign-in to its replacement, the person could
     // take one for the other and send a credential to the wrong server. The workspace they return to still offers it.
-    if (navigation.getCurrentRoute()?.name === 'SignInToReplacement') close();
+    if (replacementPages.has(navigation.getCurrentRoute()?.name)) close();
     else navigation.navigate('SignInAgain');
   }, [asked, close, navigation]);
   return null;

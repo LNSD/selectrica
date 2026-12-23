@@ -73,10 +73,8 @@ describe('a change of server whose cleanup fails', () => {
 
     await userEvent.press(cloud);
 
-    expect(await screen.findByText('Sign in to https://api.multica.ai')).toBeOnTheScreen();
-    await userEvent.press(
-      screen.getByRole('button', { name: 'Use a personal access token instead' }),
-    );
+    expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
+    await userEvent.press(screen.getByRole('radio', { name: 'Access token' }));
     await userEvent.type(await screen.findByLabelText('Personal access token'), 'mul_new');
     await userEvent.press(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();

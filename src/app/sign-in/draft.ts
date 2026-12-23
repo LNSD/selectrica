@@ -21,6 +21,13 @@ const keepEmail = appRuntime.fn(
     }),
 );
 
+/** The email and code request kept on the phone when the page opened; undefined until they are read. */
+export const useKeptDraft = (on: SignInServer) => {
+  const [keptDraft] = useState(() => appRuntime.atom(readDraft(on)));
+  const kept = useAtomValue(keptDraft);
+  return AsyncResult.isSuccess(kept) ? kept.value : undefined;
+};
+
 /**
  * The email kept on the phone until sign-in succeeds (adr-014 decision 16): hands what an earlier run kept to
  * `restore`, once and only while nothing was typed, and returns how to keep a typed email. Clearing the field is
@@ -28,15 +35,14 @@ const keepEmail = appRuntime.fn(
  * form of the server in use stays open beneath the one of its replacement.
  */
 export const useEmailDraft = (form: FormServer, restore: (kept: Draft) => void) => {
-  const [keptDraft] = useState(() => appRuntime.atom(readDraft(form.on)));
-  const kept = useAtomValue(keptDraft);
+  const kept = useKeptDraft(form.on);
   const keep = useAtomSet(keepEmail);
   // A ref, not state: an edit counts at once, even when the read has ended and its effect has yet to run.
   const settled = useRef(false);
   useEffect(() => {
-    if (settled.current || !AsyncResult.isSuccess(kept)) return;
+    if (settled.current || kept === undefined) return;
     settled.current = true;
-    if (Option.isSome(kept.value)) restore(kept.value.value);
+    if (Option.isSome(kept)) restore(kept.value);
   }, [kept, restore]);
   return (email: string) => {
     settled.current = true;

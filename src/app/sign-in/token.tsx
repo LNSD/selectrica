@@ -1,67 +1,33 @@
-import { useAtomSet } from '@effect/atom-react';
-import { Effect, Exit, Option, Redacted, Schema } from 'effect';
-import { useState } from 'react';
-import { readAccountWith } from '../../client/account';
+import { Option } from 'effect';
+import { useEffect, useState } from 'react';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
-import { NavigationRow } from '../../design/rows';
-import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
-import { appRuntime } from '../../runtime/runtime';
 import type { FailureMessage } from '../request-state/messages';
-import { completeWith, type Ending, type FormServer, failureIn } from './completion';
+import { accessTokenIn, type SignInAttempt } from './attempt';
 import {
   checkingTokenText,
   enterToken,
   notAToken,
   signInLabel,
   tokenFailure,
-  tokenIntro,
   tokenLabel,
-  useEmailLabel,
+  tokenPlaceholder,
 } from './messages';
 
-/** A personal access token: every one starts with `mul_` (adr-014 decision 4). */
-const AccessToken = Schema.String.check(Schema.isStartingWith('mul_')).pipe(
-  Schema.brand('AccessToken'),
-);
-const accessToken = Schema.decodeUnknownOption(AccessToken);
-
-const checkToken = appRuntime.fn(
-  ({ form, token }: { readonly form: FormServer; readonly token: typeof AccessToken.Type }) => {
-    const secret = Redacted.make<string>(token);
-    // Checked against the account before it is saved (adr-014 decision 4).
-    return completeWith(form, (server) =>
-      Effect.map(readAccountWith({ secret, server }), (account) => ({
-        secret,
-        kind: 'token' as const,
-        account,
-      })),
-    ).pipe(Effect.withSpan('sign-in.check-token'));
-  },
-);
-
 /**
- * Signing in with a pasted personal access token. It owns the token's field, its validation and its check. While not
- * `shown` it draws nothing and keeps what was pasted, in memory only (adr-014 decision 16).
+ * Signing in with a pasted personal access token. It owns the token's field and its validation. While not `shown` it
+ * draws nothing and keeps what was pasted, in memory only (adr-014 decision 16).
  */
-export const TokenMethod = ({
-  form,
+export const TokenForm = ({
+  attempt: { task, checkToken },
   shown,
-  busy,
-  onBusy,
-  onAccepted,
-  onUseEmail,
+  helper,
 }: {
-  readonly form: FormServer;
+  readonly attempt: SignInAttempt;
   readonly shown: boolean;
-  /** Whether either method has a request running: nothing else is sent until it ends. */
-  readonly busy: boolean;
-  readonly onBusy: (busy: boolean) => void;
-  readonly onAccepted: (ending: Ending) => void;
-  readonly onUseEmail: () => void;
+  readonly helper?: string;
 }) => {
-  const check = useAtomSet(checkToken, { mode: 'promiseExit' });
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<FailureMessage | undefined>(undefined);
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
@@ -70,27 +36,27 @@ export const TokenMethod = ({
     setProblem(undefined);
     setFieldError(undefined);
   };
+  useEffect(() => {
+    if (shown) return;
+    setProblem(undefined);
+    setFieldError(undefined);
+  }, [shown]);
 
   const signIn = async () => {
-    if (busy) return;
+    if (task !== undefined) return;
     clear();
     const pasted = text.trim();
     if (pasted === '') return setFieldError(enterToken.what);
     // Refused here, before anything is sent (adr-014 decision 4).
-    const token = accessToken(pasted);
+    const token = accessTokenIn(pasted);
     if (Option.isNone(token)) return setProblem(notAToken);
-    onBusy(true);
-    const exit = await check({ form, token: token.value });
-    onBusy(false);
-    if (Exit.isSuccess(exit)) return onAccepted(exit.value);
-    const failure = failureIn(exit);
-    if (Option.isSome(failure)) setProblem(tokenFailure(failure.value));
+    const failure = await checkToken(token.value);
+    if (failure !== undefined) setProblem(tokenFailure(failure));
   };
 
   if (!shown) return null;
   return (
     <>
-      <Text>{tokenIntro}</Text>
       <TextField
         label={tokenLabel}
         kind="token"
@@ -99,6 +65,8 @@ export const TokenMethod = ({
           setText(next);
           clear();
         }}
+        placeholder={tokenPlaceholder}
+        helper={helper}
         error={fieldError}
         returnKeyType="go"
         onSubmitEditing={signIn}
@@ -110,15 +78,9 @@ export const TokenMethod = ({
         kind="primary"
         label={signInLabel}
         onPress={signIn}
-        busy={busy}
+        disabled={task !== undefined && task !== 'checking-token'}
+        busy={task === 'checking-token'}
         taskText={checkingTokenText}
-      />
-      <NavigationRow
-        title={useEmailLabel}
-        onPress={() => {
-          clear();
-          onUseEmail();
-        }}
       />
     </>
   );

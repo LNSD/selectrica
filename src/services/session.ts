@@ -15,7 +15,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import type { HttpClient } from 'effect/http';
-import { KeyValueStore } from 'effect/persistence';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import { type Account, AccountId, readAccountWith, renewSession } from '../client/account';
 import {
   Credential,
@@ -51,8 +51,9 @@ export type AccountRecord = typeof AccountRecord.Type;
 const SignOutMarker = Schema.Struct({ account: AccountId });
 
 /**
- * The email and when a code was last asked for, kept per server until sign-in succeeds (adr-014 decision 16). The
- * phone stores that instant as epoch milliseconds.
+ * The email and when a code was last asked for, or refused because of one just sent, kept per server until sign-in
+ * succeeds (adr-014 decision 16). The phone stores that instant as epoch milliseconds. It also says that the person was
+ * entering the code, so a start opens the code page; going back to the email clears it.
  */
 const Draft = Schema.Struct({
   email: Schema.String,

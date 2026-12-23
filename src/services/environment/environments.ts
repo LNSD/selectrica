@@ -12,7 +12,7 @@ import {
   Scope,
   Semaphore,
 } from 'effect';
-import { KeyValueStore } from 'effect/persistence';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type { AccountId } from '../../client/account';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';

@@ -22,6 +22,8 @@ export interface ControlProps {
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly busy?: boolean;
+  /** Whether it is the one chosen, for a control the person picks one of. */
+  readonly checked?: boolean;
   /** The fill and outline shown while pressed; only the primary button differs from the defaults. */
   readonly pressedFill?: Member;
   readonly pressedOutline?: Member;
@@ -39,6 +41,7 @@ export const Control = ({
   onPress,
   disabled = false,
   busy = false,
+  checked,
   pressedFill = 'pressed',
   pressedOutline = 'textPrimary',
   radius,
@@ -53,6 +56,7 @@ export const Control = ({
       testID={testID}
       role={role}
       accessibilityLabel={name}
+      aria-checked={checked}
       disabled={disabled}
       hitSlop={hitSlop}
       onPress={() => {

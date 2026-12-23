@@ -6,10 +6,8 @@ import { useEffect, useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { Environments, type StagedServer } from '../../services/environment/environments';
 import { leaveReplacement } from '../../services/server-choice';
-import { FormPage } from '../form-page';
 import { Replace } from '../replace';
-import { SignInForm } from './form';
-import { ServerHeading } from './heading';
+import { CodePage, EmailPage } from './pages';
 
 const readStaged = Effect.flatMap(Environments, (environments) => environments.staged);
 const leave = appRuntime.fn(leaveReplacement);
@@ -24,28 +22,33 @@ const Replacement = ({ staged }: { readonly staged: StagedServer }) => {
     () => navigation.addListener('beforeRemove', () => leaveNow(environment.key)),
     [navigation, leaveNow, environment.key],
   );
-  return (
-    <FormPage>
-      <ServerHeading url={environment.url} />
-      <SignInForm
-        on={staged}
-        // The old server's data is gone, so no screen before this one is left to go back to.
-        onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Workspace' }] })}
-      />
-    </FormPage>
-  );
+  return <EmailPage on={{ server: staged, url: environment.url }} />;
+};
+
+/** The replacement staged when the screen opened, read once; undefined until it is read. */
+const useStagedAtOpening = () => {
+  const [atOpening] = useState(() => appRuntime.atom(readStaged));
+  const staged = useAtomValue(atOpening);
+  return AsyncResult.isSuccess(staged) ? staged.value : undefined;
 };
 
 /**
- * Signing in to the server that will replace the one in use, which stays in use, signed in and with its data, until this
- * succeeds (prd-007, "Settings and updates"; adr-014 decision 8). The replacement is read once, when the screen opens,
+ * The email page of signing in to the server that will replace the one in use, which stays in use, signed in and with
+ * its data, until this succeeds (prd-007, "Settings and updates"; adr-014 decision 8). The replacement is read once, when the screen opens,
  * so what is typed here only ever goes to the server the heading names.
  */
 export default function SignInToReplacement() {
-  const [atOpening] = useState(() => appRuntime.atom(readStaged));
-  const staged = useAtomValue(atOpening);
-  if (!AsyncResult.isSuccess(staged)) return null;
+  const staged = useStagedAtOpening();
+  if (staged === undefined) return null;
   // Opened from a link with nothing staged: the app opens as a start does.
-  if (Option.isNone(staged.value)) return <Replace to="Home" />;
-  return <Replacement staged={staged.value.value} />;
+  if (Option.isNone(staged)) return <Replace to="Home" />;
+  return <Replacement staged={staged.value} />;
+}
+
+/** Entering the emailed code for the replacement. Back returns to its email, and the replacement stays staged. */
+export function SignInToReplacementCode() {
+  const staged = useStagedAtOpening();
+  if (staged === undefined) return null;
+  if (Option.isNone(staged)) return <Replace to="Home" />;
+  return <CodePage on={{ server: staged.value, url: staged.value.environment.url }} />;
 }

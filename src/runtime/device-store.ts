@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Effect, Layer } from 'effect';
-import { KeyValueStore } from 'effect/persistence';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 
 const attempt = <A>(method: string, run: () => Promise<A>) =>
   Effect.tryPromise({

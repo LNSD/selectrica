@@ -1,46 +1,44 @@
-import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useIsFocused } from '@react-navigation/native';
-import { Exit } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
+import { CodeField } from '../../design/code-field';
 import { Message } from '../../design/message';
+import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
-import { appRuntime } from '../../runtime/runtime';
-import type { SignInServer } from '../../services/session';
-import { tryAgainLabel } from '../request-state/messages';
-import { sessionView } from '../session';
-import { type Ending, endingOf, type FormServer } from './completion';
-import { EmailCodeMethod } from './email-code';
-import { savingSignInText, signInNotSaved, startOverLabel } from './messages';
-import { TokenMethod } from './token';
-
-type NotSaved = Extract<Ending, { kind: 'not-saved' }>;
-
-const saveAgain = appRuntime.fn(({ retry }: NotSaved) => endingOf(retry));
+import { Text } from '../../design/text';
+import { useActiveUrl } from '../session';
+import { attemptIn, type EmailAddress, type SignInAttempt, useOwnAttempt } from './attempt';
+import { codeLength, useCodeEntry } from './code-entry';
+import type { FormServer } from './completion';
+import { useEmailDraft } from './draft';
+import { EmailForm } from './email-form';
+import {
+  changeEmailLabel,
+  checkingCodeText,
+  codeLabel,
+  codeSentTo,
+  emailIntro,
+  resendLabel,
+  signInLabel,
+  tokenIntro,
+  useEmailLabel,
+  useTokenLabel,
+} from './messages';
+import { NotSavedMessage } from './not-saved';
+import { TokenForm } from './token';
 
 /**
- * Signing in with an emailed code or a pasted personal access token (prd-007, "Connect and sign in"). It owns which
- * method is shown, that one request runs at a time, and what follows a completed sign-in; each method owns its
- * fields, checks and errors. Both stay mounted, so what was entered in one survives a look at the other.
- * What is entered goes to the server `on`, and to no other. `onSignedIn` runs once the sign-in is saved
- * and the form's screen is in front: under another screen it waits for the person to return, and after they left the
- * form it never runs, so a late reply moves nobody.
+ * Signing in again on the active server, all in one form, as the sign-in prompt shows it over the screen it
+ * interrupted. A first sign-in is on pages of its own (`pages.tsx`). Both methods stay mounted, so what was entered in one
+ * survives a look at the other. `onSignedIn` runs once the sign-in is saved and the form's screen is in front: under
+ * another screen it waits for the person to return, and after they left the form it never runs, so a late reply moves
+ * nobody.
  */
-export const SignInForm = ({
-  on,
-  onSignedIn,
-}: {
-  readonly on: SignInServer;
-  readonly onSignedIn: () => void;
-}) => {
-  const view = useAtomValue(sessionView);
-  const activeUrl =
-    AsyncResult.isSuccess(view) && view.value.status !== 'none' ? view.value.url : undefined;
-  const url = on === 'active' ? activeUrl : on.environment.url;
+export const SignInForm = ({ onSignedIn }: { readonly onSignedIn: () => void }) => {
+  const url = useActiveUrl();
   // The active server can change under an open form: what was typed for one server is never offered to another.
-  return <ServerForm key={url} form={{ on, url }} onSignedIn={onSignedIn} />;
+  return <ServerForm key={url} form={{ on: 'active', url }} onSignedIn={onSignedIn} />;
 };
 
 /** The form for one server, which `SignInForm` replaces with an empty one when that server changes. */
@@ -51,79 +49,104 @@ const ServerForm = ({
   readonly form: FormServer;
   readonly onSignedIn: () => void;
 }) => {
+  const attempt = useOwnAttempt(form);
   const [method, setMethod] = useState<'email-code' | 'token'>('email-code');
-  // One for both methods: a request left running in the hidden one must not end after another sign-in and replace it.
-  const [busy, setBusy] = useState(false);
-  // A sign-in the server accepted and the phone did not save. It is saved again as it is: a code works only once.
-  const [notSaved, setNotSaved] = useState<NotSaved | undefined>(undefined);
-  const save = useAtomSet(saveAgain, { mode: 'promiseExit' });
+  const [typed, setTyped] = useState('');
+  const keep = useEmailDraft(form, (kept) => {
+    setTyped(kept.email);
+    attempt.resume(attemptIn(kept));
+  });
 
-  const [signedIn, setSignedIn] = useState(false);
+  const signedIn = attempt.signedInAs !== undefined;
   const focused = useIsFocused();
-  // Through a ref: callers pass a new function on every render, which as a dependency would navigate again each time.
-  const onSignedInRef = useRef(onSignedIn);
-  onSignedInRef.current = onSignedIn;
+  const finish = useEffectEvent(onSignedIn);
   useEffect(() => {
-    if (signedIn && focused) onSignedInRef.current();
+    if (signedIn && focused) finish();
   }, [signedIn, focused]);
 
-  // A reply for a server that is no longer active saved nothing, so nothing follows it (adr-014 decision 14).
-  const finish = (ending: Ending) => {
-    setNotSaved(ending.kind === 'not-saved' ? ending : undefined);
-    if (ending.kind === 'signed-in') setSignedIn(true);
-  };
-
-  const onSaveAgain = async (unsaved: NotSaved) => {
-    if (busy) return;
-    setBusy(true);
-    const exit = await save(unsaved);
-    setBusy(false);
-    if (Exit.isSuccess(exit)) finish(exit.value);
-  };
-
+  const { codeFor } = attempt;
+  const shown = attempt.notSaved === undefined ? method : undefined;
+  const entersEmail = shown === 'email-code' && codeFor === undefined;
   return (
     <View style={styles.form}>
-      {notSaved === undefined ? null : (
-        <Message
-          kind="error"
-          title={signInNotSaved.what}
-          body={signInNotSaved.next}
-          actions={
-            <>
-              <Button
-                kind="primary"
-                label={tryAgainLabel}
-                onPress={() => onSaveAgain(notSaved)}
-                busy={busy}
-                taskText={savingSignInText}
-              />
-              <Button
-                kind="secondary"
-                label={startOverLabel}
-                onPress={() => setNotSaved(undefined)}
-                disabled={busy}
-              />
-            </>
-          }
+      <NotSavedMessage attempt={attempt} />
+      {codeFor !== undefined ? (
+        <CodeStep
+          // A code belongs to the email it was sent to.
+          key={codeFor.email}
+          attempt={attempt}
+          email={codeFor.email}
+          shown={shown === 'email-code'}
         />
-      )}
-      <EmailCodeMethod
-        form={form}
-        shown={notSaved === undefined && method === 'email-code'}
-        busy={busy}
-        onBusy={setBusy}
-        onAccepted={finish}
-        onUseToken={() => setMethod('token')}
+      ) : null}
+      {entersEmail ? <Text>{emailIntro}</Text> : null}
+      <EmailForm
+        attempt={attempt}
+        shown={entersEmail}
+        typed={typed}
+        onType={(next) => {
+          setTyped(next);
+          keep(next.trim());
+        }}
       />
-      <TokenMethod
-        form={form}
-        shown={notSaved === undefined && method === 'token'}
-        busy={busy}
-        onBusy={setBusy}
-        onAccepted={finish}
-        onUseEmail={() => setMethod('email-code')}
-      />
+      {entersEmail ? (
+        <NavigationRow title={useTokenLabel} onPress={() => setMethod('token')} />
+      ) : null}
+      {shown === 'token' ? <Text>{tokenIntro}</Text> : null}
+      <TokenForm attempt={attempt} shown={shown === 'token'} />
+      {shown === 'token' ? (
+        <NavigationRow title={useEmailLabel} onPress={() => setMethod('email-code')} />
+      ) : null}
     </View>
+  );
+};
+
+const CodeStep = ({
+  attempt,
+  email,
+  shown,
+}: {
+  readonly attempt: SignInAttempt;
+  readonly email: EmailAddress;
+  readonly shown: boolean;
+}) => {
+  const entry = useCodeEntry(attempt, email);
+  const { task } = attempt;
+  if (!shown) return null;
+  return (
+    <>
+      <Text>{codeSentTo(email)}</Text>
+      <CodeField
+        label={codeLabel}
+        length={codeLength}
+        value={entry.code}
+        onChangeCode={entry.edit}
+        onSubmit={entry.check}
+        error={entry.fieldError}
+        // Not while a code is being sent: a field that opens disabled takes no focus, and the number pad stays closed.
+        disabled={task === 'checking-code'}
+        autoFocus
+      />
+      {entry.problem === undefined ? null : (
+        <Message kind="error" title={entry.problem.what} body={entry.problem.next} />
+      )}
+      <Button
+        kind="primary"
+        label={signInLabel}
+        onPress={entry.check}
+        disabled={!entry.ready && task !== 'checking-code'}
+        busy={task === 'checking-code'}
+        taskText={checkingCodeText}
+      />
+      <Button
+        kind="secondary"
+        label={resendLabel}
+        onPress={entry.askAgain}
+        disabled={task !== undefined || entry.wait !== undefined}
+      />
+      {entry.wait === undefined ? null : <Text color="textSecondary">{entry.wait}</Text>}
+      <NavigationRow title={changeEmailLabel} onPress={attempt.leaveCode} />
+    </>
   );
 };
 

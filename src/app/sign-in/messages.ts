@@ -1,6 +1,8 @@
 import { type DateTime, Option } from 'effect';
 import { type Failure, signInUnreadable } from '../../client/failure';
+import { cloudUrl } from '../../client/server';
 import { type FailureMessage, failureMessage, timeOfDay } from '../request-state/messages';
+import { selfHostedSteps } from '../setup/messages';
 
 // Every text of sign-in and sign-out, in one place. No text carries a status code, the server's wording or a secret
 // (prd-007, "Refresh and recover").
@@ -15,6 +17,9 @@ export const resendLabel = 'Send a new code';
 export const changeEmailLabel = 'Change the email';
 export const useTokenLabel = 'Use a personal access token instead';
 export const useEmailLabel = 'Use an emailed code instead';
+export const emailedCodeLabel = 'Emailed code';
+export const accessTokenLabel = 'Access token';
+export const changeLabel = 'Change';
 export const otherServerLabel = 'Choose another server';
 export const signOutLabel = 'Sign out';
 export const sendingText = 'Sending the code…';
@@ -25,6 +30,14 @@ export const signingOutText = 'Signing out…';
 export const emailIntro = 'We will email you a code to sign in with.';
 export const tokenIntro =
   'Paste a personal access token from your Multica account settings. It starts with mul_. The app never creates one.';
+
+export const emailHelper = "We'll email you a code to sign in with.";
+export const tokenHelper =
+  'Paste one from your Multica account settings. It starts with mul_. The app never creates one.';
+export const tokenPlaceholder = 'mul_…';
+
+export const enterCodeHeading = 'Enter your code';
+export const sentTo = (email: string) => `Sent to ${email}`;
 
 export const codeSentTo = (email: string) => `Enter the code we sent to ${email}.`;
 
@@ -72,6 +85,13 @@ export const sendFailure = (
     default:
       return failureMessage(failure);
   }
+};
+
+/** The server could not be reached with something the person entered, which is kept to send again. */
+export const cannotBeReached = {
+  what: 'The server cannot be reached',
+  codeKept: 'Your code is still here and has not been used. Check your connection, then try again.',
+  emailKept: 'Your email is still here. Check your connection, then try again.',
 };
 
 /** A code the server refused, told at the code field; "Send a new code" is below it. */
@@ -143,11 +163,31 @@ export const tokenMayWork: FailureMessage = {
   next: 'The server could not confirm it was withdrawn. Withdraw it in your Multica account settings, under personal access tokens.',
 };
 
-export const signedInAs = (name: string, email: string) => `Signed in as ${name} (${email})`;
+/** The notice on arriving at the workspace. */
+export const signedInAs = (email: string) => `Signed in as ${email}`;
 export const accountOnServer = (url: string) => `On ${url}`;
 
-/** The heading of the sign-in screen. */
-export const signInTo = (url: string) => `Sign in to ${url}`;
+const cloudName = 'Multica Cloud';
+
+/** The server as sign-in names it: Multica Cloud, or the address the person confirmed. */
+const serverName = (url: string) => (url === cloudUrl ? cloudName : url);
+
+/** The heading of the sign-in screen: the server is on a line of its own. */
+export const signInTo = (url: string) => `Sign in to\n${serverName(url)}`;
+
+/** The way the person came, which the title bar of every sign-in page names. */
+export const pathTitle = (url: string) => (url === cloudUrl ? cloudName : 'Self-hosted');
+
+/** The steps of signing in to a server, and which of them the page is; none for a token on Cloud, which is one page. */
+export const signInSteps = (
+  url: string,
+  page: 'email' | 'code' | 'token',
+): { readonly names: ReadonlyArray<string>; readonly active: number } | undefined => {
+  const cloud = url === cloudUrl;
+  if (page === 'token') return cloud ? undefined : { names: ['Server', 'Token'], active: 1 };
+  const names = cloud ? ['Email', 'Code'] : selfHostedSteps;
+  return { names, active: names.indexOf(page === 'email' ? 'Email' : 'Code') };
+};
 
 /** The protected store could not be read: the sign-in is kept and authenticated requests wait. */
 export const unreadableNotice: FailureMessage = failureMessage(signInUnreadable);

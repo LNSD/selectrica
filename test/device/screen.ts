@@ -108,7 +108,11 @@ export const waitForNoText = (text: string, timeoutMs = 60_000) =>
   });
 
 const xmlEscape = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/\n/g, '&#10;');
 
 /**
  * Closes the on-screen keyboard when it is open, so a tap reaches the screen beneath it rather than a key. Back only

@@ -17,10 +17,17 @@ interface Accepted {
   readonly account: Account;
 }
 
-/** How a sign-in the server accepted ended; one the phone did not save carries the way to save it again. */
+/**
+ * How a sign-in the server accepted ended, with the email of the account it named; one the phone did not save carries
+ * the way to save it again.
+ */
 export type Ending =
-  | { readonly kind: Completion }
-  | { readonly kind: 'not-saved'; readonly retry: SignInNotSaved['retry'] };
+  | { readonly kind: Completion; readonly email: string }
+  | {
+      readonly kind: 'not-saved';
+      readonly email: string;
+      readonly retry: SignInNotSaved['retry'];
+    };
 
 /** The server a form was drawn for: what is entered in it goes to `url`, and to no other. */
 export interface FormServer {
@@ -54,14 +61,14 @@ export const completeWith = <R>(
   Effect.gen(function* () {
     const server = yield* sessionOn(form);
     const { secret, kind, account } = yield* check(server);
-    return yield* endingOf((yield* Session).complete(secret, kind, account, server));
+    return yield* endingOf((yield* Session).complete(secret, kind, account, server), account.email);
   });
 
 /** How a save ended: a phone that failed is one of the outcomes. */
-export const endingOf = (save: SignInNotSaved['retry']): Effect.Effect<Ending> =>
+export const endingOf = (save: SignInNotSaved['retry'], email: string): Effect.Effect<Ending> =>
   Effect.match(save, {
-    onFailure: ({ retry }) => ({ kind: 'not-saved', retry }),
-    onSuccess: (completion) => ({ kind: completion }),
+    onFailure: ({ retry }) => ({ kind: 'not-saved', email, retry }),
+    onSuccess: (completion) => ({ kind: completion, email }),
   });
 
 /** The failure a sign-in call ended with, unless it was only interrupted. */

@@ -1,7 +1,7 @@
 import { Cause, Effect, Option, Stream } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
 import { cloudUrl } from '../client/server';
-import { Environments, type NothingStaged } from './environment/environments';
+import { Environments, type NothingStaged, type StagedServer } from './environment/environments';
 import type { EnvironmentKey, StorageFailure } from './environment/record';
 import { Session } from './session';
 import { clearTypedAddress, typedAddress } from './typed-address';
@@ -37,6 +37,8 @@ const keepActiveServer = Effect.gen(function* () {
   const pending = yield* environments.pending;
   if (Option.isSome(pending))
     yield* orLog('staged server not discarded', environments.discard(pending.value.key));
+  // An address typed for another server was given up with this choice, so a start does not go back to it.
+  yield* orLog('typed address not cleared', clearTypedAddress);
   const view = yield* Stream.runHead((yield* Session).view);
   const signedIn = Option.exists(view, ({ status }) => status === 'signed-in');
   return { _tag: signedIn ? ('signed-in' as const) : ('active' as const) };
@@ -62,18 +64,71 @@ export const chooseServer = (
     if (active.value.url === url) return yield* keepActiveServer;
     // The active server stays as it is, sign-in and data included, until sign-in on this one succeeds (decision 8).
     const { key } = yield* (yield* Environments).stage(url);
+    // From here on, a typed address is one typed after this choice, and a start goes back to it.
+    yield* orLog('typed address not cleared', clearTypedAddress);
     return { _tag: 'staged' as const, environment: key };
   }).pipe(Effect.withSpan('setup.choose-server'));
 
-/** Gives up a staged replacement the person left. A failure is recorded, and the next choice removes what is left. */
+/**
+ * Gives up a staged replacement the person left. Before a first sign-in it replaces nothing: it is only the server
+ * chosen last, so it is kept with its email, as the first one chosen is (adr-014 decision 8). A failure is recorded, and
+ * the next choice removes what is left.
+ */
 export const leaveReplacement = (environment: EnvironmentKey) =>
-  Effect.flatMap(Environments, (environments) =>
-    orLog('staged server not discarded', environments.discard(environment)),
-  ).pipe(
+  Effect.gen(function* () {
+    const view = yield* Stream.runHead((yield* Session).view);
+    if (Option.exists(view, (session) => session.status === 'signed-out' && !session.connected))
+      return;
+    yield* orLog('staged server not discarded', (yield* Environments).discard(environment));
+  }).pipe(
     // Asked for by a screen that is closing, which must not cut it short.
     Effect.uninterruptible,
     Effect.withSpan('setup.leave-replacement'),
   );
+
+/** Where a start takes up a first connection that was not finished. */
+export type LeftOff =
+  | { readonly at: 'welcome' }
+  | { readonly at: 'server-step' }
+  | {
+      readonly at: 'sign-in';
+      readonly server: 'active' | 'replacement';
+      readonly url: string;
+      /** A code was asked for and was being entered, so the person was on that page. */
+      readonly enteringCode: boolean;
+    };
+
+const signInLeft = (on: 'active' | StagedServer, url: string) =>
+  Effect.gen(function* () {
+    const draft = yield* (yield* Session).draft(on);
+    return {
+      at: 'sign-in',
+      server: on === 'active' ? 'active' : 'replacement',
+      url,
+      enteringCode: Option.exists(draft, ({ requestedAt }) => requestedAt !== undefined),
+    } as const;
+  });
+
+/**
+ * Where the person left off before a first sign-in, from what is kept on the phone, sending nothing: the server
+ * step, with an address typed and not continued with; before that the sign-in to the server last chosen; else welcome.
+ * After a first sign-in, a start is on the active server whatever is staged (adr-014 decision 8).
+ */
+export const leftOff = (
+  connected: boolean,
+): Effect.Effect<LeftOff, never, Environments | Session | KeyValueStore.KeyValueStore> =>
+  Effect.gen(function* () {
+    const environments = yield* Environments;
+    if (!connected) {
+      if (Option.isSome(yield* typedAddress)) return { at: 'server-step' };
+      const staged = yield* environments.staged;
+      if (Option.isSome(staged))
+        return yield* signInLeft(staged.value, staged.value.environment.url);
+    }
+    const active = yield* environments.active;
+    if (Option.isNone(active)) return { at: 'welcome' };
+    return yield* signInLeft('active', active.value.url);
+  });
 
 /**
  * The self-hosted address to show again: the one typed and not yet remembered, else the server whose sign-in was

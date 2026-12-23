@@ -43,3 +43,9 @@ export const useRetryOnSignIn = (signedOutShown: boolean, retry: () => void) => 
     if (signedOutShown && signedIn) retryRef.current();
   }, [signedOutShown, signedIn]);
 };
+
+/** The address of the active server, once there is one. */
+export const useActiveUrl = () => {
+  const view = useAtomValue(sessionView);
+  return AsyncResult.isSuccess(view) && view.value.status !== 'none' ? view.value.url : undefined;
+};

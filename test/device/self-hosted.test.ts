@@ -62,7 +62,7 @@ describe('the app against a self-hosted server', () => {
     step({ leaves: 'token-form' }, async ({ serverAddress }) => {
       await openSignIn(serverAddress);
       keep('sign-in');
-      await tap('Use a personal access token instead');
+      await tap('Access token');
       await tap('Personal access token');
       await typeText('not-a-token');
       await tap('Sign in');
