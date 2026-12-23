@@ -165,8 +165,10 @@ export const withdraw = (token: IssuedCredential) => {
       ? ('withdrawn' as const)
       : ('unconfirmed' as const);
   }).pipe(
-    Effect.timeout(parameters.waitLimit),
-    Effect.orElseSucceed(() => 'unconfirmed' as const),
+    Effect.timeoutOrElse({
+      duration: parameters.waitLimit,
+      orElse: () => Effect.succeed('unconfirmed' as const),
+    }),
   );
 };
 
