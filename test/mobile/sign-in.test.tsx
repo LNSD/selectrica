@@ -6,12 +6,13 @@ import { Clock, DateTime, Deferred, Duration, Effect, Layer, Option } from 'effe
 import { AsyncResult } from 'effect/reactivity';
 import { TestClock } from 'effect/testing';
 import { type ReactNode, useState } from 'react';
-import { Alert, AppState, Keyboard, Text } from 'react-native';
+import { Alert, AppState, DeviceEventEmitter, Keyboard, StyleSheet, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { timeOfDay } from '../../src/app/request-state/messages';
 import { RequestView } from '../../src/app/request-state/request-view';
 import { promptOpen } from '../../src/app/session';
 import { resendWait } from '../../src/app/sign-in/attempt';
+import { promptIntro } from '../../src/app/sign-in/messages';
 import { ClientFailure, signedOut } from '../../src/client/failure';
 import {
   type Answer,
@@ -25,7 +26,8 @@ import * as DeviceSecrets from '../../src/runtime/device-secrets';
 import { SecretStoreContext } from '../../src/runtime/provider';
 import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
-import { press, record } from './helpers';
+import { press, record, scrollerOf } from './helpers';
+import { phoneInsets } from './phone-insets';
 import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -2811,5 +2813,162 @@ describe('signing in while an interrupted sign-out is still finishing', () => {
     await pause(30_000);
 
     expect(screen.getByLabelText('Personal access token')).toHaveDisplayValue(typedToken);
+  });
+});
+
+describe('the room around the sign-in content', () => {
+  type View = ReturnType<typeof screen.getByText>;
+  const heading = (url = testServerUrl) => screen.getByText(`Sign in to ${url}`);
+
+  /** The room kept free on each side of a view, the heading when none is given, over everything it sits in. */
+  const room = (from: View | null = heading()) => {
+    const kept = { top: 0, bottom: 0, left: 0, right: 0 };
+    let view = from;
+    while (view !== null) {
+      const style = StyleSheet.flatten(view.props.style) ?? {};
+      kept.top += Number(style.paddingTop ?? 0);
+      kept.bottom += Number(style.paddingBottom ?? 0);
+      kept.left += Number(style.paddingLeft ?? 0);
+      kept.right += Number(style.paddingRight ?? 0);
+      view = view.parent;
+    }
+    return kept;
+  };
+
+  test('clears the system bar, and the keyboard while it is open', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    await remembered();
+    await open('/sign-in');
+    await screen.findByLabelText('Email');
+    const atRest = room();
+
+    //* When
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+    const overKeyboard = room();
+    await act(() => DeviceEventEmitter.emit('keyboardDidHide'));
+
+    //* Then
+    expect(atRest).toEqual({ top: 16, bottom: 48 + 16, left: 16, right: 16 });
+    expect(overKeyboard.bottom).toBe(300 + 48 + 16);
+    expect(room()).toEqual(atRest);
+  });
+
+  test('clears the camera and the system bar at the sides in landscape', async () => {
+    //* Given
+    phoneInsets({ left: 52, right: 48 });
+    await remembered();
+
+    //* When
+    await open('/sign-in');
+    await screen.findByLabelText('Email');
+
+    //* Then
+    expect(room()).toEqual({ top: 16, bottom: 16, left: 52 + 16, right: 48 + 16 });
+  });
+
+  // The renderer has no keyboard and no editor of Android's, so the next cases read what the phone acts on.
+
+  test('ends above the open keyboard, so Android brings the field being typed in into view', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    await remembered();
+    await open('/sign-in');
+    await screen.findByLabelText('Email');
+
+    //* When
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+
+    //* Then
+    expect(room(scrollerOf(heading()).parent).bottom).toBe(300 + 48);
+  });
+
+  test('is the same when the sign-in is to a server that will replace the one in use', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    await signedIn();
+    await open('/');
+    await screen.findByText('No workspace on this server');
+    await act(async () => openUrl('/setup'));
+    await press('Multica Cloud, multica.ai');
+    await screen.findByText('Sign in to Multica Cloud');
+    const atRest = room(heading('Multica Cloud'));
+
+    //* When
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+
+    //* Then
+    expect(navigation.getCurrentRoute()?.name).toBe('SignInToReplacement');
+    expect(atRest.bottom).toBe(48 + 16);
+    expect(room(scrollerOf(heading('Multica Cloud')).parent).bottom).toBe(300 + 48);
+    expect(scrollerOf(heading('Multica Cloud')).props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  test('is the same when signing in again', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    await open('/');
+    const intro = await screen.findByText(promptIntro);
+    const atRest = room(intro);
+
+    //* When
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+
+    //* Then
+    const around = scrollerOf(screen.getByText(promptIntro));
+    expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
+    expect(atRest.bottom).toBe(48 + 16);
+    expect(room(around.parent).bottom).toBe(300 + 48);
+    expect(around.props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  test('takes a tap on "Sign in" while the keyboard is open, not only closing the keyboard', async () => {
+    //* Given
+    await remembered();
+
+    //* When
+    await open('/sign-in');
+    await screen.findByLabelText('Email');
+
+    //* Then
+    expect(scrollerOf(heading()).props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  test.each([
+    ['email', 'Email', async () => {}],
+    [
+      'code',
+      'Code from the email',
+      async () => {
+        await askForCode();
+      },
+    ],
+    [
+      'token',
+      'Personal access token',
+      async () => {
+        await choose('Access token');
+      },
+    ],
+  ])('stays in sight in landscape while the %s is typed', async (_, label, reach) => {
+    //* Given
+    await remembered();
+    await open('/sign-in');
+
+    //* When
+    await reach();
+
+    //* Then
+    expect((await screen.findByLabelText(label)).props.disableFullscreenUI).toBe(true);
   });
 });

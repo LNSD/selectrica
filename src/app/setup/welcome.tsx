@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { cloudUrl } from '../../client/server';
 import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
@@ -7,6 +7,7 @@ import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { ScreenScroll } from '../screen-scroll';
 import { useChooseServer } from './choose-server';
 import { notSaved } from './messages';
 
@@ -23,7 +24,7 @@ export const WelcomeScreen = () => {
   const navigation = useNavigation();
   const { saving, unsaved, chooseAndOpen, clearUnsaved } = useChooseServer();
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScreenScroll gap={space[6]}>
       <Image source={logo} style={styles.logo} accessibilityLabel="Multica" />
       <View style={styles.question}>
         <Text variant="heading">Connect to Multica</Text>
@@ -62,12 +63,11 @@ export const WelcomeScreen = () => {
         />
       )}
       <NavigationRow title="About this app" onPress={() => navigation.navigate('About')} />
-    </ScrollView>
+    </ScreenScroll>
   );
 };
 
 const styles = StyleSheet.create({
-  content: { padding: space[4], gap: space[6] },
   logo: { width: 64, height: 64 },
   question: { gap: space[1] },
   choices: { gap: space[3] },

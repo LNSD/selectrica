@@ -1,8 +1,7 @@
-import { ScrollView, StyleSheet } from 'react-native';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { DetailRow } from '../../design/rows';
-import { space } from '../../design/space';
+import { ScreenScroll } from '../screen-scroll';
 import { signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import { SignedIn } from '../signed-in';
 
@@ -11,7 +10,7 @@ export default function Account() {
   return (
     <SignedIn>
       {({ session, account, notice, signOut }) => (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScreenScroll>
           {notice}
           <DetailRow label="Name" value={account.name} />
           <DetailRow label="Email" value={account.email} />
@@ -26,10 +25,8 @@ export default function Account() {
             busy={signOut.signingOut}
             taskText={signingOutText}
           />
-        </ScrollView>
+        </ScreenScroll>
       )}
     </SignedIn>
   );
 }
-
-const styles = StyleSheet.create({ content: { padding: space[4], gap: space[4] } });

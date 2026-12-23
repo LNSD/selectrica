@@ -13,7 +13,9 @@ export type FieldKind = 'text' | 'email' | 'url' | 'token';
  * A text field (adr-016 decision 6): the label above, a box with a 1-unit control outline that thickens to 2 while
  * editing, then the helper, or in error the octagon and the message in its place with a 2-unit failed outline. The
  * error is the caller's: it clears when the person changes the content, never on focus. A disabled field takes a
- * dashed outline. A sign-in code has a field of its own, `CodeField`.
+ * dashed outline. A sign-in code has a field of its own, `CodeField`. In landscape Android edits in a view of its own over
+ * the whole screen: `disableFullscreenUI` keeps the screen in sight instead, for a field on a page that ends above the
+ * keyboard.
  */
 export const TextField = ({
   label,
@@ -35,7 +37,12 @@ export const TextField = ({
   readonly kind?: FieldKind;
 } & Pick<
   TextInputProps,
-  'onSubmitEditing' | 'returnKeyType' | 'multiline' | 'placeholder' | 'autoFocus'
+  | 'onSubmitEditing'
+  | 'returnKeyType'
+  | 'multiline'
+  | 'placeholder'
+  | 'autoFocus'
+  | 'disableFullscreenUI'
 >) => {
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);

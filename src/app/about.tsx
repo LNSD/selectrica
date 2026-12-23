@@ -1,11 +1,11 @@
 import { useNavigation } from '@react-navigation/native';
 import Constants from 'expo-constants';
-import { Linking, ScrollView, StyleSheet } from 'react-native';
+import { Linking } from 'react-native';
 import { Link } from '../design/link';
 import { NavigationRow } from '../design/rows';
-import { space } from '../design/space';
 import { Text } from '../design/text';
 import { catalogueIncluded } from './dev/catalogue';
+import { ScreenScroll } from './screen-scroll';
 
 const multicaUrl = 'https://github.com/multica-ai/multica';
 
@@ -16,7 +16,7 @@ const multicaUrl = 'https://github.com/multica-ai/multica';
 export default function About() {
   const navigation = useNavigation();
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScreenScroll>
       <Text variant="heading">selectrica</Text>
       <Text>{`Version ${Constants.expoConfig?.version ?? 'unknown'}`}</Text>
       <Text>
@@ -36,8 +36,6 @@ export default function About() {
           onPress={() => navigation.navigate('Catalogue')}
         />
       ) : null}
-    </ScrollView>
+    </ScreenScroll>
   );
 }
-
-const styles = StyleSheet.create({ content: { padding: space[4], gap: space[4] } });

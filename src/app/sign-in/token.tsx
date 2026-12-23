@@ -68,6 +68,7 @@ export const TokenForm = ({
         placeholder={tokenPlaceholder}
         helper={helper}
         error={fieldError}
+        disableFullscreenUI
         returnKeyType="go"
         onSubmitEditing={signIn}
       />

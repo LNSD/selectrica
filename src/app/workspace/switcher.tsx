@@ -132,7 +132,7 @@ const Picker = ({ now }: { readonly now: number }) => {
   const shared = sharedNames(copy.workspaces);
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <ScrollView style={styles.list} contentContainerStyle={styles.content}>
         {/* A current list says nothing above its rows, and leaves no gap there. A failed one is always dated. */}
         {dated || Option.isSome(view.lost) ? (
