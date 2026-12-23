@@ -4,7 +4,7 @@ import { Duration, Effect } from 'effect';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { typingPause } from '../../src/app/setup/address-check';
-import { setupLimit } from '../../src/app/setup/check';
+import { setupLimit } from '../../src/client/server-check';
 import {
   type Answer,
   appClientLayer,
@@ -217,6 +217,9 @@ describe('first-run setup', () => {
     await pause(typingPause);
 
     expect(await screen.findByText('https://api.example.com')).toBeOnTheScreen();
+
+    await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('Sign in to https://api.example.com')).toBeOnTheScreen();
   });
 
   test('warns before sign-in over an allowed unencrypted private connection', async () => {
@@ -476,6 +479,7 @@ describe('a failed check', () => {
     //* Then
     expect(screen.getByText('Check cancelled')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(stub.asked).toEqual([`${root}/api/config`]);
   });
 
   test('shows only the retried check when the cancelled one is answered late', async () => {
@@ -587,6 +591,25 @@ describe('editing the address', () => {
 
     expect(await screen.findByText("This isn't a Multica server")).toBeOnTheScreen();
     expect(screen.queryByText('Multica v-first')).toBeNull();
+  });
+
+  test('continues with the second server when two passed in turn', async () => {
+    //* Given
+    multicaAt('https://first.example.com', 'v-first');
+    multicaAt('https://second.example.com', 'v-second');
+    await openServerStep();
+    await typeAddress('first.example.com');
+    await pause(typingPause);
+    expect(await screen.findByText('Multica v-first')).toBeOnTheScreen();
+
+    //* When
+    await userEvent.clear(screen.getByLabelText('Server address'));
+    await typeAddress('second.example.com');
+    await pause(typingPause);
+    await userEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+
+    //* Then
+    expect(await screen.findByText('Sign in to https://second.example.com')).toBeOnTheScreen();
   });
 
   test('restoring the text of a checked address sends nothing', async () => {

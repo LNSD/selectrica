@@ -8,6 +8,7 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readAgents } from '../../src/client/agents';
+import type { NoRedirectClient } from '../../src/client/no-redirect';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
 import {
@@ -51,7 +52,7 @@ const send = (url: string, route: RouteId, token: string | undefined) => {
 /** Sends one of the client's calls with the given credential, and captures the last exchange on the wire. */
 const sendCall = async (
   url: string,
-  call: Effect.Effect<unknown, unknown, ClientServices>,
+  call: Effect.Effect<unknown, unknown, ClientServices | NoRedirectClient>,
   token: string | undefined,
 ): Promise<Captured> => {
   let last: Wire | undefined;

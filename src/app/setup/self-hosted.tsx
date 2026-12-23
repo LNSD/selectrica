@@ -1,6 +1,8 @@
 import { useAtomSet } from '@effect/atom-react';
 import { useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
+import { rootText } from '../../client/api-root';
+import { type Progress, stepIds } from '../../client/server-check';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
@@ -12,9 +14,7 @@ import { appRuntime } from '../../runtime/runtime';
 import { saveTypedAddress } from '../../services/typed-address';
 import { useCoveredHeight } from '../covered-height';
 import { PinnedButton } from '../toasts';
-import { rootText } from './address';
 import { type Final, useAddressCheck } from './address-check';
-import { type Progress, stepIds } from './check';
 import { useChooseServer } from './choose-server';
 import { useKeptAddress } from './kept-address';
 import {

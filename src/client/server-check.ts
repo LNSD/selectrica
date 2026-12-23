@@ -13,12 +13,13 @@ import {
   Stream,
 } from 'effect';
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
-import { type RequestName, timed } from '../../client/activity';
-import { capabilityNames, ServerConfig } from '../../client/capabilities';
-import { recordRejection } from '../../client/evidence';
-import { recordRequest } from '../../client/record-request';
-import { Server } from '../../client/server';
-import { type ApiRoot, httpAllowedAt, parseUrl, rootText } from './address';
+import { elapsedSince, type RequestName, timed } from './activity';
+import { type ApiRoot, httpAllowedAt, parseUrl, rootText } from './api-root';
+import { capabilityNames, ServerConfig } from './capabilities';
+import { recordRejection } from './evidence';
+import { NoRedirectClient } from './no-redirect';
+import { recordRequest } from './record-request';
+import { Server } from './server';
 
 /** The steps a check shows, in order (prd-007, "Connect and sign in"). */
 export const stepIds = ['reach', 'secure', 'identify'] as const;
@@ -62,16 +63,13 @@ class SetupFailed extends Data.TaggedError('SetupFailed')<{ readonly problem: Pr
 export const setupLimit = Duration.seconds(10);
 const maxRedirects = 5;
 const redirectStatuses: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+const configPath = '/api/config';
 
 /**
  * Where a redirect's `Location` leads from `from`, or the reason it is refused before anything is sent there: a
  * downgrade from HTTPS, a plain-HTTP target HTTP is not permitted to, or a changed path (adr-004 decision 1).
  */
-export const redirectTarget = (
-  from: ApiRoot,
-  path: string,
-  location: string,
-): Result.Result<ApiRoot, Problem> => {
+const redirectTarget = (from: ApiRoot, location: string): Result.Result<ApiRoot, Problem> => {
   const absolute = location.startsWith('//')
     ? `${from.scheme}:${location}`
     : location.startsWith('/')
@@ -86,7 +84,7 @@ export const redirectTarget = (
       reason: parsed.failure === 'http-not-allowed' ? 'forbidden-http' : 'moved',
     });
   const targetPath = parsed.success.path.replace(/[?#].*$/, '');
-  return targetPath === path
+  return targetPath === configPath
     ? Result.succeed(parsed.success.root)
     : Result.fail({ step: 'secure', reason: 'moved' });
 };
@@ -95,10 +93,10 @@ export const redirectTarget = (
  * Sends one `GET` of the check and adds its entry to the record. A reply of any status is the check's to judge, so the
  * entry ends at the reply's headers and nothing here waits for its body.
  */
-const get = (name: RequestName, url: string) =>
+const send = (name: RequestName, request: HttpClientRequest.HttpClientRequest) =>
   Effect.gen(function* () {
     const { activity } = yield* (yield* Server).current;
-    const client = yield* HttpClient.HttpClient;
+    const client = yield* NoRedirectClient;
     return yield* recordRequest(
       activity,
       name,
@@ -109,7 +107,7 @@ const get = (name: RequestName, url: string) =>
             HttpClient.filterStatus((status) => status < 400),
             noteTries,
           )
-          .execute(HttpClientRequest.get(url)),
+          .execute(request),
     ).pipe(
       Effect.catchReason('HttpClientError', 'StatusCodeError', ({ response }) =>
         Effect.succeed(response),
@@ -118,14 +116,30 @@ const get = (name: RequestName, url: string) =>
   });
 
 /**
- * Sends `GET path` to the root, following each redirect in this code after checking where it leads, so nothing is
- * sent to a refused target. The client given must not follow redirects itself.
+ * Asks the root for the configuration that shows it is Multica, before the server is chosen.
+ *
+ * @server since Multica v0.2.0
  */
-const follow = (root: ApiRoot, path: string, onResponse: Effect.Effect<void>) =>
+const askConfig = (root: ApiRoot) =>
+  send('check server address', HttpClientRequest.get(`${rootText(root)}${configPath}`));
+
+/**
+ * Asks the root whether it is ready.
+ *
+ * @server since Multica v0.2.16
+ */
+const askReadiness = (root: ApiRoot) =>
+  send('check server readiness', HttpClientRequest.get(`${rootText(root)}/readyz`));
+
+/**
+ * Asks for the configuration, following each redirect in this code after checking where it leads, so nothing is sent
+ * to a refused target.
+ */
+const follow = (root: ApiRoot, onResponse: Effect.Effect<void>) =>
   Effect.gen(function* () {
     let current = root;
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
-      const response = yield* get('check server address', `${rootText(current)}${path}`).pipe(
+      const response = yield* askConfig(current).pipe(
         Effect.mapError(
           () =>
             new SetupFailed({
@@ -144,7 +158,7 @@ const follow = (root: ApiRoot, path: string, onResponse: Effect.Effect<void>) =>
       const location = response.headers.location;
       if (!redirectStatuses.has(response.status) || location === undefined)
         return { root: current, response };
-      const next = redirectTarget(current, path, location);
+      const next = redirectTarget(current, location);
       if (Result.isFailure(next)) return yield* new SetupFailed({ problem: next.failure });
       current = next.success;
     }
@@ -152,6 +166,12 @@ const follow = (root: ApiRoot, path: string, onResponse: Effect.Effect<void>) =>
   });
 
 const decodeConfig = Schema.decodeUnknownEffect(ServerConfig, { errors: 'all' });
+
+/**
+ * The reply of `GET /readyz`: only its `status` is read.
+ *
+ * @server since Multica v0.2.16
+ */
 const ReadinessReply = Schema.Struct({ status: Schema.String });
 const decodeReadiness = Schema.decodeUnknownEffect(ReadinessReply);
 
@@ -187,14 +207,12 @@ export type Readiness = 'ready' | 'not-ready' | 'unknown';
  * One `GET /readyz` at the root, following no redirect. `200` with `status: "ok"` is ready; `503` with another
  * status is not; anything else, a reply that does not decode or a failure to connect included, is not an explicit
  * answer. Checked against Multica v0.15.0 and v0.17.0, recorded as OUT-024 and OUT-025 at both.
- *
- * @server since Multica v0.2.16
  */
 export const readReadiness = (
-  root: string,
-): Effect.Effect<Readiness, never, HttpClient.HttpClient | Server> =>
+  root: ApiRoot,
+): Effect.Effect<Readiness, never, NoRedirectClient | Server> =>
   Effect.gen(function* () {
-    const response = yield* get('check server readiness', `${root}/readyz`);
+    const response = yield* askReadiness(root);
     const { status } = yield* Effect.flatMap(response.json, decodeReadiness);
     if (response.status === 200 && status === 'ok') return 'ready';
     if (response.status === 503 && status !== 'ok') return 'not-ready';
@@ -209,34 +227,21 @@ export const readReadiness = (
  * and readiness, all within `setupLimit` (adr-004 decision 1). It sends no credential. Each step is emitted as it
  * starts, then the outcome, and the record gets one entry for it. Interrupting the stream, as an edit or a cancel
  * does, stops the request in flight.
- *
- * @server `GET /api/config` since Multica v0.2.0
  */
-export const check = (
-  root: ApiRoot,
-): Stream.Stream<Progress, never, HttpClient.HttpClient | Server> =>
-  Stream.callback<Progress, never, HttpClient.HttpClient | Server>((queue) =>
+export const check = (root: ApiRoot): Stream.Stream<Progress, never, NoRedirectClient | Server> =>
+  Stream.callback<Progress, never, NoRedirectClient | Server>((queue) =>
     Effect.gen(function* () {
       const step = yield* Ref.make<StepId>('reach');
       const enter = (next: StepId) =>
         Effect.andThen(Ref.set(step, next), Queue.offer(queue, { _tag: 'At', step: next }));
-      const started = yield* Clock.currentTimeMillis;
+      const started = yield* Clock.monotonicTimeNanos;
 
-      const outcome = yield* Effect.gen(function* () {
+      const identified = Effect.gen(function* () {
         yield* enter('reach');
-        const { root: final, response } = yield* follow(root, '/api/config', enter('secure'));
+        const { root: final, response } = yield* follow(root, enter('secure'));
         yield* enter('identify');
-        const version = yield* identify(response);
-        // Readiness only: if the deadline comes first, the check passes, since only an explicit answer fails it.
-        const elapsed = (yield* Clock.currentTimeMillis) - started;
-        const left = Duration.millis(Math.max(0, Duration.toMillis(setupLimit) - elapsed));
-        const readiness = yield* Effect.timeoutOption(readReadiness(rootText(final)), left);
-        if (Option.contains(readiness, 'not-ready'))
-          return yield* new SetupFailed({ problem: { step: 'identify', reason: 'not-ready' } });
-        const passed: Progress = { _tag: 'Passed', checked: { root: final, version } };
-        return passed;
+        return { root: final, version: yield* identify(response) };
       }).pipe(
-        Effect.scoped,
         Effect.timeoutOrElse({
           duration: setupLimit,
           orElse: () =>
@@ -245,6 +250,23 @@ export const check = (
               return Effect.fail(new SetupFailed({ problem }));
             }),
         }),
+      );
+
+      const outcome = yield* Effect.gen(function* () {
+        const checked = yield* identified;
+        // Readiness has only what is left of the limit and its own timeout, outside the one above: at the deadline the
+        // check passes, since only an explicit answer fails it.
+        const left = Duration.subtract(setupLimit, yield* elapsedSince(started));
+        const readiness = yield* Effect.timeoutOption(
+          readReadiness(checked.root),
+          Duration.max(left, Duration.zero),
+        );
+        if (Option.contains(readiness, 'not-ready'))
+          return yield* new SetupFailed({ problem: { step: 'identify', reason: 'not-ready' } });
+        const passed: Progress = { _tag: 'Passed', checked };
+        return passed;
+      }).pipe(
+        Effect.scoped,
         // The step and reason a failed check stopped at, beside its duration.
         Effect.tapError(({ problem }) =>
           Effect.annotateCurrentSpan({

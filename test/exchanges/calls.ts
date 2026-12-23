@@ -1,10 +1,11 @@
-import { Effect, Option } from 'effect';
-import { readReadiness } from '../../src/app/setup/check';
+import { Effect, Option, Result } from 'effect';
 import { readAccountWith } from '../../src/client/account';
 import { readAgents } from '../../src/client/agents';
+import { parseUrl } from '../../src/client/api-root';
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { Server } from '../../src/client/server';
+import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
 import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
@@ -32,7 +33,8 @@ export const calls: RouteCalls = {
   workspaces: readWorkspaces,
   // The setup check's readiness read, against the server the exchange names.
   readiness: Effect.gen(function* () {
-    return yield* readReadiness((yield* (yield* Server).current).url);
+    const { url } = yield* (yield* Server).current;
+    return yield* readReadiness(Result.getOrThrow(parseUrl(url)).root);
   }),
   account: underCredential(readAccountWith),
   'send-code': onServerHere((here) => sendCode(here, recordedEmail)),
