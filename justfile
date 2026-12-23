@@ -220,6 +220,12 @@ android-self-hosted *EXTRA_FLAGS:
 test-mutation *EXTRA_FLAGS:
     pnpm exec stryker run {{EXTRA_FLAGS}}
 
+# Report the same for the production files changed from BASE to HEAD only, in a report of its own (see /code-test)
+[group: 'test']
+[positional-arguments]
+test-mutation-changed BASE *HEAD_AND_FLAGS:
+    @node .agents/skills/code-test/scripts/mutation-changed.ts "$@"
+
 # List the mutants no test killed in the last mutation report, only in FILES when given
 [group: 'test']
 [positional-arguments]

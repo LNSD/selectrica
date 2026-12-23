@@ -22,7 +22,7 @@ export default {
   incrementalFile: '.expo/mutation/incremental.json',
   tempDirName: '.expo/mutation/tmp',
   // Survivors are listed by `just test-mutation-survivors`; the log keeps only the score table.
-  clearText: { reportMutants: false },
+  clearTextReporter: { reportMutants: false, reportTests: false },
   reporters: ['clear-text', 'json', 'html', 'progress'],
   jsonReporter: { fileName: '.expo/mutation/report.json' },
   htmlReporter: { fileName: '.expo/mutation/report.html' },
