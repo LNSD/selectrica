@@ -11,6 +11,8 @@ type EventType = 'open' | 'message' | 'error' | 'close';
 export class FakeSocket implements Socket.WebSocketLike {
   readyState = 0;
   readonly sent: Array<string> = [];
+  /** Set by a test: every later send throws, as a socket does when it cannot take the text. */
+  sendFails = false;
   private readonly listeners = new Map<EventType, Set<Listener>>();
 
   constructor(readonly url: string) {}
@@ -32,6 +34,7 @@ export class FakeSocket implements Socket.WebSocketLike {
   }
 
   send(data: string | Uint8Array<ArrayBuffer>) {
+    if (this.sendFails) throw new Error('the socket cannot send');
     this.sent.push(typeof data === 'string' ? data : new TextDecoder().decode(data));
   }
 

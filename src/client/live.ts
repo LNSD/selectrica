@@ -25,7 +25,7 @@ import { runOn, Server } from './server';
 import type { ClientServices } from './services';
 import { appMoves, DeviceSignals } from './signals';
 import { ClientIdentity } from './transport';
-import { readWorkspaces } from './workspaces';
+import { readWorkspaces, type WorkspaceId } from './workspaces';
 
 /** Why live updates stopped (adr-004 decision 20). Each has its own wording and next step on screen. */
 export type StopReason =
@@ -49,6 +49,7 @@ export type LiveEndReason =
   | 'error-frame'
   | 'took-too-long'
   | 'no-pong'
+  | 'send-failed'
   | 'closed'
   | 'unreachable'
   | 'closed-by-app';
@@ -70,7 +71,7 @@ const stopEndsOn: Readonly<Record<StopReason, ReadonlySet<StopEnd>>> = {
  * client closed it in the background, which only a return to the foreground reopens (decision 23).
  */
 interface Control {
-  readonly workspace: Option.Option<string>;
+  readonly workspace: Option.Option<WorkspaceId>;
   readonly stop: Option.Option<StopReason>;
   readonly closedInBackground: boolean;
 }
@@ -81,8 +82,8 @@ interface Link {
   readonly pause: Effect.Effect<void>;
   /**
    * Pings at once (decision 21): true on the `pong`, after which the regular pings resume; false when none arrives
-   * within PAR-007, which drops the connection. A miss on a return to the foreground ends the connection with
-   * `redialAtOnce` (decision 23).
+   * within PAR-007 or the ping cannot be sent, which drops the connection. Either one on a return to the foreground
+   * ends the connection with `redialAtOnce` (decision 23).
    */
   readonly probe: (onReturn: boolean) => Effect.Effect<boolean>;
 }
@@ -156,7 +157,7 @@ export class LiveConnection extends Context.Service<
     readonly shown: Effect.Effect<Option.Option<LiveState>>;
     readonly changes: Stream.Stream<Option.Option<LiveState>>;
     /** The user chose a workspace, the same one included: close any connection and dial for it. */
-    readonly open: (workspaceId: string) => Effect.Effect<void>;
+    readonly open: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** No workspace is open: close the connection. */
     readonly close: Effect.Effect<void>;
     /** The user signed in again. */
@@ -176,7 +177,7 @@ interface End {
   readonly acked: boolean;
   readonly lastError: Option.Option<Frame>;
   readonly reason: LiveEndReason;
-  /** The ping on a return got no `pong`: dial at once and stay connecting (decision 23). */
+  /** The ping on a return got no `pong` or could not be sent: dial at once and stay connecting (decision 23). */
   readonly redialAtOnce: boolean;
 }
 
@@ -194,6 +195,7 @@ const endReason = (
   if (Option.isSome(lastError))
     return Option.getOrElse(classifyEnd(lastError), () => 'error-frame' as const);
   if (error._tag === 'Dropped') return error.why;
+  if (error.reason._tag === 'SocketWriteError') return 'send-failed';
   if (error.reason._tag !== 'SocketOpenError') return 'closed';
   return error.reason.kind === 'Timeout' ? 'took-too-long' : 'unreachable';
 };
@@ -209,7 +211,11 @@ const clientVersionParameter = 'client_version';
 /** @server since Multica v0.2.14 */
 const clientOsParameter = 'client_os';
 
-const dialUrl = (serverUrl: string, workspaceId: string, identity: ClientIdentity['Service']) => {
+const dialUrl = (
+  serverUrl: string,
+  workspaceId: WorkspaceId,
+  identity: ClientIdentity['Service'],
+) => {
   const url = new URL(livePath, serverUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set(workspaceIdParameter, workspaceId);
@@ -282,9 +288,9 @@ const connectOnce = (options: {
       }),
     );
 
-    // A missing pong drops the connection, whichever ping it answered.
-    const dead = yield* Deferred.make<never, Dropped>();
-    const missedOnReturn = yield* Ref.make(false);
+    // A ping that fails drops the connection, whichever ping it was, and says whether it was sent.
+    const dead = yield* Deferred.make<never, Dropped | Socket.SocketError>();
+    const failedOnReturn = yield* Ref.make(false);
     const probe = (onReturn: boolean) =>
       Effect.gen(function* () {
         const answered = yield* Deferred.make<void>();
@@ -298,9 +304,9 @@ const connectOnce = (options: {
         );
       }).pipe(
         Effect.as(true),
-        Effect.catch(() =>
-          Ref.set(missedOnReturn, onReturn).pipe(
-            Effect.andThen(Deferred.fail(dead, new Dropped({ why: 'no-pong' }))),
+        Effect.catch((error) =>
+          Ref.set(failedOnReturn, onReturn).pipe(
+            Effect.andThen(Deferred.fail(dead, error)),
             Effect.as(false),
           ),
         ),
@@ -312,7 +318,7 @@ const connectOnce = (options: {
       Effect.forever(
         Effect.andThen(
           Effect.sleep(parameters.pingInterval),
-          // A miss has already failed `dead`, which ends the run, so the loop only has to stop.
+          // A failed ping has already failed `dead`, which ends the run, so the loop only has to stop.
           Effect.flatMap(probe(false), (answered) => (answered ? Effect.void : Effect.never)),
         ),
       ),
@@ -340,7 +346,7 @@ const connectOnce = (options: {
     });
 
     // Decision 20 classifies an end by its last error frame only, so every way the run fails (a close, a socket
-    // error, the connect limit, a missing pong) counts as the same drop.
+    // error, the connect limit, a failed ping) counts as the same drop.
     const error = yield* Effect.flip(run).pipe(
       Effect.ensuring(Ref.set(options.link, Option.none())),
     );
@@ -349,12 +355,12 @@ const connectOnce = (options: {
       acked: yield* Ref.get(acked),
       lastError: lastFrame,
       reason: endReason(error, lastFrame),
-      redialAtOnce: yield* Ref.get(missedOnReturn),
+      redialAtOnce: yield* Ref.get(failedOnReturn),
     };
     yield* Effect.annotateCurrentSpan({
       'live.accepted': end.acked,
       'live.end': end.reason,
-      'live.missed-pong-on-return': end.redialAtOnce,
+      'live.redial-at-once': end.redialAtOnce,
     });
     return end;
   }).pipe(
@@ -433,7 +439,7 @@ export const layer = Layer.effect(
         yield* Effect.raceFirst(Effect.sleep(delay), Deferred.await(now));
       }).pipe(Effect.ensuring(Ref.set(wake, Option.none())));
 
-    const supervise = (workspaceId: string) =>
+    const supervise = (workspaceId: WorkspaceId) =>
       Effect.gen(function* () {
         let attempt = 0;
         let endsBeforeAck = 0;

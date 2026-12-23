@@ -19,7 +19,7 @@ import {
   testServerUrl,
   transportFailure,
 } from './test-transport';
-import { deleteToken } from './tokens';
+import { deleteToken, TokenId } from './tokens';
 import { readWorkspaces } from './workspaces';
 
 const Thing = Schema.Struct({ name: Schema.String });
@@ -308,7 +308,9 @@ describe('the record', () => {
           const kept = yield* Effect.gen(function* () {
             yield* Effect.exit(readWorkspaces);
             yield* Effect.exit(verifyCode(secrets.email, secrets.code));
-            yield* Effect.exit(deleteToken(yield* credentialHere(secrets.token), secrets.tokenId));
+            yield* Effect.exit(
+              deleteToken(yield* credentialHere(secrets.token), TokenId.make(secrets.tokenId)),
+            );
             yield* renewSession(yield* credentialHere(secrets.session));
             return yield* entries;
           }).pipe(

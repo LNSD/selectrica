@@ -11,7 +11,7 @@ import { readAgents } from '../../src/client/agents';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
 import { clientServices, credentialFrom, credentialHere } from '../../src/client/test-transport';
-import { deleteToken } from '../../src/client/tokens';
+import { deleteToken, TokenId } from '../../src/client/tokens';
 import { calls, recordedCode, recordedEmail } from '../exchanges/calls';
 import type { CredentialKind, Exchange } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
@@ -363,7 +363,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           const withdrawn = await sendCall(
             server.url,
             Effect.flatMap(credentialHere(pasted), (credential) =>
-              deleteToken(credential, only.id),
+              deleteToken(credential, TokenId.make(only.id)),
             ),
             pasted,
           );

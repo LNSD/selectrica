@@ -688,6 +688,31 @@ describe('the sign-in on a server', () => {
     ),
   );
 
+  it.effect('removes its secret when it ends, even when the stored IDs cannot be listed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const secrets = yield* SecretStore;
+        const signIn = Option.getOrThrow(
+          yield* environments.signIn(a.key, Redacted.make('mul_current'), details),
+        );
+        const unlisted = SecretStore.of({
+          ...secrets,
+          ids: Effect.fail(new SecretFailure({ cause: 'unreadable' })),
+        });
+        const restarted = yield* Effect.provideService(start, SecretStore, unlisted);
+
+        //* When
+        const ended = yield* restarted.environments.endSignIn(a.key, signIn);
+
+        //* Then
+        expect(ended).toBe(true);
+        expect(yield* secrets.ids).toEqual([]);
+      }),
+    ),
+  );
+
   it.effect('stays ended when its secret could not be removed, which the next start does', () =>
     run(
       Effect.gen(function* () {

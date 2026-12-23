@@ -126,6 +126,16 @@ const rows: ReadonlyArray<readonly [string, Answer, Failure]> = [
     { kind: 'too-many-requests', nextStep: 'wait', retryAt: Option.none() },
   ],
   [
+    'too many requests carry a Retry-After that ends past the last date',
+    () => json(429, { error: 'slow down' }, { 'Retry-After': '9000000000000' }),
+    { kind: 'too-many-requests', nextStep: 'wait', retryAt: Option.none() },
+  ],
+  [
+    'too many requests carry a Retry-After too large for a number',
+    () => json(429, { error: 'slow down' }, { 'Retry-After': '9'.repeat(400) }),
+    { kind: 'too-many-requests', nextStep: 'wait', retryAt: Option.none() },
+  ],
+  [
     'too many requests carry no Retry-After',
     () => json(429, { error: 'too many requests' }),
     { kind: 'too-many-requests', nextStep: 'wait', retryAt: Option.none() },

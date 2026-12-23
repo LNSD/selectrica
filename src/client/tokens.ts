@@ -4,11 +4,20 @@ import { readUnder, sendIgnoringBodyUnder } from './call';
 import type { IssuedCredential } from './credential';
 
 /**
+ * The server-issued ID of a personal access token. Only a decoder makes one, so a workspace's or an account's is never
+ * sent to be withdrawn.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const TokenId = Schema.String.pipe(Schema.brand('TokenId'));
+export type TokenId = typeof TokenId.Type;
+
+/**
  * One personal access token of the account, never the token itself: only what withdrawal reads (adr-014 decision 11).
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
-export const TokenEntry = Schema.Struct({ id: Schema.String, token_prefix: Schema.String });
+export const TokenEntry = Schema.Struct({ id: TokenId, token_prefix: Schema.String });
 export type TokenEntry = typeof TokenEntry.Type;
 
 /**
@@ -31,7 +40,7 @@ export const listTokens = (credential: IssuedCredential) =>
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
-export const deleteToken = (credential: IssuedCredential, id: string) =>
+export const deleteToken = (credential: IssuedCredential, id: TokenId) =>
   sendIgnoringBodyUnder(
     credential,
     'withdraw access token',

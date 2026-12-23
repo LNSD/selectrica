@@ -34,6 +34,22 @@ describe('decideFrame', () => {
       JSON.stringify(undecodable),
       { _tag: 'Forward', value: undecodable },
     ],
+    [
+      'forwards an event, which has neither an error nor a code',
+      '{"type":"issue:updated","payload":{"id":"1"}}',
+      { _tag: 'Forward', value: { type: 'issue:updated', payload: { id: '1' } } },
+    ],
+    [
+      'forwards a refused subscription, whose error is inside its payload',
+      '{"type":"subscribe_error","payload":{"error":"forbidden"}}',
+      { _tag: 'Forward', value: { type: 'subscribe_error', payload: { error: 'forbidden' } } },
+    ],
+    // The servers at both bounds leave an unused field out and never send null.
+    [
+      'forwards a frame whose code is null as it came',
+      '{"error":"invalid token","code":null}',
+      { _tag: 'Forward', value: { error: 'invalid token', code: null } },
+    ],
     ['forwards JSON that is not an object', 'null', { _tag: 'Forward', value: null }],
     ['ignores text that is not JSON', '{"type":', { _tag: 'Ignore' }],
   ];

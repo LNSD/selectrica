@@ -17,11 +17,11 @@ export const sendCode = (email: string) =>
   );
 
 /**
- * The reply to a code check: the session as `token`, and the account it signs in.
+ * The reply to a code check: the session as `token`, redacted from the moment it is read, and the account it signs in.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
-const SignedIn = Schema.Struct({ token: Schema.String, user: Account });
+const SignedIn = Schema.Struct({ token: Schema.RedactedFromValue(Schema.String), user: Account });
 
 /**
  * Checks an emailed code and returns the session it opens and its account (adr-014 decision 2). A wrong or expired

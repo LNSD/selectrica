@@ -24,7 +24,7 @@ import {
   testToken,
   transportFailure,
 } from '../client/test-transport';
-import { deleteToken } from '../client/tokens';
+import { deleteToken, TokenId } from '../client/tokens';
 import { ClientIdentity } from '../client/transport';
 import { readWorkspaces, WorkspaceId } from '../client/workspaces';
 import { layer as agentsLayer } from '../services/agents';
@@ -260,7 +260,7 @@ describe('a request naming something by its ID', () => {
       //* Given
       const id = 'token_id_marker_4b8e';
       const call = Effect.flatMap(credentialHere(testToken), (credential) =>
-        deleteToken(credential, id),
+        deleteToken(credential, TokenId.make(id)),
       ).pipe(Effect.provide(clientLayer(() => new Response(null, { status: 204 }))));
 
       //* When
@@ -493,7 +493,7 @@ describe('the live connection', () => {
         );
         const context = yield* Layer.build(Layer.provideMerge(liveLayer, services));
         const live = Context.get(context, LiveConnection);
-        yield* live.open('ws-1');
+        yield* live.open(WorkspaceId.make('ws-1'));
         yield* settle;
         yield* drive(sockets.last());
         yield* settle;

@@ -6,7 +6,7 @@ import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
 import { Server } from '../../src/client/server';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
-import { deleteToken, listTokens } from '../../src/client/tokens';
+import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
 import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
 import type { RouteCalls } from './check';
 
@@ -14,7 +14,7 @@ import type { RouteCalls } from './check';
 export const recordedEmail = 'account@example.test';
 export const recordedCode = '000000';
 /** The token ID the withdrawal call names; the stored exchange keeps the server's. */
-export const recordedTokenId = 'recorded-token';
+export const recordedTokenId = TokenId.make('recorded-token');
 
 /** Runs a call that is sent under an explicit credential, with the credential the exchange names. */
 const underCredential = <A, E, R>(
