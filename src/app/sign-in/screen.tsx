@@ -92,6 +92,8 @@ export default function SignIn({
             <Message kind="warning" title={notEncryptedText.title} body={notEncryptedText.body} />
           ) : null}
           <SignInForm
+            // This screen stays mounted under setup: what was typed for one server is never offered to another.
+            key={url}
             // Signed in, nothing before it applies: Back from the account never returns to setup or a blank start.
             onSignedIn={() => navigation.reset({ index: 0, routes: [{ name: 'Workspace' }] })}
           />
