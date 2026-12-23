@@ -213,6 +213,7 @@ const keepFailure = (step: string, error: unknown) => {
     join(evidence, 'failure.json'),
     `${JSON.stringify({ step, kind, message: (error as Error).message, timings }, null, 2)}\n`,
   );
+  // The code-test skill's evidence.ts reads `[device failure; evidence:` to tell a device fault from an app failure.
   return `${(error as Error).message}\n[${kind} failure; evidence: ${evidence}]`;
 };
 

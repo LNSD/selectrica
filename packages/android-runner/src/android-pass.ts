@@ -25,7 +25,7 @@ const Artifacts = Schema.Struct({
 });
 
 // The summary is updated after each step so a stalled pass leaves usable evidence.
-const Summary = Schema.Struct({
+export const LoopSummary = Schema.Struct({
   status: Schema.mutableKey(
     Schema.Literals(['running', 'passed', 'failed', 'superseded', 'interrupted']),
   ),
@@ -44,9 +44,9 @@ const Summary = Schema.Struct({
   skipped: Schema.mutable(Schema.Array(Schema.String)),
   firstFailure: Schema.mutableKey(Schema.optionalKey(Step)),
 });
-export type Summary = typeof Summary.Type;
+export type Summary = typeof LoopSummary.Type;
 type Outcome = typeof Step.Type.outcome;
-const encode = Schema.encodeEffect(Schema.fromJsonString(Summary), { errors: 'all' });
+const encode = Schema.encodeEffect(Schema.fromJsonString(LoopSummary), { errors: 'all' });
 
 class SummaryWriteFailed extends Data.TaggedError('SummaryWriteFailed')<{
   readonly path: string;
@@ -80,7 +80,7 @@ export function saveSummary(summary: Summary) {
   });
 }
 
-const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Summary));
+const decode = Schema.decodeUnknownOption(Schema.fromJsonString(LoopSummary));
 
 /** Closes the summary of a pass whose loop was killed before it could do so. */
 export const markInterrupted = (runId: string) =>

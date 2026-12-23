@@ -129,9 +129,12 @@ check-docs *EXTRA_FLAGS:
 [positional-arguments]
 test *EXTRA_FLAGS:
     set -euo pipefail
-    mkdir -p .expo
+    just _record-source .expo/test-results.json
+    status=0
     pnpm exec vitest run --project logic --reporter=default --reporter=json \
-      --outputFile.json=.expo/test-results.json "$@"
+      --outputFile.json=.expo/test-results.json "$@" || status=$?
+    echo "$status" >.expo/test-results.json.exit
+    ((status == 0)) || exit "$status"
     # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
     node -e 'const r = require("./.expo/test-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("test: no test ran"); process.exit(1); }'
 
@@ -141,9 +144,12 @@ test *EXTRA_FLAGS:
 [positional-arguments]
 test-mobile *EXTRA_FLAGS:
     set -euo pipefail
-    mkdir -p .expo
+    just _record-source .expo/test-mobile-results.json
+    status=0
     pnpm exec vitest run --project mobile --reporter=default --reporter=json \
-      --outputFile.json=.expo/test-mobile-results.json "$@"
+      --outputFile.json=.expo/test-mobile-results.json "$@" || status=$?
+    echo "$status" >.expo/test-mobile-results.json.exit
+    ((status == 0)) || exit "$status"
     # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
     node -e 'const r = require("./.expo/test-mobile-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("test-mobile: no test ran"); process.exit(1); }'
 
@@ -191,6 +197,7 @@ record-exchanges *EXTRA_FLAGS:
 [positional-arguments]
 android-self-hosted *EXTRA_FLAGS:
     set -euo pipefail
+    just _record-source .expo/android-self-hosted-results.json emulator
     if [[ -z "${DOCKER_HOST:-}" ]]; then
       dir=$(mktemp -d)
       podman system service --time=0 "unix://$dir/podman.sock" &
@@ -203,7 +210,8 @@ android-self-hosted *EXTRA_FLAGS:
     # Not through `pnpm exec`, which would put it in yet another group.
     set -m
     # All selected files share one emulator and Metro port.
-    (export ANDROID_RUN_GROUP=$BASHPID; exec node_modules/.bin/vitest run --project device --no-file-parallelism "$@" </dev/null) &
+    (export ANDROID_RUN_GROUP=$BASHPID; exec node_modules/.bin/vitest run --project device --no-file-parallelism \
+      --reporter=default --reporter=json --outputFile.json=.expo/android-self-hosted-results.json "$@" </dev/null) &
     vitest=$!
     stopped=0
     trap 'stopped=130; kill -INT -- "-$vitest" 2>/dev/null || true' INT
@@ -213,7 +221,31 @@ android-self-hosted *EXTRA_FLAGS:
     # A signal ends the wait before Vitest has returned the device.
     while kill -0 "$vitest" 2>/dev/null; do wait "$vitest" || true; done
     ((stopped == 0)) || exit "$stopped"
+    echo "$status" >.expo/android-self-hosted-results.json.exit
     exit "$status"
+
+# Drop the last RESULTS and record beside it the revision a new run starts from; `emulator` adds the debug build
+[script('bash')]
+_record-source RESULTS TARGET="host":
+    set -euo pipefail
+    mkdir -p "$(dirname "{{RESULTS}}")"
+    # A run that dies early must not leave older results under the new revision.
+    rm -f "{{RESULTS}}" "{{RESULTS}}.source" "{{RESULTS}}.exit"
+    revision=$(git rev-parse HEAD)
+    if [[ -z "$(git status --porcelain)" ]]; then dirty=false; else dirty=true; fi
+    environment='{}'
+    record="{{ANDROID_ARTIFACT_STEM}}debug.json"
+    if [[ "{{TARGET}}" == emulator && -f "$record" ]]; then
+      # The device tests refuse a build that is not from this source.
+      environment=$(node -p 'const { mode, abi, fingerprint, sha256 } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); JSON.stringify({ buildMode: mode, abi, fingerprint, apkSha256: sha256 })' "$record")
+    fi
+    printf '{"revision":"%s","dirty":%s,"target":"%s","environment":%s}\n' "$revision" "$dirty" "{{TARGET}}" "$environment" >"{{RESULTS}}.source"
+
+# Export verification evidence from the runners' summaries, review it or carry it forward (no arguments: usage)
+[group: 'test']
+[positional-arguments]
+evidence *ARGS:
+    @node .agents/skills/code-test/scripts/evidence.ts "$@"
 
 # Report which source mutations no test catches, report-only (stryker run; --force for a full run)
 [group: 'test']

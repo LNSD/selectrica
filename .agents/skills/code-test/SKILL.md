@@ -103,6 +103,12 @@ If none fire, the change is internal — the edited module's tests are enough.
 | `just test <file> -t '<name>'`   | One test, by file and name.                                   |
 | `just test`                      | The Vitest suite. Reserve for escalations and pre-PR sweeps.   |
 
+## Record evidence
+
+To hand a check to another role or worktree, export it with `just evidence export` and attach the files it writes to
+the issue. The receiver runs `just evidence review` before relying on any record.
+[references/evidence.md](references/evidence.md) has the format, an example and the limits.
+
 ## Mutation testing
 
 After the tests for a change pass, run `just test-mutation-changed <base>` to check that they kill the mutants in
