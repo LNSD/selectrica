@@ -961,8 +961,16 @@ _android-test FLOW MODE NETWORK:
 
     # --- Run the journey ----------------------------------------------------------------------
 
-    # Maestro opens every device ADB lists before it picks its own, and gives up when one is offline, as
-    # another worktree's emulator is while it boots. One that stays offline only delays the journey.
+    # Given a serial, Maestro opens every device ADB lists before it picks its own, and gives up when one is offline,
+    # as another worktree's emulator is while it boots. Given the emulator's own ADB port, it opens nothing else.
+    # `maestro --help` does not list --host and --port: check them when Maestro is updated.
+    if [[ "$kind" == emulator ]]; then
+      maestro_target=(--platform android --host localhost --port "$((ANDROID_EMULATOR_PORT + 1))")
+    else
+      maestro_target=(--device "$serial")
+    fi
+
+    # A physical device has no such port. Beside a device that stays offline, its journey ends as infrastructure.
     wait_for_neighbours() {
       local end=$((SECONDS + 60)) told=""
       while {{adb_probe}} devices | grep '[[:space:]]offline$' >/dev/null && ((SECONDS < end)); do
@@ -975,8 +983,8 @@ _android-test FLOW MODE NETWORK:
     # Retried once, and only when Maestro could not reach the device: an assertion is never retried.
     # The outcome below has a stricter list of these messages. Consider a new one for both.
     for attempt in 1 2; do
-      wait_for_neighbours
-      timeout --foreground -k 5 "$flow_timeout" maestro --device "$serial" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
+      [[ "$kind" == emulator ]] || wait_for_neighbours
+      timeout --foreground -k 5 "$flow_timeout" maestro "${maestro_target[@]}" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
         --format junit --output "$run_dir/report.xml" --test-output-dir "$run_dir/maestro" \
         >"$run_dir/maestro.log" 2>&1
       maestro_status=$?
@@ -1013,7 +1021,7 @@ _android-test FLOW MODE NETWORK:
     elif [[ "$maestro_status" == 124 ]]; then
       finish timeout "$flow_name did not finish within ${flow_timeout}s (ANDROID_TEST_TIMEOUT); see $run_dir/last-screen.png"
     elif [[ "$maestro_status" != 0 ]] &&
-      grep -Eqs '(requested, but it|with id emulator-[0-9]+) is not connected|device offline|DeviceServerDiedException' "$run_dir/maestro.log" "$run_dir/report.xml"; then
+      grep -Eqs '(requested, but it|with id emulator-[0-9]+) is not connected|device offline|DeviceServerDiedException|DeviceUnreachableException' "$run_dir/maestro.log" "$run_dir/report.xml"; then
       finish infrastructure "Maestro lost $serial during $flow_name; read $run_dir/maestro.log"
     elif [[ "$maestro_status" != 0 ]] && [[ -z "$({{adb}} -s "$serial" shell pidof "$app_id" | tr -d '\r')" ]]; then
       finish crash "$app_id is not running after $flow_name failed; read $run_dir/logcat.txt"
