@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
   Context,
+  Deferred,
   Effect,
   Fiber,
   Layer,
@@ -433,6 +434,160 @@ describe('renewing a session', () => {
 
         //* Then
         expect(server.sent).toHaveLength(0);
+      }),
+    ),
+  );
+});
+
+describe('a start with a sign-out left unfinished', () => {
+  /** A phone whose sign-out was cut short while the server did not answer. */
+  const cutShort = (answer: Answer) =>
+    Effect.gen(function* () {
+      const app = yield* signedIn(answer, 'token');
+      const signingOut = yield* Effect.forkChild(app.session.signOut);
+      yield* TestClock.adjust('1 second');
+      yield* Fiber.interrupt(signingOut);
+    });
+
+  const stalled = () => serverWith({ 'GET /api/tokens': () => Effect.never });
+
+  it.effect('shows it signed out at once, uses the sign-in no more and finishes behind it', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = stalled();
+        yield* cutShort(server.answer);
+
+        //* When
+        // The test clock stands still, so a start that waited for the server would never end.
+        const restarted = yield* start(server.answer);
+
+        //* Then
+        expect(yield* view(restarted)).toMatchObject({
+          status: 'signed-out',
+          account: Option.none(),
+          connected: true,
+        });
+        expect(yield* currentSecret(restarted)).toEqual(Option.none());
+        const secrets = yield* SecretStore;
+        expect(yield* secrets.ids).toHaveLength(1);
+        yield* TestClock.adjust(parameters.waitLimit);
+        expect(yield* secrets.ids).toEqual([]);
+        const store = yield* KeyValueStore.KeyValueStore;
+        expect((yield* store.keys).filter((key) => key.endsWith('/sign-out'))).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('never sends the token to a server chosen meanwhile', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = stalled();
+        yield* cutShort(server.answer);
+        const restarted = yield* start(server.answer);
+        yield* TestClock.adjust('1 second');
+
+        //* When
+        yield* restarted.environments.stage('https://other.test');
+        yield* restarted.environments.commit;
+        yield* TestClock.adjust(parameters.waitLimit);
+
+        //* Then
+        expect(server.sent.filter(({ url }) => url.startsWith('https://other.test'))).toEqual([]);
+        expect(yield* view(restarted)).toMatchObject({ url: 'https://other.test' });
+      }),
+    ),
+  );
+
+  it.effect('never sends a token read before the change of server to the server chosen', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = stalled();
+        yield* cutShort(server.answer);
+        const before = server.sent.length;
+        const secrets = yield* SecretStore;
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        // The secret is read, and held before the withdrawal can send its first request.
+        const holding = Layer.succeed(SecretStore, {
+          ...secrets,
+          get: (id) =>
+            secrets
+              .get(id)
+              .pipe(
+                Effect.tap(() =>
+                  Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release)),
+                ),
+              ),
+        });
+        const restarted = yield* start(server.answer).pipe(Effect.provide(holding));
+        yield* Deferred.await(reached);
+
+        //* When
+        yield* restarted.environments.stage('https://other.test');
+        yield* restarted.environments.commit;
+        yield* Deferred.succeed(release, undefined);
+        yield* TestClock.adjust(parameters.waitLimit);
+
+        //* Then
+        expect(server.sent.slice(before)).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('shows nothing of the account while the phone refuses to remove it', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({});
+        const app = yield* signedIn(server.answer, 'token');
+        const environment = Option.getOrThrow(yield* app.environments.active).key;
+        const store = yield* KeyValueStore.KeyValueStore;
+        yield* store.set(
+          `environment/${environment}/sign-out`,
+          JSON.stringify({ version: 1, value: { account: alice.id } }),
+        );
+        const refuse = Effect.fail(
+          new KeyValueStore.KeyValueStoreError({ method: 'remove', message: 'refused' }),
+        );
+        const refusing = Layer.succeed(
+          KeyValueStore.KeyValueStore,
+          KeyValueStore.make({ ...store, remove: () => refuse, clearPrefix: () => refuse }),
+        );
+
+        //* When
+        const restarted = yield* start(server.answer).pipe(Effect.provide(refusing));
+
+        //* Then
+        expect(yield* view(restarted)).toMatchObject({
+          status: 'signed-out',
+          account: Option.none(),
+        });
+        expect(yield* currentSecret(restarted)).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('keeps a sign-in made before it finishes', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = stalled();
+        yield* cutShort(server.answer);
+        const restarted = yield* start(server.answer);
+
+        //* When
+        const completing = yield* Effect.forkChild(
+          restarted.session.complete(Redacted.make('mul_newsignin00'), 'token', alice),
+        );
+        yield* TestClock.adjust(parameters.waitLimit);
+        yield* TestClock.adjust(parameters.waitLimit);
+
+        //* Then
+        expect(yield* Fiber.join(completing)).toBe('signed-in');
+        expect(yield* currentSecret(restarted)).toEqual(Option.some('mul_newsignin00'));
       }),
     ),
   );

@@ -1,5 +1,6 @@
 import { useAtomSet } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
+import { Cause, Exit } from 'effect';
 import { useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { remember } from './draft';
@@ -13,18 +14,22 @@ const rememberServer = appRuntime.fn(remember);
 export const useConnect = () => {
   const [saving, setSaving] = useState(false);
   const [unsaved, setUnsaved] = useState<string | undefined>(undefined);
-  const rememberNow = useAtomSet(rememberServer, { mode: 'promise' });
+  const rememberNow = useAtomSet(rememberServer, { mode: 'promiseExit' });
   const navigation = useNavigation();
 
   const connect = (url: string) => {
     setSaving(true);
     setUnsaved(undefined);
     rememberNow(url)
-      .then(() => {
-        // Back during the save left this screen: sign-in does not open over the one the person went to.
-        if (navigation.isFocused()) navigation.navigate('SignIn');
+      .then((exit) => {
+        if (Exit.isSuccess(exit)) {
+          // Back during the save left this screen: sign-in does not open over the one the person went to.
+          if (navigation.isFocused()) navigation.navigate('SignIn');
+          return;
+        }
+        // An interrupted save may have been made, so it is not told as a failure.
+        if (!Cause.hasInterruptsOnly(exit.cause)) setUnsaved(url);
       })
-      .catch(() => setUnsaved(url))
       .finally(() => setSaving(false));
   };
 

@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from 'effect';
+import { Cause, Effect, Option, Schema } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import { cloudUrl } from '../../client/server';
 import { Environments } from '../../services/environment/environments';
@@ -49,5 +49,11 @@ export const remember = (url: string) =>
       yield* environments.stage(url);
       yield* environments.commit;
     }
-    yield* Effect.flatMap(drafts, (stored) => stored.remove(draftKey));
+    // The server is remembered by now, so a draft that could not be removed does not fail the choice. It would only
+    // fill in the address again.
+    yield* Effect.flatMap(drafts, (stored) => stored.remove(draftKey)).pipe(
+      Effect.catch((failure) =>
+        Effect.logWarning('typed address not cleared', Cause.fail(failure)),
+      ),
+    );
   }).pipe(Effect.withSpan('setup.remember'));

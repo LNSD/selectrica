@@ -65,6 +65,22 @@ const withA = Effect.gen(function* () {
   return { ...app, a, stampA };
 });
 
+/** `store`, except that nothing stored under a prefix can be removed. */
+const refusingToClear = (store: KeyValueStore.KeyValueStore) =>
+  KeyValueStore.make({
+    ...store,
+    clearPrefix: () =>
+      Effect.fail(
+        new KeyValueStore.KeyValueStoreError({ method: 'clearPrefix', message: 'refused' }),
+      ),
+  });
+
+/** What is stored for a server. */
+const keysOf = (store: KeyValueStore.KeyValueStore, environment: EnvironmentKey) =>
+  Effect.map(store.keys, (keys) =>
+    keys.filter((key) => key.startsWith(environmentPrefix(environment))),
+  );
+
 const run = <A, E>(
   effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | Scope.Scope>,
 ) =>
@@ -153,6 +169,47 @@ describe('the active environment', () => {
           expect(yield* listCopy(environments, stampA)).toBeUndefined();
         }),
       ),
+  );
+
+  it.effect.each([
+    { when: 'before the write', persists: false },
+    { when: 'after the write, before it returns', persists: true },
+  ])('is the same here and after a restart when the switch is interrupted $when', ({ persists }) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments } = yield* withA;
+        yield* environments.stage(serverB);
+        const store = yield* KeyValueStore.KeyValueStore;
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const hold = Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release));
+        const holding = KeyValueStore.make({
+          ...store,
+          set: (key, value) =>
+            persists
+              ? Effect.andThen(store.set(key, value), hold)
+              : Effect.andThen(hold, store.set(key, value)),
+        });
+        const held = yield* Effect.provideService(start, KeyValueStore.KeyValueStore, holding);
+        const switching = yield* Effect.forkChild(held.environments.commit);
+        yield* Deferred.await(reached);
+
+        //* When
+        const interrupting = yield* Effect.forkChild(Fiber.interrupt(switching));
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(interrupting);
+        const restarted = yield* start;
+
+        //* Then
+        const active = yield* held.environments.active;
+        expect(yield* restarted.environments.active).toEqual(active);
+        expect(Option.map(active, ({ url }) => url)).toEqual(
+          Option.some((yield* held.server.current).url),
+        );
+      }),
+    ),
   );
 
   it.effect('drops a late reply from A once B is active, and stops A’s requests', () =>
@@ -400,6 +457,32 @@ describe('the sign-in on a server', () => {
     ),
   );
 
+  it.effect('is the new one even when the previous secret cannot be removed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* environments.signIn(a.key, Redacted.make('mul_first'), details);
+        const refusing = SecretStore.of({
+          ...(yield* SecretStore),
+          remove: () => Effect.fail(new SecretFailure({ cause: 'locked' })),
+        });
+        const refused = yield* Effect.provideService(start, SecretStore, refusing);
+
+        //* When
+        const second = yield* refused.environments.signIn(
+          a.key,
+          Redacted.make('mul_second'),
+          details,
+        );
+
+        //* Then
+        expect(Option.isSome(second)).toBe(true);
+        expect(yield* secretOf(refused.environments, a.key)).toBe('mul_second');
+      }),
+    ),
+  );
+
   it.effect('stays the previous one when a new sign-in is interrupted before its reference', () =>
     run(
       Effect.gen(function* () {
@@ -595,10 +678,11 @@ describe('the sign-in on a server', () => {
         });
 
         //* When
-        yield* Effect.exit(Effect.provideService(start, KeyValueStore.KeyValueStore, failing));
+        const started = yield* Effect.provideService(start, KeyValueStore.KeyValueStore, failing);
         const restarted = yield* start;
 
         //* Then
+        expect(yield* started.environments.active).toEqual(Option.some(a));
         expect(yield* secretOf(restarted.environments, a.key)).toBe('mul_current');
       }),
     ),
@@ -700,38 +784,88 @@ describe('the stored records', () => {
     ),
   );
 
-  it.effect('finishes on the next start a removal that failed part way', () =>
+  it.effect(
+    'switches servers even when the old data cannot be removed, which the next start does',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const { environments, a } = yield* withA;
+          const b = yield* environments.stage(serverB);
+          const store = yield* KeyValueStore.KeyValueStore;
+          const refusing = yield* Effect.provideService(
+            start,
+            KeyValueStore.KeyValueStore,
+            refusingToClear(store),
+          );
+
+          //* When
+          const switched = yield* refusing.environments.commit;
+          const left = yield* keysOf(store, a.key);
+          const restarted = yield* start;
+
+          //* Then
+          expect(switched).toEqual(b);
+          expect((yield* refusing.server.current).url).toBe(serverB);
+          expect(left).not.toEqual([]);
+          expect(yield* restarted.environments.active).toEqual(Option.some(b));
+          expect(yield* keysOf(store, a.key)).toEqual([]);
+        }),
+      ),
+  );
+
+  it.effect('switches servers again while the data of an earlier one still cannot be removed', () =>
     run(
       Effect.gen(function* () {
         //* Given
-        const { environments, a } = yield* withA;
+        const { environments } = yield* withA;
         yield* environments.stage(serverB);
-        const store = yield* KeyValueStore.KeyValueStore;
-        const failing = KeyValueStore.make({
-          ...store,
-          clearPrefix: () =>
-            Effect.fail(
-              new KeyValueStore.KeyValueStoreError({
-                method: 'clearPrefix',
-                message: 'interrupted',
-              }),
-            ),
-        });
-        const interrupted = yield* Effect.provideService(
+        const refusing = yield* Effect.provideService(
           start,
           KeyValueStore.KeyValueStore,
-          failing,
+          refusingToClear(yield* KeyValueStore.KeyValueStore),
         );
-        yield* Effect.flip(interrupted.environments.commit);
+        yield* refusing.environments.commit;
 
         //* When
-        yield* start;
+        const c = yield* refusing.environments.stage('https://c.example.test');
+        yield* refusing.environments.commit;
 
         //* Then
-        expect(
-          (yield* store.keys).filter((key) => key.startsWith(environmentPrefix(a.key))),
-        ).toEqual([]);
+        expect(yield* refusing.environments.active).toEqual(Option.some(c));
       }),
     ),
+  );
+
+  it.effect(
+    'does not count a server as forgotten while its data is left, and goes on when asked again',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const { a } = yield* withA;
+          const store = yield* KeyValueStore.KeyValueStore;
+          let refuses = true;
+          const refusing = KeyValueStore.make({
+            ...store,
+            clearPrefix: (prefix) =>
+              refuses ? refusingToClear(store).clearPrefix(prefix) : store.clearPrefix(prefix),
+          });
+          const { environments } = yield* Effect.provideService(
+            start,
+            KeyValueStore.KeyValueStore,
+            refusing,
+          );
+
+          //* When
+          const failure = yield* Effect.flip(environments.forget);
+          refuses = false;
+          yield* environments.forget;
+
+          //* Then
+          expect(failure._tag).toBe('StorageFailure');
+          expect(yield* keysOf(store, a.key)).toEqual([]);
+        }),
+      ),
   );
 });
