@@ -23,6 +23,11 @@ export const loadedWhen = (loadedAt: number, now: number) => {
 export const loadedText = (loadedAt: number, now: number) => `Updated ${loadedWhen(loadedAt, now)}`;
 
 export const loadingWorkspacesText = 'Loading your workspaces…';
+
+/** No copy, nothing loading and no failure: the sign-in cannot send requests yet. */
+export const notLoadedText =
+  'Your workspaces have not been loaded yet. They load once you are signed in.';
+
 export const refreshWorkspacesName = 'Refresh workspaces';
 export const chooseHeading = 'Choose a workspace';
 export const shownNowText = 'Shown now';

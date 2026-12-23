@@ -119,25 +119,30 @@ export const FailureNotice = ({
 };
 
 /**
- * What stands in place of content that never loaded: loading, or how the last load failed. A load tried again keeps
- * the notice, with its try again busy, so nothing moves under a second tap. A notice without that button has nothing
- * to show the load with, so loading replaces it.
+ * What stands in place of content that never loaded: loading, how the last load failed, or that none ran yet. A load
+ * tried again keeps the notice, with its try again busy, so nothing moves under a second tap. A notice without that
+ * button has nothing to show the load with, so loading replaces it.
  */
 export const NotLoaded = ({
   failure,
   loading,
   loadingText,
+  notLoadedText,
   onTryAgain,
   onSignInAgain,
 }: {
   readonly failure: Option.Option<Failure>;
   readonly loading: boolean;
   readonly loadingText: string;
+  /** Nothing loads and nothing failed: the sign-in cannot send requests yet. */
+  readonly notLoadedText: string;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
 }) =>
-  Option.isNone(failure) || (loading && !canTryAgain(failure.value)) ? (
+  loading && !Option.exists(failure, canTryAgain) ? (
     <Waiting mode="area" text={loadingText} />
+  ) : Option.isNone(failure) ? (
+    <Text color="textSecondary">{notLoadedText}</Text>
   ) : (
     <FailureNotice
       failure={failure.value}

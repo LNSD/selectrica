@@ -25,7 +25,13 @@ import {
   signOutNotStarted,
   unreadableNotice,
 } from '../sign-in/messages';
-import { accountLabel, chooseHeading, loadingWorkspacesText, noWorkspace } from './messages';
+import {
+  accountLabel,
+  chooseHeading,
+  loadingWorkspacesText,
+  notLoadedText,
+  noWorkspace,
+} from './messages';
 import { DatedRow, LostNotice, WorkspaceBar, WorkspaceRows } from './parts';
 import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
 
@@ -88,13 +94,14 @@ export default function Workspace() {
   );
 
   const content = Option.match(view.snapshot, {
-    // Nothing kept yet: loading, or the failure in its place, never "no workspace".
+    // Nothing kept yet: loading, the failure in its place or not loaded yet, never "no workspace".
     onNone: () => (
       <>
         <NotLoaded
           failure={view.failure}
           loading={view.refreshing}
           loadingText={loadingWorkspacesText}
+          notLoadedText={notLoadedText}
           onTryAgain={onRefresh}
           onSignInAgain={() => prompt()}
         />
