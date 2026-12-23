@@ -35,8 +35,9 @@ saving it. Never create a token for the person.
 
 ### Choose a workspace and read its agents
 
-Open the only workspace automatically. For several, let the person choose, distinguishing duplicate
-names by slug. For none, explain how to get access and offer refresh, sign-out and server change.
+Open the only workspace automatically. For several, open the first one the app can read, in the
+server's order, until the person switches to another. Distinguish duplicate names by slug. For none,
+explain how to get access and offer refresh, sign-out and server change.
 Remember the choice on this phone. Name the workspace above its agents and put the switcher one tap
 away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
 List every agent once. Show working, idle, blocked, failed

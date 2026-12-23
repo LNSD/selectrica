@@ -28,9 +28,13 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Server check](server-check.test.tsx): the development proof screen over a stub transport: loading, content,
   each failure kind in place of loading, failure beside content, refreshing, the stated wait of a 429, leaving
   while the read runs, and a missing declaration.
-- [Workspaces](workspaces.test.tsx): choosing a workspace over a stub transport: none, one and several, names
-  told apart by slug, the choice kept across a restart and offline, switching from the bar, and a lost workspace
-  named once, with an incomplete or failed list establishing nothing.
+- [Workspaces](workspaces.test.tsx): the workspace a start opens over a stub transport: none, one and several, the
+  first readable one until the person switches, names told apart by slug, the choice kept across a restart and
+  offline, and a lost workspace named once, with an incomplete or failed list establishing nothing.
+- [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
+  the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
+  offline line and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch
+  with the list.
 - [Recovery](recovery.test.tsx): the agents through a held, late and failed reply, an offline restart the next day, a
   lost saved copy and a new phone, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
 - [Trying again](retry.test.tsx): the workspace list and the agents, never loaded, tried again twice while the reply is

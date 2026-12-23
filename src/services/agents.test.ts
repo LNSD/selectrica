@@ -380,6 +380,40 @@ describe('the agent list', () => {
     ),
   );
 
+  it.live(
+    'stops saying it loads, and asks nothing, when the sign-in is lost as a switch settles',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          let refused = false;
+          const asked: Array<string> = [];
+          const listed = server([workspace('a'), workspace('b')], (id) => {
+            asked.push(id);
+            return json(200, [agent(`${id}-1`)]);
+          });
+          const app = yield* start((request, ...rest) =>
+            refused ? json(401, {}) : listed(request, ...rest),
+          );
+          yield* until(app.agents, loaded);
+          yield* settle;
+
+          //* When
+          yield* app.choice.choose(WorkspaceId.make('b'));
+          refused = true;
+          yield* app.choice.refresh;
+          const ended = yield* until(
+            app.agents,
+            (view) => view.status === 'ready' && view.workspace === 'b' && !view.refreshing,
+          );
+
+          //* Then
+          expect(ended).toMatchObject({ owner: { signedIn: false }, copy: Option.none() });
+          expect(asked).toEqual(['a']);
+        }),
+      ),
+  );
+
   it.live('sends one request however often a refresh is asked for while one runs', () =>
     run(
       Effect.gen(function* () {
@@ -526,7 +560,6 @@ describe('the agent list', () => {
           (view) => view.status === 'ready' && Option.isSome(view.snapshot),
         ),
       );
-      yield* app.choice.choose(WorkspaceId.make('a'));
       yield* until(app.agents, loaded);
       const accept = Effect.gen(function* () {
         yield* settle;
@@ -767,6 +800,31 @@ describe('the agent list', () => {
     ),
   );
 
+  it.effect('loads a workspace switched to once it settles, whatever live event comes before', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live();
+
+        //* When
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* app.accept;
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* settle;
+        const whileSettling = yield* app.asked;
+        yield* app.advance(loadPolicy.settleDelay);
+        const settled = yield* app.asked;
+        app.sockets.last().receive({ type: 'agent:status' });
+        yield* app.advance(loadPolicy.reloadSpacing);
+
+        //* Then
+        expect(whileSettling).toEqual(['a']);
+        expect(settled).toEqual(['a', 'b']);
+        expect(yield* app.asked).toEqual(['a', 'b', 'b']);
+      }),
+    ),
+  );
+
   it.effect('loads again after a load left running by an earlier visit to the workspace', () =>
     run(
       Effect.gen(function* () {
@@ -782,12 +840,15 @@ describe('the agent list', () => {
         });
         yield* app.choice.choose(WorkspaceId.make('b'));
         yield* app.accept;
+        yield* app.advance(loadPolicy.settleDelay);
 
         //* When
         yield* app.choice.choose(WorkspaceId.make('a'));
         yield* app.accept;
+        yield* app.advance(loadPolicy.settleDelay);
         yield* app.choice.choose(WorkspaceId.make('b'));
         yield* app.accept;
+        yield* app.advance(loadPolicy.settleDelay);
         const waiting = yield* until(app.agents, () => true);
         const whileRunning = yield* app.asked;
         yield* Deferred.succeed(late, undefined);

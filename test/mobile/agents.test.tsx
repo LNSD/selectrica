@@ -326,9 +326,12 @@ describe('the date of a saved copy', () => {
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
 
     // The refresh joins the reload already running, and shows it.
-    expect(pulling()).toBe(false);
+    expect(screen.queryByText('Refreshing…')).not.toBeOnTheScreen();
     await press('Refresh agents');
-    expect(pulling()).toBe(true);
+    await pass(Duration.seconds(1));
+    expect(screen.getByText('Refreshing…')).toBeOnTheScreen();
+    // The pull's own spinner answers a pull only.
+    expect(pulling()).toBe(false);
   });
 
   test('goes at once when the person refreshes and the server is back, however long the next dial was to wait', async () => {

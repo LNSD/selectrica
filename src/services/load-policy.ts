@@ -9,6 +9,11 @@ export const loadPolicy = {
    * requests: one at its first event and one for the rest.
    */
   reloadSpacing: Duration.seconds(1),
+  /**
+   * How long a workspace stays chosen after a switch before its agents load, so passing through several loads only the
+   * one the person stops on. Its kept copy shows at once.
+   */
+  settleDelay: Duration.millis(400),
 } as const;
 
 /** A list loads when whose it is changed, or when its sign-in became able to send requests; never without one. */

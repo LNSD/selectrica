@@ -154,6 +154,25 @@ const tapNow = async (text: string, timeoutMs: number) => {
   throw new Error(`"${text}" could not be tapped within ${timeoutMs / 1000}s`);
 };
 
+/** Waits for the control named `name`, and returns its middle, where a gesture on it starts. */
+export const placeOf = (name: string, timeoutMs = 60_000) =>
+  timed(`control "${name}"`, async () => {
+    const until = Date.now() + timeoutMs;
+    const quoted = xmlEscape(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const control = new RegExp(
+      `content-desc="${quoted}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+    );
+    while (Date.now() < until) {
+      const match = control.exec(await readTree());
+      if (match) {
+        const [x1, y1, x2, y2] = match.slice(1).map(Number);
+        return { x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2) };
+      }
+      await sleep(500);
+    }
+    throw new Error(`"${name}" did not appear within ${timeoutMs / 1000}s`);
+  });
+
 /** Types into the focused field, after emptying it. */
 export const typeText = async (text: string) => {
   shell('input keycombination 113 29');

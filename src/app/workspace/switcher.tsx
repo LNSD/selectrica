@@ -2,17 +2,20 @@ import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { StackActions, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { useRef } from 'react';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
+import { Button } from '../../design/button';
 import { Control } from '../../design/control';
 import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
-import { FailureNotice } from '../request-state/request-view';
+import { useTheme } from '../../design/theme';
+import { sharedNames } from '../../services/workspace';
 import { openPrompt } from '../session';
-import { closeLabel } from './messages';
-import { DatedRow, LostNotice, WorkspaceRows } from './parts';
-import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
+import { closeLabel, fullName, swipeTip, switchText, switchToText } from './messages';
+import { DatedRow, LostNotice, StaleListNotice, WorkspaceRows } from './parts';
+import { chooseWorkspace, keptWorkspaces, refreshWorkspaces, workspaceView } from './view';
 
 /** Closes the switcher onto the screen under it, or onto the workspace when a cold link opened it over nothing. */
 const useClose = () => {
@@ -40,60 +43,147 @@ export const CloseButton = () => {
 };
 
 /**
- * The switcher, opened over the workspace by its bar: the dated list with the workspace shown now marked. One tap
- * chooses and closes it; further taps are ignored, so a double tap cannot choose twice. It works offline from the
- * saved list.
+ * The picker, opened over the workspace by its bar (prd-007): the dated list with its refresh and its failure, the
+ * workspace on screen marked and selected. A tap selects, and only the button below the list, which names the
+ * workspace, switches and closes. Leaving any other way changes nothing. The saved list shows at once, offline too.
  */
 export default function SwitchWorkspace() {
   const close = useClose();
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const result = useAtomValue(workspaceView);
+  const keptResult = useAtomValue(keptWorkspaces);
   const refresh = useAtomSet(refreshWorkspaces);
   const choose = useAtomSet(chooseWorkspace);
   const prompt = useAtomSet(openPrompt);
-  const chose = useRef(false);
+  const switched = useRef(false);
+  // The workspace a tap selected; until one does, the selection is the workspace shown now.
+  const [picked, setPicked] = useState<WorkspaceId>();
 
-  if (!AsyncResult.isSuccess(result)) return null;
-  const view = result.value;
-  if (view.status === 'none' || Option.isNone(view.snapshot)) return null;
-  const { copy, chosen } = view.snapshot.value;
-  const onChoose = (id: WorkspaceId) => {
-    if (chose.current) return;
-    chose.current = true;
-    choose(id);
+  const view =
+    AsyncResult.isSuccess(result) && result.value.status === 'ready' ? result.value : undefined;
+  const snapshot = view === undefined ? undefined : Option.getOrUndefined(view.snapshot);
+  const copy = snapshot?.copy;
+  const target = copy?.workspaces.find(({ id }) => id === picked);
+  // A refresh took the selected row away: the selection returns to the workspace shown now, for good.
+  const gone = picked !== undefined && copy !== undefined && target === undefined;
+  useEffect(() => {
+    if (gone) setPicked(undefined);
+  }, [gone]);
+
+  // The list loads as the picker opens, so its failure tells of the connection now, not of the last refresh. Signed
+  // out nothing is sent: it would ask for a sign-in the person did not call for.
+  const signedIn = view?.owner.signedIn === true;
+  useEffect(() => {
+    if (signedIn) refresh();
+  }, [signedIn, refresh]);
+  // The pull's own indicator answers a pull only, so opening the picker does not flash it.
+  const [pulled, setPulled] = useState(false);
+  const refreshing = view?.refreshing === true;
+  useEffect(() => {
+    if (!refreshing) setPulled(false);
+  }, [refreshing]);
+
+  if (view === undefined || snapshot === undefined || copy === undefined) return null;
+  const onPull = () => {
+    setPulled(true);
+    refresh();
+  };
+  const shownNow = Option.getOrUndefined(Option.map(snapshot.chosen, ({ id }) => id));
+  const switchable = target !== undefined && target.id !== shownNow;
+  const onSwitch = () => {
+    if (switched.current || !switchable) return;
+    switched.current = true;
+    choose(target.id);
     close();
   };
 
+  const kept = AsyncResult.isSuccess(keptResult) ? keptResult.value : undefined;
+  // Only told while a load may not be possible; online with a fresh list, choosing the workspace loads it.
+  const notLoaded = new Set(
+    kept === undefined || Option.isNone(view.failure)
+      ? []
+      : copy.workspaces.map(({ id }) => id).filter((id) => !kept.has(id)),
+  );
+  const shared = sharedNames(copy.workspaces);
+
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={view.refreshing} onRefresh={() => refresh()} />}
-    >
-      {Option.match(view.lost, {
-        onNone: () => null,
-        onSome: (name) => <LostNotice name={name} />,
-      })}
-      <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={() => refresh()} />
-      {Option.match(view.failure, {
-        onNone: () => null,
-        onSome: (failure) => (
-          <FailureNotice
-            failure={failure}
-            onTryAgain={() => refresh()}
-            onSignInAgain={() => prompt()}
-          />
-        ),
-      })}
-      <WorkspaceRows
-        workspaces={copy.workspaces}
-        unreadable={copy.unreadable}
-        chosen={Option.getOrUndefined(Option.map(chosen, ({ id }) => id))}
-        onChoose={onChoose}
-      />
-    </ScrollView>
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={pulled && refreshing} onRefresh={onPull} />}
+      >
+        <View style={styles.above}>
+          {Option.match(view.lost, {
+            onNone: () => null,
+            onSome: (name) => <LostNotice name={name} />,
+          })}
+          <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={() => refresh()} />
+          {Option.match(view.failure, {
+            onNone: () => null,
+            onSome: (failure) => (
+              <StaleListNotice
+                failure={failure}
+                copy={copy}
+                onTryAgain={() => refresh()}
+                onSignInAgain={() => prompt()}
+              />
+            ),
+          })}
+        </View>
+        <WorkspaceRows
+          workspaces={copy.workspaces}
+          unreadable={copy.unreadable}
+          shownNow={shownNow}
+          selected={target?.id ?? shownNow}
+          notLoaded={notLoaded}
+          onSelect={setPicked}
+        />
+        {copy.workspaces.length > 1 ? (
+          <View style={[styles.tip, { borderTopColor: colors.separator }]}>
+            <Text variant="footnote" color="textSecondary">
+              {swipeTip}
+            </Text>
+          </View>
+        ) : null}
+      </ScrollView>
+      <View
+        style={[
+          styles.footer,
+          { borderTopColor: colors.separator, paddingBottom: space[3] + insets.bottom },
+        ]}
+      >
+        <Button
+          kind="primary"
+          label={
+            switchable
+              ? switchToText(fullName(target.name, shared.has(target.id) ? target.slug : undefined))
+              : switchText
+          }
+          onPress={onSwitch}
+          disabled={!switchable}
+        />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space[4], gap: space[4] },
-  close: { paddingVertical: space[3], paddingHorizontal: space[2] },
+  screen: { flex: 1 },
+  list: { flex: 1 },
+  content: { paddingVertical: space[4], gap: space[4] },
+  above: { paddingHorizontal: space[4], gap: space[4] },
+  tip: {
+    marginHorizontal: space[4],
+    paddingTop: space[4],
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footer: {
+    paddingTop: space[3],
+    paddingHorizontal: space[4],
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  // Android draws the title right after it.
+  close: { paddingVertical: space[3], paddingHorizontal: space[2], marginRight: space[3] },
 });

@@ -18,9 +18,16 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 
 import { noAgents, refreshAgentsName, refreshLabel } from '../../src/app/agents/messages';
 
-import { failureMessage } from '../../src/app/request-state/messages';
 import { notAToken, promptIntro } from '../../src/app/sign-in/messages';
-import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
+import {
+  barName,
+  closeLabel,
+  fullName,
+  noWorkspace,
+  staleListTitle,
+  switchText,
+  switchToText,
+} from '../../src/app/workspace/messages';
 
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
@@ -31,6 +38,7 @@ import {
   evidence,
   keep,
   launch,
+  placeOf,
   pullToRefresh,
   readTree,
   shell,
@@ -47,8 +55,6 @@ import {
   stepTimeout,
   workspaceName,
 } from './self-hosted';
-
-const serverProblem = failureMessage({ kind: 'server-problem', nextStep: 'try-again' });
 
 // The checks are the scenarios of one journey on one app session, in file order. The word before the colon is the
 // scenario's ID, a literal that `--scenario` selects by. `needs` names where it starts: in the whole journey the
@@ -191,7 +197,7 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
-    'switch-workspace: names the workspace with its slug when another shares its name, and switches in one tap',
+    'switch-workspace: names the workspace with its slug when another shares its name, and switches by the picker and by a swipe',
     step({ needs: 'workspace' }, async ({ server, signIn }) => {
       await makeWorkspace(server.url, workspaceName, 'second', signIn);
       const listed = (await get(server.url, '/api/workspaces', signIn)) as Array<{
@@ -207,9 +213,17 @@ describe('the app against a self-hosted server', () => {
       await tap(switchText);
       await waitForText(closeLabel);
       keep('switcher');
-      await tap(`${workspaceName}, ${second.slug}`);
-      await waitForText(second.slug);
+      // A row only selects; the button below the list switches.
+      await tap(fullName(workspaceName, second.slug));
+      await tap(switchToText(fullName(workspaceName, second.slug)));
+      // A drag down from the bar pulls to refresh and switches nothing; a swipe left on it shows the next workspace.
+      const shown = await placeOf(barName(fullName(workspaceName, second.slug)));
       keep('switched');
+      shell(`input swipe ${shown.x} ${shown.y} ${shown.x + 20} ${shown.y + 700} 400`);
+      const pulled = await placeOf(barName(fullName(workspaceName, second.slug)));
+      shell(`input swipe ${pulled.x} ${pulled.y} ${pulled.x - 400} ${pulled.y + 10} 300`);
+      await placeOf(barName(fullName(workspaceName, first.slug)));
+      keep('swiped');
     }),
     setupTimeout,
   );
@@ -281,7 +295,7 @@ describe('the app against a self-hosted server', () => {
       expect(tree).not.toContain('content-desc="Try again"');
       keep('agents-stale');
       await tap(switchText);
-      await waitForText(serverProblem.what);
+      await waitForText(staleListTitle);
       keep('switcher-failure');
     }),
     stepTimeout,
