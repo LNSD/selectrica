@@ -1,0 +1,74 @@
+{
+  "outcome": "OUT-038",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-23T09:35:21.119Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "a second account, a plain member, lists an agent shared with the workspace on the owner's private runtime",
+    "workspace": "e09dbeaf-cf06-444c-952c-360b659ef9a3"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agents",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "e09dbeaf-cf06-444c-952c-360b659ef9a3"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "865de5e9-b46c-4930-82e7-255f8c6fd114",
+        "workspace_id": "e09dbeaf-cf06-444c-952c-360b659ef9a3",
+        "runtime_id": "21d804ba-3685-4305-ad0f-f9d50a520012",
+        "runtime_bound": true,
+        "runtime_availability": "online",
+        "name": "Recording agent",
+        "description": "",
+        "instructions": "",
+        "conversation_starters": [],
+        "avatar_url": "emoji:🦊",
+        "runtime_mode": "local",
+        "runtime_config": {},
+        "custom_args": [],
+        "mcp_config": null,
+        "has_custom_env": false,
+        "custom_env_key_count": 0,
+        "mcp_config_redacted": false,
+        "visibility": "workspace",
+        "permission_mode": "public_to",
+        "invocation_targets": [
+          {
+            "target_type": "workspace",
+            "target_id": "e09dbeaf-cf06-444c-952c-360b659ef9a3"
+          }
+        ],
+        "status": "idle",
+        "max_concurrent_tasks": 6,
+        "model": "",
+        "thinking_level": "",
+        "service_tier": "",
+        "tool_details_visibility": "everyone",
+        "owner_id": "39f06b74-4dfc-4726-a61e-e1438d139a34",
+        "skills": [],
+        "disabled_runtime_skills": [],
+        "created_at": "2026-12-23T09:35:21Z",
+        "updated_at": "2026-12-23T09:35:21Z",
+        "archived_at": null,
+        "archived_by": null
+      }
+    ]
+  }
+}

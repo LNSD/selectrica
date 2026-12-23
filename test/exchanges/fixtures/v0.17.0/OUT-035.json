@@ -1,0 +1,73 @@
+{
+  "outcome": "OUT-035",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-23T09:35:30.913Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "an agent the owner made while its runtime was online",
+    "workspace": "131850fb-3c40-49ca-ba76-a49226004522"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agents",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "131850fb-3c40-49ca-ba76-a49226004522"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "1a463512-7d1b-4608-bdfd-5118e4ba7949",
+        "workspace_id": "131850fb-3c40-49ca-ba76-a49226004522",
+        "runtime_id": "c19cb44d-8f06-4837-b472-aa26ebb50c72",
+        "runtime_bound": true,
+        "name": "Recording agent",
+        "description": "",
+        "instructions": "",
+        "conversation_starters": [],
+        "avatar_url": "/api/agent-avatars/v1/438.png",
+        "runtime_mode": "local",
+        "runtime_config": {},
+        "custom_args": [],
+        "mcp_config": null,
+        "has_custom_env": false,
+        "custom_env_key_count": 0,
+        "mcp_config_redacted": false,
+        "visibility": "workspace",
+        "permission_mode": "public_to",
+        "invocation_targets": [
+          {
+            "target_type": "workspace",
+            "target_id": "131850fb-3c40-49ca-ba76-a49226004522"
+          }
+        ],
+        "status": "idle",
+        "max_concurrent_tasks": 6,
+        "model": "",
+        "thinking_level": "",
+        "service_tier": "",
+        "tool_details_visibility": "everyone",
+        "owner_id": "a771eb2b-546e-47d8-8bce-726e7aa401c9",
+        "skills": [],
+        "disabled_runtime_skills": [],
+        "created_at": "2026-12-23T09:35:30Z",
+        "updated_at": "2026-12-23T09:35:30Z",
+        "archived_at": null,
+        "archived_by": null
+      }
+    ]
+  }
+}
