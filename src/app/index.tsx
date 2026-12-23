@@ -65,8 +65,15 @@ const Resume = ({ connected }: { readonly connected: boolean }) => {
     if (left === undefined) return;
     const pages = pagesLeft(left, atOpening.connected);
     if (pages.length > 0)
-      navigation.dispatch(
-        CommonActions.reset({ index: pages.length - 1, routes: pages.map((name) => ({ name })) }),
+      navigation.dispatch(({ routes }) =>
+        CommonActions.reset({
+          index: pages.length - 1,
+          // A page already open, as when a link to home arrives, stays as the person left it.
+          routes: pages.map((name) => {
+            const open = routes.find((route) => route.name === name);
+            return open === undefined ? { name } : { name, key: open.key, params: open.params };
+          }),
+        }),
       );
   }, [navigation, left, atOpening]);
   return left?.at === 'welcome' ? <WelcomeScreen /> : null;
