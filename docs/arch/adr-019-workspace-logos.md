@@ -30,7 +30,7 @@ was incomplete.** There are four, and a signed path may also redirect to another
 | 1. An `https` address on a storage network (CDN) | Storage with a CDN domain whose addresses are not signed | Nothing. The server infers that it is public and does not test it |
 | 2. A path on the server, `/api/avatars/<signature>/<file>` | Other storage, local disk included | Nothing more: the signature in the path is the credential. The reply is the image, or a redirect to a signed storage address that works for 30 minutes by default |
 | 3. Form 2 behind the server's configured public address | As form 2, when `MULTICA_PUBLIC_URL` is set | As form 2. The host may differ from the one the person typed |
-| 4. Any other text, passed on unchanged | An owner or admin set it through the API: another site's address, `data:`, `emoji:`. Also an uploaded SVG | Unknown. Multica adds no credential and promises nothing |
+| 4. Any other text, passed on unchanged | An owner or admin set it through the API: another site's address, `data:`, `emoji:`. Also an uploaded SVG, if it was set before the server began to refuse one | Unknown. Multica adds no credential and promises nothing |
 
 None of them needs the person's sign-in. In forms 2 and 3 the path is the same, and the server that sent the address
 is the one that signed it, so it can be asked for the image at the address the person typed. The phone cannot tell
@@ -200,6 +200,8 @@ Read in `multica-ai/multica`, not run, at `bfdc2dcd86e9fbc7831f6d7e42c570aa1a876
 - **The forms:** `internal/handler/avatar.go` (`resolveAvatarURL`, `absolutizeAvatarPath`, `acceptAvatarURL`),
   `internal/handler/file.go` and `internal/storage/s3.go`. Only an owner or admin can set the field
   (`cmd/server/router.go`).
+- **SVG:** `acceptAvatarURL` refuses, with a 403, to set an SVG that the server recognises as its own upload
+  (`avatarKeyIsPublishable` in `avatar.go`).
 - **No sign-in:** the `/api/avatars/` route is registered outside the signed-in groups (`cmd/server/router.go`), and
   `ServeAvatar` in `avatar.go` reads none. It answers the same 404 for a bad signature and for a missing file.
 - **Redirects:** `ServeAvatar` redirects to signed storage, or sends the image itself for local disk and private

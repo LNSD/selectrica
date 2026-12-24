@@ -1002,7 +1002,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       |---|---|---|
       | `id`, `workspace_id`, `name` | string | `id` and `workspace_id` are UUIDs |
       | `description` | string | Empty for a guest |
-      | `avatar_url` | string or null | Three forms, below. Null is Reported, upstream bounds, and was not observed |
+      | `avatar_url` | string or null | Several forms, below. Null is Reported, upstream bounds, and was not observed |
       | `status` | string | Open value set, below; empty for a guest |
       | `runtime_id` | string | Empty for a guest (Observed, agent list), and when no runtime is bound (Reported, upstream bounds; not observed) |
       | `runtime_bound` | boolean | `false` for a guest |
@@ -1019,13 +1019,19 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       (Reported, upstream bounds). The one schema decodes both kinds of entry: an empty `status` decodes, and an empty
       `created_at` or `updated_at` is "not given", never parsed as a time. A guest's entry carries nothing that tells
       its state, and the list shows it as unknown (Proposed, from prd-007's rule for unfamiliar states).
-    - **`avatar_url` has three forms**, and the client accepts each: `emoji:` followed by a character, the default at
-      Multica v0.15.0, such as `emoji:🐧`; a path relative to the server's address, the default at Multica v0.17.1,
-      such as `/api/agent-avatars/v1/525.png` (both Observed, agent list); and an absolute URL, which may be signed by
-      the server (Reported, upstream bounds; not observed). A relative path is resolved against the server address of
-      decision 1. Whether the app loads an absolute URL on another host is open. No release is recorded for the change
-      of default between the bounds, so an `emoji:` value does not tell an old server from a new one; the client
-      relies on no such reading, and the release of the change is an open point.
+    - **`avatar_url` has several forms**, and the client accepts each:
+      - `emoji:` followed by a character, the default at Multica v0.15.0, such as `emoji:🐧` (Observed, agent list);
+      - a path relative to the server's address, the default at Multica v0.17.1, such as
+        `/api/agent-avatars/v1/525.png` (Observed, agent list);
+      - for an uploaded picture, a path signed by the server, relative or behind its configured public address, or an
+        unsigned storage address (Reported, upstream bounds; not observed);
+      - any other text stored through the API, such as another site's address or a `data:` value (Reported, upstream
+        bounds; not observed).
+
+      A relative path is resolved against the server address of decision 1. Whether the app loads an absolute URL on
+      another host is open. The default changed in Multica v0.15.1, by upstream commit `fe69d008` (read in source, not
+      run). No migration of existing agents was found, and a person can still choose an emoji, so an `emoji:` value
+      does not tell an old server from a new one; the client relies on no such reading.
     - **Two signals, not one presence value.** The upstream documentation separates availability, which "comes from the
       runtime — online, offline, or unstable", from workload, which "comes from runs — working, queued, or idle"
       (Contract, upstream docs). `queued` is a word of that page, never a `status` value.
@@ -1423,8 +1429,6 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
   runtime's `id`, which neither source confirms. This record does not specify it.
 - **`status` `blocked`, `error` or `offline` with the machine online or unknown** (table row 8). Covered by the
   points on blocked and failed and on stale `offline`.
-- **The release of the `avatar_url` default change**, from `emoji:` at Multica v0.15.0 to a relative path at
-  v0.17.1. Until it is recorded, an `emoji:` value says nothing about the server's age.
 - **Absolute `avatar_url` on another host**. Decision 1 sends every ordinary request to one server address. Whether the
   app loads an avatar from another host, and on what terms, is a trust question not settled here.
 - **Not exercised**: a member's own agent; a member whose runtime is visible to them; an agent with
