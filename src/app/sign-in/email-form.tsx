@@ -68,6 +68,7 @@ export const EmailForm = ({
         }}
         helper={helper}
         error={fieldError}
+        disableFullscreenUI
         returnKeyType="send"
         onSubmitEditing={ask}
       />

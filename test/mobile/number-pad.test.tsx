@@ -12,8 +12,10 @@ import {
 import { type ComponentRef, createRef } from 'react';
 import { DeviceEventEmitter, Dimensions, StyleSheet, View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { promptIntro } from '../../src/app/sign-in/messages';
 import { appClientLayer, json } from '../../src/client/test-transport';
 import { press, scrollerOf } from './helpers';
+import { phoneInsets } from './phone-insets';
 import { openUrl, renderApp } from './render-app';
 import { remembered, signedIn, testAccount } from './signed-in';
 
@@ -23,10 +25,14 @@ import { remembered, signedIn, testAccount } from './signed-in';
 
 type HostView = ComponentRef<typeof View>;
 
+/** Whether the server refuses the sign-in the phone holds. */
+const stub = { ended: false };
+
 /** Every server has no workspace, sends a code when asked, and refuses every code. */
 const services = appClientLayer((request) => {
   const { pathname } = new URL(request.url);
-  if (pathname === '/api/workspaces') return json(200, []);
+  if (pathname === '/api/workspaces')
+    return stub.ended ? json(401, { error: 'invalid token' }) : json(200, []);
   if (pathname === '/auth/send-code') return json(200, { message: 'sent' });
   return json(400, { error: 'invalid code' });
 });
@@ -45,6 +51,13 @@ const openChangeServer = async () => {
   await act(async () => openUrl('/setup'));
   await press('Multica Cloud, multica.ai');
   await screen.findByText('Sign in to\nMultica Cloud');
+};
+
+const openSignInAgain = async () => {
+  stub.ended = true;
+  await signedIn();
+  await open('/');
+  await screen.findByText(promptIntro);
 };
 
 const codeField = 'Code from the email';
@@ -70,9 +83,9 @@ const placeLine = async () => {
     methods = Object.getPrototypeOf(methods);
   if (methods === null) throw new Error('No measureLayout to replace.');
   await cleanup();
-  vi.spyOn(methods as HostView, 'measureLayout').mockImplementation((_page, answer) =>
-    answer(0, 320, 300, 20),
-  );
+  return vi
+    .spyOn(methods as HostView, 'measureLayout')
+    .mockImplementation((_page, answer) => answer(0, 320, 300, 20));
 };
 
 /** Records where the page is told to scroll to, each time. */
@@ -85,9 +98,11 @@ const recordScrolls = async () => {
 };
 
 let scrolls: () => readonly number[];
+let measured: Awaited<ReturnType<typeof placeLine>>;
 
 beforeEach(async () => {
-  await placeLine();
+  stub.ended = false;
+  measured = await placeLine();
   scrolls = await recordScrolls();
 });
 
@@ -98,9 +113,10 @@ afterEach(async () => {
 });
 
 describe.each([
-  { name: 'The first sign-in', openPage: openSignIn },
-  { name: 'The sign-in to another server', openPage: openChangeServer },
-])('$name, with the number pad open', ({ openPage }) => {
+  { name: 'The first sign-in', openPage: openSignIn, pinsButton: true },
+  { name: 'The sign-in to another server', openPage: openChangeServer, pinsButton: true },
+  { name: 'Signing in again', openPage: openSignInAgain, pinsButton: false },
+])('$name, with the number pad open', ({ openPage, pinsButton }) => {
   const openCodeEntry = async () => {
     await openPage();
     await userEvent.type(await screen.findByLabelText('Email'), testAccount.email);
@@ -153,6 +169,21 @@ describe.each([
     expect(scrolls()).toEqual([lineAbovePad]);
   });
 
+  test('scrolls to the line alone when the pad leaves no room for the boxes beside it', async () => {
+    //* Given
+    const field = await openCodeEntry();
+    await showHeight(41);
+    // The boxes with the line are measured first, at 302 to 358.
+    measured.mockImplementationOnce((_page, answer) => answer(0, 302, 300, 56));
+
+    //* When
+    await userEvent.paste(field, 'hello');
+
+    //* Then
+    expect(await screen.findByText(notACode)).toBeOnTheScreen();
+    expect(scrolls()).toEqual([307]);
+  });
+
   test('scrolls to the line when the pad opens again over it', async () => {
     //* Given
     const field = await openCodeEntry();
@@ -166,6 +197,22 @@ describe.each([
 
     //* Then
     expect(scrolls()).toEqual([lineAbovePad]);
+  });
+
+  test('scrolls the line clear of the system bar when the pad is closed', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    const field = await openCodeEntry();
+    await showHeight(300);
+
+    //* When
+    await userEvent.paste(field, 'hello');
+
+    //* Then
+    expect(await screen.findByText(notACode)).toBeOnTheScreen();
+    // A button kept in place holds the page above the bar. Without one the page passes beneath it, and 252 of the 300
+    // are in view.
+    expect(scrolls()).toEqual([pinsButton ? lineAbovePad : lineAbovePad + 48]);
   });
 
   test('stays where it is when the line is already in view', async () => {
@@ -197,19 +244,22 @@ describe.each([
     expect(bottomSpace()).toBe(closed + 300);
   });
 
-  test('scrolls "Sign in" with the page while the pad leaves no room to keep it in place', async () => {
-    //* Given
-    const field = await openCodeEntry();
-    await userEvent.type(field, '4183');
-    const inPage = () => within(page()).queryByRole('button', { name: 'Sign in' });
-    expect(inPage()).not.toBeOnTheScreen();
+  test.runIf(pinsButton)(
+    'scrolls "Sign in" with the page while the pad leaves no room to keep it in place',
+    async () => {
+      //* Given
+      const field = await openCodeEntry();
+      await userEvent.type(field, '4183');
+      const inPage = () => within(page()).queryByRole('button', { name: 'Sign in' });
+      expect(inPage()).not.toBeOnTheScreen();
 
-    //* When
-    const height = Dimensions.get('window').height - 150;
-    await act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height } }));
+      //* When
+      const height = Dimensions.get('window').height - 150;
+      await act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height } }));
 
-    //* Then
-    expect(inPage()).toBeOnTheScreen();
-    expect(screen.getByLabelText(codeField)).toHaveDisplayValue('4183');
-  });
+      //* Then
+      expect(inPage()).toBeOnTheScreen();
+      expect(screen.getByLabelText(codeField)).toHaveDisplayValue('4183');
+    },
+  );
 });

@@ -67,12 +67,14 @@ export const CodeField = ({
     told.current = message;
   }, [message]);
 
-  // The line appears with the keyboard already open, which can cover it.
+  // The line appears with the keyboard already open, which can cover it. The boxes stay in view with it
+  // where they fit.
+  const boxesAndProblem = useRef<ComponentRef<typeof View>>(null);
   const problem = useRef<ComponentRef<typeof View>>(null);
   const keepInView = useContext(KeepInViewContext);
   useEffect(() => {
     if (message === undefined) return;
-    keepInView(problem.current);
+    keepInView(boxesAndProblem.current, problem.current);
     return () => keepInView(null);
   }, [message, keepInView]);
 
@@ -110,7 +112,7 @@ export const CodeField = ({
       <Text variant="subhead" color={ink}>
         {label}
       </Text>
-      <View style={styles.boxesAndProblem}>
+      <View ref={boxesAndProblem} style={styles.boxesAndProblem}>
         <View style={styles.row}>
           <TextInput
             ref={input}

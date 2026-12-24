@@ -3,10 +3,11 @@ import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { type ScrollView, StyleSheet, View } from 'react-native';
 import { space } from '../../design/space';
 import type { Listed, WorkspaceView } from '../../services/workspace';
 import { NothingYet } from '../launch-screen';
+import { ScreenScroll } from '../screen-scroll';
 import { WorkspaceBar } from './bar';
 import { LostNotice } from './parts';
 import { chooseWorkspace, workspaceView } from './view';
@@ -63,9 +64,10 @@ export const WorkspacePage = ({
       </View>
     );
   return (
-    <ScrollView
+    <ScreenScroll
       ref={scroll}
-      contentContainerStyle={styles.page}
+      gap={0}
+      padding={0}
       // The bar is inside the list, so a vertical drag that starts on it scrolls as anywhere else.
       stickyHeaderIndices={[notices === null ? 0 : 1]}
     >
@@ -80,12 +82,11 @@ export const WorkspacePage = ({
       <View key="content" style={styles.content}>
         {children(chosen)}
       </View>
-    </ScrollView>
+    </ScreenScroll>
   );
 };
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: space[4] },
   notices: { padding: space[4], gap: space[4] },
   content: { padding: space[4], gap: space[4] },
 });

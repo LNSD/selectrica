@@ -2,7 +2,7 @@ import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
@@ -10,6 +10,7 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { AgentsButton } from '../agents/button';
 import { FailureNotice, HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
+import { ScreenScroll } from '../screen-scroll';
 import { openPrompt } from '../session';
 import { signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import type { SignedInShown } from '../signed-in';
@@ -139,15 +140,14 @@ const NoWorkspace = ({
   });
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScreenScroll>
       {notice}
       {lost}
       {content}
-    </ScrollView>
+    </ScreenScroll>
   );
 };
 
 const styles = StyleSheet.create({
-  content: { padding: space[4], gap: space[4] },
   actions: { gap: space[3] },
 });
