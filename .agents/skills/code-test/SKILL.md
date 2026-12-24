@@ -43,7 +43,8 @@ running anything or changing evidence. Each project keeps its own report. The fi
 Tiers reuse matching full suites. After a successful functional tier, acceptance adds bounds and the device
 cases outside `functional`. A fresh acceptance run uses one device lease for both groups.
 
-This selects automated tests only. Follow `/android-loop` for the release APK and profiling requirements.
+The launch smoke test checks the first screen without timing it. Follow `/android-loop` for the
+release APK journey and the separate pre-release regression check.
 The release-only compatibility claim stays in `just check-claim`. Fixture recording and mutation analysis remain
 explicit operations. Use `/android-test` to target a device scenario.
 
@@ -90,7 +91,8 @@ renderer only: report device behavior as unverified, or verify it with `/android
 
 Builder reports the revision, checks run or reused, and gaps. Tester and Verifier review what those checks
 prove and complete outstanding coverage. On a failure, return the failing scenario and evidence to Builder.
-After a fix, compare again. Keep independent review, manual QA and release profiling in scope.
+After a fix, compare again. Keep independent review and manual QA in scope. Skip performance checks
+during development unless the issue directly requires the measurement.
 
 The full loops and `just test-tier` share successful checks between worktrees of one clone under the Git
 common directory's `selectrica-verification/`. Each check requires the same clean commit, runtime, installed

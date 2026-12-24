@@ -9,7 +9,7 @@ on:
         description: Maestro journey in test/android/
         default: home
       profile:
-        description: Also time cold launches
+        description: Time cold launches only for release validation or startup performance work
         type: boolean
         default: false
 

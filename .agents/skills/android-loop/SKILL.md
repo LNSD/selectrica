@@ -1,7 +1,7 @@
 ---
 name: android-loop
-description: Run the whole Android check in one command, the gates, both test suites, the target, the build and a Maestro journey, once or on every save, and read its summary. Use to check a change on a device, to replay a result as a reviewer, or to set up the opt-in Android CI job. The single steps are in android-target, android-build, android-test and android-profile
-allowed-tools: Bash(nix develop .#android -c just android-loop*)
+description: Run the whole Android check in one command, the gates, both test suites, the target, the build and a Maestro journey, once or on every save, and read its summary. Use to check a change on a device, to validate a release candidate, to replay a result as a reviewer, or to set up the opt-in Android CI job. The single steps are in android-target, android-build, android-test and android-profile
+allowed-tools: Bash(nix develop .#android -c just android-loop*) Bash(nix develop .#android -c just release-regression)
 ---
 
 # Android Loop
@@ -23,7 +23,6 @@ for a person editing or an agent checking a fix:
 nix develop .#android -c just android-loop --once                       # one bounded pass, then exit
 nix develop .#android -c just android-loop                              # again on every save; Ctrl-C stops
 nix develop .#android -c just android-loop --once --serial <serial>     # on a physical test device
-nix develop .#android -c just android-loop --once --flow home --profile # also time cold launches
 nix develop .#android -c just android-loop --once --flow catalogue      # the catalogue in light and dark
 ```
 
@@ -67,11 +66,27 @@ Finish editing source before a `--once` pass. A pass builds from the tree as it 
 
 - Functional, every return after the first device pass: review existing evidence first. For an outstanding
   journey use `--once` with `--flow` on one build. Check by hand on that build only the screens the diff touches.
-- Acceptance, once per pull request and again only when shared code changed widely: one `--once --profile` pass,
-  then the full acceptance pass on the same build: each theme, landscape, and the cold launch the profile timed.
+- Acceptance, once per pull request and again only when shared code changed widely: one `--once` pass,
+  then check each theme and landscape on the same build. Verify the app opens on the expected screen.
+  Omit `--profile` even for a release APK. A skipped profile leaves no gap in PR coverage.
 
 Use `just evidence review` and `just evidence compare` through `/code-test` before carrying a criterion
 forward. Cite the tested revision. An app change can affect a device journey through another screen.
+
+## Release regression validation
+
+On a quiet host, check out the clean release candidate and run:
+
+```bash
+nix develop .#android -c just release-regression
+```
+
+This completes automated acceptance, checks the Android bundle size budget, then runs the home journey and `--profile` on a
+software-rendered emulator with a release APK. Keep the acceptance results, bundle size, loop summary and launch
+report together for that revision. Confirm manual acceptance coverage too. If the host was overloaded,
+record the result as inconclusive and hold the release for a valid measurement. Follow
+`/android-profile` for diagnosis. Outside release validation, use `--profile` only when the issue directly
+requires cold-launch measurements.
 
 ## When a device check fails
 
