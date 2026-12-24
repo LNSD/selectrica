@@ -329,4 +329,23 @@ describe('the record of a server check', () => {
       });
     }),
   );
+
+  it.effect('says the app failed, not that the person stopped it, when a defect ends it', () =>
+    Effect.gen(function* () {
+      //* Given
+      const ready = config();
+
+      //* When
+      const { entries } = yield* recordOf((request) =>
+        request.url.endsWith('/readyz') ? Effect.die(new TypeError('broken')) : ready,
+      );
+
+      //* Then
+      expect(entries[0]).toMatchObject({
+        _tag: 'ServerCheck',
+        step: 'identify',
+        end: 'app-error',
+      });
+    }),
+  );
 });

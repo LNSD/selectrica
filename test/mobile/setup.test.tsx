@@ -12,6 +12,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { ClientServicesContext } from '../../src/runtime/provider';
+import { writeTo } from '../../src/trace/trace';
 import { navigation, renderApp } from './render-app';
 
 // Every request the app sends reaches this stub, by full URL; each test sets its own answers. Only the transport is
@@ -597,6 +598,111 @@ describe('a failed check', () => {
       ),
     ).toBeOnTheScreen();
     expect(stub.asked).toEqual([]);
+  });
+});
+
+describe('a check that dies with a defect', () => {
+  const root = 'https://multica.example.com';
+  const secret = 'mul_synthetic_secret';
+  const title = 'The check stopped unexpectedly';
+  const dies = () => Effect.die(new TypeError(`cannot read ${secret}`));
+  const diesLate = () => Effect.andThen(Effect.sleep(Duration.seconds(3)), dies());
+
+  let lines: Array<string> = [];
+  let previous: ReturnType<typeof writeTo>;
+  beforeEach(() => {
+    lines = [];
+    previous = writeTo((line) => lines.push(line));
+  });
+  afterEach(() => {
+    writeTo(previous);
+  });
+
+  const typeAndCheck = async (address: string) => {
+    await typeAddress(address);
+    await pause(typingPause);
+  };
+
+  test.each<[string, string, [number, string]]>([
+    ['the first', '/api/config', [1, 'Reachability']],
+    ['a later', '/readyz', [3, 'Multica identity']],
+  ])('at %s step says so there, and checks again on Try again', async (_, path, [at, name]) => {
+    //* Given
+    multicaAt(root);
+    stub.answers.set(`${root}${path}`, dies);
+    await openServerStep();
+
+    //* When
+    await typeAndCheck('multica.example.com');
+
+    //* Then
+    expect(await screen.findByText(title)).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        "Something went wrong in the app, so this server wasn't checked. Nothing was saved. Try again, or close the app and open it again if this keeps happening.",
+      ),
+    ).toBeOnTheScreen();
+    expect(await step(at, name, 'Failed')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+    const before = stub.asked.length;
+    multicaAt(root);
+    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeOnTheScreen();
+    expect(screen.queryByText(title)).toBeNull();
+    expect(stub.asked.slice(before)).toEqual([`${root}/api/config`, `${root}/readyz`]);
+  });
+
+  test('records the class of the defect, never its words', async () => {
+    //* Given
+    stub.answers.set(`${root}/api/config`, dies);
+    await openServerStep();
+
+    //* When
+    await typeAndCheck('multica.example.com');
+    await screen.findByText(title);
+
+    //* Then
+    const records = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(records.filter((record) => record.name === 'setup.check')).toEqual([
+      expect.objectContaining({ type: 'span', outcome: 'defect', failure: 'TypeError' }),
+    ]);
+    expect(lines.join('\n')).not.toContain(secret);
+  });
+
+  test('changes nothing once it was cancelled, nor for the check that follows', async () => {
+    //* Given
+    stub.answers.set(`${root}/api/config`, diesLate);
+    await openServerStep();
+    await typeAndCheck('multica.example.com');
+
+    //* When
+    await userEvent.press(await screen.findByRole('button', { name: 'Cancel' }));
+    await pause(5000);
+
+    //* Then
+    expect(screen.getByText('Check cancelled')).toBeOnTheScreen();
+    stub.answers.set(`${root}/api/config`, () => Effect.never);
+    await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await step(1, 'Reachability', 'Running')).toBeOnTheScreen();
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  test('leaves no failure on the check of another address', async () => {
+    //* Given
+    stub.answers.set(`${root}/api/config`, dies);
+    stub.answers.set('https://second.example.com/api/config', () => Effect.never);
+    await openServerStep();
+    await typeAndCheck('multica.example.com');
+    expect(await screen.findByText(title)).toBeOnTheScreen();
+
+    //* When
+    await userEvent.clear(screen.getByLabelText('Server address'));
+    await typeAndCheck('second.example.com');
+
+    //* Then
+    expect(await step(1, 'Reachability', 'Running')).toBeOnTheScreen();
+    expect(screen.queryByText(title)).toBeNull();
   });
 });
 
