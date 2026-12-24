@@ -113,6 +113,14 @@ The implementation and server evidence remain open.
 17. Version stored records. Read all earlier formats and migrate each atomically on first read.
     Isolate unreadable items. Decide rollback compatibility before publishing a format change.
 
+    - A cached copy that cannot be read is set aside and read as absent. The server list and a server's sign-in
+      reference are not: they stay as stored, and startup removes no credential or server data on their strength.
+    - With an unreadable server list the app stops at an explanation, and no server can be added. An older build that
+      meets a newer list therefore loses nothing and cannot be used until it is updated. A damaged list keeps the app
+      stopped until the person clears its data, which removes the setup and withdraws no token.
+    - With an unreadable sign-in reference the app asks for sign-in. The next sign-in or sign-out replaces or removes
+      the reference and its secret.
+
 ## Consequences
 
 Offline access survives credential refusal, including on a lost phone until local cleanup. Explicit
