@@ -11,7 +11,7 @@ import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import type { Kept } from '../../services/agents';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
-import { NotLoaded } from '../request-state/request-view';
+import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { loadedText } from '../workspace/messages';
 import {
   loadingAgentsText,
@@ -21,7 +21,7 @@ import {
   refreshLabel,
   summaryText,
 } from './messages';
-import { agentsView, useSavedCopy } from './view';
+import { agentsView, refreshAgents, useSavedCopy } from './view';
 import { agentWord } from './word';
 
 /** The summary line: the count of each status word the rows show, in the design system's order. */
@@ -109,18 +109,24 @@ export const AgentsSection = ({
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
   const ready = view?.status === 'ready' && view.workspace === workspace ? view : undefined;
   const savedCopy = useSavedCopy(ready);
+  const lastTry = useAtomValue(refreshAgents);
   if (ready === undefined) return null;
+
+  const held = <HeldNotice until={heldTap(lastTry, ready.failure)} />;
 
   const body = Option.match(ready.copy, {
     onNone: () => (
-      <NotLoaded
-        failure={ready.failure}
-        loading={ready.refreshing}
-        loadingText={loadingAgentsText}
-        notLoadedText={notLoadedText}
-        onTryAgain={onRefresh}
-        onSignInAgain={onSignInAgain}
-      />
+      <>
+        <NotLoaded
+          failure={ready.failure}
+          loading={ready.refreshing}
+          loadingText={loadingAgentsText}
+          notLoadedText={notLoadedText}
+          onTryAgain={onRefresh}
+          onSignInAgain={onSignInAgain}
+        />
+        {held}
+      </>
     ),
     onSome: (copy) => (
       <>
@@ -134,6 +140,7 @@ export const AgentsSection = ({
             onRefresh={signedIn ? onRefresh : undefined}
           />
         ) : null}
+        {held}
         {copy.agents.length === 0 && copy.unreadable === 0 ? (
           <View style={styles.empty}>
             <Text variant="headline">{noAgents.title}</Text>

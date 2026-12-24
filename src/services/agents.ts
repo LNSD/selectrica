@@ -24,7 +24,7 @@ import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
 import { LiveEvents } from './live-events';
 import { loadPolicy, loadsOnArrival } from './load-policy';
-import { joinLoad, makeSharedLoads } from './shared-loads';
+import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
 import { type Owner, WorkspaceChoice } from './workspace';
 
 /**
@@ -98,9 +98,9 @@ export class AgentList extends Context.Service<
     readonly view: Stream.Stream<AgentsView>;
     /**
      * Loads the list again, or joins the load already running for the workspace. The load goes on when the caller
-     * leaves.
+     * leaves. The result is the time until which nothing is sent, when a refusal for too many requests stated one.
      */
-    readonly refresh: Effect.Effect<void>;
+    readonly refresh: Effect.Effect<Option.Option<DateTime.Utc>>;
     /** Which of an account's workspaces have a copy of their agents on this phone. */
     readonly kept: (
       owner: Owner,
@@ -115,21 +115,6 @@ export class AgentList extends Context.Service<
  * @server since Multica v0.1.8
  */
 const reloadKinds = ['agent', 'daemon'];
-
-/** How long the server asked the app to wait before it sends again, none unless the last load was refused for that. */
-const statedWait = (failure: Option.Option<Failure>) =>
-  Option.match(
-    Option.flatMap(failure, (failure) =>
-      failure.kind === 'too-many-requests' ? failure.retryAt : Option.none(),
-    ),
-    {
-      onNone: () => Effect.succeed(Duration.zero),
-      onSome: (at) =>
-        Effect.map(Clock.currentTimeMillis, (now) =>
-          Duration.millis(Math.max(0, DateTime.toEpochMillis(at) - now)),
-        ),
-    },
-  );
 
 /** Keeps an entry as the phone stores it: an unknown value as the string the server sent. */
 const keep = (agent: Agent): Kept => {
@@ -176,7 +161,7 @@ export const layer = Layer.effect(
     const client = yield* Effect.context<ClientServices>();
 
     const view = yield* SubscriptionRef.make<AgentsView>({ status: 'none' });
-    const { runningLoad, shareLoad } = yield* makeSharedLoads;
+    const { runningLoad, shareLoad, loadEnded, holdOn, releaseHolds } = yield* makeSharedLoads;
     // How many reloads were asked for, so a load knows whether one was asked while it ran.
     const asked = yield* Ref.make(0);
     // Holds one waiting ask at most, so a burst during a reload costs one more.
@@ -216,14 +201,15 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const copy = yield* readCopy(of);
         if (!samePlace(yield* placeOf(of.owner, of.workspace), Option.some(of))) return;
+        const hold = of.owner.signedIn ? yield* holdOn(placeKey(of)) : Option.none();
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           ...of,
           copy,
           // A load follows when the sign-in can send requests, at once or after the settle delay, so the first frame
-          // already shows it loading.
-          refreshing: of.owner.signedIn,
-          failure: Option.none(),
+          // already shows it loading; unless an earlier visit's refusal still holds it, which then says why.
+          refreshing: of.owner.signedIn && Option.isNone(hold),
+          failure: Option.map(hold, ({ failure }) => failure),
           behind: false,
         });
       });
@@ -234,6 +220,7 @@ export const layer = Layer.effect(
         const result = yield* Effect.result(readAgents(of.workspace).pipe(Effect.provide(client)));
         if (result._tag === 'Failure') {
           const failure = result.failure.failure;
+          yield* loadEnded(placeKey(of), Option.some(failure));
           yield* update(of, (shown) => ({
             ...shown,
             refreshing: false,
@@ -241,6 +228,7 @@ export const layer = Layer.effect(
           }));
           return;
         }
+        yield* loadEnded(placeKey(of), Option.none());
         const copy = toCopy(result.success, yield* Clock.currentTimeMillis);
         const behind = askedBefore < (yield* Ref.get(asked));
         const isShown = yield* update(of, (shown) => ({
@@ -274,20 +262,32 @@ export const layer = Layer.effect(
       return Option.some({ owner, workspace, generation });
     });
 
-    /** Starts a load for the place shown, or finds the one running for it; none when no request can be sent. */
-    const startLoad = Effect.gen(function* () {
+    /** Starts a load for the place shown, or finds the one running for it, unless a stated time holds it. */
+    const startLoad: Effect.Effect<LoadStart> = Effect.gen(function* () {
       const of = yield* current;
-      if (Option.isNone(of)) return Option.none();
+      if (Option.isNone(of)) return { status: 'none' };
+      const hold = yield* holdOn(placeKey(of.value));
+      if (Option.isSome(hold)) return { status: 'held', until: hold.value.until };
       // Shown before the load is found: it may be a reload that runs with nothing on screen saying so.
       yield* update(of.value, (shown) => ({ ...shown, refreshing: true }));
-      return Option.some(yield* shareLoad(placeKey(of.value), load(of.value)));
+      return { status: 'running', load: yield* shareLoad(placeKey(of.value), load(of.value)) };
     });
 
-    /** Loads `of`'s list with nothing on screen saying so, after the load already running, which may be too old. */
+    /**
+     * Loads `of`'s list with nothing on screen saying so, after the load already running, which may be too old, and
+     * not before the time a refusal states. One reload answers every ask made while it waited.
+     */
     const reload = (of: Place) =>
       Effect.gen(function* () {
-        const older = yield* runningLoad(placeKey(of));
-        if (Option.isSome(older)) yield* Fiber.await(older.value);
+        while (true) {
+          const older = yield* runningLoad(placeKey(of));
+          if (Option.isSome(older)) yield* Fiber.await(older.value);
+          // Looked at again after the wait: at the stated time a tap may have sent a load, and been refused again.
+          const hold = yield* holdOn(placeKey(of));
+          if (Option.isNone(hold)) break;
+          yield* Effect.sleep(DateTime.distance(yield* DateTime.now, hold.value.until));
+        }
+        yield* Queue.clear(asks);
         yield* Fiber.await(yield* shareLoad(placeKey(of), load(of)));
       });
 
@@ -319,16 +319,9 @@ export const layer = Layer.effect(
             yield* Queue.take(asks);
             const started = yield* Clock.currentTimeMillis;
             yield* reload(of);
-            const shown = yield* SubscriptionRef.get(view);
-            const wait = yield* statedWait(
-              shown.status === 'ready' ? shown.failure : Option.none(),
-            );
             const spent = (yield* Clock.currentTimeMillis) - started;
             yield* Effect.sleep(
-              Duration.max(
-                wait,
-                Duration.millis(Duration.toMillis(loadPolicy.reloadSpacing) - spent),
-              ),
+              Duration.millis(Duration.toMillis(loadPolicy.reloadSpacing) - spent),
             );
           }
         }),
@@ -369,6 +362,7 @@ export const layer = Layer.effect(
               }));
             const wasSignedIn = Option.exists(previous, ({ owner }) => owner.signedIn);
             const { signedIn: isSignedIn } = next.value.owner;
+            if (!changed && !wasSignedIn && isSignedIn) yield* releaseHolds;
             if (!isSignedIn) yield* FiberHandle.clear(follower);
             // Nothing is asked for a place whose data was cleared while its copy was read: it is not shown.
             if (

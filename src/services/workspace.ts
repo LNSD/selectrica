@@ -2,6 +2,7 @@ import {
   Cause,
   Clock,
   Context,
+  type DateTime,
   Effect,
   Fiber,
   Layer,
@@ -21,7 +22,7 @@ import { type AccountOwner, Environments } from './environment/environments';
 import { loadPolicy, loadsOnArrival } from './load-policy';
 import { WorkspaceLogos } from './logos';
 import { Session, type SessionView } from './session';
-import { joinLoad, makeSharedLoads } from './shared-loads';
+import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
 
 /** A workspace as the phone keeps it: its server-issued ID, and the name and slug that tell it apart. */
 const Listed = Schema.Struct({ id: WorkspaceId, name: Schema.String, slug: Schema.String });
@@ -79,8 +80,11 @@ export class WorkspaceChoice extends Context.Service<
   {
     /** The workspaces now, then every change. */
     readonly view: Stream.Stream<WorkspaceView>;
-    /** Loads the list again, or joins the load already running. The load goes on when the caller leaves. */
-    readonly refresh: Effect.Effect<void>;
+    /**
+     * Loads the list again, or joins the load already running. The load goes on when the caller leaves. The result is
+     * the time until which nothing is sent, when a refusal for too many requests stated one.
+     */
+    readonly refresh: Effect.Effect<Option.Option<DateTime.Utc>>;
     /** Chooses a workspace of the shown list and remembers it on this phone, online or offline. */
     readonly choose: (id: WorkspaceId) => Effect.Effect<void>;
     /** One element each time the person chooses the workspace already chosen, which asks for live updates again. */
@@ -211,7 +215,7 @@ export const layer = Layer.effect(
     const scope = yield* Effect.scope;
 
     const view = yield* SubscriptionRef.make<WorkspaceView>({ status: 'none' });
-    const { shareLoad } = yield* makeSharedLoads;
+    const { shareLoad, loadEnded, holdOn, releaseHolds } = yield* makeSharedLoads;
     const choseSame = yield* PubSub.unbounded<void>();
     // One save at a time, each of what is shown when its turn comes, so an older save never lands over a newer choice.
     const saving = yield* Semaphore.make(1);
@@ -239,6 +243,7 @@ export const layer = Layer.effect(
           .get(choiceKey)
           .pipe(Effect.orElseSucceed(() => Option.none<typeof Choice.Type>()));
         if (!Option.contains(yield* environments.generation(of), of.generation)) return;
+        const hold = of.signedIn ? yield* holdOn(ownerKey(of)) : Option.none();
         yield* SubscriptionRef.set(view, {
           status: 'ready',
           owner: of,
@@ -251,9 +256,10 @@ export const layer = Layer.effect(
             ),
           })),
           lost: Option.none(),
-          // A load follows at once when the sign-in can send requests, so the first frame shows it loading.
-          refreshing: of.signedIn,
-          failure: Option.none(),
+          // A load follows at once when the sign-in can send requests, so the first frame shows it loading;
+          // unless an earlier refusal still holds it, which then says why.
+          refreshing: of.signedIn && Option.isNone(hold),
+          failure: Option.map(hold, ({ failure }) => failure),
         });
       });
 
@@ -327,12 +333,14 @@ export const layer = Layer.effect(
         const result = yield* Effect.result(readWorkspaces.pipe(Effect.provide(client)));
         if (result._tag === 'Failure') {
           const failure = result.failure.failure;
+          yield* loadEnded(ownerKey(of), Option.some(failure));
           return yield* update(of, (shown) => ({
             ...shown,
             refreshing: false,
             failure: Option.some(failure),
           }));
         }
+        yield* loadEnded(ownerKey(of), Option.none());
         // The list shows even when it cannot be stored: only a restart then opens on the copy before it. The failure
         // is logged, so it leaves evidence.
         yield* apply(of, result.success).pipe(
@@ -350,13 +358,17 @@ export const layer = Layer.effect(
       );
 
     /**
-     * Starts a load for the owner shown, or finds the one running for it. Unlike the agents, it starts one signed out
-     * too: the client sends nothing and fails as signed out, which is how the switcher offers to sign in again.
+     * Starts a load for the owner shown, or finds the one running for it, unless a stated time holds it. Unlike the
+     * agents, it starts one signed out too, held or not: the client sends nothing and fails as signed out, which is how
+     * the switcher offers to sign in again.
      */
-    const startLoad = Effect.gen(function* () {
+    const startLoad: Effect.Effect<LoadStart> = Effect.gen(function* () {
       const shown = yield* SubscriptionRef.get(view);
-      if (shown.status !== 'ready') return Option.none();
-      return Option.some(yield* shareLoad(ownerKey(shown.owner), load(shown.owner)));
+      if (shown.status !== 'ready') return { status: 'none' };
+      const { owner } = shown;
+      const hold = owner.signedIn ? yield* holdOn(ownerKey(owner)) : Option.none();
+      if (Option.isSome(hold)) return { status: 'held', until: hold.value.until };
+      return { status: 'running', load: yield* shareLoad(ownerKey(owner), load(owner)) };
     });
 
     // Follows the session: a new account or server shows its own copy at once, never the previous one's
@@ -388,6 +400,7 @@ export const layer = Layer.effect(
               yield* logos.show(next);
             } else yield* update(next.value, (ready) => ({ ...ready, owner: next.value }));
             const wasSignedIn = Option.exists(previous, ({ signedIn }) => signedIn);
+            if (!changed && !wasSignedIn && next.value.signedIn) yield* releaseHolds;
             if (loadsOnArrival({ changed, wasSignedIn, isSignedIn: next.value.signedIn }))
               yield* startLoad;
           }),

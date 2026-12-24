@@ -1,5 +1,5 @@
 import { DateTime, Option } from 'effect';
-import type { Failure } from '../../client/failure';
+import type { Failure } from './failure';
 
 /**
  * The time a try again must still wait for at `now`: a refusal for too many requests holds it until the server's
