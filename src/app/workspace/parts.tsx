@@ -24,13 +24,15 @@ import { dismissLost } from './view';
 /** When a list that is not current loaded. It has nothing to press: the list catches up by itself. */
 export const DatedRow = ({
   copy,
+  now,
   refreshing,
 }: {
   readonly copy: Copy;
+  readonly now: number;
   readonly refreshing: boolean;
 }) => (
   <DatedLine
-    loadTime={loadedText(copy.loadedAt, Date.now())}
+    loadTime={loadedText(copy.loadedAt, now)}
     refreshing={refreshing}
     taskText={refreshingText}
   />
@@ -95,20 +97,18 @@ export const WorkspaceRows = ({
 export const StaleListNotice = ({
   failure,
   copy,
+  now,
   onTryAgain,
   onSignInAgain,
 }: {
   readonly failure: Failure;
   readonly copy: Copy;
+  readonly now: number;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
 }) =>
   failure.kind === 'unreachable' ? (
-    <Message
-      kind="warning"
-      title={offlineList.title}
-      body={offlineList.body(copy.loadedAt, Date.now())}
-    />
+    <Message kind="warning" title={offlineList.title} body={offlineList.body(copy.loadedAt, now)} />
   ) : (
     <FailureNotice
       failure={failure}

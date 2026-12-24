@@ -1,7 +1,8 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { Waiting } from '../design/busy';
 import { Button } from '../design/button';
 import { Message } from '../design/message';
@@ -24,6 +25,8 @@ export interface SignedInShown {
   /** That the sign-in ended or cannot be read; null when there is nothing to say. The screen places it. */
   readonly notice: ReactNode;
   readonly signOut: ReturnType<typeof useSignOut>;
+  /** A time on the current day, which decides whether a load time reads as today's; not a running clock. */
+  readonly now: number;
 }
 
 /** What the person is told of a sign-in that ended with its copy kept, or that the phone cannot read. */
@@ -41,6 +44,12 @@ const SessionNotice = ({ ended }: { readonly ended: boolean }) => {
   );
 };
 
+/** The first moment of the day after `now`, in the phone's own time zone. */
+const nextDay = (now: number) => {
+  const day = new Date(now);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+};
+
 /**
  * Every signed-in screen renders inside this. With an account to show, its children draw it; with none, the screen
  * hands over to the session's home. While the screen's own sign-out runs it says so instead, since that ends by opening
@@ -53,6 +62,19 @@ export const SignedIn = ({
 }) => {
   const view = useAtomValue(sessionView);
   const signOut = useSignOut();
+  const [now, setNow] = useState(Date.now);
+  // The day turns while a screen is open, or while the app is away, when no timer runs.
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const midnight = setTimeout(update, nextDay(now) - Date.now());
+    const change = AppState.addEventListener('change', (state) => {
+      if (state === 'active') update();
+    });
+    return () => {
+      clearTimeout(midnight);
+      change.remove();
+    };
+  }, [now]);
   if (!AsyncResult.isSuccess(view)) return <NothingYet />;
   const session = view.value;
   const gone = signOut.signingOut ? (
@@ -65,5 +87,5 @@ export const SignedIn = ({
   if (Option.isNone(account)) return gone;
   const ended = session.status === 'signed-out';
   const notice = ended || session.unreadable ? <SessionNotice ended={ended} /> : null;
-  return children({ session, account: account.value, notice, signOut });
+  return children({ session, account: account.value, notice, signOut, now });
 };

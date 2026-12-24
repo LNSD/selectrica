@@ -37,10 +37,22 @@ import { agentWord, tellsNoState } from './word';
  * offline, and follows the list while it is open.
  */
 export default function AgentDetail({ route }: StaticScreenProps<{ readonly agent: string }>) {
-  return <SignedIn>{({ notice }) => <Detail id={route.params.agent} notice={notice} />}</SignedIn>;
+  return (
+    <SignedIn>
+      {({ notice, now }) => <Detail id={route.params.agent} notice={notice} now={now} />}
+    </SignedIn>
+  );
 }
 
-const Detail = ({ id, notice }: { readonly id: string; readonly notice: ReactNode }) => {
+const Detail = ({
+  id,
+  notice,
+  now,
+}: {
+  readonly id: string;
+  readonly notice: ReactNode;
+  readonly now: number;
+}) => {
   const agents = useAtomValue(agentsView);
   const choice = useAtomValue(workspaceView);
   const ready =
@@ -77,7 +89,7 @@ const Detail = ({ id, notice }: { readonly id: string; readonly notice: ReactNod
       {notice}
       {agent === undefined ? null : <Header agent={agent} />}
       {ready === undefined || copy === undefined ? null : (
-        <SavedCopyLine ready={ready} copy={copy} />
+        <SavedCopyLine ready={ready} copy={copy} now={now} />
       )}
       {content()}
     </ScrollView>

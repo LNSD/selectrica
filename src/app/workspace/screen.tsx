@@ -44,7 +44,7 @@ export default function Workspace() {
   return <SignedIn>{(shown) => <ChosenWorkspace {...shown} />}</SignedIn>;
 }
 
-const ChosenWorkspace = ({ session, notice, signOut }: SignedInShown) => {
+const ChosenWorkspace = ({ session, notice, signOut, now }: SignedInShown) => {
   const navigation = useNavigation();
   const result = useAtomValue(workspaceView);
   const refresh = useAtomSet(tryWorkspacesAgain);
@@ -115,6 +115,7 @@ const ChosenWorkspace = ({ session, notice, signOut }: SignedInShown) => {
           {/* The agents' date is the screen's only one; the list's own is on the picker. */}
           <AgentsSection
             workspace={chosen.id}
+            now={now}
             onTryAgain={onTryAgents}
             onSignInAgain={() => prompt()}
           />
@@ -152,7 +153,7 @@ const ChosenWorkspace = ({ session, notice, signOut }: SignedInShown) => {
       </>
     ),
     onSome: ({ copy }) => {
-      const dated = saved ? <DatedRow copy={copy} refreshing={view.refreshing} /> : null;
+      const dated = saved ? <DatedRow copy={copy} now={now} refreshing={view.refreshing} /> : null;
       if (copy.workspaces.length === 0 && copy.unreadable === 0)
         return (
           <>

@@ -663,6 +663,8 @@ export const layer = Layer.effectContext(
       renew,
       prompt: SubscriptionRef.changes(prompt),
       openPrompt: SubscriptionRef.set(prompt, true),
+      // Synchronous up to its write: the prompt's screen runs it while unmounting, when an asynchronous step may never
+      // continue. The prompt would stay open with no screen, and "Sign in again" would stop opening it.
       closePrompt: SubscriptionRef.set(prompt, false),
     });
 

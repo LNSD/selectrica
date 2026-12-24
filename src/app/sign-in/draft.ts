@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Effect, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { type Draft, Session, type SignInServer } from '../../services/session';
 import { type FormServer, sessionOn } from './completion';
@@ -39,13 +39,16 @@ export const useEmailDraft = (form: FormServer, restore: (kept: Draft) => void) 
   const keep = useAtomSet(keepEmail);
   // A ref, not state: an edit counts at once, even when the read has ended and its effect has yet to run.
   const settled = useRef(false);
+  const onKept = useEffectEvent(restore);
   useEffect(() => {
     if (settled.current || kept === undefined) return;
     settled.current = true;
-    if (Option.isSome(kept)) restore(kept.value);
-  }, [kept, restore]);
+    if (Option.isSome(kept)) onKept(kept.value);
+  }, [kept]);
   return (email: string) => {
     settled.current = true;
+    // Leaving the form interrupts this at its first asynchronous step, so nothing may wait before the draft's write starts:
+    // the last keystroke would be lost.
     keep({ form, email });
   };
 };

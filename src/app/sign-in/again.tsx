@@ -14,7 +14,9 @@ import { promptIntro } from './messages';
 export default function SignInAgain() {
   const navigation = useNavigation();
   const close = useAtomSet(closePrompt);
-  // However it closes, by signing in, Back or a swipe, the prompt is closed.
+  // However it closes, by signing in, Back or a swipe, the prompt is closed. This screen's hold on the atom is already released when
+  // this runs, and an atom nothing holds is interrupted at its first asynchronous step, so `closePrompt` must write
+  // without waiting. `PromptHost` holds it too, for now.
   useEffect(() => () => close(), [close]);
   return (
     <FormPage>
