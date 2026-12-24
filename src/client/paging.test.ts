@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { Option } from 'effect';
 import { describe, expect, test } from 'vitest';
 import { appendPart } from './paging';

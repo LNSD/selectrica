@@ -101,16 +101,18 @@ Builder, Verifier and Tester keep host and device check logs under this worktree
 `.android-target/run/`. Use a separate log for each suite or pass. For a required comparison,
 identify the base and candidate logs by full revision and run the same scenario on both builds.
 
-Check tiers: every change gets tier 0, and a device change adds tier 1 or tier 2.
+Every change gets the offline checks. Device changes add the functional or acceptance checks.
 
 | Tier | What | When |
 |---|---|---|
-| 0 | `/code-format`, `/code-check` and the tests above | Every push, locally. Hand off without waiting for CI |
-| 1 | `/android-loop` on one build, checking only what the diff touches. Evidence that `just evidence compare` keeps stands, cited with the head it was taken at (`/code-test`) | Every return after the first device pass |
-| 2 | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
+| `offline` | `/code-format`, `/code-check` and the tests above | Every push, locally. Hand off without waiting for CI |
+| `functional` | `/android-loop` on one build, checking only what the diff touches. Evidence that `just evidence compare` keeps stands, cited with the head it was taken at (`/code-test`) | Every return after the first device pass |
+| `acceptance` | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
 
-Tiers 1 and 2 use `just android-self-hosted` as the functional device journey: it reads every state from the
-screen. iOS and a physical phone are not part of any tier.
+Follow [tests-organization](docs/code/tests-organization.md) for test placement and
+[tests-tiering](docs/code/tests-tiering.md) for tags and cumulative coverage. Use `/code-test` to run a
+tier or select one kind of test. Device tests read state from the emulator screen. iOS and physical
+phones are outside these tiers.
 
 ## Workspace
 
@@ -124,7 +126,7 @@ lint enforces it. Tests sit beside the code as `*.test.ts`, or under `test/`.
 Biome formats and lints, `tsc` type-checks, and Vitest runs every test from one `vitest.config.ts`: the `logic`
 project runs the TypeScript tests, and the `mobile` project runs the screen integration tests in `test/mobile/`
 as `*.test.tsx` with `vitest-native`. Tests import from `vitest`, never call `jest.*`.
-Maestro runs device journeys in `test/android/`. `/android-loop` is the one
+The `device` project runs the self-hosted tests and the Maestro flows in `test/android/` on a leased emulator. `/android-loop` is the one
 command for checking a change on an Android target, for Builder, Tester and Verifier.
 
 When `nix` is not on PATH, an agent shell may simply have skipped the Nix profile. Check the default profile

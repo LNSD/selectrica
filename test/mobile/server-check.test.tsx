@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { DateTime, Duration, Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

@@ -1,3 +1,4 @@
+/** @module-tag contract */
 // The claim half of the recorded-exchange check (adr-006 decision 13): every owed outcome of adr-004 decision 30 has
 // an exchange at both bounds. Run by `just check-claim` in the `claim` job, which is not a merge requirement: an
 // unmet claim blocks a release, not a merge. It prints every outcome with no exchange at a bound, owed or not.

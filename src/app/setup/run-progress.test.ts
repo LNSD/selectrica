@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { Cause } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { describe, expect, test } from 'vitest';

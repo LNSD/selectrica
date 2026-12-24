@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Fiber, Layer, Option, Redacted, Ref, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';

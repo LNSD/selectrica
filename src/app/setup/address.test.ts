@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { Result } from 'effect';
 import { rootText } from '../../client/api-root';

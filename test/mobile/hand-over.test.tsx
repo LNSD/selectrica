@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, screen, userEvent } from '@testing-library/react-native';
 import { Alert } from 'react-native';

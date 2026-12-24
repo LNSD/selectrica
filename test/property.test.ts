@@ -1,3 +1,5 @@
+/** @module-tag unit */
+/** @module-tag property */
 import { describe, expect, it } from '@effect/vitest';
 import { Arbitrary, Effect, Exit, Schema } from 'effect';
 

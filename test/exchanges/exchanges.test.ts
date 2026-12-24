@@ -1,3 +1,4 @@
+/** @module-tag contract */
 // The soundness half of the recorded-exchange check (adr-006 decision 13), run with no server: a failure is a
 // defect in a stored exchange or in the client, and fails the unit job. The claim half is claim.test.ts.
 import { describe, expect, it } from '@effect/vitest';

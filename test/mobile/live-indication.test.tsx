@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { screen, userEvent } from '@testing-library/react-native';
 import { describe, expect, test, vi } from 'vitest';
 import { LiveIndication } from '../../src/app/request-state/live-indication';

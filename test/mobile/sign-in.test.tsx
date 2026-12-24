@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { Clock, DateTime, Deferred, Duration, Effect, Layer } from 'effect';

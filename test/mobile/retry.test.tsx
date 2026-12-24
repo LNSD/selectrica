@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { act, screen } from '@testing-library/react-native';
 import { afterEach, describe, expect, test } from 'vitest';
 import { json } from '../../src/client/test-transport';

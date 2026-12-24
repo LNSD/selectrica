@@ -1,7 +1,7 @@
 ---
 name: android-test
 description: Run a Maestro journey on this worktree's Android target, read its evidence, and tell an app failure from a broken setup by its exit outcome (assertion, crash, timeout, stale build, missing target or tool). Use to verify device behavior, when code-test or mobile-loop leaves device behavior unverified, when android-test fails, or to repeat a run as a reviewer. Needs the Android shell, a target and a build (android-target, android-build)
-allowed-tools: Bash(nix develop .#android -c just android-test*) Bash(nix develop .#android -c just android-self-hosted*) Bash(rm -rf .android-target/run/tests)
+allowed-tools: Bash(nix develop .#android -c just test-device*) Bash(nix develop .#android -c just android-test*) Bash(rm -rf .android-target/run/tests)
 ---
 
 # Android Test
@@ -17,6 +17,17 @@ Keep the journey command's log under `.android-target/run/`. A stale build can l
 in that log. For a missing UI dump, report `dump not found` and inspect the same run's
 `last-screen.png` and `maestro.log` if present. On the selected target, limit a live logcat snapshot to the last 100
 lines and give both logcat and UI Automator dumps a ten-second timeout.
+
+## Run the Vitest device project
+
+In the Android shell, `just test-device` runs the self-hosted scenarios and the Maestro flows on one emulator.
+Vitest builds or reuses the debug APK, leases the emulator, starts Metro, installs the app and releases the
+resources at the end. Use `just test-device --scenario home`, `--scenario catalogue-light` or
+`--scenario catalogue-dark` for one Maestro case. Only the self-hosted files need a container runtime.
+Use `--tags-filter functional` for all functional checks or `--tags-filter catalogue` for both appearances.
+Use `/code-test` for the cumulative tiers across projects.
+The Maestro reports and screenshots live under the run's `maestro/` directory in `.android-target/run/self-hosted/`.
+Use the standalone journey below for release builds, physical devices or an offline run.
 
 ## Run a journey
 
@@ -46,10 +57,10 @@ worktree, when the emulator exits, or when the command that holds the lease is k
 
 ## Wait on the command, not on a timer
 
-A journey usually takes a minute or two, and at most `ANDROID_TEST_TIMEOUT` plus the install. `android-self-hosted` starts a server and Metro and usually takes several minutes. A journey refuses a stale build with `stale-build` within seconds. `android-self-hosted` checks the build only after the server and Metro are up, and refuses with the `android-install` message `… not from this source; run: just android-build debug` (exit 1). Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
+A journey usually takes a minute or two, and at most `ANDROID_TEST_TIMEOUT` plus the install. `test-device` starts a server and Metro and usually takes several minutes. A journey refuses a stale build with `stale-build` within seconds. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
 
 Finish editing source before `/android-build`: an edit that can change the app after the build (see `/android-build`)
-makes every journey run here refuse with `stale-build`, and `android-self-hosted` refuse, until you rebuild.
+makes the standalone journey refuse with `stale-build` until you rebuild.
 
 ## Read the outcome
 
@@ -94,22 +105,23 @@ command. Compare the `build` and `outcome` in the two `summary.json` files.
 
 ## Check against a self-hosted server
 
-`android-self-hosted` runs the app on this worktree's emulator against a disposable Multica server on the same
+`test-device` runs the app on this worktree's emulator against a disposable Multica server on the same
 machine. It checks setup and sign-in with a pasted token, the sign-in prompt after a refused
 credential, `GET /api/config` from the server's default build, the workspace list end to end, and the loading,
-refreshing and failed-refresh states on screen. It is the functional device check that tiers 1 and 2 use.
+refreshing and failed-refresh states on screen. It is the functional device check that the functional and acceptance tiers use.
 
 ```bash
-nix develop .#android -c just android-build debug
-nix develop .#android -c just android-self-hosted
+nix develop .#android -c just test-device
 ```
 
 The suite gets its emulator in Vitest's global setup (`test/device/device.setup.ts`), by the same rule as a journey, and
 returns it in the teardown. A file filter that matches no file boots nothing. Ctrl-C or a killed Vitest skips the teardown;
-the daemon then stops the emulator within seconds. Start it only through `just`, which gives Vitest the process group
+the daemon then stops the emulator within seconds. Use the test launcher in `test/device/run.ts` through `just test-device`. It gives Vitest the process group
 that the daemon ends with the lease.
 
-It uses `DOCKER_HOST`, or serves Podman from the dev shell for the run, then starts the upper bound of `multica-releases.json` with a fresh test account, and Metro.
+Each self-hosted file starts the upper bound of `multica-releases.json` with a fresh test account.
+An explicit `DOCKER_HOST` takes precedence. Outside CI, the framework reuses a responsive local Docker socket.
+Otherwise it serves Podman from the dev shell.
 The journey names that server in setup and signs in by pasting the account's token, then
 withdraws the token on the server to check the sign-in prompt. The tree cannot be read while something moves, so
 it stills the device's animations for the run and restores them after, and its Metro serves the app with
@@ -143,7 +155,7 @@ The standard journey is a list of scenarios, each with an ID. After a late failu
 run that scenario alone. `--scenario ID` comes first; other Vitest flags may follow.
 
 ```bash
-nix develop .#android -c just android-self-hosted --scenario switch-workspace
+nix develop .#android -c just test-device --scenario switch-workspace
 ```
 
 | ID | Starts from |
@@ -160,7 +172,7 @@ scenario's start, without the earlier scenarios' assertions, and cleans up the s
 before anything boots and lists the IDs. A `-t` pattern that matches nothing fails only after the emulator has booted.
 
 **One scenario is never the full journey.** A partial run says so on its last lines and in `scenarios.json`. It does
-not satisfy tier 1 or tier 2: run the command without a selection for those. `scenarios.json` holds:
+not satisfy either device tier. To cover both, run the command without a selection for those. `scenarios.json` holds:
 
 - `run`: `full` when every scenario of the file was selected, else `partial`. It says what was selected, not that it
   passed: read each `outcome`.
@@ -214,14 +226,14 @@ it(
 );
 ```
 
-With a current debug build, select the whole file. A later step can depend on an earlier screen, unless it says where
+Select the whole file. A later step can depend on an earlier screen, unless it says where
 it starts: `step({ needs: 'workspace' }, async (session) => { ... })` first brings the app there. The places are
 `token-form`, `signed-in`, `workspace` and `logo`, in `test/device/self-hosted.ts`; a step that moves the app on to one says
 `leaves`. Begin a test's name with `<id>: `, a literal, to make it selectable with `--scenario`.
 Never end an ID in a word such as `token` or `password`: `just evidence` takes `token: ...` for a secret and refuses it.
 
 ```bash
-nix develop .#android -c just android-self-hosted test/device/token-entry.test.ts
+nix develop .#android -c just test-device test/device/token-entry.test.ts
 ```
 
 Register `selfHosted()` once per file. Each file gets a fresh server, account, Metro and app state.

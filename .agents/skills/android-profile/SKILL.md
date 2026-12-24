@@ -90,6 +90,6 @@ trace is stopped and deleted on the device.
 
 ## Frame timing
 
-`just android-self-hosted` (`/android-test`) scrolls the workspace switcher after adding 40 workspaces, five flings down
+`just test-device` (`/android-test`) scrolls the workspace switcher after adding 40 workspaces, five flings down
 and five up, and writes the slow and frozen frame counts from `dumpsys gfxinfo` to `frames.json` in its evidence
 directory. It is report-only and a diagnostic: the journey runs a debug build bundled by Metro on the emulator.

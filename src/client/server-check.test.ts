@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { describe, expect, it } from '@effect/vitest';
 import { Duration, Effect, Fiber, Option, Stream } from 'effect';
 import { TestClock } from 'effect/testing';

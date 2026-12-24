@@ -1,7 +1,7 @@
 ---
 name: code-test
 description: Choose the kind of test a change needs before writing one, then run targeted tests with Vitest after format, type-check and lint are green. Defaults to the tests of the edited module; escalates to the whole suite only on explicit signals.
-allowed-tools: Bash(just test:*) Bash(just test-mobile:*) Bash(just mobile-loop:*) Bash(just test-mutation:*) Bash(just test-mutation-changed:*) Bash(just test-mutation-survivors:*)
+allowed-tools: Bash(just test-kind:*) Bash(just test-tier:*) Bash(just test:*) Bash(just test-mobile:*) Bash(just mobile-loop:*) Bash(just test-mutation:*) Bash(just test-mutation-changed:*) Bash(just test-mutation-survivors:*)
 ---
 
 # Code Testing Skill
@@ -17,6 +17,33 @@ filters by test name.
 Keep the logic and mobile Vitest reports separate under `.android-target/run/`. For a required
 baseline comparison, use the same project, file filter and test name on both revisions. Check the
 test counts in both logs so a filter that matched nothing cannot look like a passing baseline.
+
+## Select by test kind
+
+Use `just test-kind <kind>` to run a group across the relevant Vitest projects. Add `--list` to see the
+commands without starting infrastructure. Use the Android shell for `e2e` and `smoke`.
+
+| Kind | What it exercises |
+|---|---|
+| `unit` | One isolated function, schema or service |
+| `integration` | Collaborating modules, rendered screens and server startup at both bounds |
+| `contract` | The client's behavior against recorded exchanges. The separate release claim checks completeness |
+| `e2e` | The installed app, including the self-hosted journeys and Maestro |
+| `smoke` | Both server health checks, a cold launch and sign-in against a disposable server |
+| `property` | Invariants over generated inputs |
+
+Load `tests-organization` and `tests-tiering` through `/code-rules` for file placement, tags and tier membership.
+
+## Select the automated test tier
+
+Use `just test-tier offline` for logic and mobile. In the Android shell, `just test-tier functional` adds the functional device
+tests (self-hosted, native input and cold launch). `just test-tier acceptance` also checks both server bounds and runs
+the entire device project, including both catalogue appearances. Append `--list` to print the selection without
+running anything. Each project keeps its own report. The first failing suite stops the run.
+
+This selects automated tests only. Follow `/android-loop` for the release APK and profiling requirements.
+The release-only compatibility claim stays in `just check-claim`. Fixture recording and mutation analysis remain
+explicit operations. Use `/android-test` to target a device scenario.
 
 ## Both suites
 

@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, test } from 'vitest';
 import { enter } from './code-entry';
 

@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { useReducer } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

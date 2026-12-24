@@ -65,7 +65,7 @@ nix develop -c just evidence export .android-target/run/entries.json .android-ta
 |---|---|
 | `just test` | `.expo/test-results.json` |
 | `just test-mobile` | `.expo/test-mobile-results.json` |
-| `just android-self-hosted` | `.expo/android-self-hosted-results.json` |
+| `just test-device` | `.expo/android-self-hosted-results.json` |
 | `just android-loop` (`--profile` for `L4`) | `.android-target/loop/latest.json`, with `test/android/<flow>.yaml` as the scenario |
 
 The result, revision, time, duration, build and `target` (`host`, `emulator` or `device`) come from the summary,
@@ -147,7 +147,7 @@ A record is kept only when none of these holds:
   tests or documents alone keeps it.
 - **A change to the tests is listed apart**, with the tests that changed or import a changed helper, and the mutation run.
   Name the production files they are about with `--also`: a change to tests alone selects none.
-- **`keep` is not an approval.** Tier 0, the device tiers, reviews and QA stay due on the candidate. A recheck runs at the
+- **`keep` is not an approval.** The offline and device tiers, reviews and QA stay due on the candidate. A recheck runs at the
   record's own level: an `L3` record is rechecked on a device, by its scenario alone when it has an ID.
 
 A recheck gets a new record beside the old one. When the owner of a kept record agrees, carry it forward.

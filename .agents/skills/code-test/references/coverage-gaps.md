@@ -104,7 +104,7 @@ Limit the device run to that remainder:
 
 - One scenario: open the code page, paste `hello`, and check that "That isn't a 6-digit code." ends above the pad. The
   refused code, the second sign-in page and the scroll arithmetic stay on the host.
-- One file with one step in `test/device/`, run alone with `just android-self-hosted test/device/<file>`, as
+- One file with one step in `test/device/`, run alone with `just test-device test/device/<file>`, as
   `/android-test` describes. Its `tap` helper closes the keyboard first, so take the reading while the pad is open.
 - One device and one orientation, unless the claim is about another.
 - No fault on the device by default. Inject one only if it is in native behaviour and the check itself is in doubt; it

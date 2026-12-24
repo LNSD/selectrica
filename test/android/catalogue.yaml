@@ -6,6 +6,10 @@ appId: ${APP_ID}
 ---
 - launchApp:
     stopApp: true
+# A debug launch may still be loading the bundle from Metro.
+- extendedWaitUntil:
+    visible: "Connect to Multica"
+    timeout: 90000
 - scrollUntilVisible:
     element: "About this app"
 - tapOn: "About this app"

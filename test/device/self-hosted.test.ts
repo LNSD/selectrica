@@ -1,9 +1,9 @@
+/** @module-tag e2e */
 // The app against a disposable self-hosted Multica server, on this worktree's Android emulator: setup and sign-in with
 // a pasted token, the sign-in prompt after a refused credential, the workspace list end to end (prd-003 SC-002, the
 // self-hosted half), `GET /api/config` from a default build (adr-004 DEF-003), the request states, each read from the
 // screen, and the frame timing of a scroll through a long workspace list, report-only. Started by hand with
-// `just android-self-hosted`; it needs the Android shell, a debug build of
-// this source (`just android-build debug`) and Podman. Each check leaves its evidence in a new directory under
+// `just test-device`. Vitest prepares the debug build. Each check leaves its evidence in a new directory under
 // .android-target/run/self-hosted/: the screen, the server's config reply, the scroll's frames.json and
 // each scenario's result in scenarios.json. The first step
 // that fails also leaves failure-* files there, the steps after it are skipped, and a screen UIAutomator cannot read is
@@ -66,7 +66,7 @@ import {
 // The checks are the scenarios of one journey on one app session, in file order. The word before the colon is the
 // scenario's ID, a literal that `--scenario` selects by. `needs` names where it starts: in the whole journey the
 // scenarios before it have got there, and one run alone gets there first, without their assertions.
-describe('the app against a self-hosted server', () => {
+describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   const release = releases.upper;
   const step = selfHosted();
 
@@ -87,12 +87,12 @@ describe('the app against a self-hosted server', () => {
 
   it(
     'sign-in: signs in with a pasted token',
+    { tags: 'smoke', timeout: stepTimeout },
     step({ needs: 'token-form', leaves: 'signed-in' }, async ({ token }) => {
       await signInWithToken(token);
       await waitForText(noWorkspace.title);
       keep('signed-in');
     }),
-    stepTimeout,
   );
 
   it(

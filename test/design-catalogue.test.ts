@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 

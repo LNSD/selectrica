@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Option, Redacted } from 'effect';
 import { beforeEach, vi } from 'vitest';

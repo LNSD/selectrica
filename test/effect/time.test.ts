@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Fiber, Option, Ref, Schedule } from 'effect';
 import { TestClock } from 'effect/testing';

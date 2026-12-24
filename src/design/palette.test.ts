@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, test } from 'vitest';
 import { contrast } from './contrast';
 import { colorsOf, exempt, type Mode, shownOn, surfaceNames, target } from './palette';

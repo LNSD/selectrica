@@ -1,3 +1,4 @@
+/** @module-tag e2e */
 // What the host tests of sign-in and of trying again cannot show, on this worktree's Android emulator: Android's
 // clipboard reaching the code field, both of the field's error lines above the real number pad, and two taps on one
 // spot of the glass. What is submitted and how many requests are sent is checked on the host, in
@@ -90,7 +91,7 @@ const layouts = [
 
 const measured: Record<string, object> = {};
 
-describe('native input', () => {
+describe('native input', { tags: 'functional' }, () => {
   const step = selfHosted();
 
   // Runs before the hook of `selfHosted`, so the emulator is still there.

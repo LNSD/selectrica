@@ -24,7 +24,7 @@
         pkgs.pre-commit
       ];
 
-      # Podman, for the disposable Multica servers that test-bounds, record-exchanges and android-self-hosted start
+      # Podman, for the disposable Multica servers that test-bounds, record-exchanges and test-device start
       # through Testcontainers (adr-006 decision 22). Rootless, so the host supplies newuidmap and an /etc/subuid
       # entry. Podman finds no image policy on a host without /etc/containers, so the shell names one: it accepts
       # any image, as Podman's own default does, and the servers pull only the images test/bounds/server.ts names.

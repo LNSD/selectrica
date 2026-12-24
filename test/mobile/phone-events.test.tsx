@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { Context, Effect, Layer, Option } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import type { NetworkState } from 'expo-network';

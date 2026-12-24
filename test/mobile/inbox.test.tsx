@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { faker } from '@faker-js/faker/locale/en';
 import { screen, userEvent } from '@testing-library/react-native';
 import { Effect, Layer } from 'effect';

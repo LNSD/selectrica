@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { Option } from 'effect';
 import { type AfterEnd, afterEnd, type End, type StopReason, type Tally } from './live-end';

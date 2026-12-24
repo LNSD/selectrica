@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { Schema } from 'effect';
 import { folderName, idOfFolder } from './logo-files';
@@ -11,6 +12,7 @@ describe("a logo folder's name", () => {
       expect(name).toMatch(/^[A-Za-z0-9_-]+$/);
       expect(idOfFolder(name)).toBe(id);
     },
+    { tags: 'property' },
   );
 
   it.each(['..', '.', '../../other', 'a/b', '_2f_', 'é', '🦊', '\0'])(

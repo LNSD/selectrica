@@ -1,3 +1,5 @@
+/** @module-tag integration */
+/** @module-tag smoke */
 // Proves a server at each bound of the supported range starts and is healthy. Needs a container runtime;
 // run with `just test-bounds`.
 

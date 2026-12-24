@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { faker } from '@faker-js/faker/locale/en';
 import { Effect, Layer, Schema } from 'effect';

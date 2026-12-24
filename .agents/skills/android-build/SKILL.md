@@ -17,7 +17,7 @@ APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
 Finish editing source before `android-build`: an edit that can change the app after the build, including one made
 while it runs, makes the APK stale. Every edit counts except one to documents, skills, CI workflows, tests, Markdown,
 or lint, test and editor config; committing does not count either. For release the exact list is `android-source-fingerprint`
-in the `justfile`; for debug see [Reused debug APKs](#reused-debug-apks). `android-install`, `android-test` and `android-self-hosted` refuse a stale APK with a message like:
+in the `justfile`; for debug see [Reused debug APKs](#reused-debug-apks). Vitest prepares the debug build automatically. `android-install` and `android-test` refuse a stale APK with a message like:
 
 ```text
 android-install: dist/android/selectrica-release.apk was built from <revision> (dirty: true), not from this source; run: just android-build release

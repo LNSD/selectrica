@@ -123,6 +123,18 @@ check-docs *EXTRA_FLAGS:
 
 ## Test
 
+# Run all automated suites through the given tier (offline, functional or acceptance), or print the selection with --list
+[group: 'test']
+[positional-arguments]
+test-tier TIER *FLAGS:
+    @node test/select.ts tier "$@"
+
+# Select unit, integration, contract, e2e, smoke or property tests across projects
+[group: 'test']
+[positional-arguments]
+test-kind KIND *FLAGS:
+    @node test/select.ts kind "$@"
+
 # Run the TypeScript and Effect tests (vitest, logic project)
 [group: 'test']
 [script('bash')]
@@ -187,62 +199,11 @@ check-claim *EXTRA_FLAGS:
 record-exchanges *EXTRA_FLAGS:
     pnpm exec vitest run --project record {{EXTRA_FLAGS}}
 
-# Check setup, sign-in, the workspace list, GET /api/config and the request states on screen against a disposable
-# self-hosted server (vitest, device project). It uses this worktree's emulator, or leases one for the run. Needs the
-# Android shell and `just android-build debug`. Started by hand, never in CI; the evidence is under
-# .android-target/run/self-hosted/.
-# `--scenario ID`, first, runs one scenario and the setup it needs; that is never the full journey.
-# Uses DOCKER_HOST when set; otherwise it serves the dev shell's Podman on a socket of its own for the run.
-[group: 'android']
-[script('bash')]
+# Run the Vitest device project, including Maestro, on an emulator (Android shell)
+[group: 'test']
 [positional-arguments]
-android-self-hosted *EXTRA_FLAGS:
-    set -euo pipefail
-    refuse() { echo "android-self-hosted: $1" >&2; exit 2; }
-    for arg; do [[ -n "$arg" && "$arg" != -*= ]] || refuse 'empty selector'; done
-    if [[ "${1:-}" == --scenario ]]; then
-      (($# > 1)) || refuse 'empty selector: --scenario needs an ID'
-      # Vitest would boot the emulator and pass when nothing matches, so the ID is looked up first.
-      # Vitest prints warnings on a good listing too, so they are shown only when it fails.
-      errors=$(mktemp)
-      tests=$(node_modules/.bin/vitest list --project device --static-parse --json </dev/null 2>"$errors") ||
-        { cat "$errors" >&2; rm "$errors"; refuse 'the scenarios could not be listed'; }
-      rm "$errors"
-      ids=$(node -e '
-        for (const { name } of JSON.parse(require("fs").readFileSync(0, "utf8"))) {
-          const id = /(?:^| > )([a-z0-9-]+): /.exec(name);
-          if (id) console.log(id[1]);
-        }
-      ' <<<"$tests")
-      grep -qxF -- "$2" <<<"$ids" || refuse "unknown scenario '$2'; one of: ${ids//$'\n'/ }"
-      set -- -t "(^| )$2: " "${@:3}"
-    fi
-    just _record-source .expo/android-self-hosted-results.json emulator
-    if [[ -z "${DOCKER_HOST:-}" ]]; then
-      dir=$(mktemp -d)
-      podman system service --time=0 "unix://$dir/podman.sock" &
-      # Rootless Podman serves from a child in a session of its own, so it is stopped by its socket path.
-      trap 'pkill -KILL -f "unix://$dir/podman.sock" || true; rm -rf "$dir"' EXIT
-      for _ in $(seq 100); do [[ -S "$dir/podman.sock" ]] && break; sleep 0.1; done
-      export DOCKER_HOST="unix://$dir/podman.sock"
-    fi
-    # Vitest gets a process group of its own, which ends with the device's lease. A terminal does not reach it.
-    # Not through `pnpm exec`, which would put it in yet another group.
-    set -m
-    # All selected files share one emulator and Metro port.
-    (export ANDROID_RUN_GROUP=$BASHPID; exec node_modules/.bin/vitest run --project device --no-file-parallelism \
-      --reporter=default --reporter=json --outputFile.json=.expo/android-self-hosted-results.json "$@" </dev/null) &
-    vitest=$!
-    stopped=0
-    trap 'stopped=130; kill -INT -- "-$vitest" 2>/dev/null || true' INT
-    trap 'stopped=143; kill -TERM -- "-$vitest" 2>/dev/null || true' TERM
-    status=0
-    wait "$vitest" || status=$?
-    # A signal ends the wait before Vitest has returned the device.
-    while kill -0 "$vitest" 2>/dev/null; do wait "$vitest" || true; done
-    ((stopped == 0)) || exit "$stopped"
-    echo "$status" >.expo/android-self-hosted-results.json.exit
-    exit "$status"
+test-device *EXTRA_FLAGS:
+    @node test/device/run.ts "$@"
 
 # Drop the last RESULTS and record beside it the revision a new run starts from; `emulator` adds the debug build
 [script('bash')]
@@ -1033,16 +994,7 @@ _android-test FLOW MODE NETWORK:
 
     # --- Run the journey ----------------------------------------------------------------------
 
-    # Given a serial, Maestro opens every device ADB lists before it picks its own, and gives up when one is offline,
-    # as another worktree's emulator is while it boots. Given the emulator's own ADB port, it opens nothing else.
-    # `maestro --help` does not list --host and --port: check them when Maestro is updated.
-    if [[ "$kind" == emulator ]]; then
-      maestro_target=(--platform android --host localhost --port "$((ANDROID_EMULATOR_PORT + 1))")
-    else
-      maestro_target=(--device "$serial")
-    fi
-
-    # A physical device has no such port. Beside a device that stays offline, its journey ends as infrastructure.
+    # Maestro opens every attached device when targeting a physical phone. Beside a device that stays offline, its journey ends as infrastructure.
     wait_for_neighbours() {
       local end=$((SECONDS + 60)) told=""
       while {{adb_probe}} devices | grep '[[:space:]]offline$' >/dev/null && ((SECONDS < end)); do
@@ -1052,60 +1004,21 @@ _android-test FLOW MODE NETWORK:
       done
     }
 
-    # Retried once, and only when Maestro could not reach the device: an assertion is never retried.
-    # The outcome below has a stricter list of these messages. Consider a new one for both.
+    # The standalone journey shares its driver with Vitest. The daemon records a retry before it starts.
     for attempt in 1 2; do
       [[ "$kind" == emulator ]] || wait_for_neighbours
-      timeout --foreground -k 5 "$flow_timeout" maestro "${maestro_target[@]}" test "$flow" -e APP_ID="$app_id" -e PASS="${ANDROID_TEST_PASS:-default}" \
-        --format junit --output "$run_dir/report.xml" --test-output-dir "$run_dir/maestro" \
-        >"$run_dir/maestro.log" 2>&1
-      maestro_status=$?
-      if [[ "$maestro_status" != 0 && "$attempt" == 1 ]] &&
-        grep -Eqi 'not connected|device offline|device not found|failed to connect|connection refused|unavailable' "$run_dir/maestro.log"; then
-        echo "android-test: Maestro could not reach $serial; retrying once" >&2
-        reconnects=1
-        ask retry maestro 2 "could not reach $serial" || true
-        mv "$run_dir/maestro.log" "$run_dir/maestro-attempt-1.log"
-        continue
+      verdict=$(node test/device/standalone.ts "$serial" "$app_id" "$flow_name" "$run_dir" \
+        "$device_start" "$flow_timeout" "$attempt") || finish infrastructure "Maestro driver failed; see $run_dir"
+      if [[ "$verdict" == pass ]]; then finish pass; fi
+      if [[ "$verdict" != retry ]]; then
+        finish "$verdict" "see $run_dir/last-screen.png and $run_dir/maestro.log"
       fi
-      break
+      reconnects=1
+      ask retry maestro 2 "could not reach $serial" || true
+      mv "$run_dir/maestro.log" "$run_dir/maestro-attempt-1.log"
+      if [[ -f "$run_dir/report.xml" ]]; then mv "$run_dir/report.xml" "$run_dir/report-attempt-1.xml"; fi
     done
-
-    # Order matters: each check explains the failures of the ones below it.
-    # 0. A target that went away explains every failure below, and makes the device checks
-    #    that follow read an empty answer as "the app is not running".
-    # 1. A crash in the crash buffer explains a timeout or a failed assertion, so it comes first.
-    # 2. A timeout leaves no complete report, so it is named before the report is read.
-    # 3. Maestro losing the device says nothing about the app, which it may never have opened.
-    #    This list is stricter than the retry's: a needless retry is harmless, but a word such as
-    #    "unavailable" from the app's own screen must not hide a failed assertion.
-    # 4. An app that is no longer running explains a failed assertion. A journey that leaves the
-    #    app on purpose (a share sheet, a browser) must end back in it, or this reads as a crash.
-    # 5. A failure with no report means Maestro itself failed, not the app.
-    # 6. Only then is a failure the app's screen being wrong.
-    target_state=$({{adb}} -s "$serial" get-state 2>/dev/null || true)
-    if [[ "$target_state" != device ]]; then
-      finish no-target "$serial went away during $flow_name (${target_state:-absent})" "run: just android-status"
-    fi
-    crashed=$({{adb}} -s "$serial" logcat -d -b crash -T "$device_start" 2>/dev/null | grep -c "Process: $app_id" || true)
-    if [[ "$crashed" != 0 ]]; then
-      finish crash "$app_id crashed during $flow_name; read $run_dir/logcat.txt"
-    elif [[ "$maestro_status" == 124 ]]; then
-      finish timeout "$flow_name did not finish within ${flow_timeout}s (ANDROID_TEST_TIMEOUT); see $run_dir/last-screen.png"
-    elif [[ "$maestro_status" != 0 ]] &&
-      grep -Eqs '(requested, but it|with id emulator-[0-9]+) is not connected|device offline|DeviceServerDiedException|DeviceUnreachableException' "$run_dir/maestro.log" "$run_dir/report.xml"; then
-      finish infrastructure "Maestro lost $serial during $flow_name; read $run_dir/maestro.log"
-    elif [[ "$maestro_status" != 0 ]] && [[ -z "$({{adb}} -s "$serial" shell pidof "$app_id" | tr -d '\r')" ]]; then
-      finish crash "$app_id is not running after $flow_name failed; read $run_dir/logcat.txt"
-    elif [[ "$maestro_status" != 0 && ! -s "$run_dir/report.xml" ]]; then
-      finish infrastructure "Maestro failed without a report; read $run_dir/maestro.log"
-    elif [[ "$maestro_status" != 0 ]]; then
-      failure_message=$(just _android-failure-message "$run_dir/report.xml")
-      finish assertion "$flow_name failed: $failure_message" \
-        "see $run_dir/last-screen.png and $run_dir/maestro.log"
-    fi
-    finish pass
-
+    finish infrastructure "Maestro could not reach $serial"
 
 # Set this worktree's target to one appearance the catalogue journey records: light, dark, or default to undo it
 # (Android shell)
@@ -1125,21 +1038,6 @@ android-appearance PASS:
     dark) on cmd uimode night yes >/dev/null ;;
     *) echo "android-appearance: PASS must be light, dark or default" >&2; exit 2 ;;
     esac
-
-# Print the first failure in a JUnit report: its message attribute or, as Maestro 2 writes it, its text
-[private]
-_android-failure-message REPORT:
-    #!/usr/bin/env node
-    const xml = require('fs').readFileSync({{quote(REPORT)}}, 'utf8');
-    // The first <failure> element: its attributes, then its text unless it is self-closing.
-    const failure = /<failure\b([^>]*?)(?:\/>|>([\s\S]*?)<\/failure>)/.exec(xml);
-    if (failure) {
-      const [, attributes, text = ''] = failure;
-      // Maestro 1 puts the message in an attribute; Maestro 2 leaves it out and writes the text.
-      const message = /\bmessage="([^"]*)"/.exec(attributes)?.[1] ?? text;
-      const entities = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
-      console.log(message.trim().replace(/&(quot|apos|lt|gt|amp);/g, (_, name) => entities[name]));
-    }
 
 # Where android-profile and android-trace keep their reports and traces; local, never in Git
 ANDROID_PROFILE_DIR := ".android-target/profile"

@@ -3,5 +3,8 @@ appId: ${APP_ID}
 ---
 - launchApp:
     stopApp: true
-- assertVisible: "Connect to Multica"
+# A debug launch may still be loading the bundle from Metro.
+- extendedWaitUntil:
+    visible: "Connect to Multica"
+    timeout: 90000
 - takeScreenshot: home
