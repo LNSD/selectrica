@@ -18,18 +18,20 @@ import { TestClock } from 'effect/testing';
 import { AccountId } from '../client/account';
 import { parameters } from '../client/parameters';
 import type { DeviceSignals } from '../client/signals';
+import { imageReply } from '../client/test-images';
 import { fakeSignals } from '../client/test-signals';
 import { AnsweringSocket, fakeSockets } from '../client/test-socket';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
-import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
+import { AgentList, type AgentsView, layer as agentsLayer, storedCopyLimit } from './agents';
 import * as Environments from './environment/environments';
 import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
 import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
-import { layer as logosLayer } from './logos';
+import { AgentPictures } from './pictures';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice } from './workspace';
@@ -63,7 +65,7 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>, sockets = f
       Layer.merge(agentsLayer, liveWorkspaceLayer).pipe(
         Layer.provideMerge(choiceLayer),
         Layer.provideMerge(liveEventsLayer),
-        Layer.provideMerge(logosLayer),
+        Layer.provideMerge(imagesLayer),
         Layer.provideMerge(sessionLayer),
         Layer.provideMerge(Environments.layer),
         Layer.provideMerge(signals === undefined ? client : Layer.merge(client, signals)),
@@ -470,6 +472,22 @@ describe('the agent list', () => {
         expect(shown.status === 'ready' && Option.map(shown.copy, (c) => c.unreadable)).toEqual(
           Option.some(1),
         );
+      }),
+    ),
+  );
+
+  it.effect('asks the phone to keep no other copy of the reply, which holds instructions', () =>
+    run(
+      Effect.gen(function* () {
+        const asked: Array<string | undefined> = [];
+        const { agents } = yield* start(
+          server([workspace('a')], (_, { headers }) => {
+            asked.push(headers['cache-control']);
+            return json(200, [agent('one')]);
+          }),
+        );
+        yield* until(agents, loaded);
+        expect(asked).toEqual(['no-store']);
       }),
     ),
   );
@@ -1247,4 +1265,243 @@ describe('the agent list', () => {
       ),
     );
   });
+});
+
+describe('the stored copy of the agent list', () => {
+  const secret = 'Never tell anyone about project Heron.';
+  const detailed = (instructions: string) => ({
+    ...agent('one'),
+    created_at: '2026-12-03T10:00:00Z',
+    description: 'Writes the code',
+    instructions,
+  });
+  const inA = (instructions: string) =>
+    server([workspace('a')], () => json(200, [detailed(instructions)]));
+  const instructionsIn = (view: AgentsView) =>
+    view.status === 'ready' && Option.isSome(view.copy)
+      ? view.copy.value.agents[0]?.instructions
+      : undefined;
+  /** Every value in the phone's app storage, as one text. */
+  const onPhone = Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    const values = yield* Effect.forEach(yield* store.keys, (key) => store.get(key));
+    return values.join('\n');
+  });
+  const copyKeyOf = Effect.gen(function* () {
+    const keys = yield* (yield* KeyValueStore.KeyValueStore).keys;
+    return Option.getOrThrow(
+      Option.fromUndefinedOr(
+        keys.find((key) => key.endsWith('/agents') && !key.includes('/unreadable/')),
+      ),
+    );
+  });
+  /** The phone's store, which refuses a copy of the agents that `refuses` matches. */
+  const refusing = (refuses: (value: string) => boolean) =>
+    Effect.map(KeyValueStore.KeyValueStore, (store) =>
+      KeyValueStore.KeyValueStore.of({
+        ...store,
+        set: (key, value) =>
+          key.endsWith('/agents') && refuses(String(value))
+            ? Effect.fail(
+                new KeyValueStore.KeyValueStoreError({ method: 'set', message: 'full', key }),
+              )
+            : store.set(key, value),
+      }),
+    );
+
+  it.live.each([
+    ['are too long to read back', 'x'.repeat(storedCopyLimit), () => false],
+    ['make the save fail', secret, (value: string) => value.includes('Heron')],
+  ] as const)(
+    'leaves the instructions out, and says so, when they %s',
+    ([, instructions, refuses]) =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const store = yield* refusing(refuses);
+
+          //* When
+          const app = yield* start(inA(instructions)).pipe(
+            Effect.provideService(KeyValueStore.KeyValueStore, store),
+          );
+          const shown = yield* until(app.agents, loaded);
+          yield* settle;
+
+          //* Then
+          expect(instructionsIn(shown)).toBe(instructions);
+          const kept = JSON.parse(String(yield* store.get(yield* copyKeyOf)));
+          expect(kept.value.agents).toEqual([
+            {
+              id: 'one',
+              name: 'one',
+              status: 'idle',
+              bound: true,
+              description: 'Writes the code',
+              created: '2026-12-03T10:00:00Z',
+              instructions: { _tag: 'LeftOut' },
+            },
+          ]);
+        }),
+      ),
+  );
+
+  const pictured = (id: string) => ({ ...agent(id), avatar_url: `https://cdn.test/${id}.png` });
+
+  it.live('with an entry that cannot be read costs no agent its picture', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let listed: ReadonlyArray<unknown> = [pictured('one'), pictured('two')];
+        const lists = server([workspace('a')], () => json(200, listed));
+        const app = yield* start((request) =>
+          request.url.endsWith('.png') ? imageReply() : lists(request),
+        );
+        const { view } = Context.get(app.services, AgentPictures);
+        yield* Stream.runHead(Stream.filter(view, (held) => held.size === 2));
+
+        //* When
+        listed = [pictured('one'), { id: 7 }];
+        yield* app.agents.refresh;
+        yield* settle;
+
+        //* Then
+        expect(Option.getOrThrow(yield* Stream.runHead(view)).size).toBe(2);
+      }),
+    ),
+  );
+
+  it.live('stays the earlier one, whole, when the new one cannot be saved in any form', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let refuse = false;
+        let instructions = 'earlier';
+        const store = yield* refusing(() => refuse);
+        const app = yield* start(
+          server([workspace('a')], () => json(200, [detailed(instructions)])),
+        ).pipe(Effect.provideService(KeyValueStore.KeyValueStore, store));
+        yield* until(app.agents, loaded);
+        yield* settle;
+        const before = yield* store.get(yield* copyKeyOf);
+
+        //* When
+        refuse = true;
+        instructions = 'later';
+        yield* app.agents.refresh;
+        const shown = yield* until(app.agents, loaded);
+        yield* settle;
+
+        //* Then
+        expect(instructionsIn(shown)).toBe('later');
+        expect(before).toContain('earlier');
+        expect(yield* store.get(yield* copyKeyOf)).toBe(before);
+      }),
+    ),
+  );
+
+  it.live(
+    'keeps the pictures of all its agents when a list without one of them cannot be saved',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          let refuse = false;
+          let listed = [pictured('one'), pictured('two')];
+          const store = yield* refusing(() => refuse);
+          const lists = server([workspace('a')], () => json(200, listed));
+          const app = yield* start((request) =>
+            request.url.endsWith('.png') ? imageReply() : lists(request),
+          ).pipe(Effect.provideService(KeyValueStore.KeyValueStore, store));
+          const { view } = Context.get(app.services, AgentPictures);
+          yield* Stream.runHead(Stream.filter(view, (held) => held.size === 2));
+          const shown = yield* until(app.agents, loaded);
+          if (shown.status !== 'ready') throw new Error('no workspace is shown');
+          const { held } = app.environments.pictures({
+            environment: shown.owner.environment,
+            account: shown.owner.account,
+            workspace: shown.workspace,
+            generation: shown.generation,
+          });
+
+          //* When
+          refuse = true;
+          listed = [pictured('one')];
+          yield* app.agents.refresh;
+          yield* settle;
+
+          //* Then
+          expect(names(yield* until(app.agents, loaded))).toEqual(Option.some(['one']));
+          expect([...(yield* held).keys()].sort()).toEqual(['one', 'two']);
+        }),
+      ),
+  );
+
+  it.live('saved over one set aside as unreadable removes that one', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const store = yield* KeyValueStore.KeyValueStore;
+        const app = yield* start(inA('new text'));
+        yield* until(app.agents, loaded);
+        yield* settle;
+        const key = yield* copyKeyOf;
+        const aside = key.replace(/agents$/, 'unreadable/agents');
+        yield* store.set(aside, `{"version":9,"text":"${secret}"}`);
+
+        //* When
+        yield* app.agents.refresh;
+        yield* settle;
+
+        //* Then
+        expect(yield* store.get(aside)).toBeUndefined();
+        expect(yield* store.get(key)).toContain('new text');
+      }),
+    ),
+  );
+
+  it.live.each([
+    ['the person signs out', (app: App) => app.session.signOut],
+    [
+      'the workspace is lost',
+      (app: App) =>
+        Effect.flatMap(app.environments.active, (active) =>
+          app.environments.clearWorkspace({
+            environment: Option.getOrThrow(active).key,
+            account: alice.id,
+            workspace: WorkspaceId.make('a'),
+          }),
+        ),
+    ],
+    ['the server is forgotten', (app: App) => app.environments.forget],
+  ] as const)('leaves no instructions on the phone once %s, a late reload included', ([, end]) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const late = yield* Deferred.make<void>();
+        let holds = false;
+        const app = yield* start(
+          server([workspace('a')], () =>
+            holds
+              ? Effect.as(Deferred.await(late), json(200, [detailed(secret)]))
+              : json(200, [detailed(secret)]),
+          ),
+        );
+        yield* until(app.agents, loaded);
+        yield* settle;
+        const before = yield* onPhone;
+        holds = true;
+        yield* Effect.forkScoped(app.agents.refresh);
+        yield* settle;
+
+        //* When
+        yield* end(app);
+        yield* Deferred.succeed(late, undefined);
+        yield* settle;
+
+        //* Then
+        expect(before).toContain(secret);
+        expect(yield* onPhone).not.toContain(secret);
+      }),
+    ),
+  );
 });

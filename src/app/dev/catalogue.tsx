@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar } from '../../design/avatar';
+import { AgentAvatar, Avatar } from '../../design/avatar';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
@@ -283,6 +283,12 @@ const Catalogue = () => {
             below={<StatusLabel status="working" />}
             onPress={() => {}}
           />
+        </View>
+        <View style={styles.row}>
+          <AgentAvatar size="row" />
+          <AgentAvatar size="row" emoji="🦊" />
+          <AgentAvatar size="detail" />
+          <AgentAvatar size="detail" emoji="🦊" />
         </View>
         <DetailRow label="Server version" value="v0.4.2" />
         <ChoiceCard symbol="cloud" title="Multica Cloud" line="multica.ai" onPress={() => {}} />

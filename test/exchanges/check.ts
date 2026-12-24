@@ -85,7 +85,7 @@ const replay = (exchange: Exchange, call: Call) =>
   });
 
 const expectedHeader = (exchange: Exchange, route: RouteId, header: ComparedHeader) => {
-  if (route === 'avatar') return undefined;
+  if (route === 'avatar' || route === 'agent-picture') return undefined;
   switch (header.expect) {
     case 'storedOn':
       return header.routes.includes(route) ? exchange.request.headers[header.name] : undefined;
@@ -150,7 +150,7 @@ const compareResult = (outcome: Outcome, exit: Exit.Exit<unknown, ClientFailure>
     const ended = Exit.isSuccess(exit) ? exit.value : 'a failure';
     return ended === outcome.expected.logo
       ? []
-      : [`the logo's load ends as ${String(ended)}, expected ${outcome.expected.logo}`];
+      : [`the image's load ends as ${String(ended)}, expected ${outcome.expected.logo}`];
   }
   const kind = Exit.isFailure(exit)
     ? Option.getOrUndefined(Exit.findErrorOption(exit))?.failure.kind

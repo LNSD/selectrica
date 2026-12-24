@@ -15,7 +15,8 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { type Agent, readAgents } from '../client/agents';
+import { type Agent, AgentId, readAgents } from '../client/agents';
+import { emojiOf } from '../client/emoji';
 import type { Failure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain } from '../client/retry';
@@ -26,19 +27,47 @@ import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
 import { LiveEvents } from './live-events';
 import { loadPolicy, loadsOnArrival, retryWhile } from './load-policy';
+import { AgentPictures } from './pictures';
 import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
 import { type Owner, WorkspaceChoice } from './workspace';
 
 /**
+ * Who may use an agent: the mode, and the kinds of target it names, both as sent. `targets` is absent when the server
+ * did not say them all, so who may use it is not known.
+ */
+const Access = Schema.Struct({
+  mode: Schema.String,
+  targets: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type Access = typeof Access.Type;
+
+/** In place of instructions the server gave and this copy could not hold. */
+const LeftOut = Schema.TaggedStruct('LeftOut', {});
+
+/**
  * An agent as the phone keeps it: what the server sent for its state, as it sent it, so the word it shows is decided
  * when it is drawn (`agentWord`). `availability` is absent when the server sent none.
+ *
+ * Its details follow (adr-018 decisions 2 and 3): each is absent when the server did not give it, or when an earlier
+ * build saved the copy, and empty when the server says that nothing is set. Neither the picture's address nor any other
+ * ID is kept.
  */
 const Kept = Schema.Struct({
-  id: Schema.String,
+  id: AgentId,
   name: Schema.String,
   status: Schema.String,
   availability: Schema.optionalKey(Schema.String),
   bound: Schema.Boolean,
+  description: Schema.optionalKey(Schema.String),
+  /** The avatar when it is a character; a picture is a file of its own (adr-020 decision 9). */
+  emoji: Schema.optionalKey(Schema.String),
+  created: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
+  thinking: Schema.optionalKey(Schema.String),
+  access: Schema.optionalKey(Access),
+  /** The names of the enabled skills, in the server's order. */
+  skills: Schema.optionalKey(Schema.Array(Schema.String)),
+  instructions: Schema.optionalKey(Schema.Union([Schema.String, LeftOut])),
 });
 export type Kept = typeof Kept.Type;
 
@@ -52,6 +81,13 @@ const Copy = Schema.Struct({
   loadedAt: Schema.Number,
 });
 export type Copy = typeof Copy.Type;
+
+/**
+ * The largest copy, in bytes, that is stored with its agents' instructions (adr-018 decision 4). Android reads a stored
+ * value through a window of 2 MB, and the whole store holds 6 MB: this leaves room for the copies of several other
+ * workspaces and for every other save.
+ */
+export const storedCopyLimit = 512 * 1024;
 
 const copyKey = 'agents';
 
@@ -68,6 +104,14 @@ interface Place {
 /** A place's identity: its server, account, workspace and generation. */
 const placeKey = ({ owner, workspace, generation }: Place) =>
   `${owner.environment}/${owner.account}/${workspace}/${generation}`;
+
+/** Whose pictures a place's agents have. */
+const pictureOwner = ({ owner, workspace, generation }: Place) => ({
+  environment: owner.environment,
+  account: owner.account,
+  workspace,
+  generation,
+});
 
 const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>
   Option.isSome(a) && Option.isSome(b)
@@ -118,10 +162,45 @@ export class AgentList extends Context.Service<
  */
 const reloadKinds = ['agent', 'daemon'];
 
+/** Who may use an agent, absent when the server did not say. */
+const accessOf = ({
+  permission_mode: mode,
+  invocation_targets: targets,
+}: Agent): Access | undefined => {
+  if (typeof mode !== 'string') return undefined;
+  // Without all of its targets the agent could look less widely shared than it is, so none is kept (adr-018 decision 3).
+  if (targets === undefined || targets === null || targets.some(isUnreadable)) return { mode };
+  const kinds = targets.flatMap((to) => (isUnreadable(to) ? [] : [to.target_type]));
+  return { mode, targets: [...new Set(kinds)] };
+};
+
+/** The details of an entry that the phone keeps; none of a guest's reduced entry, whose blanks say nothing. */
+const detailsOf = (agent: Agent): Partial<Kept> => {
+  if (agent.created_at === '') return {};
+  const { description, created_at, model, thinking_level, instructions } = agent;
+  const access = accessOf(agent);
+  return {
+    ...(typeof description === 'string' ? { description } : {}),
+    ...(typeof created_at === 'string' ? { created: created_at } : {}),
+    ...(typeof model === 'string' ? { model } : {}),
+    ...(typeof thinking_level === 'string' ? { thinking: thinking_level } : {}),
+    ...(access === undefined ? {} : { access }),
+    ...(agent.skills === undefined || agent.skills === null
+      ? {}
+      : {
+          skills: agent.skills.flatMap((skill) =>
+            isUnreadable(skill) || skill.enabled === false ? [] : [skill.name],
+          ),
+        }),
+    ...(typeof instructions === 'string' ? { instructions } : {}),
+  };
+};
+
 /** Keeps an entry as the phone stores it: an unknown value as the string the server sent. */
 const keep = (agent: Agent): Kept => {
   const text = (value: Agent['status'] | NonNullable<Agent['runtime_availability']>) =>
     typeof value === 'string' ? value : value.value;
+  const emoji = emojiOf(agent.avatar_url ?? '');
   return {
     id: agent.id,
     name: agent.name,
@@ -130,12 +209,28 @@ const keep = (agent: Agent): Kept => {
       ? {}
       : { availability: text(agent.runtime_availability) }),
     bound: agent.runtime_bound,
+    ...(Option.isSome(emoji) ? { emoji: emoji.value } : {}),
+    ...detailsOf(agent),
   };
 };
 
+/** Whether a copy is small enough to be stored whole and read back. */
+const fits = (copy: Copy) =>
+  new TextEncoder().encode(JSON.stringify(copy)).length <= storedCopyLimit;
+
+/** The copy without any instructions, which it says were left out where there were some. */
+const withoutInstructions = (copy: Copy): Copy => ({
+  ...copy,
+  agents: copy.agents.map((agent) =>
+    agent.instructions === undefined || agent.instructions === ''
+      ? agent
+      : { ...agent, instructions: LeftOut.make({}) },
+  ),
+});
+
 /** The rows of a successful list, each agent once, and how many entries could not be read. */
 export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt: number): Copy => {
-  const seen = new Set<string>();
+  const seen = new Set<AgentId>();
   const agents: Array<Kept> = [];
   for (const entry of entries) {
     if (isUnreadable(entry) || seen.has(entry.id)) continue;
@@ -161,6 +256,7 @@ export const layer = Layer.effect(
     const signals = yield* DeviceSignals;
     const live = yield* LiveEvents;
     const connection = yield* LiveConnection;
+    const pictures = yield* AgentPictures;
     const client = yield* Effect.context<ClientServices>();
 
     const view = yield* SubscriptionRef.make<AgentsView>({ status: 'none' });
@@ -217,6 +313,39 @@ export const layer = Layer.effect(
         });
       });
 
+    /**
+     * Stores a list with its instructions, or without any when they are too long or that save fails: they never cost
+     * the list (adr-018 decision 4). Says whether the phone holds the list; if not, its earlier copy stays. What an
+     * earlier unreadable copy held goes with the save.
+     */
+    const store = (of: Place, copy: Copy) => {
+      const records = stored(of);
+      const bare = withoutInstructions(copy);
+      const saved = fits(copy)
+        ? records.set(copyKey, copy).pipe(Effect.catch(() => records.set(copyKey, bare)))
+        : records.set(copyKey, bare);
+      return saved.pipe(
+        Effect.as(true),
+        Effect.catch((failure) =>
+          Effect.logError('agent list not stored', Cause.fail(failure)).pipe(
+            Effect.annotateLogs('operation', 'agents.store'),
+            Effect.as(false),
+          ),
+        ),
+        Effect.tap((isSaved) =>
+          isSaved
+            ? records
+                .removeSetAside(copyKey)
+                .pipe(
+                  Effect.catch((failure) =>
+                    Effect.logWarning('unreadable copy not removed', Cause.fail(failure)),
+                  ),
+                )
+            : Effect.void,
+        ),
+      );
+    };
+
     const load = (of: Place) =>
       Effect.gen(function* () {
         const askedBefore = yield* Ref.get(asked);
@@ -242,16 +371,16 @@ export const layer = Layer.effect(
           behind,
         }));
         if (!isShown) return;
-        // The list shows even when it cannot be stored; the failure is logged.
-        yield* stored(of)
-          .set(copyKey, copy)
-          .pipe(
-            Effect.catch((failure) =>
-              Effect.logError('agent list not stored', Cause.fail(failure)).pipe(
-                Effect.annotateLogs('operation', 'agents.store'),
-              ),
-            ),
-          );
+        // The list shows even when it cannot be stored, and never waits for a picture. Until it is stored the phone
+        // still holds the earlier one, whose pictures stay with it (adr-020 decision 10).
+        const isStored = yield* store(of, copy);
+        yield* pictures.listed(pictureOwner(of), {
+          items: result.success.flatMap((entry) =>
+            isUnreadable(entry) ? [] : [{ id: entry.id, address: entry.avatar_url ?? '' }],
+          ),
+          complete: copy.unreadable === 0,
+          removes: isStored,
+        });
       }).pipe(
         Effect.ensuring(
           update(of, (shown) => (shown.refreshing ? { ...shown, refreshing: false } : shown)),
@@ -353,10 +482,17 @@ export const layer = Layer.effect(
             if (changed && Option.isSome(previous)) {
               yield* FiberHandle.clear(follower);
               yield* SubscriptionRef.set(view, { status: 'none' });
+              yield* pictures.leave;
             }
-            if (Option.isNone(next)) return;
-            if (changed) yield* show(next.value);
-            else
+            if (Option.isNone(next)) {
+              if (changed) yield* pictures.show(Option.none());
+              return;
+            }
+            if (changed) {
+              yield* show(next.value);
+              // After the rows, which never wait for a picture, and before a load can list new ones.
+              yield* pictures.show(Option.some(pictureOwner(next.value)));
+            } else
               yield* update(next.value, (ready) => ({
                 ...ready,
                 owner: next.value.owner,
@@ -380,9 +516,12 @@ export const layer = Layer.effect(
       ),
     );
 
+    // A picture that failed may load now, so its wait ends with each reason to expect that (adr-020 decision 5).
+    const loadAgain = Effect.andThen(pictures.endWaits, startLoad);
+
     // A return after the away limit loads the list again.
     yield* Effect.forkScoped(
-      Stream.runForEach(returnsAfter(signals.appPhases, loadPolicy.awayLimit), () => startLoad),
+      Stream.runForEach(returnsAfter(signals.appPhases, loadPolicy.awayLimit), () => loadAgain),
     );
 
     const askForShown = Effect.flatMap(
@@ -390,7 +529,13 @@ export const layer = Layer.effect(
       Option.match({ onNone: () => Effect.void, onSome: ask }),
     );
     yield* Effect.forkScoped(
-      Stream.runForEach(Stream.merge(live.events(...reloadKinds), live.resumed), () => askForShown),
+      Stream.runForEach(
+        Stream.merge(
+          live.events(...reloadKinds),
+          Stream.tap(live.resumed, () => pictures.endWaits),
+        ),
+        () => askForShown,
+      ),
     );
 
     // Without live updates a new connection asks. With no copy the screen offers to try again instead.
@@ -412,7 +557,7 @@ export const layer = Layer.effect(
 
     return AgentList.of({
       view: SubscriptionRef.changes(view),
-      refresh: joinLoad(startLoad),
+      refresh: joinLoad(loadAgain),
       kept: (owner, workspaces) =>
         Effect.map(
           Effect.filter(workspaces, (workspace) =>

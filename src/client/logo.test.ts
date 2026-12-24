@@ -3,7 +3,15 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect, Fiber, Option, Tracer } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
-import { type LogoFailed, type LogoProblem, logoLoad, over, overFetch } from './logo';
+import {
+  type ImageLoad,
+  type LogoFailed,
+  type LogoProblem,
+  logoLoad,
+  over,
+  overFetch,
+  pictureLoad,
+} from './logo';
 import { parameters } from './parameters';
 import { imageReply, pngOf, redirectTo } from './test-images';
 import { type Answer, answering, transportFailure } from './test-transport';
@@ -13,10 +21,15 @@ const home = 'http://192.168.1.20:8080';
 const signed = '/api/avatars/sig/users/u/logo.png';
 
 /** Loads a logo and gives how it ended with the address of every request, in order. */
-const load = (server: string, listed: string, answer: Answer = () => imageReply()) =>
+const load = (
+  server: string,
+  listed: string,
+  answer: Answer = () => imageReply(),
+  loadOf: ImageLoad = logoLoad,
+) =>
   Effect.gen(function* () {
     const sent: Array<string> = [];
-    const loading = logoLoad(server, listed);
+    const loading = loadOf(server, listed);
     if (Option.isNone(loading)) return { sent, end: 'no usable address' as const };
     const recording: Answer = (request) => {
       sent.push(request.url);
@@ -333,3 +346,60 @@ describe('the load of a logo', () => {
     }),
   );
 });
+
+describe('an agent’s picture', () => {
+  const loadPicture = (listed: string, answer?: Answer) => load(home, listed, answer, pictureLoad);
+
+  it.effect('is asked for with nothing of the app, on the person’s own server or another', () =>
+    Effect.gen(function* () {
+      //* Given
+      const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+      const answer: Answer = (request) => {
+        requests.push(request);
+        return at({ [`${home}${signed}`]: () => redirectTo('https://store.test/a?sig=1') })(
+          request,
+        );
+      };
+
+      //* When
+      yield* loadPicture('/api/agent-avatars/v1/525.png', answer);
+      yield* loadPicture(`https://public.test${signed}`, answer);
+      yield* loadPicture('https://cdn.test/a.png', answer);
+
+      //* Then
+      expect(requests.map(({ url }) => url)).toEqual([
+        `${home}/api/agent-avatars/v1/525.png`,
+        `${home}${signed}`,
+        'https://store.test/a?sig=1',
+        'https://cdn.test/a.png',
+      ]);
+      for (const { headers } of requests)
+        expect({ ...headers }).toEqual({ 'cache-control': 'no-store' });
+    }),
+  );
+
+  it.effect('at the default path of another host is loaded from that host', () =>
+    Effect.gen(function* () {
+      const listed = 'https://elsewhere.test/api/agent-avatars/v1/1.png';
+      expect(yield* loadPicture(listed)).toEqual({ sent: [listed], end: 'loaded' });
+    }),
+  );
+
+  it.effect.each([
+    ['of 2 MiB', () => imageReply(padded(2 * 1024 * 1024)), 'loaded'],
+    ['over 2 MiB', () => imageReply(padded(2 * 1024 * 1024 + 1)), 'too large'],
+    ['2048 pixels long', () => imageReply(pngOf(2048, 10)), 'loaded'],
+    ['over 2048 pixels long', () => imageReply(pngOf(10, 2049)), 'too large'],
+  ] as const)('%s ends as %s', ([, answer, end]) =>
+    Effect.gen(function* () {
+      expect((yield* loadPicture('https://cdn.test/a.png', answer)).end).toBe(end);
+    }),
+  );
+});
+
+/** An image file of the given size. */
+const padded = (size: number) => {
+  const bytes = new Uint8Array(size);
+  bytes.set(pngOf(64, 64));
+  return bytes;
+};

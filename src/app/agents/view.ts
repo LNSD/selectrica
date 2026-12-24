@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { LiveConnection } from '../../client/live';
 import { appRuntime } from '../../runtime/runtime';
 import { AgentList, type AgentsView } from '../../services/agents';
+import { AgentPictures } from '../../services/pictures';
 
 const list = Effect.gen(function* () {
   return yield* AgentList;
@@ -12,6 +13,11 @@ const list = Effect.gen(function* () {
 
 /** The agents of the chosen workspace, as the screen reads them. */
 export const agentsView = appRuntime.atom(Stream.unwrap(Effect.map(list, ({ view }) => view)));
+
+/** The image file of each agent of the chosen workspace whose picture the phone holds. */
+export const agentPictures = appRuntime.atom(
+  Stream.unwrap(Effect.map(AgentPictures, ({ view }) => view)),
+);
 
 /**
  * Loads the chosen workspace's agents again because the person asks, and dials at once when live updates are waiting to

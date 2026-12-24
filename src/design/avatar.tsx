@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import { Icon } from './icon';
+import { Bot } from './icons';
 import { radius } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -15,10 +17,18 @@ const initialOf = (name: string) =>
  * The image over the tile, hidden from a screen reader as decoration. It is decoded at the tile's size, and drawn at once
  * instead of faded in, so a swipe between workspaces does not flash.
  */
-const TileImage = ({ uri, onDrawn }: { readonly uri: string; readonly onDrawn: () => void }) => (
+const TileImage = ({
+  uri,
+  corner,
+  onDrawn,
+}: {
+  readonly uri: string;
+  readonly corner: number;
+  readonly onDrawn: () => void;
+}) => (
   <Image
     source={{ uri }}
-    style={styles.image}
+    style={[StyleSheet.absoluteFill, { borderRadius: corner }]}
     resizeMode="cover"
     resizeMethod="resize"
     fadeDuration={0}
@@ -51,7 +61,59 @@ export const Avatar = ({ name, image }: { readonly name: string; readonly image?
         </Text>
       )}
       {image === undefined ? null : (
-        <TileImage key={image} uri={image} onDrawn={() => setDrawn(image)} />
+        <TileImage
+          key={image}
+          uri={image}
+          // Inside the border, whose inner corner is one point tighter.
+          corner={radius.tile - 1}
+          onDrawn={() => setDrawn(image)}
+        />
+      )}
+    </View>
+  );
+};
+
+/** An agent's circle in a list, then on its own screen, and the size of an emoji in it. */
+const agentSizes = { row: { side: 40, emoji: 22 }, detail: { side: 56, emoji: 32 } } as const;
+
+/**
+ * An agent's picture in a circle, hidden from a screen reader as decoration: its emoji, else its image, else a robot. An
+ * image takes the robot's place in the same circle once it is drawn; one that cannot be drawn leaves the robot. The
+ * circle keeps its size at every text size.
+ */
+export const AgentAvatar = ({
+  size,
+  emoji,
+  image,
+}: {
+  readonly size: keyof typeof agentSizes;
+  readonly emoji?: string | undefined;
+  readonly image?: string | undefined;
+}) => {
+  const { colors } = useTheme();
+  const [drawn, setDrawn] = useState<string>();
+  const { side, emoji: fontSize } = agentSizes[size];
+  const covered = image !== undefined && drawn === image;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.circle,
+        { width: side, height: side, borderRadius: side / 2, backgroundColor: colors.pressed },
+      ]}
+    >
+      {emoji !== undefined ? (
+        <Text allowFontScaling={false} style={{ fontSize, lineHeight: side }}>
+          {emoji}
+        </Text>
+      ) : (
+        <>
+          {covered ? null : <Icon icon={Bot} size={24} color="textSecondary" />}
+          {image === undefined ? null : (
+            <TileImage key={image} uri={image} corner={side / 2} onDrawn={() => setDrawn(image)} />
+          )}
+        </>
       )}
     </View>
   );
@@ -66,6 +128,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.tile,
     borderWidth: 1,
   },
-  // Inside the border, whose inner corner is one point tighter.
-  image: { ...StyleSheet.absoluteFill, borderRadius: radius.tile - 1 },
+  circle: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

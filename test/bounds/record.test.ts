@@ -19,7 +19,7 @@ import {
   onServerHere,
 } from '../../src/client/test-transport';
 import { deleteToken, TokenId } from '../../src/client/tokens';
-import { calls, logoAt, recordedCode, recordedEmail } from '../exchanges/calls';
+import { calls, logoAt, pictureAt, recordedCode, recordedEmail } from '../exchanges/calls';
 import { type CredentialKind, type Exchange, isImage } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
 import {
@@ -507,6 +507,19 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'an agent the owner made while its runtime was online',
             first,
           );
+          // Only a server that has the route lists it, so an emoji here is an older one.
+          const picture = String(agentEntry(owned, agent)?.avatar_url);
+          if (picture.startsWith('/api/agent-avatars/')) {
+            const drawn = await sendCall(server.url, pictureAt(picture), signIn);
+            await record(
+              'OUT-044',
+              drawn,
+              'none',
+              drawn.response.status === 200 &&
+                isImage(drawn.response.headers.get('content-type') ?? ''),
+              'the default picture of the agent of OUT-035, at the address its list gave',
+            );
+          }
 
           // The outsider becomes the member: the server limits the codes it sends, and one more account passes that.
           await invite(server, first, signIn, { email: outsiderEmail, role: 'member' });

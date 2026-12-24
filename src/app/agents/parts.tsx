@@ -1,20 +1,22 @@
 import { useAtomValue } from '@effect/atom-react';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { StyleSheet, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef } from 'react';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import type { AgentId } from '../../client/agents';
 import type { WorkspaceId } from '../../client/workspaces';
-import { DatedLine } from '../../design/dated-line';
 import { space } from '../../design/space';
-import { type AgentStatus, agentStatus, StatusLabel } from '../../design/status';
+import { type AgentStatus, agentStatus } from '../../design/status';
 import { Text } from '../../design/text';
-import { useTheme } from '../../design/theme';
-import type { Kept } from '../../services/agents';
 import { NothingYet } from '../launch-screen';
-import { refreshingText, unreadableItemText } from '../request-state/messages';
+import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { loadedText } from '../workspace/messages';
 import { loadingAgentsText, noAgents, notLoadedText, summaryText } from './messages';
-import { agentsView, refreshAgents, useSavedCopy } from './view';
+import { AgentRow } from './row';
+import { SavedCopyLine } from './saved-copy';
+import { agentsView, refreshAgents } from './view';
 import { agentWord } from './word';
 
 /** The summary line: the count of each status word the rows show, in the design system's order. */
@@ -27,19 +29,38 @@ const summary = (words: ReadonlyArray<AgentStatus>) =>
     ),
   );
 
-/** One agent: its name, then its status as a symbol and a word. */
-const AgentRow = ({ agent }: { readonly agent: Kept }) => {
-  const { colors } = useTheme();
-  const word = agentWord(agent);
-  return (
-    <View
-      testID={`agent ${agent.name}`}
-      style={[styles.row, { borderBottomColor: colors.separator }]}
-    >
-      <Text variant="headline">{agent.name}</Text>
-      <StatusLabel status={word} />
-    </View>
+/** The stack this section's screen is in: only a native stack says when its transition has ended. */
+type Navigation = NativeStackNavigationProp<Pick<ReactNavigation.RootParamList, 'Agent'>>;
+type Row = ComponentRef<typeof View>;
+
+/**
+ * Opens an agent's detail, and gives a screen reader's focus back to the row it was opened from once the screen has
+ * returned.
+ */
+const useOpenAgent = () => {
+  const navigation = useNavigation<Navigation>();
+  const rows = useRef(new Map<AgentId, Row>());
+  const opened = useRef<AgentId>(undefined);
+  useEffect(
+    () =>
+      navigation.addListener('transitionEnd', ({ data }) => {
+        if (data.closing || opened.current === undefined) return;
+        const row = rows.current.get(opened.current);
+        opened.current = undefined;
+        if (row !== undefined) AccessibilityInfo.sendAccessibilityEvent(row, 'focus');
+      }),
+    [navigation],
   );
+  return {
+    open: (id: AgentId) => {
+      opened.current = id;
+      navigation.navigate('Agent', { agent: id });
+    },
+    rowRef: (id: AgentId) => (row: Row | null) => {
+      if (row === null) rows.current.delete(id);
+      else rows.current.set(id, row);
+    },
+  };
 };
 
 /**
@@ -62,7 +83,7 @@ export const AgentsSection = ({
   const result = useAtomValue(agentsView);
   const view = AsyncResult.isSuccess(result) ? result.value : undefined;
   const ready = view?.status === 'ready' && view.workspace === workspace ? view : undefined;
-  const savedCopy = useSavedCopy(ready);
+  const { open, rowRef } = useOpenAgent();
   const lastTry = useAtomValue(refreshAgents);
   if (ready === undefined) return <NothingYet />;
 
@@ -85,13 +106,7 @@ export const AgentsSection = ({
         {copy.agents.length === 0 ? null : (
           <Text variant="subhead">{summary(copy.agents.map(agentWord))}</Text>
         )}
-        {savedCopy ? (
-          <DatedLine
-            loadTime={loadedText(copy.loadedAt, Date.now())}
-            refreshing={ready.refreshing}
-            taskText={refreshingText}
-          />
-        ) : null}
+        <SavedCopyLine ready={ready} copy={copy} />
         {copy.agents.length === 0 && copy.unreadable === 0 ? (
           <View style={styles.empty}>
             <Text variant="headline">{noAgents.title}</Text>
@@ -100,7 +115,12 @@ export const AgentsSection = ({
         ) : (
           <View testID="agent-rows">
             {copy.agents.map((agent) => (
-              <AgentRow key={agent.id} agent={agent} />
+              <AgentRow
+                key={agent.id}
+                ref={rowRef(agent.id)}
+                agent={agent}
+                onPress={() => open(agent.id)}
+              />
             ))}
             {Array.from({ length: copy.unreadable }, (_, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
@@ -119,7 +139,6 @@ export const AgentsSection = ({
 
 const styles = StyleSheet.create({
   section: { gap: space[3] },
-  row: { paddingVertical: space[3], borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { gap: space[1] },
   unreadable: { paddingVertical: space[3] },
 });

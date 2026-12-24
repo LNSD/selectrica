@@ -26,6 +26,7 @@ import { type Theme, ThemeProvider, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
 import About from './about';
 import Account from './account/screen';
+import AgentDetail from './agents/detail';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Start from './index';
@@ -114,6 +115,12 @@ const screens = {
     linking: 'sign-in-again',
   },
   Workspace: { screen: Workspace, options: { title: 'Agents' }, linking: 'workspace' },
+  // Its title is the list it belongs to; the agent's own name heads the screen.
+  Agent: {
+    screen: AgentDetail,
+    options: { title: 'Agents' },
+    linking: 'workspace/agent/:agent',
+  },
   // The switcher is a sheet of the same stack: Back and Close both return to the workspace unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens the
   // workspace in its place.

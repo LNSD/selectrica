@@ -47,6 +47,10 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   initial until it is drawn and after each failed load, a restart offline, a changed logo, what its requests carry, a
   screen reader's view of the avatar, and the phone's files after signing out and after losing the workspace. The test
   says when an image was drawn, so only a device shows the drawing.
+- [Agent detail](agent-detail.test.tsx): an agent's row as one button, its picture, emoji or placeholder, offline too, and
+  what a picture's request carries; the detail opened with no request, its text for a guest and for empty values, an
+  agent that leaves the list while open, a screen reader's focus back on the row, lists saved by an earlier build, and the
+  phone's stores after signing out. The test says when a transition ended, so only a device shows the focus move.
 - [Recovery](recovery.test.tsx): the agents through a held, late and failed reply, an offline restart the next day, a
   lost saved copy and a new phone, and both lists catching up by themselves after a lost connection, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
 - [Trying again](retry.test.tsx): the workspace list and the agents, never loaded, tried again twice while the reply is

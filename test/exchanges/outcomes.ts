@@ -16,7 +16,8 @@ export type RouteId =
   | 'tokens'
   | 'delete-token'
   | 'agents'
-  | 'avatar';
+  | 'avatar'
+  | 'agent-picture';
 
 /** Each route's method and path; `{id}` stands for one path segment the request fills in, `{rest}` for one or more at the end. */
 export const routes: Readonly<Record<RouteId, { readonly method: string; readonly path: string }>> =
@@ -31,6 +32,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
     agents: { method: 'GET', path: '/api/agents' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
+    'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
 
 /** Whether a request path is the route's path, `{id}` matching any one segment and `{rest}` what follows. */
@@ -45,7 +47,7 @@ export const onRoute = (path: string, template: string) => {
 
 /**
  * What the client must make of the stored reply: the decoded value, the failure kind of decision 11, or for
- * `GET /readyz` the readiness the setup check reads (decision 1), and for an image how the load of a logo ends.
+ * `GET /readyz` the readiness the setup check reads (decision 1), and for an image how the load of a logo or an agent's picture ends.
  */
 export type Expected =
   | { readonly decodes: true }
@@ -228,6 +230,17 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-041', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-042', route: 'avatar', expected: { logo: 'loaded' }, lower: owed, upper: owed },
   { id: 'OUT-043', route: 'avatar', expected: { logo: 'error status' }, lower: owed, upper: owed },
+  // OUT-044: an agent's default picture (adr-020 decision 4), listed here only for the same reason.
+  {
+    id: 'OUT-044',
+    route: 'agent-picture',
+    expected: { logo: 'loaded' },
+    lower: at(
+      'absent',
+      'first release Multica v0.15.1 (`ad2c3d2f2bed6d0e07b7bb53973fab090d00680e`); the default is an emoji before it',
+    ),
+    upper: owed,
+  },
 ];
 
 /**

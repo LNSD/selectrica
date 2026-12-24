@@ -13,6 +13,7 @@ import {
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import { AccountId } from '../../client/account';
+import { AgentId } from '../../client/agents';
 import * as Server from '../../client/server';
 import { testRecording } from '../../client/test-transport';
 import { WorkspaceId } from '../../client/workspaces';
@@ -1300,6 +1301,79 @@ describe('the workspace logos on the phone', () => {
         expect(cleared._tag).toBe('Failure');
         expect(left).toEqual([a.key]);
         expect(yield* files.folders(a.key)).toEqual([]);
+      }),
+    ),
+  );
+});
+
+describe('the agent pictures on the phone', () => {
+  const place = (environment: EnvironmentKey, workspace = 'w1') => ({
+    environment,
+    account: AccountId.make('user-1'),
+    workspace: WorkspaceId.make(workspace),
+    generation: 0,
+  });
+  const keep = (environments: Environments['Service'], of: ReturnType<typeof place>) =>
+    environments
+      .pictures(of)
+      .set(AgentId.make('agent'), 'https://cdn.test/a.png', new Uint8Array());
+  const heldBy = (environments: Environments['Service'], of: ReturnType<typeof place>) =>
+    Effect.map(environments.pictures(of).held, (held) => [...held.keys()]);
+
+  it.effect.each([
+    [
+      'its workspace was lost',
+      (app: Environments['Service'], of: ReturnType<typeof place>) => app.clearWorkspace(of),
+    ],
+    [
+      'its account was cleared',
+      (app: Environments['Service'], of: ReturnType<typeof place>) => app.clearAccount(of),
+    ],
+    ['its server was forgotten', (app: Environments['Service']) => app.forget],
+    [
+      'its server was replaced',
+      (app: Environments['Service']) => Effect.andThen(app.stage(serverB), app.commit),
+    ],
+  ] as const)('leave, and drop a late one, once %s', ([, end]) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* keep(environments, place(a.key));
+        const before = yield* heldBy(environments, place(a.key));
+
+        //* When
+        yield* end(environments, place(a.key));
+        const late = yield* keep(environments, place(a.key));
+
+        //* Then
+        expect(before).toEqual(['agent']);
+        expect(late).toEqual(Option.none());
+        const files = yield* LogoFiles;
+        expect(
+          yield* files.folders(`${a.key}/user-1`).pipe(Effect.orElseSucceed(() => [])),
+        ).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('stay when the logo of their workspace is replaced or removed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const of = place(a.key);
+        const logos = environments.logos(of);
+        yield* keep(environments, of);
+
+        //* When
+        yield* logos.set(of.workspace, 'https://cdn.test/one.png', new Uint8Array());
+        yield* logos.set(of.workspace, 'https://cdn.test/two.png', new Uint8Array());
+        yield* logos.removeImage(of.workspace);
+
+        //* Then
+        expect([...(yield* logos.held).keys()]).toEqual([]);
+        expect(yield* heldBy(environments, of)).toEqual(['agent']);
       }),
     ),
   );

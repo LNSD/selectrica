@@ -22,3 +22,44 @@ export const summaryText = (
       .filter(([, count]) => count > 0)
       .map(([word, count]) => `${count} ${word.toLocaleLowerCase()}`),
   ].join(' · ');
+
+/** An agent's row as a screen reader says it: name and status, then the description. */
+export const agentRowName = (name: string, status: string, description: string) =>
+  description === '' ? `${name}, ${status}` : `${name}, ${status}. ${description}`;
+
+/** The labels of an agent's details, and what stands for a value the server says is empty. */
+export const detailText = {
+  model: 'Model',
+  thinking: 'Thinking',
+  access: 'Access',
+  created: 'Created',
+  notSet: 'Not set',
+  skills: 'Skills',
+  noSkills: 'No skills',
+  instructions: 'Instructions',
+  noInstructions: 'No instructions',
+  showAll: 'Show all',
+  /** They were too long to keep with the list. */
+  leftOut:
+    'The instructions are not saved on this phone. They show here after the agents next load.',
+} as const;
+
+/** Who may use an agent. */
+export const accessText = {
+  owner: 'Only its owner',
+  workspace: 'Everyone in the workspace',
+  members: 'Some members',
+  teams: 'Some teams',
+  membersAndTeams: 'Some members and teams',
+  unknown: 'Unknown',
+} as const;
+
+/** The day an agent was created, in the phone's language and time zone. */
+export const createdText = (at: Date) =>
+  at.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+/** An open agent the list no longer has, or has in a form this app cannot read. */
+export const agentGoneText = 'This agent is no longer in the workspace.';
+export const agentUnreadableText =
+  'This agent could not be shown. It may have changed on the server.';
+export const backToAgentsLabel = 'Back to agents';

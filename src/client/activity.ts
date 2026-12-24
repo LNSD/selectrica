@@ -56,8 +56,17 @@ export interface RequestEntry {
 /** How a server check ended: passed, stopped by the person, or why it failed. */
 export type CheckEnd = 'passed' | 'cancelled' | Problem['reason'];
 
-/** Why a logo a refresh asked for is not on the phone. */
+/** Why a logo or picture a list asked for is not on the phone. */
 export type LogoFailure = LogoProblem | 'not saved';
+
+/** The images one list loaded, all in one entry. */
+interface ImagesLoaded {
+  readonly at: DateTime.Utc;
+  readonly duration: Duration.Duration;
+  readonly loaded: number;
+  /** How many failed, for each reason that occurred. */
+  readonly failed: Readonly<Partial<Record<LogoFailure, number>>>;
+}
 
 /** One thing the client did or was told by the phone. `at` is when it started. */
 export type Entry =
@@ -91,15 +100,10 @@ export type Entry =
       readonly at: DateTime.Utc;
       readonly to: 'background' | 'foreground';
     }
-  | {
-      /** The logos one refresh of the workspace list loaded, all in one entry (adr-019 decision 10). */
-      readonly _tag: 'LogosLoaded';
-      readonly at: DateTime.Utc;
-      readonly duration: Duration.Duration;
-      readonly loaded: number;
-      /** How many failed, for each reason that occurred. */
-      readonly failed: Readonly<Partial<Record<LogoFailure, number>>>;
-    };
+  /** The logos one refresh of the workspace list loaded (adr-019 decision 10). */
+  | ({ readonly _tag: 'LogosLoaded' } & ImagesLoaded)
+  /** The agent pictures one agent list loaded (adr-020 decision 13). */
+  | ({ readonly _tag: 'PicturesLoaded' } & ImagesLoaded);
 
 /** How many entries the record keeps. */
 export const activityLimit = 50;

@@ -11,8 +11,8 @@ import { imageSize } from './image-size';
 import { parameters } from './parameters';
 
 /**
- * The client a workspace's logo is loaded on, which adds nothing of the app's: no sign-in, cookie, client identity or
- * `X-Request-ID`, to any host (adr-019 decision 1). It follows no redirect, so each one is checked before anything is
+ * The client a workspace's logo or an agent's picture is loaded on, which adds nothing of the app's: no sign-in, cookie, client identity
+ * or `X-Request-ID`, to any host (adr-019 decision 1, adr-020 decision 1). It follows no redirect, so each one is checked before anything is
  * sent to it.
  */
 export class LogoClient extends Context.Service<LogoClient, HttpClient.HttpClient>()(
@@ -113,7 +113,12 @@ const nextTarget = (server: ApiRoot, from: ApiRoot, location: string) =>
     ({ root }) => from.scheme === 'http' || root.scheme === 'https',
   );
 
-const { logo: limits } = parameters;
+/** How much of an image is read, and how many redirects lead to it. */
+interface Limits {
+  readonly bytes: number;
+  readonly side: number;
+  readonly redirects: number;
+}
 
 /**
  * Asks for the image. `no-store` keeps the reply out of the platform's HTTP cache on disk, which sign-out would not
@@ -130,7 +135,7 @@ const ask = ({ root, path }: Target) =>
     return yield* Effect.mapError(client.execute(request), () => failed('unreachable', true));
   });
 
-const follow = (server: ApiRoot, first: Target) =>
+const follow = (server: ApiRoot, first: Target, limits: Limits) =>
   Effect.gen(function* () {
     let target = first;
     for (let hop = 0; hop <= limits.redirects; hop += 1) {
@@ -145,7 +150,7 @@ const follow = (server: ApiRoot, first: Target) =>
   });
 
 /** The reply's bytes, read only up to the size limit: a server's stated length is only a claim. */
-const bytesOf = (response: HttpClientResponse.HttpClientResponse) =>
+const bytesOf = (response: HttpClientResponse.HttpClientResponse, limits: Limits) =>
   Effect.gen(function* () {
     const chunks: Array<Uint8Array> = [];
     let size = 0;
@@ -166,9 +171,9 @@ const bytesOf = (response: HttpClientResponse.HttpClientResponse) =>
     return bytes;
   });
 
-const attempt = (server: ApiRoot, target: Target) =>
+const attempt = (server: ApiRoot, target: Target, limits: Limits) =>
   Effect.gen(function* () {
-    const response = yield* follow(server, target).pipe(
+    const response = yield* follow(server, target, limits).pipe(
       Effect.timeoutOrElse({
         duration: parameters.attemptLimit,
         orElse: () => Effect.fail(failed('timed out', true)),
@@ -176,7 +181,7 @@ const attempt = (server: ApiRoot, target: Target) =>
     );
     if (response.status !== 200)
       return yield* failed('error status', repeatedStatuses.has(response.status));
-    const bytes = yield* bytesOf(response);
+    const bytes = yield* bytesOf(response, limits);
     const size = imageSize(bytes);
     if (Option.isNone(size)) return yield* failed('not an image');
     if (Math.max(size.value.width, size.value.height) > limits.side)
@@ -184,29 +189,45 @@ const attempt = (server: ApiRoot, target: Target) =>
     return bytes;
   }).pipe(Effect.scoped);
 
+/** The load of an image at an address a server lists; none when the app may not load from it. */
+export type ImageLoad = (
+  serverUrl: string,
+  listed: string,
+) => Option.Option<Effect.Effect<Uint8Array, LogoFailed, LogoClient>>;
+
 /**
- * The load of a workspace's logo from `listed`, the `avatar_url` its server at `serverUrl` gave; none when that is no
- * address the app may load from, and nothing is then sent (adr-019 decision 4).
+ * The load of an image from `listed`, the `avatar_url` its server at `serverUrl` gave; none when that is no address the
+ * app may load from, and nothing is then sent (adr-019 decision 4).
  *
  * The load is a read, with a read's limits and repeats (adr-004 decision 8). A repeat starts again from the listed
  * address, since a redirect's target expires.
  */
-export const logoLoad = (
-  serverUrl: string,
-  listed: string,
-): Option.Option<Effect.Effect<Uint8Array, LogoFailed, LogoClient>> =>
-  Option.gen(function* () {
-    const server = (yield* Result.getSuccess(parseUrl(serverUrl))).root;
-    const target = yield* firstTarget(server, listed);
-    return attempt(server, target).pipe(
-      Effect.retry({
-        schedule: repeatSchedule,
-        times: parameters.repeats.times,
-        while: ({ repeatable }) => repeatable,
-      }),
-      Effect.timeoutOrElse({
-        duration: parameters.waitLimit,
-        orElse: () => Effect.fail(failed('timed out')),
-      }),
-    );
-  });
+const loadWithin =
+  (limits: Limits): ImageLoad =>
+  (serverUrl, listed) =>
+    Option.gen(function* () {
+      const server = (yield* Result.getSuccess(parseUrl(serverUrl))).root;
+      const target = yield* firstTarget(server, listed);
+      return attempt(server, target, limits).pipe(
+        Effect.retry({
+          schedule: repeatSchedule,
+          times: parameters.repeats.times,
+          while: ({ repeatable }) => repeatable,
+        }),
+        Effect.timeoutOrElse({
+          duration: parameters.waitLimit,
+          orElse: () => Effect.fail(failed('timed out')),
+        }),
+      );
+    });
+
+/** The load of a workspace's logo. */
+export const logoLoad = loadWithin(parameters.logo);
+
+/**
+ * The load of an agent's picture: a logo's, within tighter limits (adr-020 decisions 1 and 8). None for an emoji too,
+ * which `emojiOf` reads.
+ *
+ * @server since Multica v0.1.8
+ */
+export const pictureLoad = loadWithin(parameters.agentPicture);

@@ -38,7 +38,14 @@ export const parameters = {
    * - `side`: 4096 pixels, which decode to 64 MB. Android stops the app when it draws a bitmap over 100 MB, and a kept
    *   logo would do so again at every start.
    * - `redirects`: as many as the server check follows. Multica sends one.
-   * - `atOnce`: three, so the logos of a long list leave the connection to the lists the person waits for.
    */
-  logo: { bytes: 5 * 1024 * 1024, side: 4096, redirects: 5, atOnce: 3 },
+  logo: { bytes: 5 * 1024 * 1024, side: 4096, redirects: 5 },
+  /**
+   * The limits of an agent's picture (adr-020 decision 8), tighter than a logo's since a workspace has many agents.
+   */
+  agentPicture: { bytes: 2 * 1024 * 1024, side: 2048, redirects: 5 },
+  /** How many logos and pictures load at once, together, so a long list leaves the connection to what is waited for. */
+  imagesAtOnce: 3,
+  /** How long a picture that failed to load is not asked for again (adr-020 decision 5). */
+  pictureWait: Duration.minutes(5),
 } as const;

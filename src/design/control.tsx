@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import {
   type Insets,
   Pressable,
@@ -32,6 +32,8 @@ export interface ControlProps {
   readonly hitSlop?: number | Insets;
   readonly style?: StyleProp<ViewStyle>;
   readonly testID?: string;
+  /** The control itself, for a screen that returns a screen reader's focus to it. */
+  readonly ref?: Ref<ComponentRef<typeof Pressable>>;
   readonly children: ReactNode;
 }
 
@@ -48,11 +50,13 @@ export const Control = ({
   hitSlop,
   style,
   testID,
+  ref,
   children,
 }: ControlProps) => {
   const { colors } = useTheme();
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       role={role}
       accessibilityLabel={name}

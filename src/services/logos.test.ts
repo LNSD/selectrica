@@ -15,7 +15,8 @@ import * as Environments from './environment/environments';
 import { LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { StorageFailure } from './environment/record';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
-import { type LogoOwner, layer, WorkspaceLogos } from './logos';
+import { layer } from './images';
+import { type LogoOwner, WorkspaceLogos } from './logos';
 
 const aWorkspace = (id: string, avatar_url: string | null): Workspace => ({
   id: WorkspaceId.make(id),
@@ -427,7 +428,7 @@ describe('the workspace logos', () => {
           loaded: 0,
           failed: { 'error status': 30, 'not an image': 1 },
         });
-        expect(most).toBe(parameters.logo.atOnce);
+        expect(most).toBe(parameters.imagesAtOnce);
       }),
     ),
   );

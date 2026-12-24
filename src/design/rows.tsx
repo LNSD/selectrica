@@ -83,11 +83,15 @@ export const NavigationRow = ({
   </Control>
 );
 
-/** A label above its value; a separator follows it. */
+/** A label above its value, read as one; a separator follows it. */
 export const DetailRow = ({ label, value }: { readonly label: string; readonly value: string }) => {
   const { colors } = useTheme();
   return (
-    <View style={[styles.detail, { borderBottomColor: colors.separator }]}>
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${value}`}
+      style={[styles.detail, { borderBottomColor: colors.separator }]}
+    >
       <Text variant="subhead" color="textSecondary">
         {label}
       </Text>
