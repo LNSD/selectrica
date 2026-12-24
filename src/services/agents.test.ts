@@ -70,11 +70,14 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>, sockets = f
     yield* signInHere(services, 'mul_alice', 'token', alice);
     return {
       services,
+      environments,
       choice: Context.get(services, WorkspaceChoice),
       agents: Context.get(services, AgentList),
       session: Context.get(services, Session),
     };
   });
+
+type App = Effect.Success<ReturnType<typeof start>>;
 
 const until = (list: AgentList['Service'], ready: (view: AgentsView) => boolean) =>
   Effect.map(Stream.runHead(Stream.filter(list.view, ready)), Option.getOrThrow);
@@ -536,6 +539,59 @@ describe('the agent list', () => {
         expect(askedBeforeLate).toBe(2);
         expect(asked).toBe(2);
         expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['after']));
+      }),
+    ),
+  );
+
+  // Every record the app's services store for an owner, so one filed outside its owner's prefix is found here.
+  it.live.each([
+    {
+      removal: 'signing out',
+      remove: (app: App) => app.session.signOut,
+      owner: (): string => alice.id,
+    },
+    {
+      removal: 'the workspace is no longer listed',
+      remove: (app: App) => app.choice.refresh,
+      owner: (): string => 'lost-workspace',
+    },
+    {
+      removal: 'its server is forgotten',
+      remove: (app: App) => app.environments.forget,
+      owner: (environment: string) => environment,
+    },
+  ])('leaves no stored key naming its owner after $removal', ({ remove, owner }) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let listed = [workspace('lost-workspace'), workspace('kept')];
+        const app = yield* start((request) => {
+          if (request.url.includes('/api/tokens')) return json(401, { error: 'invalid token' });
+          return request.url.endsWith('/api/agents')
+            ? json(200, [agent('a-1')])
+            : json(200, listed);
+        });
+        yield* until(app.agents, loaded);
+        yield* app.choice.choose(WorkspaceId.make('lost-workspace'));
+        yield* until(
+          app.agents,
+          (view) => view.status === 'ready' && view.workspace === 'lost-workspace' && loaded(view),
+        );
+        yield* settle;
+        const store = yield* KeyValueStore.KeyValueStore;
+        const { key } = Option.getOrThrow(yield* app.environments.active);
+        const naming = Effect.map(store.keys, (keys) =>
+          keys.filter((stored) => stored.includes(owner(key))),
+        );
+        expect(yield* naming).not.toEqual([]);
+        listed = [workspace('kept')];
+
+        //* When
+        yield* remove(app);
+        yield* settle;
+
+        //* Then
+        expect(yield* naming).toEqual([]);
       }),
     ),
   );

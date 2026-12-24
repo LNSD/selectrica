@@ -3,10 +3,10 @@ import type { KeyValueStore } from 'effect/persistence';
 import { AccountId } from '../../client/account';
 import {
   type EnvironmentKey,
-  environmentPrefix,
   type Read,
   records,
   type StorageFailure,
+  serverStore,
 } from './record';
 import { type SecretFailure, type SecretStore, tracedSecrets } from './secrets';
 
@@ -70,7 +70,7 @@ interface Credentials {
   ) => Effect.Effect<void, SecretFailure>;
 }
 
-const referenceKey = (environment: EnvironmentKey) => `${environmentPrefix(environment)}sign-in`;
+const referenceKey = 'sign-in';
 const secretPrefix = (environment: EnvironmentKey) => `${environment}/`;
 const secretId = ({ environment, signIn }: SecretName) => `${secretPrefix(environment)}${signIn}`;
 const isKept = (kept: KeptSecrets, id: string) =>
@@ -80,12 +80,13 @@ export const credentialsIn = (
   store: KeyValueStore.KeyValueStore,
   secretStore: SecretStore['Service'],
 ): Credentials => {
-  const references = records(store, SignInReference);
+  const references = (environment: EnvironmentKey) =>
+    records(serverStore(store, environment), SignInReference);
   const secrets = tracedSecrets(secretStore);
   return {
-    reference: (environment) => references.read(referenceKey(environment)),
-    setReference: (environment, reference) => references.set(referenceKey(environment), reference),
-    removeReference: (environment) => references.remove(referenceKey(environment)),
+    reference: (environment) => references(environment).read(referenceKey),
+    setReference: (environment, reference) => references(environment).set(referenceKey, reference),
+    removeReference: (environment) => references(environment).remove(referenceKey),
     secret: (name) => secrets.get(secretId(name)),
     setSecret: (name, secret) => secrets.set(secretId(name), secret),
     removeSecret: (name) => secrets.remove(secretId(name)),
