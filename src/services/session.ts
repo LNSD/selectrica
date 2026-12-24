@@ -32,6 +32,7 @@ import {
   type ActiveSession,
   Environments as EnvironmentsService,
   type SignIn,
+  type SignInId,
   type SignInKind,
   type StagedServer,
 } from './environment/environments';
@@ -237,7 +238,7 @@ export const layer = Layer.effectContext(
     const view = yield* SubscriptionRef.make<SessionView>({ status: 'none' });
     const prompt = yield* SubscriptionRef.make(false);
     // The sign-in whose refusal already offered the prompt: it is offered once (prd-007, "Refresh and recover").
-    const offered = yield* Ref.make(Option.none<string>());
+    const offered = yield* Ref.make(Option.none<SignInId>());
 
     const accountOf = (environment: EnvironmentKey) =>
       environments.records({ environment }, AccountRecord);

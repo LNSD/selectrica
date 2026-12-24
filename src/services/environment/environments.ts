@@ -17,7 +17,7 @@ import { AccountId } from '../../client/account';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
 import { WorkspaceId } from '../../client/workspaces';
-import { credentialsIn, type KeptSecrets, type SignInDetails } from './credentials';
+import { credentialsIn, type KeptSecrets, type SignInDetails, SignInId } from './credentials';
 import { folderName, type HeldLogo, idOfFolder, LogoFiles } from './logo-files';
 import {
   clearEnvironment,
@@ -31,7 +31,7 @@ import {
 } from './record';
 import { type SecretFailure, SecretStore } from './secrets';
 
-export type { SignInDetails, SignInKind } from './credentials';
+export type { SignInDetails, SignInId, SignInKind } from './credentials';
 
 /**
  * What stored data belongs to (adr-014 decisions 10 and 14): a server, then an account on it, then a workspace of
@@ -80,7 +80,7 @@ export interface Logos {
 
 /** A sign-in on a server and its credential, read from the protected store. */
 export interface SignIn extends SignInDetails {
-  readonly id: string;
+  readonly id: SignInId;
   readonly secret: Redacted.Redacted<string>;
 }
 
@@ -170,14 +170,14 @@ export class Environments extends Context.Service<
       environment: EnvironmentKey,
       secret: Redacted.Redacted<string>,
       details: SignInDetails,
-    ) => Effect.Effect<Option.Option<string>, StorageFailure | SecretFailure>;
+    ) => Effect.Effect<Option.Option<SignInId>, StorageFailure | SecretFailure>;
     /**
      * Replaces the secret of a renewed session, only while `signIn` is still the server's sign-in; the sign-in keeps
      * its ID (adr-014 decisions 3 and 14). Returns whether it was saved.
      */
     readonly renew: (
       environment: EnvironmentKey,
-      signIn: string,
+      signIn: SignInId,
       secret: Redacted.Redacted<string>,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /**
@@ -186,7 +186,7 @@ export class Environments extends Context.Service<
      */
     readonly endSignIn: (
       environment: EnvironmentKey,
-      signIn: string,
+      signIn: SignInId,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /**
      * The last step of a sign-out: removes whatever sign-in the server still has, one that cannot be read included,
@@ -553,7 +553,7 @@ export const layer = Layer.effect(
             const staged = yield* readStaged;
             if (Option.isNone(staged) || staged.value.server !== issuer) return false;
             const environment = staged.value.environment.key;
-            const id = yield* randomHex;
+            const id = SignInId.make(yield* randomHex);
             yield* credentials.setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
             yield* switchTo(current, staged.value);
@@ -580,7 +580,7 @@ export const layer = Layer.effect(
         lock.withPermits(1)(
           Effect.gen(function* () {
             if (!isActive(environment, yield* Ref.get(index))) return Option.none();
-            const id = yield* randomHex;
+            const id = SignInId.make(yield* randomHex);
             yield* credentials.setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
             yield* setLife({ environment, account: { id: details.account } }, (life) => ({

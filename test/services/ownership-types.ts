@@ -1,3 +1,4 @@
+import type { Redacted } from 'effect';
 import type { AccountId } from '../../src/client/account';
 import { readAgents } from '../../src/client/agents';
 import type { IssuedCredential } from '../../src/client/credential';
@@ -8,6 +9,7 @@ import type { WorkspaceId } from '../../src/client/workspaces';
 import type {
   Environments,
   SignInDetails,
+  SignInId,
   Stamp,
 } from '../../src/services/environment/environments';
 import type { EnvironmentKey } from '../../src/services/environment/record';
@@ -25,6 +27,8 @@ export const wrongIds = (
   credential: IssuedCredential,
   token: TokenId,
   generation: number,
+  signIn: SignInId,
+  secret: Redacted.Redacted<string>,
 ) => {
   environments.clearWorkspace({ environment, account, workspace });
   // @ts-expect-error: an account is not a server.
@@ -59,6 +63,22 @@ export const wrongIds = (
   const details: SignInDetails = { kind: 'token', account };
   // @ts-expect-error: a workspace is not an account.
   const wrongDetails: SignInDetails = { kind: 'token', account: workspace };
+
+  environments.endSignIn(environment, signIn);
+  // @ts-expect-error: a server is not a sign-in.
+  environments.endSignIn(environment, environment);
+  // @ts-expect-error: an account is not a sign-in.
+  environments.endSignIn(environment, account);
+  // @ts-expect-error: a sign-in is not a server.
+  environments.endSignIn(signIn, signIn);
+
+  environments.renew(environment, signIn, secret);
+  // @ts-expect-error: a server is not a sign-in.
+  environments.renew(environment, environment, secret);
+  // @ts-expect-error: an account is not a sign-in.
+  environments.renew(environment, account, secret);
+  // @ts-expect-error: a sign-in is not a server.
+  environments.renew(signIn, signIn, secret);
 
   choice.choose(workspace);
   // @ts-expect-error: an account is not a workspace.
