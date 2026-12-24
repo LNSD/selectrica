@@ -1742,6 +1742,11 @@ describe('signing out', () => {
     await pause(30_000);
 
     expect(Alert.alert).toHaveBeenCalledTimes(1);
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Sign out?',
+      'This removes your account and its data from this phone. The server stays remembered.',
+      expect.anything(),
+    );
     expect(
       await screen.findByText('Signed out on this phone, but the token may still work.'),
     ).toBeOnTheScreen();
