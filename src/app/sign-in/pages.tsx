@@ -14,7 +14,7 @@ import { useToast } from '../../design/toast';
 import type { StagedServer } from '../../services/environment/environments';
 import { FormPage } from '../form-page';
 import { tryAgainLabel } from '../request-state/messages';
-import { attemptIn, attemptOn, type EmailAddress, type SignInAttempt, useAttempt } from './attempt';
+import { attemptIn, type EmailAddress, type SignInAttempt, useAttempt } from './attempt';
 import { codeLength, useCodeEntry } from './code-entry';
 import type { FormServer } from './completion';
 import { useEmailDraft, useKeptDraft } from './draft';
@@ -59,12 +59,6 @@ export const pagesOf = {
 
 const formOn = ({ server, url }: PageServer): FormServer => ({ on: server, url });
 
-/** The attempt both pages of a server share. A replacement's key is its own, so the same address staged again starts anew. */
-const usePageAttempt = (on: PageServer) => {
-  const key = on.server === 'active' ? `active ${on.url}` : `staged ${on.server.environment.key}`;
-  return useAttempt(formOn(on), attemptOn(key));
-};
-
 const usePathTitle = (url: string) => {
   const navigation = useNavigation();
   useLayoutEffect(() => navigation.setOptions({ title: pathTitle(url) }), [navigation, url]);
@@ -101,7 +95,7 @@ export const EmailPage = ({
 }) => {
   const navigation = useNavigation();
   const focused = useIsFocused();
-  const attempt = usePageAttempt(on);
+  const attempt = useAttempt(formOn(on));
   const [method, setMethod] = useState<'email' | 'token'>('email');
   const [typed, setTyped] = useState('');
   usePathTitle(on.url);
@@ -167,7 +161,7 @@ export const EmailPage = ({
  * With no email to enter a code for, as from a link, the email page takes its place.
  */
 export const CodePage = ({ on }: { readonly on: PageServer }) => {
-  const attempt = usePageAttempt(on);
+  const attempt = useAttempt(formOn(on));
   const kept = useKeptDraft(on.server);
   usePathTitle(on.url);
   useArrival(attempt);

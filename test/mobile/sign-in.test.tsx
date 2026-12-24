@@ -1491,6 +1491,171 @@ describe('a sign-in that ends after the person left it', () => {
   });
 });
 
+describe('a sign-in page left while its request runs, and opened again', () => {
+  const emailedCode = {
+    method: 'an emailed code',
+    request: 'POST /auth/verify-code',
+    sent: () => sentTo('POST', '/auth/verify-code'),
+    refused: () => json(400, { error: 'invalid code' }),
+    field: 'Code from the email',
+    another: '654321',
+    accepted: session,
+    running: 'Checking the code…',
+    enter: async () => {
+      await type('Email', testAccount.email);
+      await press('I already have a code');
+      await type('Code from the email', '123456');
+    },
+    leave: async () => {
+      await goBack();
+      await goBack();
+    },
+    comeBack: async () => {
+      await act(async () => navigation.navigate('SignIn'));
+      await press('I already have a code');
+    },
+  };
+  const pastedToken = {
+    method: 'a pasted token',
+    request: 'GET /api/me',
+    sent: () => sentTo('GET', '/api/me'),
+    refused: () => json(401, { error: 'invalid token' }),
+    field: 'Personal access token',
+    another: 'mul_second0123',
+    accepted: testAccount,
+    running: 'Checking the token…',
+    enter: async () => {
+      await choose('Access token');
+      await type('Personal access token', 'mul_pasted0123');
+    },
+    leave: goBack,
+    comeBack: async () => {
+      await act(async () => navigation.navigate('SignIn'));
+      await choose('Access token');
+    },
+  };
+
+  /** Sends what `method` enters, with the reply held, then leaves for setup and comes back. */
+  const leaveAndReturn = async (method: typeof emailedCode | typeof pastedToken) => {
+    const checking = held();
+    stub.answers.set(method.request, checking.answer);
+    await remembered();
+    await open('/');
+    await act(async () => navigation.navigate('SignIn'));
+    await method.enter();
+    await press('Sign in');
+    await method.leave();
+    expect(routeNames()).not.toContain('SignIn');
+    // Longer than a closed page's state is kept.
+    await pause(1_000);
+    await method.comeBack();
+    return checking;
+  };
+
+  test.each([emailedCode, pastedToken])(
+    'shows it running, sends no second one and signs in, with $method',
+    async (method) => {
+      //* Given
+      const checking = await leaveAndReturn(method);
+
+      //* When
+      await press(method.running);
+
+      //* Then
+      expect(method.sent()).toHaveLength(1);
+      await checking.give(json(200, method.accepted));
+      expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+      expect(routeNames()).toEqual(['Workspace']);
+    },
+  );
+
+  test.each([emailedCode, pastedToken])(
+    'takes another try once it is refused, with $method',
+    async (method) => {
+      //* Given
+      const checking = await leaveAndReturn(method);
+      await screen.findByRole('button', { name: method.running });
+
+      //* When
+      await checking.give(method.refused());
+      stub.answers.set(method.request, () => json(200, method.accepted));
+      await type(method.field, method.another);
+      await press('Sign in');
+
+      //* Then
+      expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+      expect(method.sent()).toHaveLength(2);
+    },
+  );
+
+  test('says that a sign-out ended, after a sign-in whose reply came with its pages closed', async () => {
+    //* Given
+    const checking = held();
+    stub.answers.set(emailedCode.request, checking.answer);
+    await remembered();
+    await open('/');
+    await act(async () => navigation.navigate('SignIn'));
+    await emailedCode.enter();
+    await press('Sign in');
+    await emailedCode.leave();
+    await checking.give(json(200, session));
+    await pause(1_000);
+    await act(async () => navigation.navigate('Workspace'));
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+
+    //* When
+    confirmSignOut();
+    await press('Sign out');
+    await pause(30_000);
+
+    //* Then
+    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+    expect(screen.getByText('You are signed out.')).toBeOnTheScreen();
+  });
+
+  test('holds back a code while the token check runs', async () => {
+    //* Given
+    const checking = await leaveAndReturn(pastedToken);
+    await choose('Emailed code');
+
+    //* When
+    await typeAndGo(await screen.findByLabelText('Email'), testAccount.email);
+
+    //* Then
+    expect(sentTo('POST', '/auth/send-code')).toEqual([]);
+    await checking.give(json(200, testAccount));
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+  });
+
+  test('sends no second one from the prompt over a screen, which closes once signed in', async () => {
+    //* Given
+    const checking = held();
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    stub.answers.set('GET /api/me', checking.answer);
+    await open('/');
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    await goBack();
+    await act(async () => navigation.navigate('Account'));
+    await pause(1_000);
+    await press('Sign in again');
+    await press('Use a personal access token instead');
+
+    //* When
+    await press('Checking the token…');
+
+    //* Then
+    expect(sentTo('GET', '/api/me')).toHaveLength(1);
+    stub.answers.set('GET /api/workspaces', () => json(200, []));
+    await checking.give(json(200, testAccount));
+    await pause(1_000);
+    expect(navigation.getCurrentRoute()?.name).toBe('Account');
+    expect([...secureStore.values()]).toContain('mul_pasted0123');
+  });
+});
+
 describe('a refused credential', () => {
   test('offers sign-in once and returns to the same screen, which loads again', async () => {
     await signedIn();
