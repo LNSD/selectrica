@@ -2,14 +2,14 @@ import { useAtomSet } from '@effect/atom-react';
 import { StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import type { WorkspaceId } from '../../client/workspaces';
-import { DatedLine } from '../../design/dated-line';
 import { Message } from '../../design/message';
 import { SelectableRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { type Copy, type Listed, sharedNames } from '../../services/workspace';
-import { refreshingText, unreadableItemText } from '../request-state/messages';
+import { unreadableItemText } from '../request-state/messages';
 import { FailureNotice } from '../request-state/request-view';
+import { SavedDate } from '../request-state/saved-data';
 import { WorkspaceAvatar } from './avatar';
 import {
   loadedText,
@@ -21,22 +21,18 @@ import {
 } from './messages';
 import { dismissLost } from './view';
 
-/** When a list that is not current loaded. It has nothing to press: the list catches up by itself. */
+/** When the list loaded, while it may be out of date. It has nothing to press: the list catches up by itself. */
 export const DatedRow = ({
+  stale,
   copy,
   now,
   refreshing,
 }: {
+  readonly stale: boolean;
   readonly copy: Copy;
   readonly now: number;
   readonly refreshing: boolean;
-}) => (
-  <DatedLine
-    loadTime={loadedText(copy.loadedAt, now)}
-    refreshing={refreshing}
-    taskText={refreshingText}
-  />
-);
+}) => <SavedDate stale={stale} loadTime={loadedText(copy.loadedAt, now)} refreshing={refreshing} />;
 
 /**
  * The listed workspaces, one of them selected; a tap only moves the selection. The workspace on screen says so in

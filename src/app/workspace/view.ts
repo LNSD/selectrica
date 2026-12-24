@@ -76,7 +76,7 @@ const useLasting = (waiting: boolean, key: string | undefined) => {
 
 /**
  * Whether the shown list is a saved one rather than the current one, which its date then says, as for the agents: a
- * failed load, or a sign-in that can load nothing, say so at once; a gap or a load still running only once it lasted.
+ * failed load or a sign-in that can load nothing says so at once; a gap or a load still running only once it lasted.
  */
 export const useSavedList = (view: Extract<WorkspaceView, { status: 'ready' }> | undefined) => {
   const lasting = useLasting(

@@ -1,4 +1,5 @@
 /** @module-tag integration */
+import { CommonActions } from '@react-navigation/native';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { DateTime, Duration, Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -11,6 +12,7 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
+import ServerCheck from './fixtures/server-check';
 import { pullToRefresh } from './helpers';
 import { navigation, renderApp } from './render-app';
 
@@ -50,7 +52,9 @@ const inTurn = (...answers: ReadonlyArray<Answer>): Answer => {
   };
 };
 
-const openServerCheck = () => renderApp({ initialUrl: '/dev/server', client: stubClient });
+const path = 'fixtures/server-check';
+const openServerCheck = () =>
+  renderApp({ initialUrl: path, routes: { [path]: ServerCheck }, client: stubClient });
 
 // Runs the client's repeats and delays to their end: the whole wait limit passes on the fake clock.
 const settle = () =>
@@ -448,8 +452,8 @@ describe('leaving the screen while its read runs', () => {
           stopped = true;
         });
       });
-    await renderApp({ initialUrl: '/', client: stubClient });
-    await act(() => navigation.navigate('ServerCheck'));
+    await renderApp({ initialUrl: '/', routes: { [path]: ServerCheck }, client: stubClient });
+    await act(() => navigation.dispatch(CommonActions.navigate(path)));
     await screen.findByText('Loading…');
 
     //* When

@@ -24,12 +24,6 @@ export default function About() {
         by Index Labs.
       </Text>
       <Link label="Multica on GitHub" onPress={() => void Linking.openURL(multicaUrl)} />
-      {__DEV__ ? (
-        <NavigationRow
-          title="Server check (development)"
-          onPress={() => navigation.navigate('ServerCheck')}
-        />
-      ) : null}
       {catalogueIncluded() ? (
         <NavigationRow
           title="Design system catalogue (test builds)"

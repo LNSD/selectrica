@@ -1,4 +1,13 @@
-import { Clock, DateTime, Duration, Effect, type Exit, Option, Ref } from 'effect';
+import {
+  Clock,
+  DateTime,
+  Duration,
+  Effect,
+  type Exit,
+  Option,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 import type { Failure } from './failure';
 import type { LiveEndReason } from './live-end';
 import type { LogoProblem } from './logo';
@@ -105,6 +114,28 @@ export type Entry =
   /** The agent pictures one agent list loaded (adr-020 decision 13). */
   | ({ readonly _tag: 'PicturesLoaded' } & ImagesLoaded);
 
+/** How a request to this server ended, and when; one the app stopped says nothing of the server, so it is not one. */
+export interface Outcome {
+  readonly at: DateTime.Utc;
+  readonly end: Exclude<RequestEnd, 'stopped'>;
+}
+
+/** The end of a request that did not succeed. */
+export interface FailedOutcome {
+  readonly at: DateTime.Utc;
+  readonly end: Failure['kind'];
+}
+
+/** What the requests so far say of the server: how the last one ended, and when one last succeeded. */
+export interface Reached {
+  /** How many have ended, so a reader can tell an older report from a newer one whatever the phone's clock does. */
+  readonly ended: number;
+  readonly last: Option.Option<Outcome>;
+  readonly lastSuccess: Option.Option<DateTime.Utc>;
+  /** The last one that did not succeed, kept after a later one does. */
+  readonly lastFailure: Option.Option<FailedOutcome>;
+}
+
 /** How many entries the record keeps. */
 export const activityLimit = 50;
 
@@ -118,23 +149,43 @@ export interface Activity {
   readonly entries: Effect.Effect<ReadonlyArray<Entry>>;
   /** When a request to this server last succeeded, kept after its entry has left the list. */
   readonly lastSuccess: Effect.Effect<Option.Option<DateTime.Utc>>;
+  /** What the requests to this server say of it: now, then each time one ends, counted or with its own entry. */
+  readonly reached: Stream.Stream<Reached>;
   readonly add: (entry: Entry) => Effect.Effect<void>;
   /** Counts a failed redial on the last live connection that ended, which adds no entry. */
   readonly countRedial: Effect.Effect<void>;
   /** Counts a request that asked why on that same entry. It can still be the last success. */
   readonly countCheck: (request: Entry) => Effect.Effect<void>;
+  /**
+   * Counts what a check of this server found, as a request's end counts. The check adds its own entry, which alone says
+   * nothing of this server, since setup checks another address.
+   */
+  readonly countFinding: (end: Outcome['end']) => Effect.Effect<void>;
 }
 
 interface Kept {
   readonly entries: ReadonlyArray<Entry>;
-  readonly lastSuccess: Option.Option<DateTime.Utc>;
+  readonly reached: Reached;
 }
 
-/** When a request to this server last succeeded, now that `entry` ended. */
-const successAfter = ({ lastSuccess }: Kept, entry: Entry) =>
-  entry._tag === 'Request' && entry.end === 'succeeded' && !setupRequests.has(entry.name)
-    ? Option.some(DateTime.addDuration(entry.at, entry.duration))
-    : lastSuccess;
+/** What is known of the server, now that `outcome` came after `reached`. */
+const reachedWith = (reached: Reached, outcome: Outcome): Reached => {
+  const { at, end } = outcome;
+  const next = { ...reached, ended: reached.ended + 1, last: Option.some(outcome) };
+  return end === 'succeeded'
+    ? { ...next, lastSuccess: Option.some(at) }
+    : { ...next, lastFailure: Option.some({ at, end }) };
+};
+
+/** What the requests say of the server, now that `entry` ended. */
+const reachedAfter = ({ reached }: Kept, entry: Entry): Reached => {
+  if (entry._tag !== 'Request' || entry.end === 'stopped' || setupRequests.has(entry.name))
+    return reached;
+  return reachedWith(reached, {
+    at: DateTime.addDuration(entry.at, entry.duration),
+    end: entry.end,
+  });
+};
 
 /** Adds one to a count of the newest live connection's end; nothing when it has left the list. */
 const counted = (entries: ReadonlyArray<Entry>, count: 'redials' | 'checks') => {
@@ -147,24 +198,44 @@ const counted = (entries: ReadonlyArray<Entry>, count: 'redials' | 'checks') => 
 };
 
 export const makeActivity: Effect.Effect<Activity> = Effect.map(
-  Ref.make<Kept>({ entries: [], lastSuccess: Option.none() }),
+  SubscriptionRef.make<Kept>({
+    entries: [],
+    reached: {
+      ended: 0,
+      last: Option.none(),
+      lastSuccess: Option.none(),
+      lastFailure: Option.none(),
+    },
+  }),
   (ref) => ({
-    entries: Effect.map(Ref.get(ref), ({ entries }) => entries),
-    lastSuccess: Effect.map(Ref.get(ref), ({ lastSuccess }) => lastSuccess),
+    entries: Effect.map(SubscriptionRef.get(ref), ({ entries }) => entries),
+    lastSuccess: Effect.map(SubscriptionRef.get(ref), ({ reached }) => reached.lastSuccess),
+    reached: SubscriptionRef.changes(ref).pipe(
+      Stream.map(({ reached }) => reached),
+      // An entry that is no request leaves the same value, which tells nothing new.
+      Stream.changesWith((a, b) => a === b),
+    ),
     add: (entry) =>
-      Ref.update(ref, (kept) => ({
+      SubscriptionRef.update(ref, (kept) => ({
         entries: [entry, ...kept.entries].slice(0, activityLimit),
-        lastSuccess: successAfter(kept, entry),
+        reached: reachedAfter(kept, entry),
       })),
-    countRedial: Ref.update(ref, (kept) => ({
+    countRedial: SubscriptionRef.update(ref, (kept) => ({
       ...kept,
       entries: counted(kept.entries, 'redials'),
     })),
     countCheck: (request) =>
-      Ref.update(ref, (kept) => ({
+      SubscriptionRef.update(ref, (kept) => ({
         entries: counted(kept.entries, 'checks'),
-        lastSuccess: successAfter(kept, request),
+        reached: reachedAfter(kept, request),
       })),
+    countFinding: (end) =>
+      Effect.flatMap(DateTime.now, (at) =>
+        SubscriptionRef.update(ref, (kept) => ({
+          ...kept,
+          reached: reachedWith(kept.reached, { at, end }),
+        })),
+      ),
   }),
 );
 

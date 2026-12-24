@@ -10,6 +10,8 @@ import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { NothingSaved } from '../connection/nothing-saved';
+import { leftToTell, useToldProblem } from '../connection/view';
 import { useRetryOnSignIn } from '../session';
 
 import {
@@ -111,9 +113,32 @@ export const Action = ({
 );
 
 /**
+ * A screen's own control to load its content again, for a screen that has no failure to show it with. While a problem of
+ * the connection is told over the screen it shows nothing, as what tells it alone tries again.
+ */
+export const ScreenRetry = ({
+  kind = 'secondary',
+  label = tryAgainLabel,
+  onPress,
+  busy,
+  taskText,
+}: {
+  readonly kind?: 'primary' | 'secondary';
+  readonly label?: string;
+  readonly onPress: () => void;
+  readonly busy: boolean;
+  readonly taskText?: string;
+}) =>
+  useToldProblem() === undefined ? (
+    <Button kind={kind} label={label} onPress={onPress} busy={busy} taskText={taskText} />
+  ) : null;
+
+/**
  * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given
  * `staleTitle`, it is a failed refresh over content still shown: a warning under that title, the failure its body.
- * Given `retryingText`, the request runs again and its try again is busy with those words.
+ * Given `retryingText`, the request runs again and its try again is busy with those words. While a problem of the
+ * connection is told over the screen, a failure of it is neither told again nor tried again here. Any other failure keeps
+ * its message and its next step.
  */
 export const FailureNotice = ({
   failure,
@@ -128,6 +153,8 @@ export const FailureNotice = ({
   readonly staleTitle?: string;
   readonly retryingText?: string | undefined;
 }) => {
+  const problem = useToldProblem();
+  if (Option.isNone(leftToTell(Option.some(failure), problem))) return null;
   const { what, next } = failureMessage(failure);
   return (
     <Message
@@ -148,7 +175,8 @@ export const FailureNotice = ({
 /**
  * What stands in place of content that never loaded: loading, how the last load failed, or that none ran yet. A load
  * tried again keeps the notice, with its try again busy, so nothing moves under a second tap. A notice without that
- * button has nothing to show the load with, so loading replaces it.
+ * button has nothing to show the load with, so loading replaces it. While a problem of the connection is told
+ * over the screen, this says only that nothing is saved for it, whatever loads.
  */
 export const NotLoaded = ({
   failure,
@@ -165,12 +193,14 @@ export const NotLoaded = ({
   readonly notLoadedText: string;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
-}) =>
-  loading && !Option.exists(failure, canTryAgain) ? (
-    <Waiting mode="area" text={loadingText} />
-  ) : Option.isNone(failure) ? (
-    <Text color="textSecondary">{notLoadedText}</Text>
-  ) : (
+}) => {
+  const problem = useToldProblem();
+  if (problem !== undefined && Option.isNone(leftToTell(failure, problem)))
+    return <NothingSaved problem={problem} />;
+  if (loading && !Option.exists(failure, canTryAgain))
+    return <Waiting mode="area" text={loadingText} />;
+  if (Option.isNone(failure)) return <Text color="textSecondary">{notLoadedText}</Text>;
+  return (
     <FailureNotice
       failure={failure.value}
       onTryAgain={onTryAgain}
@@ -178,6 +208,7 @@ export const NotLoaded = ({
       retryingText={loading ? loadingText : undefined}
     />
   );
+};
 
 /**
  * Shows a read's `AsyncResult`: loading, then its content or empty state, a failure in place of loading, a

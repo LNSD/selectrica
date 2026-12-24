@@ -1,16 +1,28 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { Effect, Option } from 'effect';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { type Capabilities, capabilityNames, readCapabilities } from '../../client/capabilities';
-import { Server } from '../../client/server';
-import { space } from '../../design/space';
-import { Text } from '../../design/text';
-import { appRuntime } from '../../runtime/runtime';
-import { capabilityLabels, supportedText, tooOldText } from '../request-state/messages';
-import { isRefreshing, RequestView, useRefreshGate } from '../request-state/request-view';
+import {
+  capabilityLabels,
+  supportedText,
+  tooOldText,
+} from '../../../src/app/request-state/messages';
+import {
+  isRefreshing,
+  RequestView,
+  useRefreshGate,
+} from '../../../src/app/request-state/request-view';
+import {
+  type Capabilities,
+  capabilityNames,
+  readCapabilities,
+} from '../../../src/client/capabilities';
+import { Server } from '../../../src/client/server';
+import { space } from '../../../src/design/space';
+import { Text } from '../../../src/design/text';
+import { appRuntime } from '../../../src/runtime/runtime';
 
-// Development-only proof that a screen runs a client call and shows its states (adr-004 decisions 24 and 26).
-// Remove it when the first feature screen replaces it.
+// A route used only by the screen tests: a screen that runs a client call and shows its states (adr-004 decisions 24
+// and 26), so every kind of failure is checked as `RequestView` tells it.
 
 const serverCheck = appRuntime.atom(
   Effect.gen(function* () {
@@ -50,7 +62,7 @@ const ServerCheck = () => {
         <RefreshControl refreshing={isRefreshing(result)} onRefresh={gate.refreshUnlessWaiting} />
       }
     >
-      {/* Until the sign-in feature lands, signing in again reads the server again. */}
+      {/* Signing in again only reads the server again. */}
       <RequestView result={result} gate={gate} onSignInAgain={refresh}>
         {(content) => <Content {...content} />}
       </RequestView>

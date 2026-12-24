@@ -21,7 +21,7 @@ import type { Failure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
-import { DeviceSignals, returnsAfter } from '../client/signals';
+import { DeviceSignals, networkReturns, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
@@ -244,9 +244,10 @@ export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt:
  * The agents of the chosen workspace (prd-007, "Choose a workspace and read its agents" and "Refresh and recover";
  * adr-014 decisions 14 and 15). A workspace's copy shows at once, before anything is sent, and never another's. The
  * list loads when a workspace is chosen with a sign-in that can send requests, once a switch has settled, on a return
- * after the away limit, after a live event about agents or their machines or a new connection, and again after a failure
- * while live updates run. A live event never edits the list, since it carries the agent as the server stores it and not
- * as this person may see it. A reply for a workspace no longer shown changes nothing, not even its stored copy.
+ * after the away limit, once the phone has a network again, after a live event about agents or their machines or a new
+ * connection, and again after a failure while live updates run. A live event never edits the list, since it carries the
+ * agent as the server stores it and not as this person may see it. A reply for a workspace no longer shown changes
+ * nothing, not even its stored copy.
  */
 export const layer = Layer.effect(
   AgentList,
@@ -533,6 +534,9 @@ export const layer = Layer.effect(
         Stream.merge(
           live.events(...reloadKinds),
           Stream.tap(live.resumed, () => pictures.endWaits),
+        ).pipe(
+          // Live updates may be stopped, so a network that is back asks too.
+          Stream.merge(networkReturns(signals.networkChanges)),
         ),
         () => askForShown,
       ),

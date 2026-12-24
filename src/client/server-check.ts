@@ -32,6 +32,11 @@ import { Server } from './server';
 export const stepIds = ['reach', 'secure', 'identify'] as const;
 export type StepId = (typeof stepIds)[number];
 
+/** Where a check stands. The last step has the final address after redirects, whose security the one before it told. */
+export type Place =
+  | { readonly step: Exclude<StepId, 'identify'> }
+  | { readonly step: 'identify'; readonly root: ApiRoot };
+
 /** Why a check failed, by the step that failed. */
 export type Problem =
   | { readonly step: 'reach'; readonly reason: 'timed-out' }
@@ -50,9 +55,19 @@ export type Problem =
         | 'too-many-redirects'
         | 'timed-out';
     }
-  | { readonly step: 'identify'; readonly reason: 'not-multica' | 'not-ready' | 'timed-out' }
+  | {
+      readonly step: 'identify';
+      readonly root: ApiRoot;
+      readonly reason: 'not-multica' | 'not-ready' | 'timed-out';
+    }
   /** A defect of the app ended the check at this step, so it says nothing about the server. */
-  | { readonly step: StepId; readonly reason: 'app-error' };
+  | (Place & { readonly reason: 'app-error' });
+
+/** The problem of a check that was stopped where it stood. */
+export const stoppedAt = (place: Place, reason: 'timed-out' | 'app-error'): Problem =>
+  place.step === 'identify'
+    ? { step: place.step, root: place.root, reason }
+    : { step: place.step, reason };
 
 /** A server that passed: the final address after redirects and the version it reports. */
 export interface Checked {
@@ -62,7 +77,7 @@ export interface Checked {
 
 /** What a running check has reached: the step under way, then the server checked or the step that failed. */
 export type Progress =
-  | { readonly _tag: 'At'; readonly step: StepId }
+  | ({ readonly _tag: 'At' } & Place)
   | { readonly _tag: 'Passed'; readonly checked: Checked }
   | { readonly _tag: 'Failed'; readonly problem: Problem };
 
@@ -188,10 +203,13 @@ const decodeReadiness = Schema.decodeUnknownEffect(ReadinessReply);
  * `/readyz` are not used, since they are the readiness handler and many other servers answer them with `ok`.
  */
 const identify = (
+  root: ApiRoot,
   response: HttpClientResponse.HttpClientResponse,
 ): Effect.Effect<Option.Option<string>, SetupFailed> =>
   Effect.gen(function* () {
-    const notMultica = new SetupFailed({ problem: { step: 'identify', reason: 'not-multica' } });
+    const notMultica = new SetupFailed({
+      problem: { step: 'identify', root, reason: 'not-multica' },
+    });
     if (response.status !== 200) return yield* notMultica;
     const config = yield* Effect.flatMap(response.json, decodeConfig).pipe(
       Effect.tapError(recordRejection),
@@ -231,28 +249,33 @@ export const readReadiness = (
  * and readiness, all within `setupLimit` (adr-004 decision 1). It sends no credential. Each step is emitted as it
  * starts, then the outcome, and the record gets one entry for it. Interrupting the stream, as an edit or a cancel
  * does, stops the request in flight.
+ *
+ * `spare` is time of the limit that the wait for readiness leaves unused, for a caller with a request still to send: a
+ * server that never answers it would otherwise take all of it.
  */
-export const check = (root: ApiRoot): Stream.Stream<Progress, never, NoRedirectClient | Server> =>
+export const check = (
+  root: ApiRoot,
+  { spare = Duration.zero }: { readonly spare?: Duration.Duration } = {},
+): Stream.Stream<Progress, never, NoRedirectClient | Server> =>
   Stream.callback<Progress, never, NoRedirectClient | Server>((queue) =>
     Effect.gen(function* () {
-      const step = yield* Ref.make<StepId>('reach');
-      const enter = (next: StepId) =>
-        Effect.andThen(Ref.set(step, next), Queue.offer(queue, { _tag: 'At', step: next }));
+      const place = yield* Ref.make<Place>({ step: 'reach' });
+      const enter = (next: Place) =>
+        Effect.andThen(Ref.set(place, next), Queue.offer(queue, { _tag: 'At', ...next }));
       const started = yield* Clock.monotonicTimeNanos;
 
       const identified = Effect.gen(function* () {
-        yield* enter('reach');
-        const { root: final, response } = yield* follow(root, enter('secure'));
-        yield* enter('identify');
-        return { root: final, version: yield* identify(response) };
+        yield* enter({ step: 'reach' });
+        const { root: final, response } = yield* follow(root, enter({ step: 'secure' }));
+        yield* enter({ step: 'identify', root: final });
+        return { root: final, version: yield* identify(final, response) };
       }).pipe(
         Effect.timeoutOrElse({
           duration: setupLimit,
           orElse: () =>
-            Effect.flatMap(Ref.get(step), (at) => {
-              const problem: Problem = { step: at, reason: 'timed-out' };
-              return Effect.fail(new SetupFailed({ problem }));
-            }),
+            Effect.flatMap(Ref.get(place), (at) =>
+              Effect.fail(new SetupFailed({ problem: stoppedAt(at, 'timed-out') })),
+            ),
         }),
       );
 
@@ -260,13 +283,18 @@ export const check = (root: ApiRoot): Stream.Stream<Progress, never, NoRedirectC
         const checked = yield* identified;
         // Readiness has only what is left of the limit and its own timeout, outside the one above: at the deadline the
         // check passes, since only an explicit answer fails it.
-        const left = Duration.subtract(setupLimit, yield* elapsedSince(started));
+        const left = Duration.subtract(
+          Duration.subtract(setupLimit, spare),
+          yield* elapsedSince(started),
+        );
         const readiness = yield* Effect.timeoutOption(
           readReadiness(checked.root),
           Duration.max(left, Duration.zero),
         );
         if (Option.contains(readiness, 'not-ready'))
-          return yield* new SetupFailed({ problem: { step: 'identify', reason: 'not-ready' } });
+          return yield* new SetupFailed({
+            problem: { step: 'identify', root: checked.root, reason: 'not-ready' },
+          });
         const passed: Progress = { _tag: 'Passed', checked };
         return passed;
       }).pipe(
@@ -291,7 +319,7 @@ export const check = (root: ApiRoot): Stream.Stream<Progress, never, NoRedirectC
             yield* activity.add({
               _tag: 'ServerCheck',
               ...times,
-              step: Option.isSome(problem) ? problem.value.step : yield* Ref.get(step),
+              step: Option.isSome(problem) ? problem.value.step : (yield* Ref.get(place)).step,
               end: Option.match(problem, {
                 onNone: endWithoutProblem,
                 onSome: ({ reason }) => reason,

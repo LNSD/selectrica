@@ -6,7 +6,7 @@ import { linking, NavigationRoot, rootStack } from '../../src/app/navigator';
 import { ClientServicesContext } from '../../src/runtime/provider';
 
 interface RenderAppOptions {
-  /** The path the app opens at, as a `selectrica://` link would give it: `/dev/server`. Home when absent. A
+  /** The path the app opens at, as a `selectrica://` link would give it: `/dev/catalogue`. Home when absent. A
    * promise holds the navigation back until it resolves, as Android does while it reads the link. */
   readonly initialUrl?: string | Promise<string>;
   /** Extra screens used only by tests, keyed by their path: `fixtures/inbox`. */

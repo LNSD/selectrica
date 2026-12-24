@@ -104,8 +104,13 @@ const restart = async () => {
   await start();
 };
 const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
-/** Lets the list and every picture, with each repeat of a failed load, end. */
-const settle = () => pass(10_000);
+/**
+ * Lets the list and every picture, with each repeat of a failed load, end. In steps: the phone's stores answer in real
+ * time, and one long step can end before they have.
+ */
+const settle = async () => {
+  for (let second = 0; second < 10; second += 1) await pass(1_000);
+};
 const reload = async () => {
   await act(() => stub.sockets.at(-1)?.receive({ type: 'agent:status' }));
   await pass(1_500);

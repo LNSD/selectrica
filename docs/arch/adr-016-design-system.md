@@ -84,7 +84,11 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    hidden. A step line says where the person is in a flow of a few pages: the steps by name and the count, on one
    line of small text under the app bar. The active step is bold, a finished one has a tick before it, and one to
    come has neither. It is an indicator, not navigation: nothing in it can be tapped. A flow's first question, asked
-   before the steps are known, has no step line.
+   before the steps are known, has no step line. A status card says one verdict in a symbol and words, with why and the
+   one next step under it. Its leading edge and symbol take the state's colour, its text never does, and a screen
+   reader reads the verdict as one element. A stepper says of each step in order whether it ran and what it found, with
+   a solid line to a step that ran and a dotted one to a step that did not. A fact tile holds one fact. Tiles stand side
+   by side while each has room for its words, and one under another where it has not.
 
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.

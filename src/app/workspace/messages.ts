@@ -1,22 +1,11 @@
+import { dayAndTime } from '../when';
+
 // Every text of workspace selection, in one place so a later change can revise the wording at once.
 
-const time = (at: Date) => at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-
-const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() &&
-  a.getMonth() === b.getMonth() &&
-  a.getDate() === b.getDate();
-
 /** When something loaded, after its label: "09:10", "yesterday, 18:02" or "14 Dec, 18:02". */
-export const loadedWhen = (loadedAt: number, now: number) => {
-  const at = new Date(loadedAt);
-  const today = new Date(now);
-  const yesterday = new Date(now);
-  yesterday.setDate(today.getDate() - 1);
-  if (sameDay(at, today)) return time(at);
-  if (sameDay(at, yesterday)) return `yesterday, ${time(at)}`;
-  const day = at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  return `${day}, ${time(at)}`;
+const loadedWhen = (loadedAt: number, now: number) => {
+  const { day, time } = dayAndTime(loadedAt, now);
+  return day === 'today' ? time : `${day}, ${time}`;
 };
 
 /** When the shown list loaded: "Updated 09:10", "Updated yesterday, 18:02" or "Updated 14 Dec, 18:02". */

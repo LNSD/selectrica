@@ -30,12 +30,22 @@ export interface NetworkState {
 export class DeviceSignals extends Context.Service<
   DeviceSignals,
   {
-    /** The network state, each time it changes. */
+    /** The network state as the phone first reports it, then each time it changes. */
     readonly networkChanges: Stream.Stream<NetworkState>;
     /** Every change of the app's state. */
     readonly appPhases: Stream.Stream<AppPhase>;
   }
 >()('client/DeviceSignals') {}
+
+/** One element each time the phone has a network again after reporting that it has none. */
+export const networkReturns = (changes: Stream.Stream<NetworkState>): Stream.Stream<void> =>
+  changes.pipe(
+    Stream.mapAccum(
+      () => false,
+      (gone, { type }): readonly [boolean, ReadonlyArray<void>] =>
+        type === 'none' ? [true, []] : [false, gone ? [undefined] : []],
+    ),
+  );
 
 /** A move of the app between the background and the foreground (decision 23). */
 export type AppMove = 'background' | 'return';

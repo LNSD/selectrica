@@ -8,6 +8,8 @@ import { describe, expect, test } from 'vitest';
 const exempt: { readonly [file: string]: string } = {
   control: 'the primitive under every control; each control that uses it is shown',
   theme: 'the provider every component reads its colours from; it draws nothing itself',
+  panel:
+    'the surface under the status card, the steps, the person and the fact tiles, which are shown',
   icon: 'drawn only inside the buttons, rows and statuses that are shown',
 };
 

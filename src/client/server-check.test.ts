@@ -42,7 +42,7 @@ describe('the setup check', () => {
       expect(progress).toEqual([
         { _tag: 'At', step: 'reach' },
         { _tag: 'At', step: 'secure' },
-        { _tag: 'At', step: 'identify' },
+        { _tag: 'At', step: 'identify', root },
         { _tag: 'Passed', checked: { root, version: Option.none() } },
       ]);
     }),
@@ -68,7 +68,7 @@ describe('the setup check', () => {
       //* Then
       expect(progress.at(-1)).toEqual({
         _tag: 'Failed',
-        problem: { step: 'identify', reason: 'not-multica' },
+        problem: { step: 'identify', root, reason: 'not-multica' },
       });
     }),
   );
