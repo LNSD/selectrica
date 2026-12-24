@@ -1,6 +1,7 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
+import { Profiler, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
@@ -15,10 +16,22 @@ const acme = named('acme', 'Acme');
 const beta = named('beta', 'Beta');
 const gamma = named('gamma', 'Gamma');
 
+/** The one idle agent of a workspace. */
+const idle = (id: string) => ({
+  id,
+  workspace_id: id,
+  name: `${id} agent`,
+  status: 'idle',
+  runtime_bound: true,
+});
+const working = (name: string) => ({ ...idle('beta'), id: name, name, status: 'working' });
+
 const stub = {
   offline: false,
   listFails: false,
   list: [acme] as ReadonlyArray<unknown>,
+  /** The agents of each workspace, in place of its one idle agent. */
+  agents: {} as Readonly<Record<string, ReadonlyArray<unknown>>>,
   asked: [] as Array<string>,
 };
 const stubClient = appClientLayer((request) => {
@@ -27,12 +40,10 @@ const stubClient = appClientLayer((request) => {
     return stub.listFails ? json(500, {}) : json(200, stub.list);
   const id = request.headers['x-workspace-id'] ?? '';
   stub.asked.push(id);
-  return json(200, [
-    { id, workspace_id: id, name: `${id} agent`, status: 'idle', runtime_bound: true },
-  ]);
+  return json(200, stub.agents[id] ?? [idle(id)]);
 });
 
-const start = () => renderApp({ client: stubClient });
+const start = () => renderApp({ initialUrl: '/workspace', client: stubClient });
 const restart = async () => {
   await cleanup();
   await start();
@@ -55,6 +66,9 @@ const openPicker = async () => {
 const barWidth = 200;
 
 type Point = readonly [x: number, y: number];
+
+/** How a finger's events reach the app: within `act`, unless a test looks at each state drawn on the way. */
+const hand: { does: (move: () => void) => PromiseLike<void> } = { does: act };
 
 /**
  * Moves a finger over the bar through `path` in `duration`, then lifts it at `liftedAt`, holds it, or has the system or
@@ -108,7 +122,7 @@ const dragAlong = async (
     };
   };
   area.onStartShouldSetResponderCapture(event(0));
-  await act(() => button.onResponderGrant(event(0)));
+  await hand.does(() => button.onResponderGrant(event(0)));
   let asked = false;
   for (let index = 1; index <= last; index += 1) {
     const moved = event(index);
@@ -116,15 +130,15 @@ const dragAlong = async (
       area.onMoveShouldSetResponderCapture(moved);
       asked = area.onMoveShouldSetResponder(moved);
       if (asked) {
-        await act(() => button.onResponderTerminate(moved));
-        await act(() => area.onResponderGrant(moved));
+        await hand.does(() => button.onResponderTerminate(moved));
+        await hand.does(() => area.onResponderGrant(moved));
       }
     }
-    await act(() => (asked ? area : button).onResponderMove(moved));
+    await hand.does(() => (asked ? area : button).onResponderMove(moved));
   }
   const holder = asked ? area : button;
-  if (ending === 'lifted') await act(() => holder.onResponderRelease(event(last + 1)));
-  if (ending === 'taken') await act(() => holder.onResponderTerminate(event(last + 1)));
+  if (ending === 'lifted') await hand.does(() => holder.onResponderRelease(event(last + 1)));
+  if (ending === 'taken') await hand.does(() => holder.onResponderTerminate(event(last + 1)));
   return asked;
 };
 /** Drags a finger straight over the bar, slowly, and rests it there before it ends. */
@@ -168,7 +182,13 @@ afterEach(async () => {
 });
 
 beforeEach(async () => {
-  Object.assign(stub, { offline: false, listFails: false, list: [acme, beta, gamma], asked: [] });
+  Object.assign(stub, {
+    offline: false,
+    listFails: false,
+    list: [acme, beta, gamma],
+    agents: {},
+    asked: [],
+  });
   await signedIn();
 });
 
@@ -216,7 +236,7 @@ describe('a swipe on the workspace bar', () => {
     await swipeLeft();
     await settle();
     expect(await bar('Beta')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
   });
 
   test('shows only the new workspace’s saved agents, offline too', async () => {
@@ -287,7 +307,7 @@ describe('a swipe on the workspace bar', () => {
     await onAcme();
     await swipeLeft();
     await settle();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
     expect(await bar('Acme')).toBeOnTheScreen();
   });
 });
@@ -306,7 +326,7 @@ describe('the picker', () => {
     await press('Switch to Beta');
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(await screen.findByTestId(agentOf('beta'))).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
   });
 
   test('closes with nothing changed, whatever was selected', async () => {
@@ -429,4 +449,93 @@ describe('the picker', () => {
     await openPicker();
     expect(screen.queryByText(/^Tip: swipe/)).not.toBeOnTheScreen();
   });
+});
+
+/** What is told of each commit of the app under `Recorded`. */
+const commits = { told: () => {} };
+const Recorded = ({ children }: { readonly children: ReactNode }) => (
+  // Told after the commit, before the next.
+  <Profiler id="app" onRender={() => queueMicrotask(() => commits.told())}>
+    {children}
+  </Profiler>
+);
+
+/**
+ * Runs `change` and lets the app take it in with React drawing every state on the way, as it does on a phone. Under
+ * `act` it draws only the last one.
+ */
+const drawingEachState = async (change: () => unknown) => {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  hand.does = async (move) => move();
+  try {
+    await change();
+    await vi.advanceTimersByTimeAsync(1_000);
+  } finally {
+    hand.does = act;
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+};
+
+describe('the Agents button on Home', () => {
+  // Before the app closes, which commits once more with nothing on screen to read.
+  afterEach(() => {
+    commits.told = () => {};
+  });
+
+  const onAcmeLine = '1 agent · 1 idle';
+
+  /** Home open on Acme, with what each commit since then drew: the workspace named, and the button's line. */
+  const recordingHome = async () => {
+    const drawn: Array<{ readonly named: string; readonly line: string }> = [];
+    const label = (name: RegExp) =>
+      screen.queryByRole('button', { name })?.props.accessibilityLabel ?? '';
+    await renderApp({ client: stubClient, wrapper: Recorded });
+    commits.told = () => {
+      drawn.push({ named: label(/^Workspace: /), line: label(/^Agents/) });
+    };
+    await screen.findByRole('button', { name: `Agents, ${onAcmeLine}` });
+    await settle();
+    return drawn;
+  };
+
+  const switches = {
+    'a switch': async () => {
+      await openPicker();
+      await userEvent.press(row('Beta'));
+      const { onClick } = screen.getByRole('button', { name: 'Switch to Beta' }).props;
+      return () => onClick({ persist: () => {}, stopPropagation: () => {}, nativeEvent: {} });
+    },
+    'a swipe': async () => async () => {
+      await swipeLeft();
+    },
+  };
+
+  test.each(Object.entries(switches))(
+    'after %s never shows the previous workspace’s line, not for one commit',
+    async (_name, prepare) => {
+      stub.agents = { beta: [working('one'), working('two')] };
+      const drawn = await recordingHome();
+      const change = await prepare();
+      // A phone slow to read the next workspace's copy, which leaves the time to show another's.
+      const reading = Promise.withResolvers<void>();
+      vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+        if (key.endsWith('/beta/agents')) await reading.promise;
+        return (await AsyncStorage.multiGet([key]))[0]?.[1] ?? null;
+      });
+      await drawingEachState(change);
+      expect(await bar('Beta')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Agents' })).toBeOnTheScreen();
+      await drawingEachState(() => reading.resolve());
+      await settle();
+
+      expect(
+        await screen.findByRole('button', { name: 'Agents, 2 agents · 2 working' }),
+      ).toBeOnTheScreen();
+      expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Home']);
+      const onBeta = drawn.filter(({ named }) => named.startsWith('Workspace: Beta'));
+      expect(onBeta).not.toHaveLength(0);
+      expect(onBeta.filter(({ line }) => line.includes(onAcmeLine))).toEqual([]);
+    },
+  );
 });

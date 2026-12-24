@@ -12,6 +12,9 @@ import { notSaved } from './messages';
 
 const logo = require('../../../assets/images/logo-rounded.png');
 
+/** Its title in the app bar, also where Home shows it in place. */
+export const welcomeTitle = 'Selectrica';
+
 /**
  * Where a fresh install opens: one question, answered with one tap (prd-007, "Connect and sign in"). Multica Cloud is
  * the server from the tap and opens sign-in unchecked; Self-hosted opens the server step. Nothing is sent from here.

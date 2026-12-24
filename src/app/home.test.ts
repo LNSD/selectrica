@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AccountId } from '../client/account';
 import { EnvironmentKey } from '../services/environment/record';
 import type { SessionView } from '../services/session';
-import { homeOf } from './home';
+import { holdsWelcome, homeOf } from './home';
 
 const environment = EnvironmentKey.make('e0');
 const url = 'https://multica.example.test';
@@ -35,17 +35,25 @@ describe('the home of a session', () => {
     ['with no server', { status: 'none' }, 'Setup'],
     ['signed out before a first connection', signedOut(false, false), 'SignIn'],
     ['signed out after one', signedOut(false, true), 'SignIn'],
-    ['signed out with the account kept', signedOut(true, true), 'Workspace'],
-    [
-      'signed out with the account kept and no connection recorded',
-      signedOut(true, false),
-      'Workspace',
-    ],
+    ['signed out with the account kept', signedOut(true, true), 'Home'],
+    ['signed out with the account kept and no connection recorded', signedOut(true, false), 'Home'],
     ['signing out', { status: 'signing-out', url, stopped: false }, 'SignIn'],
     ['with a sign-out the phone stopped', { status: 'signing-out', url, stopped: true }, 'SignIn'],
-    ['signed in', signedIn(false), 'Workspace'],
-    ['signed in with a sign-in the phone cannot read', signedIn(true), 'Workspace'],
+    ['signed in', signedIn(false), 'Home'],
+    ['signed in with a sign-in the phone cannot read', signedIn(true), 'Home'],
   ])('%s is %3$s', (_name, session, home) => {
     expect(homeOf(session)).toBe(home);
+  });
+});
+
+describe('Welcome in place of the launcher on Home', () => {
+  it.each<[string, SessionView, boolean]>([
+    ['with no server', { status: 'none' }, true],
+    ['signed out before a first connection', signedOut(false, false), true],
+    ['signed out after one', signedOut(false, true), false],
+    ['signing out', { status: 'signing-out', url, stopped: false }, false],
+    ['signed in', signedIn(false), false],
+  ])('%s is %3$s', (_name, session, welcome) => {
+    expect(holdsWelcome(session)).toBe(welcome);
   });
 });

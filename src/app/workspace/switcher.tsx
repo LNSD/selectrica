@@ -36,12 +36,12 @@ import {
   workspaceView,
 } from './view';
 
-/** Closes the switcher onto the screen under it, or onto the workspace when a cold link opened it over nothing. */
+/** Closes the switcher onto the screen under it, or onto Home when a cold link opened it over nothing. */
 const useClose = () => {
   const navigation = useNavigation();
   return () => {
     if (navigation.canGoBack()) navigation.goBack();
-    else navigation.dispatch(StackActions.replace('Workspace'));
+    else navigation.dispatch(StackActions.replace('Home'));
   };
 };
 
@@ -62,11 +62,11 @@ export const CloseButton = () => {
 };
 
 /**
- * The picker, opened over the workspace by its bar (prd-007): the list with its failure, and its date while it is not
+ * The picker, opened from the workspace bar (prd-007): the list with its failure, and its date while it is not
  * current, the workspace on screen marked and selected. A tap selects, and only the button below the list, which names the
  * workspace, switches and closes. Leaving any other way changes nothing. The saved list shows at once, offline too.
- * With no list saved it says that one loads; when none comes, the workspace takes its place, which says why. The
- * session's notice stays on that screen: a refresh here says that the sign-in ended.
+ * With no list saved it says that one loads; when none comes, Home takes its place, which says why. The
+ * session's notice stays on the screen under it: a refresh here says that the sign-in ended.
  */
 export default function SwitchWorkspace() {
   return <SignedIn>{({ now }) => <Picker now={now} />}</SignedIn>;
@@ -111,7 +111,7 @@ const Picker = ({ now }: { readonly now: number }) => {
     return view.refreshing ? (
       <Waiting mode="area" text={loadingWorkspacesText} />
     ) : (
-      <Replace to="Workspace" />
+      <Replace to="Home" />
     );
   const shownNow = Option.getOrUndefined(Option.map(snapshot.chosen, ({ id }) => id));
   const switchable = target !== undefined && target.id !== shownNow;

@@ -1,5 +1,8 @@
 // Every text of the agent list, in one place so a later change can revise the wording at once.
 
+/** The screen's title, and the name of the button that opens it. */
+export const agentsTitle = 'Agents';
+
 export const loadingAgentsText = 'Loading agents…';
 
 /** No copy, nothing loading and no failure: the sign-in cannot send requests yet. */
@@ -11,17 +14,24 @@ export const noAgents = {
   body: 'Agents created in this workspace in Multica will appear here.',
 } as const;
 
+/** A list with entries, none of which this app could read, in one line. */
+export const unreadableAgentsText = 'Agents could not be shown';
+
+/** How many agents show each status word, in the order the summary names them. */
+export type WordCounts = ReadonlyArray<readonly [word: string, count: number]>;
+
 /** How many agents, then how many show each status word that any shows: "5 agents · 2 working · 1 offline". */
-export const summaryText = (
-  total: number,
-  counts: ReadonlyArray<readonly [word: string, count: number]>,
-) =>
+export const summaryText = (total: number, counts: WordCounts) =>
   [
     `${total} ${total === 1 ? 'agent' : 'agents'}`,
     ...counts
       .filter(([, count]) => count > 0)
       .map(([word, count]) => `${count} ${word.toLocaleLowerCase()}`),
   ].join(' · ');
+
+/** The summary up to its first status word, for the button that opens the list: "5 agents · 2 working". */
+export const launcherText = (total: number, counts: WordCounts) =>
+  summaryText(total, counts.filter(([, count]) => count > 0).slice(0, 1));
 
 /** An agent's row as a screen reader says it: name and status, then the description. */
 export const agentRowName = (name: string, status: string, description: string) =>

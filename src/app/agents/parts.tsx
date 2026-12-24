@@ -2,32 +2,20 @@ import { useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
 import { type ComponentRef, useEffect, useRef } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import type { AgentId } from '../../client/agents';
 import type { WorkspaceId } from '../../client/workspaces';
 import { space } from '../../design/space';
-import { type AgentStatus, agentStatus } from '../../design/status';
 import { Text } from '../../design/text';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
+import { wordCounts } from './counts';
 import { loadingAgentsText, noAgents, notLoadedText, summaryText } from './messages';
 import { AgentRow } from './row';
 import { SavedCopyLine } from './saved-copy';
-import { agentsView, refreshAgents } from './view';
-import { agentWord } from './word';
-
-/** The summary line: the count of each status word the rows show, in the design system's order. */
-const summary = (words: ReadonlyArray<AgentStatus>) =>
-  summaryText(
-    words.length,
-    (Object.keys(agentStatus) as Array<AgentStatus>).map(
-      (status) =>
-        [agentStatus[status].word, words.filter((word) => word === status).length] as const,
-    ),
-  );
+import { refreshAgents, useAgentsOf } from './view';
 
 /** The stack this section's screen is in: only a native stack says when its transition has ended. */
 type Navigation = NativeStackNavigationProp<Pick<ReactNavigation.RootParamList, 'Agent'>>;
@@ -82,9 +70,7 @@ export const AgentsSection = ({
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
 }) => {
-  const result = useAtomValue(agentsView);
-  const view = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const ready = view?.status === 'ready' && view.workspace === workspace ? view : undefined;
+  const { ready } = useAgentsOf(workspace);
   const { open, rowRef } = useOpenAgent();
   const lastTry = useAtomValue(refreshAgents);
   if (ready === undefined) return <NothingYet />;
@@ -106,7 +92,7 @@ export const AgentsSection = ({
     onSome: (copy) => (
       <>
         {copy.agents.length === 0 ? null : (
-          <Text variant="subhead">{summary(copy.agents.map(agentWord))}</Text>
+          <Text variant="subhead">{summaryText(copy.agents.length, wordCounts(copy.agents))}</Text>
         )}
         <SavedCopyLine ready={ready} copy={copy} now={now} />
         {copy.agents.length === 0 && copy.unreadable === 0 ? (

@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadingAgentsText, noAgents } from '../../src/app/agents/messages';
+import { agentsTitle, loadingAgentsText, noAgents } from '../../src/app/agents/messages';
 import { tryAgainLabel } from '../../src/app/request-state/messages';
 import {
   changeLabel,
@@ -16,9 +16,8 @@ import {
   haveCodeLabel,
   refusedCode,
   sentTo,
-  signOutLabel,
 } from '../../src/app/sign-in/messages';
-import { accountLabel, barName, switchText, switchToText } from '../../src/app/workspace/messages';
+import { barName, switchText, switchToText } from '../../src/app/workspace/messages';
 import { fresh, makeWorkspace, post, signInAs } from '../bounds/server';
 import { evidence, keep, placeOf, readTree, shell, tap, typeText, waitForText } from './screen';
 import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
@@ -170,27 +169,25 @@ describe('native input', { tags: 'functional' }, () => {
   );
 
   it(
-    'keeps two quick taps on one spot of Try again on that button, away from Account',
+    'keeps two quick taps on one spot of Try again on that button',
     step(async ({ whilePaused }) => {
       await whilePaused(async () => {
         // Alpha opened by itself with the sign-in. Beta's first load has to run out of time, as nothing answers it.
         await tap(switchText);
         await tap('Beta');
         await tap(switchToText('Beta'));
+        await tap(agentsTitle);
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();
         const button = boundsOf(before, tryAgainLabel);
-        // Low on the button, the part the Account row reaches first if what is above it shrinks.
+        // Low on the button, the part that leaves it first if what is above it shrinks.
         const spot = `${Math.round((button.left + button.right) / 2)} ${button.bottom - 4}`;
         shell(`input tap ${spot}; input tap ${spot}`);
         await waitForText(loadingAgentsText);
         const after = await readTree();
         keep('retry-tapped-twice');
-        const account = boundsOf(before, accountLabel);
-        measured.retry = { button, account };
-        expect(after).not.toContain(`text="${signOutLabel}"`);
+        measured.retry = { button };
         expect(boundsOf(after, loadingAgentsText)).toEqual(button);
-        expect(boundsOf(after, accountLabel)).toEqual(account);
       });
       await waitForText(noAgents.title);
       keep('retry-answered');

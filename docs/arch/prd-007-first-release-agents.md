@@ -37,9 +37,12 @@ saving it. Never create a token for the person.
 
 Open the only workspace automatically. For several, open the first one the app can read, in the
 server's order, until the person switches to another. Distinguish duplicate names by slug. For none,
-explain how to get access and offer refresh, sign-out and server change.
-Remember the choice on this phone. Name the workspace above its agents and put the switcher one tap
-away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
+explain how to get access and offer a check again and sign-out.
+Remember the choice on this phone.
+
+The app opens on Home, at once and offline too: it names the workspace and offers one button per view,
+each with a line of state that helps decide whether to open it. The agents are one tap further, and Back
+returns to Home. Name the workspace above both and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
 List every agent once. Show working, idle, blocked, failed
 (the agent error state) or offline in words. Label unfamiliar states as unknown.
 
@@ -49,7 +52,7 @@ Show the last successful workspace list and each workspace's agents immediately,
 background on start, after an extended absence and each time a dropped connection returns. Offer no
 refresh control: both lists catch up by themselves, in place.
 
-The open Agents screen updates live: a run that starts or ends, an agent added or archived and a machine
+The open Agents screen, and the line about the agents on Home, update live: a run that starts or ends, an agent added or archived and a machine
 that goes offline or returns show within seconds, in place, with no date. When the
 list stops being current, because live updates dropped or are not available or a reload failed, show when
 it loaded. The connection bar is the place to try again. A drop that recovers within a few seconds shows nothing.
@@ -96,7 +99,7 @@ with a stated reason.
 
 ### What can wait
 
-This release is read-only. Only the open Agents screen updates live. Leave live updates elsewhere,
+This release is read-only. Only the agents update live, on their screen and in their line on Home. Leave live updates elsewhere,
 live indicators, editing agents and managing multiple active servers for later.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the

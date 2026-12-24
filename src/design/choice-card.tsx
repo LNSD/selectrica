@@ -2,16 +2,19 @@ import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
-import { ChevronRight, Cloud, Server } from './icons';
+import { Bot, ChevronRight, Cloud, Server } from './icons';
 import { minimumTarget, radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-const symbols = { cloud: Cloud, server: Server } as const satisfies {
+const symbols = { agents: Bot, cloud: Cloud, server: Server } as const satisfies {
   readonly [symbol: string]: LucideIcon;
 };
 
-/** One answer to a screen's question: the whole card is a button that opens what it names (adr-016 decision 6). */
+/**
+ * One answer to a screen's question, or one view Home opens: the whole card is a button that opens what it names (adr-016
+ * decision 6).
+ */
 export const ChoiceCard = ({
   symbol,
   title,
@@ -21,7 +24,8 @@ export const ChoiceCard = ({
 }: {
   readonly symbol: keyof typeof symbols;
   readonly title: string;
-  readonly line: string;
+  /** Absent while it is not known yet; its place stays, so the card does not move when it comes. */
+  readonly line: string | undefined;
   readonly onPress: () => void;
   readonly disabled?: boolean;
 }) => {
@@ -30,7 +34,7 @@ export const ChoiceCard = ({
   return (
     <Control
       role="button"
-      name={`${title}, ${line}`}
+      name={line === undefined ? title : `${title}, ${line}`}
       onPress={onPress}
       disabled={disabled}
       radius={radius.control}
@@ -52,7 +56,7 @@ export const ChoiceCard = ({
             {title}
           </Text>
           <Text variant="subhead" color="textSecondary">
-            {line}
+            {line ?? ' '}
           </Text>
         </View>
         <Icon icon={ChevronRight} size={20} color="textSecondary" />

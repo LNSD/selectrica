@@ -1,11 +1,14 @@
+import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
+import { AsyncResult } from 'effect/reactivity';
 import { useEffect } from 'react';
-import type { SessionHome } from './home';
+import { holdsWelcome, type SessionHome } from './home';
 import { NothingYet } from './launch-screen';
+import { sessionView } from './session';
 
-/** Whether each screen is drawn inside `SignedIn`: with no account, one that is cannot be filled. */
+/** Whether each screen shows an account, so that with none it cannot be filled. Home does unless it holds Welcome. */
 const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean>> = {
-  Home: false,
+  Home: true,
   Setup: false,
   SelfHosted: false,
   SignIn: false,
@@ -13,7 +16,7 @@ const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean
   SignInToReplacement: false,
   SignInToReplacementCode: false,
   SignInAgain: false,
-  Workspace: true,
+  Agents: true,
   Agent: true,
   SwitchWorkspace: true,
   Account: true,
@@ -28,22 +31,24 @@ const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean
  * below, returns to it as the person left it, so a link to home never opens a second one. A screen under another waits
  * until it is in front, so the screen in front, such as the account while it signs out, is left alone.
  */
-export const Replace = ({ to }: { readonly to: 'Home' | SessionHome }) => {
+export const Replace = ({ to }: { readonly to: SessionHome }) => {
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const session = useAtomValue(sessionView);
+  const welcome = !AsyncResult.isSuccess(session) || holdsWelcome(session.value);
   useEffect(() => {
     if (!focused) return;
     const accountGone = to === 'SignIn' || to === 'Setup';
     navigation.dispatch(({ routes }) => {
       const below = routes
         .slice(0, -1)
-        .filter(({ name }) => !(accountGone && needsAccount[name]))
+        .filter(({ name }) => !(accountGone && needsAccount[name] && !(name === 'Home' && welcome)))
         .map(({ name, key, params }) => ({ name, key, params }));
       const open = below.findLastIndex(({ name }) => name === to);
       const next = open === -1 ? [...below, { name: to }] : below.slice(0, open + 1);
       return CommonActions.reset({ index: next.length - 1, routes: next });
     });
-  }, [navigation, to, focused]);
+  }, [navigation, to, focused, welcome]);
   // One that waits its turn must not keep the launch screen over the screen in front.
   return focused ? <NothingYet /> : null;
 };

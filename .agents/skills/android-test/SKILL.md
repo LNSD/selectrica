@@ -164,7 +164,7 @@ nix develop .#android -c just test-device --scenario switch-workspace
 | `sign-in` | the token form |
 | `refused-credential`, `reopen-dated`, `no-workspace`, `workspace-list` | signed in, with no workspace |
 | `server-config` | the server alone |
-| `agents-refresh`, `logo`, `switch-workspace`, `scroll-frames`, `failed-refresh` | signed in, with one workspace |
+| `agents-refresh`, `home-back`, `logo`, `switch-workspace`, `scroll-frames`, `failed-refresh` | signed in, with one workspace |
 | `logo-offline`, `logo-signed-out` | signed in, with one workspace that has a logo |
 
 A selected run gets a fresh server, account and app like any other. It then does only what brings the app to the

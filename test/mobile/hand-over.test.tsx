@@ -79,16 +79,17 @@ describe('a screen opened by its link', () => {
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
     ['/sign-in', 'a server and no sign-in', 'SignIn', signInForm],
-    ['/workspace', 'signed in', 'Workspace', agentsOf],
+    ['/workspace', 'signed in', 'Agents', agentsOf],
+    ['/workspace', 'signed in, with no list saved', 'Home', 'Try again'],
     ['/workspace/switch', 'signed in', 'SwitchWorkspace', workspace.name],
     ['/account', 'signed in', 'Account', testAccount.email],
     ['/sign-in', 'signed in', 'SignIn', signInForm],
-    ['/workspace/switch', 'signed in, with no list saved', 'Workspace', 'Try again'],
-    ['/workspace', 'a sign-in that ended, its copy kept', 'Workspace', agentsOf],
+    ['/workspace/switch', 'signed in, with no list saved', 'Home', 'Try again'],
+    ['/workspace', 'a sign-in that ended, its copy kept', 'Agents', agentsOf],
     ['/workspace/switch', 'a sign-in that ended, its copy kept', 'SwitchWorkspace', workspace.name],
     ['/account', 'a sign-in that ended, its copy kept', 'Account', testAccount.email],
     ['/sign-in', 'a sign-in that ended, its copy kept', 'SignIn', signInForm],
-    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Workspace', notLoaded],
+    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Home', notLoaded],
   ])('%s with %s shows %s', async (path, state, route, shown) => {
     //* Given
     await states[state]();
@@ -98,7 +99,8 @@ describe('a screen opened by its link', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    expect(routes()).toEqual([route]);
+    // Agents has Home under it; any other screen a link opens has nothing.
+    expect(routes()).toEqual(route === 'Agents' ? ['Home', route] : [route]);
     const found = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(found).not.toHaveLength(0);
   });
@@ -144,7 +146,7 @@ describe('a screen opened by its link', () => {
     expect(screen.queryAllByText(unreadableNotice.what)).toHaveLength(times);
   });
 
-  test('the workspace offers to sign in again when the sign-in ended with no list saved', async () => {
+  test('Home offers to sign in again when the sign-in ended with no list saved', async () => {
     //* Given
     await ended();
     await phone.start('/workspace');
@@ -155,7 +157,7 @@ describe('a screen opened by its link', () => {
     await press('Sign in again');
 
     //* Then
-    expect(routes()).toEqual(['Workspace', 'SignInAgain']);
+    expect(routes()).toEqual(['Home', 'SignInAgain']);
   });
 
   test('the picker says that a first list loads, then shows it', async () => {
@@ -187,6 +189,47 @@ describe('a hand-over', () => {
   });
 });
 
+describe('a link to a signed-in screen during a first sign-in', () => {
+  test('returns to the sign-in, with Welcome still under it', async () => {
+    await phone.start('/');
+    await press(/^Multica Cloud/);
+    await phone.pass('1 second');
+    const before = navigation.getRootState()?.routes.map(({ key }) => key);
+    expect(routes()).toEqual(['Home', 'SignIn']);
+    await act(async () => openUrl('/account'));
+    expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(before);
+  });
+});
+
+describe('a link with the agents open', () => {
+  test('to them or to Home returns to the one already open', async () => {
+    await states['signed in']();
+    await phone.start('/');
+    await press(/^Agents/);
+    const keys = () => navigation.getRootState()?.routes.map(({ key }) => key);
+    const open = keys();
+    await act(async () => navigation.navigate('About'));
+    await act(async () => openUrl('/workspace'));
+    expect(keys()).toEqual(open);
+    expect(routes()).toEqual(['Home', 'Agents']);
+    await act(async () => openUrl(''));
+    expect(keys()).toEqual(open?.slice(0, 1));
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+  });
+});
+
+describe('a link to the agents over a screen with no Home', () => {
+  test('puts Home under them', async () => {
+    await states['signed in']();
+    await phone.start('/about');
+    await screen.findByRole('heading', { name: 'About' });
+    await act(async () => openUrl('/workspace'));
+    expect(routes()).toEqual(['About', 'Home', 'Agents']);
+    await act(async () => navigation.goBack());
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+  });
+});
+
 describe('a sign-out still running', () => {
   /** On the account, asked to sign out, while the server holds the token's withdrawal. */
   const signingOut = async () => {
@@ -207,7 +250,7 @@ describe('a sign-out still running', () => {
 
   test('shows on the account, never sign-in, until it ends there', async () => {
     const withdrawal = await signingOut();
-    expect(routes()).toEqual(['Workspace', 'Account']);
+    expect(routes()).toEqual(['Home', 'Account']);
     expect(screen.getByText('Signing out…')).toBeOnTheScreen();
 
     await withdrawal.release(() => json(401, {}));
@@ -231,7 +274,7 @@ describe('a sign-out still running', () => {
   });
 });
 
-describe('a sign-out from the workspace', () => {
+describe('a sign-out from Home', () => {
   test('shows there, never sign-in, until it ends', async () => {
     await signedIn();
     phone.reconnect();
@@ -243,7 +286,7 @@ describe('a sign-out from the workspace', () => {
     await act(() => withdrawal.asked);
     // The words follow the indicator after a short delay.
     await phone.pass('1 second');
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
     expect(screen.getByText('Signing out…')).toBeOnTheScreen();
 
     await withdrawal.release(() => json(401, {}));
@@ -256,16 +299,17 @@ describe('a sign-in refused under an open screen', () => {
   test.each([
     ['SwitchWorkspace', workspace.name],
     ['Account', testAccount.email],
-    ['Workspace', agentsOf],
+    ['Agents', agentsOf],
+    ['Home', agentsOf],
   ] as const)('keeps %s and what it shows', async (route, shown) => {
     //* Given
     await states['signed in']();
     phone.reconnect();
     phone.answer('/api/agents', () => json(200, []));
     const list = phone.hold('/api/workspaces');
-    await phone.start('/workspace');
+    await phone.start();
     await act(() => list.asked);
-    if (route !== 'Workspace') await act(async () => navigation.navigate(route));
+    if (route !== 'Home') await act(async () => navigation.navigate(route));
 
     //* When
     await list.release(() => json(401, {}));

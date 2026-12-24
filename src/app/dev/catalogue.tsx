@@ -300,6 +300,8 @@ const Catalogue = () => {
           onPress={() => {}}
           disabled
         />
+        <ChoiceCard symbol="agents" title="Agents" line="5 agents · 2 working" onPress={() => {}} />
+        <ChoiceCard symbol="agents" title="Agents" line={undefined} onPress={() => {}} />
       </Section>
 
       <Section title="Statuses">

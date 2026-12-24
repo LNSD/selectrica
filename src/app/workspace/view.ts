@@ -1,10 +1,11 @@
-import { Effect, Option, Stream } from 'effect';
+import { Duration, Effect, Option, Stream } from 'effect';
+import { useEffect, useState } from 'react';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { AgentList } from '../../services/agents';
 import { WorkspaceLogos } from '../../services/logos';
 import { WorkspaceChoice, type WorkspaceView } from '../../services/workspace';
-import { useLasting } from '../agents/view';
+import { dateDelay } from '../agents/view';
 
 const choice = Effect.gen(function* () {
   return yield* WorkspaceChoice;
@@ -57,6 +58,21 @@ export const refreshWorkspaces = appRuntime.fn(refresh);
  * from `refreshWorkspaces`, so a load the app asked for never says that a tap was not sent.
  */
 export const tryWorkspacesAgain = appRuntime.fn(refresh);
+
+/**
+ * Whether `waiting` has held for `dateDelay` without a break for the same `key`, so another workspace or account starts
+ * its own wait.
+ */
+const useLasting = (waiting: boolean, key: string | undefined) => {
+  const [late, setLate] = useState<string>();
+  useEffect(() => {
+    setLate(undefined);
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(key), Duration.toMillis(dateDelay));
+    return () => clearTimeout(timer);
+  }, [waiting, key]);
+  return waiting && late !== undefined && late === key;
+};
 
 /**
  * Whether the shown list is a saved one rather than the current one, which its date then says, as for the agents: a

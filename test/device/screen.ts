@@ -157,6 +157,16 @@ const tapNow = async (text: string, timeoutMs: number) => {
   throw new Error(`"${text}" could not be tapped within ${timeoutMs / 1000}s`);
 };
 
+/** Opens a `selectrica://` link in the running app, as another app on the phone does. */
+export const openLink = (url: string) =>
+  shell(`am start -W -a android.intent.action.VIEW -d '${url}' ${appId}`);
+
+/** Whether the app is the one on the screen. */
+export const inFront = () =>
+  shell('dumpsys activity activities')
+    .split('\n')
+    .some((line) => /ResumedActivity/.test(line) && line.includes(appId));
+
 /** Waits for the control named `name`, and returns its middle, where a gesture on it starts. */
 export const placeOf = (name: string, timeoutMs = 60_000) =>
   timed(`control "${name}"`, async () => {

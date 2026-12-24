@@ -65,7 +65,7 @@ const agents = (...list: ReadonlyArray<unknown>) => {
   stub.agents = () => json(200, list);
 };
 
-const start = () => renderApp({ client: stubClient });
+const start = () => renderApp({ initialUrl: '/workspace', client: stubClient });
 const restart = async () => {
   await cleanup();
   await start();

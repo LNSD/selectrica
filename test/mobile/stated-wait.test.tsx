@@ -28,21 +28,21 @@ const statedTime = DateTime.makeUnsafe(now.getTime() + 900_000);
 const notSent = () => screen.queryByText(notSentYet(statedTime));
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
 
-/** The workspace screen of an account whose first list was refused. */
+/** Home, for an account whose first list was refused. */
 const refusedWorkspaces = async () => {
   await signedIn();
   phone.answer(workspaces, refusal);
   phone.answer(agents, () => json(200, [builder]));
-  await phone.start();
+  await phone.start('/workspace');
   await screen.findByText('The server refused: too many requests.');
 };
 
-/** The workspace screen, whose agents were refused. */
+/** The agents screen, whose agents were refused. */
 const refusedAgents = async () => {
   await signedIn();
   phone.answer(workspaces, () => json(200, [acme]));
   phone.answer(agents, refusal);
-  await phone.start();
+  await phone.start('/workspace');
   await screen.findByText('The server refused: too many requests.');
 };
 
@@ -51,7 +51,7 @@ const refusedPicker = async () => {
   await signedIn();
   phone.answer(workspaces, () => json(200, [acme]));
   phone.answer(agents, () => json(200, [builder]));
-  await phone.start();
+  await phone.start('/workspace');
   await screen.findByTestId('agent Builder');
   phone.answer(workspaces, refusal);
   await press('Workspace: Acme. Switch workspace');
@@ -75,26 +75,36 @@ test.each([
 });
 
 test.each([
-  ['the first workspace list', workspaces, refusedWorkspaces, () => json(200, [acme])],
-  ['the agents', agents, refusedAgents, () => json(200, [builder])],
-])('a try again of %s at the stated time loads it', async (_, path, refused, answer) => {
-  //* Given
-  await refused();
-  await press('Try again');
-  await screen.findByText(notSentYet(statedTime));
-  phone.answer(path, answer);
-  await phone.pass('15 minutes');
-  const sentByItself = sentTo(path) - 1;
+  [
+    'the first workspace list',
+    workspaces,
+    refusedWorkspaces,
+    () => json(200, [acme]),
+    () => press(/^Agents/),
+  ],
+  ['the agents', agents, refusedAgents, () => json(200, [builder]), async () => {}],
+])(
+  'a try again of %s at the stated time loads it',
+  async (_, path, refused, answer, openAgents) => {
+    //* Given
+    await refused();
+    await press('Try again');
+    await screen.findByText(notSentYet(statedTime));
+    phone.answer(path, answer);
+    await phone.pass('15 minutes');
+    const sentByItself = sentTo(path) - 1;
 
-  //* When
-  await press('Try again');
+    //* When
+    await press('Try again');
+    await openAgents();
 
-  //* Then
-  expect(await screen.findByTestId('agent Builder')).toBeOnTheScreen();
-  expect(notSent()).not.toBeOnTheScreen();
-  expect(sentByItself).toBe(0);
-  expect(sentTo(path)).toBe(2);
-});
+    //* Then
+    expect(await screen.findByTestId('agent Builder')).toBeOnTheScreen();
+    expect(notSent()).not.toBeOnTheScreen();
+    expect(sentByItself).toBe(0);
+    expect(sentTo(path)).toBe(2);
+  },
+);
 
 test('an early try again in the picker says until when, over a list still readable', async () => {
   //* Given
@@ -128,7 +138,7 @@ test('an early try again on an account with no workspace says until when', async
   //* Given
   await signedIn();
   phone.answer(workspaces, () => json(200, []));
-  await phone.start();
+  await phone.start('/workspace');
   await screen.findByText('No workspace on this server');
   phone.answer(workspaces, refusal);
   await press('Check again');
@@ -150,7 +160,7 @@ test('what an early try again said of one workspace is gone over the agents of a
   phone.answer(agents, (request) =>
     request.headers['x-workspace-id'] === 'a' ? refusal() : json(200, [builder]),
   );
-  await phone.start();
+  await phone.start('/workspace');
   await press('Try again');
   await screen.findByText(notSentYet(statedTime));
   await press('Workspace: Acme. Switch workspace');

@@ -51,7 +51,7 @@ const offline = () => {
   stub.answer = (request) => transportFailure(request);
 };
 
-/** Starts the app as a person opening it does: a start that is signed in opens the workspace. */
+/** Starts the app as a person opening it does: a start that is signed in opens Home. */
 const start = () => renderApp({ client: stubClient });
 
 /** Stops the app and starts it again over the same phone storage. */
@@ -135,7 +135,7 @@ describe('a start, signed in', () => {
     await start();
     expect(await bar('Acme')).toBeOnTheScreen();
     expect(screen.queryByText('Choose a workspace')).not.toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 
   test('with several opens the first in the server order, then reopens on the one switched to', async () => {
@@ -167,13 +167,13 @@ describe('a start, signed in', () => {
     expect(screen.queryByText('Loading your workspaces…')).not.toBeOnTheScreen();
   });
 
-  test('with none says how to get access and offers refresh, sign-out and a change of server', async () => {
+  test('with none says how to get access and offers a check again and signing out', async () => {
     listing();
     await start();
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(screen.getByText(/Ask a workspace owner to invite you/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Change server' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Agents|server/ })).not.toBeOnTheScreen();
 
     listing(acme);
     await press('Check again');
@@ -210,13 +210,14 @@ describe('a start, signed in', () => {
     expect(screen.queryByText('No workspace on this server')).not.toBeOnTheScreen();
   });
 
-  test('with only unreadable entries, tried again, opens the workspace once one can be read', async () => {
+  test('with only unreadable entries, checked again, opens the workspace once one can be read', async () => {
     listing({ id: 7 });
     await start();
     await screen.findByText('Your workspaces could not be shown');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
 
     listing(acme);
-    await press('Try again');
+    await press('Check again');
 
     expect(await bar('Acme')).toBeOnTheScreen();
   });
@@ -247,10 +248,7 @@ describe('the picker over another screen', () => {
     await act(async () => navigation.navigate('SwitchWorkspace'));
     await selectAndSwitch('Beta');
 
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
-      'Workspace',
-      'About',
-    ]);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home', 'About']);
     await act(async () => navigation.goBack());
     expect(await bar('Beta')).toBeOnTheScreen();
   });
@@ -263,13 +261,10 @@ describe('the picker over another screen', () => {
     await act(async () => navigation.navigate('SwitchWorkspace'));
     await selectAndSwitchTwice('Beta');
 
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
-      'Workspace',
-      'About',
-    ]);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home', 'About']);
   });
 
-  test('keeps the agents screen under it when the button is tapped twice at once', async () => {
+  test('keeps Home under it when the button is tapped twice at once', async () => {
     listing(acme, beta);
     await start();
     await press('Workspace: Acme. Switch workspace');
@@ -315,6 +310,7 @@ describe('a switch', () => {
         ? json(200, [agent(request.headers['x-workspace-id'] === 'a' ? 'Builder' : 'Critic')])
         : json(200, [acme, beta]);
     await start();
+    await press(/^Agents/);
     await switchTo('Beta');
     await screen.findByTestId('agent Critic');
     await switchTo('Acme');
@@ -383,7 +379,7 @@ describe('the picker opened from a cold link', () => {
     await openPicker();
     await selectAndSwitch('Beta');
     expect(await bar('Beta')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
 
     offline();
     await restart();
@@ -395,7 +391,7 @@ describe('the picker opened from a cold link', () => {
     await screen.findByRole('radio', { name: 'Beta' });
     await press('Close');
     expect(await bar('Acme')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
   });
 });
 

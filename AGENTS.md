@@ -21,7 +21,7 @@ than that.
 The user is a person with a phone, a few spare seconds and an unreliable connection. Judge every decision from
 that seat:
 
-- **It is fast.** The app opens on what the user last saw, shows it at once, and refreshes it in the
+- **It is fast.** The app opens on Home, shown at once from what the phone holds, and refreshes it in the
   background. A tap answers immediately, even when the server has not answered yet.
 - **It tolerates being offline.** A flaky or absent connection degrades the app, never breaks it: what was
   loaded stays readable, stale data is marked as stale, and an action taken offline is either queued or

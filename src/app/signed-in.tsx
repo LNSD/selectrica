@@ -57,8 +57,11 @@ const nextDay = (now: number) => {
  */
 export const SignedIn = ({
   children,
+  otherwise = (session) => <Replace to={homeOf(session)} />,
 }: {
   readonly children: (shown: SignedInShown) => ReactNode;
+  /** Drawn with no account to show, by the screen a start opens on; any other hands over. */
+  readonly otherwise?: (session: SessionView) => ReactNode;
 }) => {
   const view = useAtomValue(sessionView);
   const signOut = useSignOut();
@@ -80,7 +83,7 @@ export const SignedIn = ({
   const gone = signOut.signingOut ? (
     <Waiting mode="area" text={signingOutText} />
   ) : (
-    <Replace to={homeOf(session)} />
+    otherwise(session)
   );
   if (session.status === 'none' || session.status === 'signing-out') return gone;
   const account = session.status === 'signed-in' ? Option.some(session.account) : session.account;

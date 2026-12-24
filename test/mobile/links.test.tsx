@@ -79,45 +79,43 @@ describe('a selectrica:// link to the app already open', () => {
   });
 });
 
-// Once connected, a start leaves no home in the stack: the link returns to the screen that took its place.
-describe('a link to home with the start already handed over', () => {
+// Signed in, Home is the launcher. With only a sign-in left to do, the start left no Home in the stack, and the link
+// returns to the screen that took its place.
+describe('a link to home once a server is chosen', () => {
   const home = ['/', '', '/nowhere'];
   const stack = () => navigation.getRootState()?.routes.map(({ name, key }) => ({ name, key }));
   /** React Navigation reports an action no navigator handled as an error, in development only. */
   const unhandled = () => vi.spyOn(console, 'error');
 
-  test.each(home)('to %j keeps the one workspace screen', async (path) => {
+  test.each(home)('to %j keeps the one Home', async (path) => {
     await signedIn();
     const errors = unhandled();
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Agents' });
+    await screen.findByRole('heading', { name: 'Home' });
     const before = stack();
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     expect(errors).not.toHaveBeenCalled();
   });
 
-  test.each(home)(
-    'to %j closes the screens over the workspace, and again changes nothing',
-    async (path) => {
-      await signedIn();
-      const errors = unhandled();
-      await openAt('/');
-      await screen.findByRole('heading', { name: 'Agents' });
-      const before = stack();
-      await userEvent.press(await screen.findByRole('button', { name: /^Account/ }));
-      await screen.findByRole('heading', { name: 'Account' });
-      await act(async () => navigation.navigate('About'));
-      expect(routes()).toEqual(['Workspace', 'Account', 'About']);
-      await act(async () => openUrl(path));
-      expect(stack()).toEqual(before);
-      await act(async () => openUrl(path));
-      expect(stack()).toEqual(before);
-      expect(screen.getByRole('heading', { name: 'Agents' })).toBeOnTheScreen();
-      expect(errors).not.toHaveBeenCalled();
-    },
-  );
+  test.each(home)('to %j closes the screens over Home, and again changes nothing', async (path) => {
+    await signedIn();
+    const errors = unhandled();
+    await openAt('/');
+    await screen.findByRole('heading', { name: 'Home' });
+    const before = stack();
+    await userEvent.press(await screen.findByRole('button', { name: /^Account/ }));
+    await screen.findByRole('heading', { name: 'Account' });
+    await act(async () => navigation.navigate('About'));
+    expect(routes()).toEqual(['Home', 'Account', 'About']);
+    await act(async () => openUrl(path));
+    expect(stack()).toEqual(before);
+    await act(async () => openUrl(path));
+    expect(stack()).toEqual(before);
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    expect(errors).not.toHaveBeenCalled();
+  });
 
   test.each(home)(
     'to %j, signed out with the server kept, stays on the one sign-in',
@@ -152,12 +150,12 @@ describe('a link to home with the start already handed over', () => {
     expect(stack()).toEqual(before);
   });
 
-  test('opens the workspace over a screen that a link opened first', async () => {
+  test('opens Home over a screen that a link opened first', async () => {
     await signedIn();
     await openAt('/about');
     await screen.findByRole('heading', { name: 'About' });
     await act(async () => openUrl('/'));
-    expect(routes()).toEqual(['About', 'Workspace']);
+    expect(routes()).toEqual(['About', 'Home']);
     const before = stack();
     await act(async () => openUrl('/nowhere'));
     expect(stack()).toEqual(before);
