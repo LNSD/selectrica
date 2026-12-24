@@ -111,14 +111,23 @@ const choose = async (name: string) => userEvent.press(await screen.findByRole('
 const type = async (label: string, text: string) =>
   userEvent.type(await screen.findByLabelText(label), text);
 
-/** Opens sign-in where the emailed code is entered, with no code asked for, and gives the code's field. */
+/** Asks for a code, which the server sends, and gives the field it is entered in. */
+const askForCode = async (email = testAccount.email) => {
+  stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+  await type('Email', email);
+  await press('Email me a code');
+  return screen.findByLabelText('Code from the email');
+};
+
+/** Opens sign-in and asks for a code, and gives the field it is entered in. */
 const openCodeEntry = async () => {
   await remembered();
   await open('/sign-in');
-  await type('Email', testAccount.email);
-  await press('I already have a code');
-  return screen.findByLabelText('Code from the email');
+  return askForCode();
 };
+
+/** Lets the wait for a new code end. */
+const waitForResend = () => pause(Duration.toMillis(resendWait));
 
 /** Types and presses the number pad's go key. */
 const typeAndGo = (field: Parameters<typeof userEvent.type>[0], text: string) =>
@@ -237,8 +246,7 @@ describe('signing in with an emailed code', () => {
     //* Given
     await remembered();
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
 
     await type('Code from the email', '41830');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
@@ -255,8 +263,7 @@ describe('signing in with an emailed code', () => {
     await remembered();
     stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '418302');
     await press('Sign in');
     expect(await screen.findByText('This code is wrong or has expired.')).toBeOnTheScreen();
@@ -274,8 +281,7 @@ describe('signing in with an emailed code', () => {
     //* Given
     await remembered();
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '41');
 
     //* When
@@ -290,8 +296,7 @@ describe('signing in with an emailed code', () => {
     //* Given
     await remembered();
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await userEvent.paste(screen.getByLabelText('Code from the email'), '41830');
     expect(await screen.findByText("That isn't a 6-digit code.")).toBeOnTheScreen();
 
@@ -306,13 +311,13 @@ describe('signing in with an emailed code', () => {
     //* Given
     await remembered();
     stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
-    stub.answers.set('POST /auth/send-code', () => json(500, { error: 'smtp failed' }));
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '418302');
     await press('Sign in');
     await screen.findByText('This code is wrong or has expired.');
+    await waitForResend();
+    stub.answers.set('POST /auth/send-code', () => json(500, { error: 'smtp failed' }));
 
     //* When
     await press('Send a new code');
@@ -327,10 +332,10 @@ describe('signing in with an emailed code', () => {
   test('clears a refused code and its message once a new one is sent', async () => {
     //* Given
     stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
-    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
     const field = await openCodeEntry();
     await typeAndGo(field, '418302');
     await screen.findByText('This code is wrong or has expired.');
+    await waitForResend();
 
     //* When
     await press('Send a new code');
@@ -470,32 +475,10 @@ describe('signing in with an emailed code', () => {
 
     expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Send a new code' })).not.toBeOnTheScreen();
-    await pause(Duration.toMillis(resendWait));
+    await waitForResend();
     await press('Send a new code');
 
     expect(sentTo('POST', '/auth/send-code')).toHaveLength(2);
-  });
-
-  test('takes a code already sent without sending another', async () => {
-    await remembered();
-    await open('/sign-in');
-
-    await type('Email', testAccount.email);
-    await press('I already have a code');
-
-    expect(await screen.findByLabelText('Code from the email')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
-    expect(stub.sent).toEqual([]);
-
-    stub.answers.set('POST /auth/verify-code', () => json(200, session));
-    await type('Code from the email', '123456');
-    await press('Sign in');
-
-    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(JSON.parse(sentTo('POST', '/auth/verify-code')[0]?.body ?? '{}')).toEqual({
-      email: testAccount.email,
-      code: '123456',
-    });
   });
 
   test('checks a code for the address it was sent to, not one edited meanwhile', async () => {
@@ -525,8 +508,7 @@ describe('signing in with an emailed code', () => {
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
     confirmSignOut();
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '123456');
     await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
@@ -538,15 +520,16 @@ describe('signing in with an emailed code', () => {
     expect(sentTo('GET', '/api/tokens')).toEqual([]);
   });
 
-  test('asks for the email before taking a code', async () => {
+  test('asks for the email before asking for a code', async () => {
     await remembered();
     await open('/sign-in');
 
     await type('Email', '  ');
-    await press('I already have a code');
+    await press('Email me a code');
 
     expect(await screen.findByText('Enter your email.')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Code from the email')).not.toBeOnTheScreen();
+    expect(stub.sent).toEqual([]);
   });
 
   test('changes the email, keeping what was typed', async () => {
@@ -559,6 +542,27 @@ describe('signing in with an emailed code', () => {
     await press('Change');
 
     expect(await screen.findByLabelText('Email')).toHaveDisplayValue(testAccount.email);
+  });
+
+  test('goes on with the corrected email, and checks the code for it', async () => {
+    //* Given
+    await remembered();
+    await open('/sign-in');
+    await askForCode('first@example.test');
+    await press('Change');
+    await userEvent.clear(await screen.findByLabelText('Email'));
+
+    //* When
+    await askForCode('second@example.test');
+
+    //* Then
+    expect(screen.getByText('Sent to second@example.test')).toBeOnTheScreen();
+    stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
+    await type('Code from the email', '418302');
+    await press('Sign in');
+    expect(sentTo('POST', '/auth/verify-code').map(({ body }) => JSON.parse(body))).toEqual([
+      { email: 'second@example.test', code: '418302' },
+    ]);
   });
 
   test('tells a code asked for too soon and lets the person enter the one sent', async () => {
@@ -580,13 +584,13 @@ describe('signing in with an emailed code', () => {
 
   test('keeps the typed code when a new one is asked for too soon', async () => {
     await remembered();
+    await open('/sign-in');
+    await askForCode();
+    await type('Code from the email', '123456');
+    await waitForResend();
     stub.answers.set('POST /auth/send-code', () =>
       json(429, { error: 'please wait before requesting another code' }),
     );
-    await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
-    await type('Code from the email', '123456');
 
     await press('Send a new code');
 
@@ -608,6 +612,28 @@ describe('signing in with an emailed code', () => {
       ),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/smtp/)).not.toBeOnTheScreen();
+    expect(screen.getByLabelText('Email')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Code from the email')).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    { refused: 'the email', status: 400 },
+    { refused: 'the account', status: 403 },
+  ])('stays on the email when the server refuses $refused', async ({ status }) => {
+    //* Given
+    await remembered();
+    stub.answers.set('POST /auth/send-code', () => json(status, { error: 'refused' }));
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+
+    //* When
+    await press('Email me a code');
+    await pause(500);
+
+    //* Then
+    expect(sentTo('POST', '/auth/send-code')).toHaveLength(1);
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
+    expect(screen.queryByLabelText('Code from the email')).not.toBeOnTheScreen();
   });
 
   test('keeps the email and when its code was asked for, and never the code', async () => {
@@ -889,28 +915,20 @@ describe('switching between the sign-in methods', () => {
 });
 
 describe('a request still running in the other method', () => {
-  test('holds back a code until the token check ends', async () => {
+  test('holds back asking for a code until the token check ends', async () => {
     await remembered();
     const checking = held();
     stub.answers.set('GET /api/me', checking.answer);
-    stub.answers.set('POST /auth/verify-code', () => json(200, session));
     await open('/sign-in');
     await choose('Access token');
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
     await choose('Emailed code');
-    await userEvent.type(await screen.findByLabelText('Email'), testAccount.email, {
-      submitEditing: true,
-    });
-    expect(sentTo('POST', '/auth/send-code')).toEqual([]);
-    await press('I already have a code');
 
-    // The keyboard's Go, then the button, whose name turns into its task while busy.
-    await userEvent.type(await screen.findByLabelText('Code from the email'), '123456', {
-      submitEditing: true,
-    });
-    await userEvent.press(screen.getByRole('button', { name: /^(Sign in|Checking the code…)$/ }));
-    expect(sentTo('POST', '/auth/verify-code')).toEqual([]);
+    // The keyboard's Send, then the button.
+    await typeAndGo(await screen.findByLabelText('Email'), testAccount.email);
+    await press('Email me a code');
+    expect(sentTo('POST', '/auth/send-code')).toEqual([]);
 
     await checking.give(json(200, testAccount));
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
@@ -1011,7 +1029,8 @@ describe('an emailed-code request still running when another server is chosen', 
       path: '/auth/verify-code',
       reply: () => json(200, session),
       submit: async () => {
-        await press('I already have a code');
+        stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+        await press('Email me a code');
         await type('Code from the email', '111111');
         await press('Sign in');
         await goBack();
@@ -1085,8 +1104,7 @@ describe('a sign-in begun on one server when another is chosen', () => {
     await remembered();
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
     await open('/sign-in');
-    await type('Email', 'first@example.test');
-    await press('I already have a code');
+    await askForCode('first@example.test');
     await type('Code from the email', '111111');
     await goBack();
 
@@ -1097,16 +1115,15 @@ describe('a sign-in begun on one server when another is chosen', () => {
 
     await chooseAnother();
     await expectEmptyFirstStep();
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '222222');
     await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(JSON.parse(sentToOther()[0]?.body ?? '{}')).toEqual({
-      email: testAccount.email,
-      code: '222222',
-    });
-    expect(JSON.stringify(stub.sent)).not.toMatch(/first@example\.test|111111/);
+    const checks = sentToOther().filter(({ path }) => path === '/auth/verify-code');
+    expect(checks.map(({ body }) => JSON.parse(body))).toEqual([
+      { email: testAccount.email, code: '222222' },
+    ]);
+    expect(JSON.stringify(sentToOther())).not.toMatch(/first@example\.test|111111/);
   });
 
   test('offers to save an accepted sign-in again only on the server that accepted it', async () => {
@@ -1304,8 +1321,7 @@ describe('the "Sign in again" prompt when another server is chosen over it', () 
     {
       input: 'a code',
       fill: async () => {
-        await type('Email', 'first@example.test');
-        await press('I already have a code');
+        await askForCode('first@example.test');
         await type('Code from the email', '111111');
       },
       submit: 'Sign in',
@@ -1339,7 +1355,7 @@ describe('the "Sign in again" prompt when another server is chosen over it', () 
     expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
   });
 
-  test('never offers the new server an email whose code is entered again while the old one is cleaned up', async () => {
+  test('never offers the new server an email whose code is asked for again while the old one is cleaned up', async () => {
     stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
     await chooseOverPrompt(async () => {
       await type('Email', 'first@example.test');
@@ -1348,7 +1364,7 @@ describe('the "Sign in again" prompt when another server is chosen over it', () 
     });
     const endCleanup = await backWhileCleaningUp();
 
-    await press('I already have a code');
+    await press('Email me a code');
     await pause(200);
     await endCleanup();
 
@@ -1431,8 +1447,7 @@ describe('a sign-in that ends after the person left it', () => {
   const submitCode = async () => {
     const checking = held();
     stub.answers.set('POST /auth/verify-code', checking.answer);
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '123456');
     await press('Sign in');
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
@@ -1508,19 +1523,22 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     field: 'Code from the email',
     another: '654321',
     accepted: session,
-    running: 'Checking the code…',
+    // Off while the code is checked.
+    running: 'Email me a code',
     enter: async () => {
-      await type('Email', testAccount.email);
-      await press('I already have a code');
+      await askForCode();
       await type('Code from the email', '123456');
     },
     leave: async () => {
       await goBack();
       await goBack();
     },
-    comeBack: async () => {
-      await act(async () => navigation.navigate('SignIn'));
-      await press('I already have a code');
+    comeBack: () => act(async () => navigation.navigate('SignIn')),
+    /** The code page opens again once the server says that a code was sent moments ago. */
+    tryAgain: async () => {
+      stub.answers.set('POST /auth/send-code', () => json(429, { error: 'too many requests' }));
+      await press('Email me a code');
+      expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
     },
   };
   const pastedToken = {
@@ -1541,6 +1559,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
       await act(async () => navigation.navigate('SignIn'));
       await choose('Access token');
     },
+    tryAgain: async () => {},
   };
 
   /** Sends what `method` enters, with the reply held, then leaves for setup and comes back. */
@@ -1561,7 +1580,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
   };
 
   test.each([emailedCode, pastedToken])(
-    'shows it running, sends no second one and signs in, with $method',
+    'sends no second one while it runs and signs in, with $method',
     async (method) => {
       //* Given
       const checking = await leaveAndReturn(method);
@@ -1586,6 +1605,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
 
       //* When
       await checking.give(method.refused());
+      await method.tryAgain();
       stub.answers.set(method.request, () => json(200, method.accepted));
       await type(method.field, method.another);
       await press('Sign in');
@@ -1780,6 +1800,31 @@ describe('a refused credential', () => {
   });
 });
 
+describe('the email step of the "Sign in again" prompt', () => {
+  test('goes back to the code when the same email is sent again within the wait', async () => {
+    //* Given
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    await open('/');
+    await askForCode();
+    await press('Change the email');
+    await pause(20_000);
+    stub.answers.set('POST /auth/send-code', () => json(429, { error: 'too many requests' }));
+
+    //* When
+    await press('Email me a code');
+
+    //* Then
+    expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
+    expect(screen.getByText(`Enter the code we sent to ${testAccount.email}.`)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Code from the email')).toBeEnabled();
+    expect(waitingAction()).toBeDisabled();
+    expect(
+      screen.getByText(/^Send a new code in 0:(3\d|40)$/, { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+  });
+});
+
 /** Whether the session still asks for the prompt, which no screen of the app tells. */
 const Asked = () => (
   <Text>{`Asked: ${AsyncResult.getOrElse(useAtomValue(promptOpen), () => 'unread')}`}</Text>
@@ -1968,13 +2013,6 @@ describe('signing out', () => {
   });
 });
 
-const askForCode = async () => {
-  stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
-  await type('Email', testAccount.email);
-  await press('Email me a code');
-  return screen.findByLabelText('Code from the email');
-};
-
 /** The app closed by the phone and opened again from its icon. */
 const restart = async () => {
   await cleanup();
@@ -2075,14 +2113,15 @@ describe('a sign-in left before it is finished', () => {
     expect(stub.sent).toEqual([]);
   });
 
-  test('comes back to the code page entered again after going back from it', async () => {
+  test('comes back to the code page opened again after going back from it', async () => {
     //* Given
     await remembered();
     await open('/');
     await askForCode();
     await goBack();
-    await press('I already have a code');
-    await screen.findByLabelText('Code from the email');
+    stub.answers.set('POST /auth/send-code', () => json(429, { error: 'too many requests' }));
+    await press('Email me a code');
+    await screen.findByText('A code was sent moments ago.');
 
     //* When
     await restart();
@@ -2317,19 +2356,27 @@ describe.each([
 });
 
 describe('the code page', () => {
+  /** Asks again for a code, with the reply held, and opens the code page from a link meanwhile. */
+  const openBeforeReply = async () => {
+    const asking = held();
+    await openCodeEntry();
+    await goBack();
+    stub.answers.set('POST /auth/send-code', asking.answer);
+    await press('Email me a code');
+    await act(async () => openUrl('/sign-in/code'));
+    await screen.findByLabelText('Code from the email');
+    return asking;
+  };
+
   test('left and opened again shows the time left now', async () => {
     //* Given
-    await remembered();
-    await open('/sign-in');
-    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
-    await type('Email', testAccount.email);
-    await press('Email me a code');
-    await screen.findByLabelText('Code from the email');
+    await openCodeEntry();
     await goBack();
     await pause(20_000);
 
     //* When
-    await press('I already have a code');
+    stub.answers.set('POST /auth/send-code', () => json(429, { error: 'too many requests' }));
+    await press('Email me a code');
 
     //* Then
     expect(
@@ -2339,14 +2386,7 @@ describe('the code page', () => {
 
   test('counts a wait the server gives after the page was opened', async () => {
     //* Given
-    await remembered();
-    const asking = held();
-    stub.answers.set('POST /auth/send-code', asking.answer);
-    await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('Email me a code');
-    await press('I already have a code');
-    await screen.findByLabelText('Code from the email');
+    const asking = await openBeforeReply();
     await pause(3_000);
 
     //* When
@@ -2374,9 +2414,15 @@ describe('the code page', () => {
       //* Then
       expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
       expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
-      await press('I already have a code');
-      expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
-      expect(sentTo('POST', '/auth/send-code')).toHaveLength(1);
+      await pause(20_000);
+      stub.answers.set('POST /auth/send-code', () => json(429, { error: 'too many requests' }));
+      await press('Email me a code');
+      expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
+      expect(screen.getByText(`Sent to ${testAccount.email}`)).toBeOnTheScreen();
+      await pause(39_000);
+      expect(waitingAction()).toBeDisabled();
+      await pause(2_000);
+      expect(screen.getByRole('button', { name: 'Send a new code' })).toBeOnTheScreen();
     },
   );
 
@@ -2395,14 +2441,7 @@ describe('the code page', () => {
     },
   ])('stays left with $way when it was opened before the reply that $reply', async (late) => {
     //* Given
-    await remembered();
-    const asking = held();
-    stub.answers.set('POST /auth/send-code', asking.answer);
-    await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('Email me a code');
-    await press('I already have a code');
-    await screen.findByLabelText('Code from the email');
+    const asking = await openBeforeReply();
     await asking.give(late.answer());
     expect(await screen.findByText(late.told, { includeHiddenElements: true })).toBeOnTheScreen();
 
@@ -2418,13 +2457,7 @@ describe('the code page', () => {
 
   test('takes digits at once when opened before the code is sent, and keeps them', async () => {
     //* Given
-    await remembered();
-    const asking = held();
-    stub.answers.set('POST /auth/send-code', asking.answer);
-    await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('Email me a code');
-    await press('I already have a code');
+    const asking = await openBeforeReply();
 
     //* When
     const field = await screen.findByLabelText('Code from the email');
@@ -2443,10 +2476,8 @@ describe('the code page', () => {
 
   test('keeps digits typed while a new code is asked for', async () => {
     //* Given
-    await remembered();
-    await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await openCodeEntry();
+    await waitForResend();
     const asking = held();
     stub.answers.set('POST /auth/send-code', asking.answer);
     await press('Send a new code');
@@ -2458,30 +2489,6 @@ describe('the code page', () => {
     //* Then
     expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
     expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('418');
-  });
-
-  test('stays on the email the person went on with when the reply about another comes late', async () => {
-    //* Given
-    await remembered();
-    const asking = held();
-    stub.answers.set('POST /auth/send-code', asking.answer);
-    await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('Email me a code');
-    await type('Email', '.edited');
-    await press('I already have a code');
-    const other = `${testAccount.email}.edited`;
-    expect(await screen.findByText(`Sent to ${other}`)).toBeOnTheScreen();
-
-    //* When
-    await asking.give(json(200, { message: 'sent' }));
-    await pause(500);
-
-    //* Then
-    expect(screen.getByText(`Sent to ${other}`)).toBeOnTheScreen();
-    await restart();
-    expect(await screen.findByLabelText('Email')).toHaveDisplayValue(other);
-    expect(routeNames()).toEqual(['Setup', 'SelfHosted', 'SignIn']);
   });
 
   test('sends nothing at the sixth digit, and one check however often "Sign in" is tapped', async () => {
@@ -2543,6 +2550,7 @@ describe('the code page', () => {
   test('waits as long as the server says', async () => {
     //* Given
     await openCodeEntry();
+    await waitForResend();
     stub.answers.set(
       'POST /auth/send-code',
       () => new Response('{}', { status: 429, headers: { 'retry-after': '300' } }),
@@ -2581,7 +2589,8 @@ describe('the code page', () => {
 
     //* Then
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(sentTo('POST', '/auth/send-code')).toEqual([]);
+    // The one that was asked for before.
+    expect(sentTo('POST', '/auth/send-code')).toHaveLength(1);
     expect(await AsyncStorage.getItem('environment/e0/sign-in/draft')).toBeNull();
   });
 });
@@ -2668,7 +2677,8 @@ describe('the title and step line of a sign-in', () => {
 
     await choose('Emailed code');
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
-    await press('I already have a code');
+    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+    await press('Email me a code');
     expect(await screen.findByText(code)).toBeOnTheScreen();
     expect(screen.getByRole('heading', { name: title })).toBeOnTheScreen();
   });
@@ -2683,8 +2693,7 @@ describe('the "Signed in" notice', () => {
       signIn: async () => {
         stub.answers.set('POST /auth/verify-code', () => json(200, session));
         // Typed another way than the server spells the account.
-        await type('Email', testAccount.email.toUpperCase());
-        await press('I already have a code');
+        await askForCode(testAccount.email.toUpperCase());
         await type('Code from the email', '123456');
       },
     },
@@ -2733,8 +2742,7 @@ describe('a sign-in the phone cannot save', () => {
     await remembered();
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
     await open('/sign-in');
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type('Code from the email', '123456');
     protectedStore.locked = true;
 

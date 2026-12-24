@@ -13,12 +13,12 @@ import {
   changeLabel,
   codeLabel,
   emailLabel,
-  haveCodeLabel,
   refusedCode,
+  sendCodeLabel,
   sentTo,
 } from '../../src/app/sign-in/messages';
 import { barName, switchText, switchToText } from '../../src/app/workspace/messages';
-import { fresh, makeWorkspace, post, signInAs } from '../bounds/server';
+import { fresh, makeWorkspace, signInAs } from '../bounds/server';
 import { evidence, keep, placeOf, readTree, shell, tap, typeText, waitForText } from './screen';
 import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
 
@@ -66,12 +66,17 @@ const cut = async (text: string) => {
 };
 const paste = () => shell('input keyevent KEYCODE_PASTE');
 
-/** Leaves `clipboard` on the clipboard, then opens the code step for `email`, where the number pad opens by itself. */
+/** How long the server sends one email no second code, with a second to spare. */
+const resendWait = 61_000;
+
+/** Leaves `clipboard` on the clipboard, then asks for a code for `email`. The code step opens with the number pad. */
 const openCodeEntry = async (clipboard: string, email: string) => {
   await tap(emailLabel);
   await cut(clipboard);
   await typeText(email);
-  await tap(haveCodeLabel);
+  await tap(sendCodeLabel);
+  // UIAutomator reads only a screen that stands still, and the time left to a new code changes each second.
+  await sleep(resendWait);
   await waitForText(sentTo(email));
 };
 
@@ -155,9 +160,7 @@ describe('native input', { tags: 'functional' }, () => {
     'signs in with a code pasted from the clipboard with a space in it',
     step(async ({ server }) => {
       shell('settings put system user_rotation 0');
-      // The server sends one email no second code within a minute.
-      await sleep(Math.max(2000, firstCodeAt + 61_000 - Date.now()));
-      await post(server.url, '/auth/send-code', { email });
+      await sleep(Math.max(2000, firstCodeAt + resendWait - Date.now()));
       await tap(changeLabel);
       await openCodeEntry(`${server.code.slice(0, 3)} ${server.code.slice(3)}`, email);
       paste();

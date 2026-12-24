@@ -184,30 +184,15 @@ export const useAttempt = (form: FormServer) => {
     });
 
   /**
-   * Goes on to entering a code for `email`, sending nothing. `refused` is what to tell there when a new code was just
-   * asked for and refused because of one sent moments ago.
+   * Goes on to entering the code just asked for. `refused` is what to tell there when the server sent no new one because
+   * of one sent moments ago.
    */
   const enterCode = (email: EmailAddress, refused?: FailureMessage) => {
-    const askedAt =
-      waitOf(email)?.from ?? (refused === undefined ? undefined : DateTime.nowUnsafe());
+    // A code this phone did not ask for has no wait here, so its time is that of the refusal.
+    const requestedAt = waitOf(email)?.from ?? DateTime.nowUnsafe();
     // The phone keeps the time a code was asked for while the code is being entered: that is how a restart knows.
-    if (askedAt !== undefined) keep({ form, draft: { email, requestedAt: askedAt } });
+    keep({ form, draft: { email, requestedAt } });
     change({ codeFor: { email, problem: refused }, codeIsNext: true });
-  };
-
-  /**
-   * Goes on to entering the code just asked for, unless the person went on with another email while it was asked for:
-   * theirs stays, and is the one a restart fills in. `before` is what a code was entered for when it was asked for.
-   */
-  const enterAskedCode = (
-    email: EmailAddress,
-    before: Attempt['codeFor'],
-    refused?: FailureMessage,
-  ) => {
-    const { codeFor } = now();
-    if (codeFor !== undefined && codeFor !== before && codeFor.email !== email)
-      return keep({ form, draft: { email: codeFor.email } });
-    enterCode(email, refused);
   };
 
   const complete = async (
@@ -225,7 +210,6 @@ export const useAttempt = (form: FormServer) => {
     ...attempt,
     waitOf,
     enterCode,
-    enterAskedCode,
     /** The code page is open. */
     clearCodeNext: () => change({ codeIsNext: false }),
     /** Goes back to the email. The wait for a new code goes on. */

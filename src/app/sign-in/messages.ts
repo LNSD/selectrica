@@ -11,7 +11,6 @@ export const emailLabel = 'Email';
 export const codeLabel = 'Code from the email';
 export const tokenLabel = 'Personal access token';
 export const sendCodeLabel = 'Email me a code';
-export const haveCodeLabel = 'I already have a code';
 export const signInLabel = 'Sign in';
 export const resendLabel = 'Send a new code';
 export const changeEmailLabel = 'Change the email';
