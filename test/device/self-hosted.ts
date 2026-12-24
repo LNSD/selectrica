@@ -77,8 +77,8 @@ const appFiles = (folder: string, test: string) =>
   shell(`run-as ${appId} sh -c 'find ${folder} -type f ${test} 2>/dev/null; true'`)
     .split('\n')
     .filter((line) => line !== '');
-/** The image files the app holds for workspace logos. */
-export const logoImages = () => appFiles('files/logos-1', '-name image');
+/** The image files the app holds for workspace logos, without those of agents, which lie beside them. */
+export const logoImages = () => appFiles('files/logos-1', '-name image -not -path "*/agents/*"');
 /** Every file of the app, its caches included, that holds `text`. */
 export const filesHolding = (text: string) =>
   appFiles('.', `-exec grep -qF "${text}" {} \\; -print`);

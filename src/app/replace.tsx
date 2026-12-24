@@ -14,6 +14,7 @@ const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean
   SignInToReplacementCode: false,
   SignInAgain: false,
   Workspace: true,
+  Agent: true,
   SwitchWorkspace: true,
   Account: true,
   About: false,

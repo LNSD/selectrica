@@ -25,10 +25,10 @@ import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
 import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
 import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
-import { layer as logosLayer } from './logos';
 import { Session, type SessionView, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice, type WorkspaceView } from './workspace';
@@ -53,7 +53,7 @@ const start = (
       (sockets === undefined ? Layer.empty : liveWorkspaceLayer).pipe(
         Layer.provideMerge(choiceLayer),
         Layer.provideMerge(liveEventsLayer),
-        Layer.provideMerge(logosLayer),
+        Layer.provideMerge(imagesLayer),
         Layer.provideMerge(session),
         Layer.provideMerge(Environments.layer),
         Layer.provideMerge(signals === undefined ? client : Layer.merge(client, signals)),

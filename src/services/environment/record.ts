@@ -38,6 +38,8 @@ export interface Records<A> {
   readonly get: (key: string) => Effect.Effect<Option.Option<A>, StorageFailure>;
   readonly set: (key: string, value: A) => Effect.Effect<void, StorageFailure>;
   readonly remove: (key: string) => Effect.Effect<void, StorageFailure>;
+  /** Removes what `get` set aside under the key, for a record whose text must not outlive the copy that replaces it. */
+  readonly removeSetAside: (key: string) => Effect.Effect<void, StorageFailure>;
 }
 
 /**
@@ -102,6 +104,10 @@ export const records = <A, I>(
       ),
     remove: (key) =>
       store.remove(key).pipe(Effect.mapError(storageFailure), storageSpan('storage.remove', key)),
+    removeSetAside: (key) =>
+      store
+        .remove(unreadable(key))
+        .pipe(Effect.mapError(storageFailure), storageSpan('storage.remove', unreadable(key))),
   };
 };
 

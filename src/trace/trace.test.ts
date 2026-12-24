@@ -34,8 +34,8 @@ import * as Environments from '../services/environment/environments';
 import { layerMemory as logosInMemory } from '../services/environment/logo-files';
 import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
+import { layer as imagesLayer } from '../services/images';
 import { layer as liveEventsLayer } from '../services/live-events';
-import { layer as logosLayer } from '../services/logos';
 import { Session, layer as sessionLayer } from '../services/session';
 import { signInHere } from '../services/test-sign-in';
 import { layer as choiceLayer } from '../services/workspace';
@@ -330,7 +330,7 @@ describe('a list the phone refuses to store', () => {
             agentsLayer.pipe(
               Layer.provideMerge(choiceLayer),
               Layer.provideMerge(liveEventsLayer),
-              Layer.provideMerge(logosLayer),
+              Layer.provideMerge(imagesLayer),
               Layer.provideMerge(sessionLayer),
               Layer.provideMerge(Environments.layer),
               Layer.provideMerge(appClientLayer(answer)),

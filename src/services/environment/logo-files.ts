@@ -1,31 +1,40 @@
 import { Context, Effect, Layer, Option } from 'effect';
 import type { StorageFailure } from './record';
 
-/** A workspace's logo as the phone holds it: the address it was loaded from, and the image file a screen draws. */
-export interface HeldLogo {
+/** An image as the phone holds it: the address it was loaded from, and the file a screen draws. */
+export interface HeldImage {
   readonly address: string;
   readonly uri: string;
 }
 
 /**
- * The phone's files for workspace logos, its third store beside app storage and the protected one, and outside backup
- * like them (adr-019 decision 7). A folder is a relative path whose names `folderName` made. It holds one logo, or the
- * folders of the workspaces, accounts or servers under it.
+ * The folder beside a workspace's logo that holds its agents' pictures (adr-020 decision 9), so whatever removes the
+ * workspace's folder removes them too.
+ */
+export const picturesFolder = 'agents';
+
+/**
+ * The phone's files for workspace logos and agent pictures, its third store beside app storage and the protected one,
+ * and outside backup like them (adr-019 decision 7). A folder is a relative path whose names are `picturesFolder` or
+ * made by `folderName`. It holds one image at most, and the folders of the agents, workspaces, accounts or servers
+ * under it.
  */
 export class LogoFiles extends Context.Service<
   LogoFiles,
   {
-    /** The logo in a folder; none when there is none or its image file is gone. */
-    readonly get: (folder: string) => Effect.Effect<Option.Option<HeldLogo>, StorageFailure>;
+    /** The image in a folder; none when there is none or its file is gone. */
+    readonly get: (folder: string) => Effect.Effect<Option.Option<HeldImage>, StorageFailure>;
     /**
-     * Keeps an image with its address in place of the folder's logo. An interruption leaves the earlier pair or the
+     * Keeps an image with its address in place of the folder's earlier one. An interruption leaves the earlier pair or the
      * new one, never a mix. Each image gets a file name of its own, so no screen draws a cached earlier one.
      */
     readonly set: (
       folder: string,
       address: string,
       image: Uint8Array,
-    ) => Effect.Effect<HeldLogo, StorageFailure>;
+    ) => Effect.Effect<HeldImage, StorageFailure>;
+    /** Removes a folder's image and leaves the folders under it. */
+    readonly removeImage: (folder: string) => Effect.Effect<void, StorageFailure>;
     /** Removes a folder and everything in it. */
     readonly remove: (folder: string) => Effect.Effect<void, StorageFailure>;
     /** The names of the folders directly in a folder; the top one is `''`. */
@@ -47,27 +56,28 @@ export const idOfFolder = (name: string) =>
   );
 
 export const layerMemory = Layer.sync(LogoFiles, () => {
-  const logos = new Map<string, HeldLogo>();
+  const images = new Map<string, HeldImage>();
   let made = 0;
   const within = (folder: string) => (path: string) =>
     folder === '' || path === folder || path.startsWith(`${folder}/`);
   return LogoFiles.of({
-    get: (folder) => Effect.sync(() => Option.fromUndefinedOr(logos.get(folder))),
+    get: (folder) => Effect.sync(() => Option.fromUndefinedOr(images.get(folder))),
     set: (folder, address) =>
       Effect.sync(() => {
         made += 1;
-        const logo = { address, uri: `memory:${folder}/${made}` };
-        logos.set(folder, logo);
-        return logo;
+        const image = { address, uri: `memory:${folder}/${made}` };
+        images.set(folder, image);
+        return image;
       }),
+    removeImage: (folder) => Effect.sync(() => images.delete(folder)),
     remove: (folder) =>
       Effect.sync(() => {
-        for (const path of [...logos.keys()].filter(within(folder))) logos.delete(path);
+        for (const path of [...images.keys()].filter(within(folder))) images.delete(path);
       }),
     folders: (folder) =>
       Effect.sync(() => {
         const depth = folder === '' ? 0 : folder.split('/').length;
-        const names = [...logos.keys()]
+        const names = [...images.keys()]
           .filter((path) => path !== folder && within(folder)(path))
           .flatMap((path) => path.split('/')[depth] ?? []);
         return [...new Set(names)];

@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native';
 import ActivityModule from 'lucide-react-native/icons/activity';
 import ArrowLeftModule from 'lucide-react-native/icons/arrow-left';
+import BotModule from 'lucide-react-native/icons/bot';
 import CheckModule from 'lucide-react-native/icons/check';
 import ChevronLeftModule from 'lucide-react-native/icons/chevron-left';
 import ChevronRightModule from 'lucide-react-native/icons/chevron-right';
@@ -32,6 +33,7 @@ const icon = (loaded: LucideIcon): LucideIcon =>
 
 export const Activity = icon(ActivityModule);
 export const ArrowLeft = icon(ArrowLeftModule);
+export const Bot = icon(BotModule);
 export const Check = icon(CheckModule);
 export const ChevronLeft = icon(ChevronLeftModule);
 export const ChevronRight = icon(ChevronRightModule);

@@ -1,10 +1,11 @@
 /** @module-tag unit */
 import { describe, expect, it } from 'vitest';
+import { AgentId } from '../../client/agents';
 import type { Kept } from '../../services/agents';
 import { agentWord } from './word';
 
 const agent = (fields: Partial<Kept>): Kept => ({
-  id: 'agent',
+  id: AgentId.make('agent'),
   name: 'Builder',
   status: 'idle',
   bound: true,

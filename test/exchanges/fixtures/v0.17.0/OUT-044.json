@@ -1,0 +1,28 @@
+{
+  "outcome": "OUT-044",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-24T09:56:56.384Z",
+  "inputs": {
+    "os": "android",
+    "credential": "none",
+    "action": "the default picture of the agent of OUT-035, at the address its list gave"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-avatars/v1/586.png",
+    "query": "",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "image/png",
+    "body": "iVBORw0KGgoAAAANSUhEUgAAAIAAAACABAMAAAAxEHz4AAAAGFBMVEX6zOLsSI+4OmpLGxz1msf5cxb////vREREN+XNAAABb0lEQVR4nOzXwW3kMBAEQKagFJTCpaBYLv8QDAGqgZbc8fBrieXXsrvndfD62rJUjuM4tm3bfF4H3nlgu/i8DrzzwL+Lz+vAuw74B9STlwx68pJBT14y6MlLBj15yaAnLxn05CWDnjyleNx4u9MfKKwDf/aAcJZdEMyyC4JZdkEwyy4IZtkFwSy7IJhlFwSzhi+Qfd/3M/Blkjk7Z/fjC2cdeMwBP/8vPv9mHXjXAW/9+zrwrAN+QfijQqF3z8/NOvCsA/c/MJQzenZBoJjRswsCxYyeXRAoZvTsgkAxo2cXBIoZPbsgUMzo2QWBYkbP7sM+SX+gUNEfKFT0BwoV/YFCRX+gUNEfKFT0BwoV/a+UMnopxYxeSjGjl1LM6KUUM3opxYxeSjGjl1LM6H3lPxPnjy8RvKe/TNaBRxxQwBcI3rELAgzxjl0QYIh37IIAQ7xjFwQY4h27IMAQ79gFAYZ4xy4IMMQ7rbXWWms/AwAbvN0/ycuewQAAAABJRU5ErkJggg=="
+  }
+}

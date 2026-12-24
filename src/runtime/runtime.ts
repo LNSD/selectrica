@@ -13,9 +13,11 @@ import * as Environments from '../services/environment/environments';
 import type { LogoFiles } from '../services/environment/logo-files';
 import type { StorageFailure } from '../services/environment/record';
 import type { SecretStore } from '../services/environment/secrets';
+import * as Images from '../services/images';
 import * as LiveEvents from '../services/live-events';
 import * as LiveWorkspace from '../services/live-workspace';
-import * as WorkspaceLogos from '../services/logos';
+import type * as WorkspaceLogos from '../services/logos';
+import type * as AgentPictures from '../services/pictures';
 import * as Session from '../services/session';
 import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
@@ -33,6 +35,7 @@ export type AppServices =
   | Session.Session
   | WorkspaceChoice.WorkspaceChoice
   | WorkspaceLogos.WorkspaceLogos
+  | AgentPictures.AgentPictures
   | LiveConnection
   | LiveEvents.LiveEvents
   | AgentList.AgentList;
@@ -52,7 +55,7 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 /**
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the phone, the
  * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * logos of its list, the live connection held open for it, and its agents.
+ * logos of its list, the live connection held open for it, and its agents with their pictures.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -66,7 +69,7 @@ export const appServices = (
     Layer.mergeAll(AgentList.layer, LiveWorkspace.layer, PhoneEvents.layer).pipe(
       Layer.provideMerge(WorkspaceChoice.layer),
       Layer.provideMerge(LiveEvents.layer),
-      Layer.provideMerge(WorkspaceLogos.layer),
+      Layer.provideMerge(Images.layer),
       Layer.provideMerge(Session.layer),
       Layer.provideMerge(Environments.layer),
       Layer.provideMerge(Layer.mergeAll(client, store, secrets, logoFiles, Trace.layer)),

@@ -2,10 +2,10 @@ import { Effect, Layer, Option } from 'effect';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { randomHex } from '../client/transport';
-import { LogoFiles } from '../services/environment/logo-files';
+import { LogoFiles, picturesFolder } from '../services/environment/logo-files';
 import { StorageFailure } from '../services/environment/record';
 
-/** The folder of every logo. A later layout takes another name, as a record takes another version. */
+/** The folder of every logo and picture. A later layout takes another name, as a record takes another version. */
 const root = 'logos-1';
 
 /** The start of a folder still being written. A finished one is named without it. */
@@ -24,19 +24,23 @@ const attempt = <A>(run: () => A) =>
 const foldersIn = (parent: Directory) =>
   parent.exists ? parent.list().filter((item) => item instanceof Directory) : [];
 
+/** The folder's own images, one of which is whole: all in it but the pictures kept beside a workspace's logo. */
+const imagesOf = (folder: string) =>
+  foldersIn(directory(folder)).filter(({ name }) => name !== picturesFolder);
+
 const discard = (folder: Directory) => {
   if (folder.exists) folder.delete();
 };
 
-// One finished logo is a folder of two files. The folder takes its final name once both are whole.
+// One finished image is a folder of two files. The folder takes its final name once both are whole.
 const imageIn = (folder: Directory) => new File(folder, 'image');
 const addressIn = (folder: Directory) => new File(folder, 'address');
 
-/** Workspace logos as files in the app's private storage, over `expo-file-system`. */
+/** Workspace logos and agent pictures as files in the app's private storage, over `expo-file-system`. */
 export const layer = Layer.succeed(LogoFiles, {
   get: (folder) =>
     attempt(() => {
-      for (const kept of foldersIn(directory(folder))) {
+      for (const kept of imagesOf(folder)) {
         const image = imageIn(kept);
         if (!kept.name.startsWith(unfinished) && image.exists)
           return Option.some({ address: addressIn(kept).textSync(), uri: image.uri });
@@ -47,7 +51,7 @@ export const layer = Layer.succeed(LogoFiles, {
     Effect.flatMap(randomHex, (name) =>
       attempt(() => {
         const parent = directory(folder);
-        const earlier = foldersIn(parent);
+        const earlier = imagesOf(folder);
         const added = new Directory(parent, unfinished + name);
         try {
           added.create({ intermediates: true });
@@ -62,6 +66,10 @@ export const layer = Layer.succeed(LogoFiles, {
         return { address, uri: imageIn(new Directory(parent, name)).uri };
       }),
     ).pipe(Effect.withSpan('logo-files.set')),
+  removeImage: (folder) =>
+    attempt(() => {
+      for (const kept of imagesOf(folder)) discard(kept);
+    }).pipe(Effect.withSpan('logo-files.remove-image')),
   remove: (folder) =>
     attempt(() => discard(directory(folder))).pipe(Effect.withSpan('logo-files.remove')),
   folders: (folder) => attempt(() => foldersIn(directory(folder)).map(({ name }) => name)),

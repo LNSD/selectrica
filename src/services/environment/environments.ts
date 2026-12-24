@@ -14,11 +14,12 @@ import {
 } from 'effect';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import { AccountId } from '../../client/account';
+import { AgentId } from '../../client/agents';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
 import { WorkspaceId } from '../../client/workspaces';
 import { credentialsIn, type KeptSecrets, type SignInDetails, SignInId } from './credentials';
-import { folderName, type HeldLogo, idOfFolder, LogoFiles } from './logo-files';
+import { folderName, type HeldImage, idOfFolder, LogoFiles, picturesFolder } from './logo-files';
 import {
   clearEnvironment,
   Environment,
@@ -61,21 +62,24 @@ export interface WorkspaceOwner extends AccountOwner {
 }
 
 /**
- * The workspace logos of an account. A change is dropped once the account's data has been cleared or its server
- * retired, as a record's write is (adr-019 decision 8).
+ * The images the phone holds for the items of one owner: an account's workspaces or a workspace's agents. A change is
+ * dropped once the owner's data has been cleared or its server retired, as a record's write is (adr-019 decision 8).
  */
-export interface Logos {
-  /** The workspaces the phone has a logo folder for, whether or not its image can be read. */
-  readonly workspaces: Effect.Effect<ReadonlyArray<WorkspaceId>, StorageFailure>;
-  /** Every logo the phone holds for the account. */
-  readonly held: Effect.Effect<ReadonlyMap<WorkspaceId, HeldLogo>, StorageFailure>;
-  /** Keeps a workspace's logo in place of its earlier one; none when the change was dropped. */
+export interface Images<Id> {
+  /** The items the phone has a folder for, whether or not it holds an image that can be read. */
+  readonly ids: Effect.Effect<ReadonlyArray<Id>, StorageFailure>;
+  /** Every image the phone holds for the owner. */
+  readonly held: Effect.Effect<ReadonlyMap<Id, HeldImage>, StorageFailure>;
+  /** Keeps an item's image in place of its earlier one; none when the change was dropped. */
   readonly set: (
-    workspace: WorkspaceId,
+    id: Id,
     address: string,
     image: Uint8Array,
-  ) => Effect.Effect<Option.Option<HeldLogo>, StorageFailure>;
-  readonly remove: (workspace: WorkspaceId) => Effect.Effect<void, StorageFailure>;
+  ) => Effect.Effect<Option.Option<HeldImage>, StorageFailure>;
+  /** Removes an item's image. A workspace's agents keep theirs. */
+  readonly removeImage: (id: Id) => Effect.Effect<void, StorageFailure>;
+  /** Removes every image kept for an item that is gone, those of its agents included. */
+  readonly remove: (id: Id) => Effect.Effect<void, StorageFailure>;
 }
 
 /** A sign-in on a server and its credential, read from the protected store. */
@@ -227,7 +231,9 @@ export class Environments extends Context.Service<
      */
     readonly records: <A, I>(stamp: Stamp, schema: Schema.Codec<A, I>) => Records<A>;
     /** The workspace logos of an account, in the life of its data that `generation` names. */
-    readonly logos: (of: AccountOwner & { readonly generation: number }) => Logos;
+    readonly logos: (of: AccountOwner & { readonly generation: number }) => Images<WorkspaceId>;
+    /** The pictures of a workspace's agents, in the life of its data that `generation` names. */
+    readonly pictures: (of: WorkspaceOwner & { readonly generation: number }) => Images<AgentId>;
     /**
      * The value, unless its server is neither active nor staged by the time it arrives. Only the server is compared;
      * the sign-in and workspace comparisons of decision 14 come with sign-in.
@@ -264,7 +270,7 @@ const prefixWith = (issuedId: (id: string) => string, { environment, account }: 
 
 const stampPrefix = (stamp: Location) => prefixWith((id) => id, stamp);
 
-/** Where a location's logos are: the same levels as its prefix, as folders. */
+/** Where a location's logos and pictures are: the same levels as its prefix, as folders. */
 const logoFolder = ({ environment, account }: Location) =>
   [environment, account?.id, account?.workspace]
     .filter((id) => id !== undefined)
@@ -490,6 +496,34 @@ export const layer = Layer.effect(
         ),
       );
 
+    /** The images of the items whose folders are in `folder`, changed only while the stamp is current. */
+    const imagesIn = <Id extends string>(
+      stamp: Stamp,
+      folder: string,
+      make: (id: string) => Id,
+    ): Images<Id> => {
+      const folderOf = (id: Id) => `${folder}/${folderName(id)}`;
+      const ids = Effect.map(logoFiles.folders(folder), (names) =>
+        names.map((name) => make(idOfFolder(name))),
+      );
+      return {
+        ids,
+        held: Effect.gen(function* () {
+          const held = new Map<Id, HeldImage>();
+          for (const id of yield* ids) {
+            const image = yield* logoFiles.get(folderOf(id));
+            if (Option.isSome(image)) held.set(id, image.value);
+            // Each read blocks the JavaScript thread, and a workspace can have hundreds of agents.
+            yield* Effect.yieldNow;
+          }
+          return held;
+        }),
+        set: (id, address, image) => ifCurrent(stamp, logoFiles.set(folderOf(id), address, image)),
+        removeImage: (id) => Effect.asVoid(ifCurrent(stamp, logoFiles.removeImage(folderOf(id)))),
+        remove: (id) => Effect.asVoid(ifCurrent(stamp, logoFiles.remove(folderOf(id)))),
+      };
+    };
+
     return Environments.of({
       active: Effect.map(Ref.get(index), (current) => current.active),
       activeSession: lock.withPermits(1)(
@@ -646,30 +680,18 @@ export const layer = Layer.effect(
           schema,
         );
       },
-      logos: ({ environment, account: id, generation }) => {
-        const stamp = { environment, account: { id, generation } };
-        const folderOf = (workspace: WorkspaceId) =>
-          logoFolder({ environment, account: { id, workspace } });
-        const workspaces = Effect.map(
-          logoFiles.folders(logoFolder({ environment, account: { id } })),
-          (names) => names.map((name) => WorkspaceId.make(idOfFolder(name))),
-        );
-        return {
-          workspaces,
-          held: Effect.gen(function* () {
-            const held = new Map<WorkspaceId, HeldLogo>();
-            for (const workspace of yield* workspaces) {
-              const logo = yield* logoFiles.get(folderOf(workspace));
-              if (Option.isSome(logo)) held.set(workspace, logo.value);
-            }
-            return held;
-          }),
-          set: (workspace, address, image) =>
-            ifCurrent(stamp, logoFiles.set(folderOf(workspace), address, image)),
-          remove: (workspace) =>
-            Effect.asVoid(ifCurrent(stamp, logoFiles.remove(folderOf(workspace)))),
-        };
-      },
+      logos: ({ environment, account: id, generation }) =>
+        imagesIn(
+          { environment, account: { id, generation } },
+          logoFolder({ environment, account: { id } }),
+          WorkspaceId.make,
+        ),
+      pictures: ({ environment, account: id, workspace, generation }) =>
+        imagesIn(
+          { environment, account: { id, workspace, generation } },
+          `${logoFolder({ environment, account: { id, workspace } })}/${picturesFolder}`,
+          AgentId.make,
+        ),
       keepIfActiveOrStaged: (environment, value) =>
         Effect.map(Ref.get(index), (current) =>
           isActiveOrStaged(environment, current) ? Option.some(value) : Option.none(),
