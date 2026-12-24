@@ -19,6 +19,9 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 ## Current coverage
 
 - [Setup](setup.test.tsx): first-run setup over a stub transport: nothing sent before a choice, Cloud opening sign-in unchecked, a typed address checked after the pause or at once and kept on Continue, each failed step, a check that dies with a defect and the record it leaves, a refused downgrade, cancel and retry, a late reply ignored, the server step reopened after a restart, and About.
+- [Launch screen](launch-screen.test.tsx): what is drawn when a start takes the launch screen away, with a server that
+  never answers: the kept workspace, welcome, an unfinished sign-in, a failed start, a screen that throws and a link that
+  draws nothing. The fade itself is a device check.
 - [Change of server](change-server.test.tsx): choosing another server while one is in use, over a stub transport that
   tells the two apart: what the phone holds for the old one before and after the choice, Back, a failed or cancelled
   check, a refused sign-in, a restart, the switch, and the server in use chosen again.

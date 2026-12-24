@@ -74,6 +74,7 @@ export default function SignIn({
       </FormPage>
     );
   const mayWork = session?.status === 'signed-out' && session.tokenMayWork;
+  // Not `NothingYet`: with no server chosen, as from a link, this lasts.
   if (url === undefined) return null;
   return (
     <EmailPage
@@ -95,6 +96,6 @@ export default function SignIn({
 /** Entering the emailed code for the active server. Back returns to its email. */
 export function SignInCode() {
   const url = useActiveUrl();
-  // As for the email: a code typed for one server is never offered to another.
+  // As for the email: a code typed for one server is never offered to another, and having no server can last.
   return url === undefined ? null : <CodePage key={url} on={{ server: 'active', url }} />;
 }

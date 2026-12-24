@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { Environments, type StagedServer } from '../../services/environment/environments';
 import { leaveReplacement } from '../../services/server-choice';
+import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 import { CodePage, EmailPage } from './pages';
 
@@ -39,7 +40,7 @@ const useStagedAtOpening = () => {
  */
 export default function SignInToReplacement() {
   const staged = useStagedAtOpening();
-  if (staged === undefined) return null;
+  if (staged === undefined) return <NothingYet />;
   // Opened from a link with nothing staged: the app opens as a start does.
   if (Option.isNone(staged)) return <Replace to="Home" />;
   return <Replacement staged={staged.value} />;
@@ -48,7 +49,7 @@ export default function SignInToReplacement() {
 /** Entering the emailed code for the replacement. Back returns to its email, and the replacement stays staged. */
 export function SignInToReplacementCode() {
   const staged = useStagedAtOpening();
-  if (staged === undefined) return null;
+  if (staged === undefined) return <NothingYet />;
   if (Option.isNone(staged)) return <Replace to="Home" />;
   return <CodePage on={{ server: staged.value, url: staged.value.environment.url }} />;
 }

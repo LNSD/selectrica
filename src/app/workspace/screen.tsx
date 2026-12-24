@@ -13,6 +13,7 @@ import { useSignOut } from '../account/sign-out';
 import { SigningOutOrGone } from '../account/signing-out';
 import { AgentsSection } from '../agents/parts';
 import { agentsView, refreshAgents } from '../agents/view';
+import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 
 import { signInAgainLabel } from '../request-state/messages';
@@ -82,14 +83,14 @@ export default function Workspace() {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [shownId]);
 
-  if (!AsyncResult.isSuccess(session)) return null;
+  if (!AsyncResult.isSuccess(session)) return <NothingYet />;
   const signedIn = session.value;
   if (signedIn.status === 'none') return <Replace to="Setup" />;
   if (signedIn.status === 'signing-out') return <SigningOutOrGone signingOut={signingOut} />;
   const account =
     signedIn.status === 'signed-in' ? Option.some(signedIn.account) : signedIn.account;
   if (Option.isNone(account)) return <SigningOutOrGone signingOut={signingOut} />;
-  if (view === undefined || view.status === 'none') return null;
+  if (view === undefined || view.status === 'none') return <NothingYet />;
 
   const onRefresh = () => refresh();
   // The screen's one refresh, by pulling or by the control beside a saved copy's date: the agents and the workspace

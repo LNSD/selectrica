@@ -13,6 +13,7 @@ import { Text } from '../../design/text';
 import { useToast } from '../../design/toast';
 import type { StagedServer } from '../../services/environment/environments';
 import { FormPage } from '../form-page';
+import { NothingYet } from '../launch-screen';
 import { tryAgainLabel } from '../request-state/messages';
 import { attemptIn, type EmailAddress, type SignInAttempt, useAttempt } from './attempt';
 import { codeLength, useCodeEntry } from './code-entry';
@@ -186,7 +187,7 @@ export const CodePage = ({ on }: { readonly on: PageServer }) => {
   if (codeFor !== undefined)
     // A code belongs to the email it was sent to.
     return <CodeEntry key={codeFor.email} attempt={attempt} email={codeFor.email} on={on} />;
-  if (kept === undefined || resumes) return null;
+  if (kept === undefined || resumes) return <NothingYet />;
   return <ToEmailPage on={on} />;
 };
 

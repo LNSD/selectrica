@@ -6,6 +6,7 @@ import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { DetailRow } from '../../design/rows';
 import { space } from '../../design/space';
+import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 import { signInAgainLabel } from '../request-state/messages';
 import { openPrompt, sessionView } from '../session';
@@ -25,7 +26,7 @@ export default function Account() {
   const prompt = useAtomSet(openPrompt);
   const { signingOut, notStarted, onSignOut } = useSignOut();
 
-  if (!AsyncResult.isSuccess(view)) return null;
+  if (!AsyncResult.isSuccess(view)) return <NothingYet />;
   const session = view.value;
   if (session.status === 'none') return <Replace to="Setup" />;
   if (session.status === 'signing-out') return <SigningOutOrGone signingOut={signingOut} />;
