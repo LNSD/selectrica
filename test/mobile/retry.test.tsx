@@ -1,10 +1,11 @@
-import { act, screen, userEvent } from '@testing-library/react-native';
+import { act, screen } from '@testing-library/react-native';
 import { afterEach, describe, expect, test } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import { shortDelay } from '../../src/design/delay';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
+import { press } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -21,8 +22,6 @@ const agents = {
   path: '/api/agents',
   reply: () => json(agentsReply.response.status, agentsReply.response.body),
 };
-
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 
 afterEach(() => phone.reset());
 

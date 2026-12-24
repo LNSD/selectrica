@@ -7,6 +7,7 @@ import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
+import { press } from './helpers';
 import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -26,7 +27,6 @@ const agentReply = (fields: Partial<typeof agent> = {}) =>
   json(agentsReply.response.status, [{ ...agent, ...fields }]);
 
 const row = async (name: string) => within(await screen.findByTestId(`agent ${name}`));
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 /** Switches to the workspace `name` in the open picker, and lets the switch settle. */
 const choose = async (name: string) => {
   await userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));

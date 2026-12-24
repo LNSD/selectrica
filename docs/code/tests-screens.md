@@ -1,6 +1,6 @@
 ---
 name: "tests-screens"
-description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and name, acting with userEvent, state matchers and a stub layer through wrapper and failure recovery. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
+description: "Screen integration tests: rendering routes through the shared render helper, test-only routes, querying by role and name, acting with userEvent, state matchers and a stub layer through client or wrapper and failure recovery. Load when writing or reviewing a screen test, rendering a screen of the app's navigator in a test or querying a rendered screen"
 type: "core"
 scope: "global"
 ---
@@ -71,11 +71,12 @@ screen.getByRole('button', { name: 'Cancel run' }).props.onPress();
 expect(screen.getByRole('button', { name: 'Cancel run' }).props.disabled).toBe(true);
 ```
 
-## Supply services through wrapper
+## Supply services through client and wrapper
 
-A screen that needs a service gets a stub layer through the helper's `wrapper` option, which wraps the
-rendered routes in the providers. How a service is replaced is in `tests-organization`.
-No screen test touches the network: every service a screen reaches is a stub.
+The client's services over a stub transport go in the helper's `client` option. A screen that needs another
+service gets a stub layer through the `wrapper` option, which wraps the rendered routes in the providers. How a
+service is replaced is in `tests-organization`. No screen test touches the network: every service a screen
+reaches is a stub.
 
 ```tsx
 // ✅ Good — the screen reads runs from a stub layer, with no server.
@@ -108,7 +109,7 @@ Release the reply before making the final assertion so a stale update has a chan
 - [ ] A test-only route is passed to the helper and is not registered in `src/app/navigator.tsx`.
 - [ ] Elements are queried by role and name, then text, then test id; a control with no role is fixed in the screen.
 - [ ] The test acts with `userEvent` and asserts state with the testing library's matchers.
-- [ ] A service reaches the screen as a stub layer through the helper's `wrapper` option.
+- [ ] A service reaches the screen as a stub layer through the helper's `client` or `wrapper` option.
 - [ ] No screen test touches the network.
 - [ ] A storage-dependent screen covers a failed operation and the recovery offered to the user.
 - [ ] A late reply settles before the test checks the effect of the intervening interaction.

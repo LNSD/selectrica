@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { typingPause } from '../../src/app/setup/address-check';
 import { setupLimit } from '../../src/client/server-check';
@@ -11,8 +10,8 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
 import { writeTo } from '../../src/trace/trace';
+import { record } from './helpers';
 import { navigation, renderApp } from './render-app';
 
 // Every request the app sends reaches this stub, by full URL; each test sets its own answers. Only the transport is
@@ -28,10 +27,6 @@ const services = appClientLayer((request) => {
   return answer === undefined ? transportFailure(request) : answer(request);
 });
 
-const withStub = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
-);
-
 const config = (version?: string) => ({
   ...(version === undefined ? {} : { server_version: version }),
   issue_blockers_supported: true,
@@ -44,7 +39,7 @@ const multicaAt = (root: string, version?: string) => {
   stub.answers.set(`${root}/readyz`, () => json(200, { status: 'ok', checks: {} }));
 };
 
-const openWelcome = () => renderApp({ initialUrl: '/', wrapper: withStub });
+const openWelcome = () => renderApp({ initialUrl: '/', client: services });
 
 const cloud = { name: 'Multica Cloud, multica.ai' };
 const selfHosted = { name: 'Self-hosted, A server you or your team run' };
@@ -56,8 +51,7 @@ const openServerStep = async () => {
 };
 
 /** A phone restarted with `address` typed and never continued with. */
-const keptDraft = (address: string) =>
-  AsyncStorage.setItem('setup/address', JSON.stringify({ version: 1, value: address }));
+const keptDraft = (address: string) => AsyncStorage.setItem('setup/address', record(address));
 
 const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
@@ -77,7 +71,7 @@ const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis))
 
 // App storage is the AsyncStorage stand-in vitest-native provides, emptied between tests.
 afterEach(async () => {
-  cleanup();
+  await cleanup();
   await AsyncStorage.clear();
 });
 

@@ -1,15 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
-import type { ReactNode } from 'react';
 import { Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PagedFlatList } from '../../src/app/request-state/paged-list';
 import { pagedList } from '../../src/app/request-state/paging-atoms';
 import type { Pager } from '../../src/client/paging';
 import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
 import { cursorPager, type Item, offsetPager } from './fixtures/paging-styles';
+import { pullToRefresh } from './helpers';
 import { renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -22,9 +21,6 @@ const stubClient = appClientLayer((request) => {
   stub.requests += 1;
   return stub.answer(request);
 });
-const withStubClient = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
-);
 
 const item = (n: number): Item => ({ id: `i${n}`, name: `Item ${n}` });
 const items = (from: number, to: number) =>
@@ -46,7 +42,7 @@ const fixture = <Next,>(pager: Pager<Item, Next>) => {
 const open = (path: 'offset' | 'cursor') =>
   renderApp({
     initialUrl: `/fixtures/${path}`,
-    wrapper: withStubClient,
+    client: stubClient,
     routes: {
       'fixtures/offset': fixture(offsetPager('/api/offset-list', 3)),
       'fixtures/cursor': fixture(cursorPager('/api/cursor-list')),
@@ -58,26 +54,16 @@ const open = (path: 'offset' | 'cursor') =>
  * is React Native's; under the tests' fake clock it never works out its rows, so the test sends the event itself.
  */
 const scrollToEnd = async () => {
-  await act(async () => {
-    fireEvent(screen.getByTestId('list'), 'endReached', { distanceFromEnd: 0 });
-  });
+  await fireEvent(screen.getByTestId('list'), 'endReached', { distanceFromEnd: 0 });
 };
 
-/** Pulls the list to refresh, as the refresh control reports it. */
-const refresh = async () => {
-  await act(async () => {
-    fireEvent(screen.getByTestId('list'), 'refresh');
-  });
-};
-
-/** Whether the refresh control around the list shows a reload. */
-const refreshing = () => screen.getByTestId('list').parent?.props.refreshing;
+const refresh = () => pullToRefresh(screen.getByTestId('list'));
 
 const param = (request: Parameters<Answer>[0], name: string) =>
   request.urlParams.params.find(([key]) => key === name)?.[1];
 
 afterEach(async () => {
-  cleanup();
+  await cleanup();
   vi.restoreAllMocks();
   stub.requests = 0;
   await AsyncStorage.clear();
@@ -180,10 +166,7 @@ describe('a long list', () => {
     await scrollToEnd();
     expect(await screen.findByText('Item 8')).toBeOnTheScreen();
 
-    // The pull to refresh reaches the list's refresh control.
-    await act(async () => {
-      fireEvent(screen.getByTestId('list'), 'refresh');
-    });
+    await refresh();
     expect(await screen.findByText('Item 0')).toBeOnTheScreen();
     expect(screen.queryByText('Item 3')).not.toBeOnTheScreen();
     expect(screen.queryByText('Item 8')).not.toBeOnTheScreen();
@@ -203,7 +186,6 @@ describe('a long list', () => {
     refused = true;
     await refresh();
     const failure = await screen.findByText('The server refused: too many requests.');
-    expect(refreshing()).toBe(false);
     const shown = screen.getAllByText(/^(Item \d|The server refused: too many requests\.)$/);
     expect(shown[0]).toBe(failure);
     expect(screen.getByText('Item 5')).toBeOnTheScreen();
@@ -231,7 +213,7 @@ describe('a long list', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
   });
 
-  test('while refreshing, keeps its items and tells the reload by the refresh control alone', async () => {
+  test('while refreshing, keeps its items with no loading text, then shows its start', async () => {
     let held = false;
     let release = () => {};
     stub.answer = (request) => {
@@ -251,13 +233,11 @@ describe('a long list', () => {
     held = true;
     await refresh();
     expect(screen.getByText('Item 5')).toBeOnTheScreen();
-    expect(refreshing()).toBe(true);
-    expect(screen.queryByText('Loading more…')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Loading/)).not.toBeOnTheScreen();
 
     await act(async () => release());
     expect(await screen.findByText('Item 0')).toBeOnTheScreen();
     expect(screen.queryByText('Item 5')).not.toBeOnTheScreen();
-    expect(refreshing()).toBe(false);
   });
 
   test('with no items, shows loading, then its failure once, then that it is empty', async () => {

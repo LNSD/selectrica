@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { screen, userEvent } from '@testing-library/react-native';
 import { describe, expect, test, vi } from 'vitest';
 import { LiveIndication } from '../../src/app/request-state/live-indication';
 import type { LiveState } from '../../src/client/live';
@@ -28,7 +28,7 @@ describe('the live-connection indication', () => {
     const onReconnectNow = vi.fn();
     await renderLive({ state: 'paused' }, onReconnectNow);
     expect(screen.getByText('Live updates: paused. Reconnecting…')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Reconnect now' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Reconnect now' }));
     expect(onReconnectNow).toHaveBeenCalledTimes(1);
   });
 

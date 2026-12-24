@@ -1,11 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { colorsOf } from '../../src/design/palette';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { press, pullToRefresh } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -31,11 +30,8 @@ const stubClient = appClientLayer((request) => {
     { id, workspace_id: id, name: `${id} agent`, status: 'idle', runtime_bound: true },
   ]);
 });
-const withStubClient = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
-);
 
-const start = () => renderApp({ wrapper: withStubClient });
+const start = () => renderApp({ client: stubClient });
 const restart = async () => {
   await cleanup();
   await start();
@@ -50,14 +46,12 @@ const bar = (name: string) =>
   screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });
 const agentOf = (id: string) => `agent ${id} agent`;
 const row = (name: string) => screen.getByRole('radio', { name });
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 const openPicker = async () => {
   await userEvent.press(await screen.findByRole('button', { name: /^Workspace: / }));
   await screen.findByRole('button', { name: 'Close' });
 };
 
-/** The platform's refresh gesture, which has no control to press. */
-const pull = () => fireEvent(screen.getByTestId('agent-rows'), 'refresh');
+const pull = () => pullToRefresh(screen.getByTestId('agent-rows'));
 
 const barWidth = 200;
 

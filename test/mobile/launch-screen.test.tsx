@@ -2,11 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import * as SplashScreen from 'expo-splash-screen';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { noAgents } from '../../src/app/agents/messages';
 import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { record } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -30,11 +29,8 @@ const readSlowly = async (key: string) => {
 const silent: Answer = () => Effect.never;
 let answer = silent;
 const services = appClientLayer((request) => answer(request));
-const withSilentServer = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
-);
 const open = (initialUrl: string | Promise<string> = '/', routes = {}) =>
-  renderApp({ initialUrl, routes, wrapper: withSilentServer });
+  renderApp({ initialUrl, routes, client: services });
 
 const Failing = () => {
   throw new TypeError('synthetic');
@@ -43,7 +39,6 @@ const Failing = () => {
 /** Lets every read of the phone and every frame that is due pass. */
 const settle = () => act(() => vi.advanceTimersByTimeAsync(5000));
 
-const record = (value: unknown) => JSON.stringify({ version: 1, value });
 const agentsKey = `environment/e0/account/${testAccount.id}/workspace/w1/agents`;
 
 /** Keeps a workspace and its agents on the phone, as an earlier run did. */

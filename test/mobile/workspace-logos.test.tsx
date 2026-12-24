@@ -2,9 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import { Directory, File, Paths } from 'expo-file-system';
-import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { failureMessage } from '../../src/app/request-state/messages';
+import { type Failure, signedOut, unreadable } from '../../src/client/failure';
 import { imageReply, redirectTo } from '../../src/client/test-images';
 import {
   type Answer,
@@ -13,8 +14,8 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
 import { phoneFiles } from './file-system.setup';
+import { press, pullToRefresh } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -49,11 +50,8 @@ const stubClient = appClientLayer((request) => {
   stub.images.push({ url: request.url, headers: { ...request.headers } });
   return stub.image(request);
 });
-const withStubClient = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
-);
 
-const start = () => renderApp({ wrapper: withStubClient });
+const start = () => renderApp({ client: stubClient });
 const restart = async () => {
   await cleanup();
   await start();
@@ -64,14 +62,13 @@ const listed = () => pass(1_000);
 /** Lets the list, and a logo with every repeat of a failed load, end. */
 const settle = () => pass(10_000);
 
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 const bar = () => screen.findByRole('button', { name: /^Workspace: / });
 const openPicker = async () => {
   await userEvent.press(await bar());
   await screen.findByRole('button', { name: 'Close' });
 };
 const row = (name: RegExp) => screen.getByRole('radio', { name });
-const pull = () => fireEvent(screen.getByTestId('agent-rows'), 'refresh');
+const pull = () => pullToRefresh(screen.getByTestId('agent-rows'));
 
 /** The images in part of the screen, which no query reaches by role: they are hidden as decoration. */
 const imagesIn = (part: ReturnType<typeof row>) => part.queryAll(({ type }) => /image/i.test(type));
@@ -121,6 +118,14 @@ const signOut = async () => {
   await screen.findByText(`Sign in to ${testServerUrl}`);
 };
 
+/** What the app would tell of the replies below, were they not a logo's. */
+const failures: ReadonlyArray<Failure> = [
+  signedOut,
+  unreadable,
+  { kind: 'not-found', nextStep: 'none' },
+  { kind: 'unreachable', nextStep: 'try-again' },
+];
+
 describe('a workspace’s logo', () => {
   test('takes the initial’s place in the bar and in its row, and a workspace without one keeps its initial', async () => {
     await withLogo();
@@ -149,7 +154,7 @@ describe('a workspace’s logo', () => {
     expect(stub.images).toHaveLength(1);
     expect(initialIn(await bar(), 'A')).toBeOnTheScreen();
     expect(imagesIn(await bar())).toHaveLength(0);
-    expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^(Loading|Refreshing)/)).not.toBeOnTheScreen();
 
     await act(async () => release.resolve());
     await settle();
@@ -177,7 +182,11 @@ describe('a workspace’s logo', () => {
       expect(initialIn(await bar(), 'A')).toBeOnTheScreen();
       expect(imagesIn(await bar())).toHaveLength(0);
       expect(heldImages()).toEqual([]);
-      expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+      // Over content still shown, a notice tells the failure and its next step in one text.
+      for (const failure of failures)
+        expect(
+          screen.queryByText(failureMessage(failure).what, { exact: false }),
+        ).not.toBeOnTheScreen();
       expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
       expect(screen.queryByText(/Sign in/)).not.toBeOnTheScreen();
     },

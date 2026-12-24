@@ -15,9 +15,10 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import * as DeviceSecrets from '../../src/runtime/device-secrets';
-import { ClientServicesContext, SecretStoreContext } from '../../src/runtime/provider';
+import { SecretStoreContext } from '../../src/runtime/provider';
 import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
+import { press, record } from './helpers';
 import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -62,10 +63,8 @@ const secrets = Layer.effect(
   }),
 ).pipe(Layer.provide(DeviceSecrets.layer));
 
-const withStub = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>
-    <SecretStoreContext.Provider value={secrets}>{children}</SecretStoreContext.Provider>
-  </ClientServicesContext.Provider>
+const withSecrets = ({ children }: { readonly children: ReactNode }) => (
+  <SecretStoreContext.Provider value={secrets}>{children}</SecretStoreContext.Provider>
 );
 
 /** App storage refuses to write `refused` until the returned function is called. */
@@ -82,16 +81,13 @@ const refuseWrites = (refused: string) => {
   return restore;
 };
 
-const record = (value: unknown) => JSON.stringify({ version: 1, value });
-
-const open = (initialUrl: string | Promise<string>) => renderApp({ initialUrl, wrapper: withStub });
+const open = (initialUrl: string | Promise<string>) =>
+  renderApp({ initialUrl, client: services, wrapper: withSecrets });
 
 const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis));
 
 const sentTo = (method: string, path: string) =>
   stub.sent.filter((request) => request.method === method && request.path === path);
-
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 
 /** Picks one side of a page's two-way control. */
 const choose = async (name: string) => userEvent.press(await screen.findByRole('radio', { name }));
@@ -156,7 +152,7 @@ const stored = async () =>
   JSON.stringify(await AsyncStorage.multiGet(await AsyncStorage.getAllKeys()));
 
 afterEach(async () => {
-  cleanup();
+  await cleanup();
   vi.restoreAllMocks();
   await AsyncStorage.clear();
 });
@@ -626,11 +622,7 @@ describe('signing in with an emailed code', () => {
     stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
     await renderApp({
       initialUrl: '/sign-in',
-      wrapper: ({ children }) => (
-        <ClientServicesContext.Provider value={Layer.merge(services, clock)}>
-          {children}
-        </ClientServicesContext.Provider>
-      ),
+      client: Layer.merge(services, clock),
     });
 
     await type('Email', testAccount.email);
@@ -2199,8 +2191,7 @@ describe('the code page', () => {
     const signIn = screen.getByRole('button', { name: 'Sign in' });
     // Two taps before anything is drawn again, then one on the busy button.
     await act(async () => {
-      fireEvent.press(signIn);
-      fireEvent.press(signIn);
+      await Promise.all([fireEvent.press(signIn), fireEvent.press(signIn)]);
     });
     await pause(1_100);
     await press('Checking the code…');
@@ -2336,8 +2327,7 @@ describe('the email page', () => {
     //* When
     const ask = screen.getByRole('button', { name: 'Email me a code' });
     await act(async () => {
-      fireEvent.press(ask);
-      fireEvent.press(ask);
+      await Promise.all([fireEvent.press(ask), fireEvent.press(ask)]);
     });
     await sending.give(json(200, { message: 'sent' }));
 

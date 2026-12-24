@@ -8,11 +8,11 @@ import {
   userEvent,
   within,
 } from '@testing-library/react-native';
-import { type ComponentRef, createRef, type ReactNode } from 'react';
+import { type ComponentRef, createRef } from 'react';
 import { DeviceEventEmitter, Dimensions, StyleSheet, View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { press, scrollerOf } from './helpers';
 import { renderApp } from './render-app';
 import { remembered, signedIn, testAccount } from './signed-in';
 
@@ -28,12 +28,8 @@ const services = appClientLayer((request) =>
     ? json(200, [])
     : json(400, { error: 'invalid code' }),
 );
-const withRefusals = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
-);
 
-const open = (initialUrl: string) => renderApp({ initialUrl, wrapper: withRefusals });
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
+const open = (initialUrl: string) => renderApp({ initialUrl, client: services });
 
 const openSignIn = async () => {
   await remembered();
@@ -53,12 +49,7 @@ const refused = 'This code is wrong or has expired.';
 const notACode = "That isn't a 6-digit code.";
 
 /** The scrolling page around the code field. */
-const page = () => {
-  let view: ReturnType<typeof screen.getByLabelText> | null = screen.getByLabelText(codeField);
-  while (view !== null && String(view.type) !== 'RCTScrollView') view = view.parent;
-  if (view === null) throw new Error('The code field is on no scrolling page.');
-  return view;
-};
+const page = () => scrollerOf(screen.getByLabelText(codeField));
 
 /** Leaves `height` of the page showing, as the number pad does when it opens or closes. */
 const showHeight = (height: number) =>

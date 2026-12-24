@@ -1,10 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
-import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { record } from './helpers';
 import { renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -14,11 +13,7 @@ const silent: Answer = () => Effect.never;
 let answer = silent;
 const services = appClientLayer((request) => answer(request));
 
-const withSilentServer = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
-);
-
-const open = (initialUrl = '/') => renderApp({ initialUrl, wrapper: withSilentServer });
+const open = (initialUrl = '/') => renderApp({ initialUrl, client: services });
 
 // The stand-in for app storage is a mock already, so its own behaviour is put back by hand.
 const removeItem = vi.mocked(AsyncStorage.removeItem);
@@ -74,10 +69,7 @@ describe('a start', () => {
 
   test('opens sign-in at once while the withdrawal of an earlier sign-out is stalled', async () => {
     await signedIn({ url: 'https://multica.test' });
-    await AsyncStorage.setItem(
-      'environment/e0/sign-out',
-      JSON.stringify({ version: 1, value: { account: testAccount.id } }),
-    );
+    await AsyncStorage.setItem('environment/e0/sign-out', record({ account: testAccount.id }));
 
     await open();
 
