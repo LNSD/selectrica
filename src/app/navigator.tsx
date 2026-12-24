@@ -223,6 +223,7 @@ const Themed = ({
   // The prompt opens from outside any screen, so the stack is reached through a ref of its own when none is given.
   const [ownRef] = useState(() => createNavigationContainerRef<ReactNavigation.RootParamList>());
   const ref = navigationRef ?? ownRef;
+  const [ready, setReady] = useState(false);
   return (
     <>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
@@ -231,8 +232,9 @@ const Themed = ({
         theme={theme}
         linking={links}
         ref={ref as unknown as NavigationContainerRefWithCurrent<ParamListBase>}
+        onReady={() => setReady(true)}
       />
-      <PromptHost navigation={ref} />
+      <PromptHost navigation={ref} ready={ready} />
     </>
   );
 };
@@ -248,20 +250,23 @@ const replacementPages: ReadonlySet<string | undefined> = new Set(
  */
 const PromptHost = ({
   navigation,
+  ready,
 }: {
   readonly navigation: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
+  /** Whether a screen is up. A start asks the server before that, so a refusal can come first. */
+  readonly ready: boolean;
 }) => {
   const open = useAtomValue(promptOpen);
   const asked = AsyncResult.isSuccess(open) && open.value;
   const close = useAtomSet(closePrompt);
   // Opened once each time the session asks; closing it, by signing in or by Back, ends that ask.
   useEffect(() => {
-    if (!asked || !navigation.isReady()) return;
+    if (!asked || !ready) return;
     // The prompt is for the server in use and does not name it. Over the sign-in to its replacement, the person could
     // take one for the other and send a credential to the wrong server. The workspace they return to still offers it.
     if (replacementPages.has(navigation.getCurrentRoute()?.name)) close();
     else navigation.navigate('SignInAgain');
-  }, [asked, close, navigation]);
+  }, [asked, ready, close, navigation]);
   return null;
 };
 

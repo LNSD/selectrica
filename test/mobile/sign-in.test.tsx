@@ -84,7 +84,7 @@ const refuseWrites = (refused: string) => {
 
 const record = (value: unknown) => JSON.stringify({ version: 1, value });
 
-const open = (initialUrl: string) => renderApp({ initialUrl, wrapper: withStub });
+const open = (initialUrl: string | Promise<string>) => renderApp({ initialUrl, wrapper: withStub });
 
 const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis));
 
@@ -1514,6 +1514,45 @@ describe('a refused credential', () => {
 
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+  });
+
+  /** A start whose sign-in is refused while the phone still reads the link it opens at; gives the link's answer. */
+  const refusedBeforeNavigation = async () => {
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    const link = Promise.withResolvers<string>();
+    await open(link.promise);
+    await pause(1_000);
+    expect(sentTo('GET', '/api/workspaces')).toHaveLength(1);
+    expect(navigation.isReady()).toBe(false);
+    return () => act(async () => link.resolve('/'));
+  };
+  const screens = () => navigation.getRootState()?.routes.map((route) => route.name);
+
+  test('before any screen is up offers sign-in over the first one', async () => {
+    //* Given
+    const showFirstScreen = await refusedBeforeNavigation();
+
+    //* When
+    await showFirstScreen();
+
+    //* Then
+    expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeOnTheScreen();
+    expect(screens()).toEqual(['Workspace', 'SignInAgain']);
+  });
+
+  test('before any screen is up is not offered again once dismissed', async () => {
+    //* Given
+    const showFirstScreen = await refusedBeforeNavigation();
+    await showFirstScreen();
+    expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeOnTheScreen();
+
+    //* When
+    await act(async () => navigation.goBack());
+    await pause(1_000);
+
+    //* Then
+    expect(screens()).toEqual(['Workspace']);
   });
 });
 
