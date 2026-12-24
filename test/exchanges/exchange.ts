@@ -38,3 +38,6 @@ export const Exchange = Schema.Struct({
   }),
 });
 export type Exchange = typeof Exchange.Type;
+
+/** Whether a reply is an image, whose body is stored in Base64. */
+export const isImage = (contentType: string) => contentType.startsWith('image/');

@@ -3,6 +3,7 @@
 // follows a change there.
 
 import type { Failure } from '../../src/client/failure';
+import type { LogoProblem } from '../../src/client/logo';
 import type { Readiness } from '../../src/client/server-check';
 
 export type RouteId =
@@ -14,9 +15,10 @@ export type RouteId =
   | 'verify-code'
   | 'tokens'
   | 'delete-token'
-  | 'agents';
+  | 'agents'
+  | 'avatar';
 
-/** Each route's method and path; `{id}` stands for one path segment the request fills in. */
+/** Each route's method and path; `{id}` stands for one path segment the request fills in, `{rest}` for one or more at the end. */
 export const routes: Readonly<Record<RouteId, { readonly method: string; readonly path: string }>> =
   {
     config: { method: 'GET', path: '/api/config' },
@@ -28,10 +30,13 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     tokens: { method: 'GET', path: '/api/tokens' },
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
     agents: { method: 'GET', path: '/api/agents' },
+    avatar: { method: 'GET', path: '/api/avatars/{rest}' },
   };
 
-/** Whether a request path is the route's path, `{id}` matching any one segment. */
+/** Whether a request path is the route's path, `{id}` matching any one segment and `{rest}` what follows. */
 export const onRoute = (path: string, template: string) => {
+  const start = template.split('{rest}');
+  if (start.length === 2) return path.startsWith(start[0]) && path.length > start[0].length;
   const [before, after] = template.split('{id}');
   if (after === undefined) return path === template;
   const id = path.slice(before?.length ?? 0, path.length - after.length);
@@ -40,12 +45,13 @@ export const onRoute = (path: string, template: string) => {
 
 /**
  * What the client must make of the stored reply: the decoded value, the failure kind of decision 11, or for
- * `GET /readyz` the readiness the setup check reads (decision 1).
+ * `GET /readyz` the readiness the setup check reads (decision 1), and for an image how the load of a logo ends.
  */
 export type Expected =
   | { readonly decodes: true }
   | { readonly kind: Failure['kind'] }
-  | { readonly readiness: Readiness };
+  | { readonly readiness: Readiness }
+  | { readonly logo: 'loaded' | LogoProblem };
 
 /** At one bound: owed means an exchange from that bound must be stored; any other status names why none is. */
 export type AtBound =
@@ -216,6 +222,12 @@ export const outcomes: ReadonlyArray<Outcome> = [
       'never owed: no setting separates a failed query from the credential checks',
     ),
   },
+  // Workspace logos (adr-019), a route added after decision 30, which therefore lists it here only (adr-006 decision 13).
+  // OUT-041: the list with a workspace whose uploaded logo is listed as a signed path. OUT-042: that path, which serves
+  // the image. OUT-043: the path with another signature, which the server answers as it does a missing image.
+  { id: 'OUT-041', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-042', route: 'avatar', expected: { logo: 'loaded' }, lower: owed, upper: owed },
+  { id: 'OUT-043', route: 'avatar', expected: { logo: 'error status' }, lower: owed, upper: owed },
 ];
 
 /**
@@ -229,7 +241,10 @@ export type ComparedHeader = { readonly name: string } & (
   | { readonly expect: 'equals'; readonly value: string }
 );
 
-/** The compared request headers, HDR-001 to HDR-007. An `absent` header fails the check when the request carries it. */
+/**
+ * The compared request headers, HDR-001 to HDR-007. An `absent` header fails the check when the request carries it. A
+ * logo's request carries none of them (adr-019 decision 1).
+ */
 export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
   { name: 'x-client-platform', expect: 'equals', value: 'mobile' },
   { name: 'x-client-os', expect: 'stored' },

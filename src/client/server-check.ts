@@ -14,7 +14,14 @@ import {
 } from 'effect';
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
 import { elapsedSince, type RequestName, timed } from './activity';
-import { type ApiRoot, httpAllowedAt, parseUrl, rootText } from './api-root';
+import {
+  type ApiRoot,
+  absoluteFrom,
+  httpAllowedAt,
+  parseUrl,
+  redirectStatuses,
+  rootText,
+} from './api-root';
 import { capabilityNames, ServerConfig } from './capabilities';
 import { recordRejection } from './evidence';
 import { NoRedirectClient } from './no-redirect';
@@ -62,7 +69,6 @@ class SetupFailed extends Data.TaggedError('SetupFailed')<{ readonly problem: Pr
 /** The whole check, redirects included, ends within this (adr-004 decision 1). */
 export const setupLimit = Duration.seconds(10);
 const maxRedirects = 5;
-const redirectStatuses: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const configPath = '/api/config';
 
 /**
@@ -70,11 +76,7 @@ const configPath = '/api/config';
  * downgrade from HTTPS, a plain-HTTP target HTTP is not permitted to, or a changed path (adr-004 decision 1).
  */
 const redirectTarget = (from: ApiRoot, location: string): Result.Result<ApiRoot, Problem> => {
-  const absolute = location.startsWith('//')
-    ? `${from.scheme}:${location}`
-    : location.startsWith('/')
-      ? `${rootText(from)}${location}`
-      : location;
+  const absolute = absoluteFrom(from, location);
   if (from.scheme === 'https' && /^http:/i.test(absolute))
     return Result.fail({ step: 'secure', reason: 'downgrade' });
   const parsed = parseUrl(absolute);

@@ -5,12 +5,18 @@ import { type HttpClientRequest, UrlParams } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { Credential } from '../../src/client/credential';
 import type { ClientFailure } from '../../src/client/failure';
+import { type LogoClient, over as logoClientOver } from '../../src/client/logo';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { parameters } from '../../src/client/parameters';
 import type { ClientServices } from '../../src/client/services';
-import { clientLayer, fixedCredential } from '../../src/client/test-transport';
+import {
+  type Answer,
+  answering,
+  clientLayer,
+  fixedCredential,
+} from '../../src/client/test-transport';
 import { isUnreadable } from '../../src/client/tolerant';
-import type { Exchange } from './exchange';
+import { type Exchange, isImage } from './exchange';
 import {
   type ComparedHeader,
   comparedHeaders,
@@ -20,7 +26,7 @@ import {
   routes,
 } from './outcomes';
 
-type Call = Effect.Effect<unknown, ClientFailure, ClientServices | NoRedirectClient>;
+type Call = Effect.Effect<unknown, ClientFailure, ClientServices | NoRedirectClient | LogoClient>;
 /** Each route's call; a route inside a workspace builds it from the workspace stored with the exchange. */
 export type RouteCalls = Readonly<Record<RouteId, Call | ((exchange: Exchange) => Call)>>;
 export type Release = { readonly tag: string; readonly sha: string };
@@ -41,29 +47,35 @@ const serverUrl = 'https://bound.test';
 // A placeholder; the stored exchange names only the kind of credential it was sent under.
 const placeholderToken = 'mul_recorded';
 
+/** A stored reply's body, as sent. One with no body, such as a 204, has none; an image is stored in Base64. */
+const bodyOf = ({ body, contentType }: Exchange['response']) => {
+  if (body === null) return null;
+  return isImage(contentType) && typeof body === 'string'
+    ? new Uint8Array(Buffer.from(body, 'base64'))
+    : JSON.stringify(body);
+};
+
 /** Runs the client's call for a route over the stored reply, and returns the request it built and its exit. */
 const replay = (exchange: Exchange, call: Call) =>
   Effect.gen(function* () {
     let sent: HttpClientRequest.HttpClientRequest | undefined;
-    const layer = clientLayer(
-      (request) => {
-        sent = request;
-        // A reply stored with no body, such as a 204, is replayed with none.
-        const body =
-          exchange.response.body === null ? null : JSON.stringify(exchange.response.body);
-        return new Response(body, {
-          status: exchange.response.status,
-          headers: { 'content-type': exchange.response.contentType },
-        });
-      },
-      {
+    const answer: Answer = (request) => {
+      sent = request;
+      return new Response(bodyOf(exchange.response), {
+        status: exchange.response.status,
+        headers: { 'content-type': exchange.response.contentType },
+      });
+    };
+    const layer = Layer.merge(
+      clientLayer(answer, {
         url: serverUrl,
         os: exchange.inputs.os,
         credential:
           exchange.inputs.credential === 'none'
             ? Layer.succeed(Credential, { current: Effect.succeed(Option.none()) })
             : fixedCredential(placeholderToken),
-      },
+      }),
+      logoClientOver(answering(answer)),
     );
     // A reply the client repeats, such as a 503, runs its delays on the test clock.
     const fiber = yield* Effect.forkChild(Effect.exit(Effect.provide(call, layer)));
@@ -73,6 +85,7 @@ const replay = (exchange: Exchange, call: Call) =>
   });
 
 const expectedHeader = (exchange: Exchange, route: RouteId, header: ComparedHeader) => {
+  if (route === 'avatar') return undefined;
   switch (header.expect) {
     case 'storedOn':
       return header.routes.includes(route) ? exchange.request.headers[header.name] : undefined;
@@ -132,6 +145,12 @@ const compareResult = (outcome: Outcome, exit: Exit.Exit<unknown, ClientFailure>
     return read === outcome.expected.readiness
       ? []
       : [`the reply is read as ${String(read)}, expected ${outcome.expected.readiness}`];
+  }
+  if ('logo' in outcome.expected) {
+    const ended = Exit.isSuccess(exit) ? exit.value : 'a failure';
+    return ended === outcome.expected.logo
+      ? []
+      : [`the logo's load ends as ${String(ended)}, expected ${outcome.expected.logo}`];
   }
   const kind = Exit.isFailure(exit)
     ? Option.getOrUndefined(Exit.findErrorOption(exit))?.failure.kind

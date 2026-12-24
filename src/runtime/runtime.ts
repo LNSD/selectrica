@@ -10,14 +10,17 @@ import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
 import * as Environments from '../services/environment/environments';
+import type { LogoFiles } from '../services/environment/logo-files';
 import type { StorageFailure } from '../services/environment/record';
 import type { SecretStore } from '../services/environment/secrets';
 import * as LiveEvents from '../services/live-events';
 import * as LiveWorkspace from '../services/live-workspace';
+import * as WorkspaceLogos from '../services/logos';
 import * as Session from '../services/session';
 import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
-import { identityLayer, noRedirectLayer, signalsLayer } from './device';
+import { identityLayer, logoLayer, noRedirectLayer, signalsLayer } from './device';
+import * as DeviceLogos from './device-logos';
 import * as DeviceSecrets from './device-secrets';
 import * as DeviceStore from './device-store';
 
@@ -29,6 +32,7 @@ export type AppServices =
   | Environments.Environments
   | Session.Session
   | WorkspaceChoice.WorkspaceChoice
+  | WorkspaceLogos.WorkspaceLogos
   | LiveConnection
   | LiveEvents.LiveEvents
   | AgentList.AgentList;
@@ -39,20 +43,22 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
   // Multica Cloud in a release build, until a stored server is read; see devServerUrl.
   Server.layer(devServerUrl),
   noRedirectLayer,
+  logoLayer,
   signalsLayer,
   identityLayer,
   Socket.layerWebSocketConstructorGlobal,
 );
 
 /**
- * The app's services from the client's, app storage and the protected store: the servers kept on the phone, the
+ * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the phone, the
  * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * live connection held open for it, and its agents.
+ * logos of its list, the live connection held open for it, and its agents.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
+  logoFiles: Layer.Layer<LogoFiles>,
 ): Layer.Layer<AppServices> => {
   // The type names the failures a start can have, which `StartupGate` tells the person: another must not join them
   // unseen.
@@ -60,9 +66,10 @@ export const appServices = (
     Layer.mergeAll(AgentList.layer, LiveWorkspace.layer, PhoneEvents.layer).pipe(
       Layer.provideMerge(LiveEvents.layer),
       Layer.provideMerge(WorkspaceChoice.layer),
+      Layer.provideMerge(WorkspaceLogos.layer),
       Layer.provideMerge(Session.layer),
       Layer.provideMerge(Environments.layer),
-      Layer.provideMerge(Layer.mergeAll(client, store, secrets, Trace.layer)),
+      Layer.provideMerge(Layer.mergeAll(client, store, secrets, logoFiles, Trace.layer)),
     );
   // `StartupGate` alone answers them. The screens below it run once this has started, so none of their
   // atoms carries a failure in its type.
@@ -75,5 +82,5 @@ export const appServices = (
  * reads stop when it leaves.
  */
 export const appRuntime = Atom.runtime(
-  appServices(liveClient, DeviceStore.layer, DeviceSecrets.layer),
+  appServices(liveClient, DeviceStore.layer, DeviceSecrets.layer, DeviceLogos.layer),
 ).pipe(Atom.keepAlive);

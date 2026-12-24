@@ -4,6 +4,7 @@ import { readAgents } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
 import { readCapabilities } from '../../src/client/capabilities';
 import { Credential } from '../../src/client/credential';
+import { type LogoFailed, logoLoad } from '../../src/client/logo';
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
@@ -27,6 +28,13 @@ const underCredential = <A, E, R>(
     return yield* call(Option.getOrThrow(credential));
   });
 
+/** The load of the logo listed at `address`, telling how it ended. */
+export const logoAt = (address: string) =>
+  onServerHere(({ url }) => Option.getOrThrow(logoLoad(url, address))).pipe(
+    Effect.as('loaded' as const),
+    Effect.catch(({ problem }: LogoFailed) => Effect.succeed(problem)),
+  );
+
 /** The client's own call for each route, as the app makes it. */
 export const calls: RouteCalls = {
   config: readCapabilities,
@@ -43,4 +51,5 @@ export const calls: RouteCalls = {
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
   // The workspace the exchange was recorded in, as the app names the chosen one.
   agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  avatar: ({ request }) => logoAt(request.path),
 };

@@ -68,7 +68,13 @@ describe('the workspace list', () => {
   it.effect('decodes an entry with a property the app does not know (FR-033)', () =>
     Effect.gen(function* () {
       const [item] = yield* run(() => json(200, [{ ...entry('1'), added_later: { x: 1 } }]));
-      expect(item).toEqual({ id: '1', name: 'Workspace 1', slug: 'ws-1', description: null });
+      expect(item).toEqual({
+        id: '1',
+        name: 'Workspace 1',
+        slug: 'ws-1',
+        avatar_url: null,
+        description: null,
+      });
     }),
   );
 

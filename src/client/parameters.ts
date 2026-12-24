@@ -31,4 +31,14 @@ export const parameters = {
   liveHighWaterMark: 1024 * 1024,
   /** PAR-013: every this many consecutive ends before `auth_ack`, one classifying request is made. */
   classifyEvery: 3,
+  /**
+   * The limits of a workspace's logo, which adr-019 leaves to the build. It is drawn 32 points wide.
+   * - `bytes`: 5 MiB, above any logo exported for the web, and little enough to download again after each refresh when it
+   *   turns out unusable.
+   * - `side`: 4096 pixels, which decode to 64 MB. Android stops the app when it draws a bitmap over 100 MB, and a kept
+   *   logo would do so again at every start.
+   * - `redirects`: as many as the server check follows. Multica sends one.
+   * - `atOnce`: three, so the logos of a long list leave the connection to the lists the person waits for.
+   */
+  logo: { bytes: 5 * 1024 * 1024, side: 4096, redirects: 5, atOnce: 3 },
 } as const;

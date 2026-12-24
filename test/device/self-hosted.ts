@@ -9,8 +9,10 @@ import { noAgents } from '../../src/app/agents/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
 import {
   type BoundServer,
+  get,
   makeToken,
   makeWorkspace,
+  setLogo,
   signInAccount,
   startServer,
 } from '../bounds/server';
@@ -19,6 +21,7 @@ import {
   appId,
   evidence,
   launch,
+  pullToRefresh,
   results,
   run,
   shell,
@@ -85,6 +88,58 @@ export const signInWithToken = async (token: string) => {
 
 export const workspaceName = 'Device check workspace';
 
+/** The app's own files, through the debug build's `run-as`: those under `folder` for which `test`, a `find` test, holds. */
+const appFiles = (folder: string, test: string) =>
+  shell(`run-as ${appId} sh -c 'find ${folder} -type f ${test} 2>/dev/null; true'`)
+    .split('\n')
+    .filter((line) => line !== '');
+/** The image files the app holds for workspace logos. */
+export const logoImages = () => appFiles('files/logos-1', '-name image');
+/** Every file of the app, its caches included, that holds `text`. */
+export const filesHolding = (text: string) =>
+  appFiles('.', `-exec grep -qF "${text}" {} \\; -print`);
+
+/** The content of each of the app's files, its caches included, as a digest by its path. */
+export const digests = () =>
+  new Map(
+    shell(`run-as ${appId} sh -c 'find . -type f -exec md5sum {} + 2>/dev/null; true'`)
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const [digest = '', path = ''] = line.split(/\s+\.\//, 2);
+        return [path, digest] as const;
+      }),
+  );
+
+/** Waits until the app holds one logo, in another file than `earlier`, and returns the file. */
+const heldLogo = async (earlier?: string) => {
+  for (const until = Date.now() + 60_000; Date.now() < until; await sleep(500)) {
+    const [image, ...others] = logoImages();
+    if (image !== undefined && image !== earlier && others.length === 0) return image;
+  }
+  throw new Error('the app holds no new logo within 60s');
+};
+
+/**
+ * Gives the first workspace a logo of one colour on the server and refreshes the app until it holds the image. Returns
+ * its file and the last part of the address it was served at, which nothing else on the phone holds.
+ */
+export const loadLogo = async (
+  { server, signIn }: Pick<Session, 'server' | 'signIn'>,
+  color: readonly [red: number, green: number, blue: number],
+  earlier?: string,
+) => {
+  const listed = (await get(server.url, '/api/workspaces', signIn)) as Array<{
+    id: string;
+    slug: string;
+  }>;
+  const workspace = listed.find(({ slug }) => slug.startsWith('device-'));
+  if (workspace === undefined) throw new Error('no workspace to give a logo');
+  const address = await setLogo(server.url, workspace.id, color, signIn);
+  pullToRefresh();
+  return { image: await heldLogo(earlier), name: address.split('/').at(-1) ?? address };
+};
+
 type Session = {
   readonly server: BoundServer;
   readonly serverAddress: string;
@@ -102,7 +157,7 @@ const places = [
     name: 'token-form',
     reach: async ({ serverAddress }: Session) => {
       await openSignIn(serverAddress);
-      await tap('Use a personal access token instead');
+      await tap('Access token');
     },
   },
   {
@@ -119,6 +174,12 @@ const places = [
       await tap(noWorkspace.checkAgain);
       await waitForText(workspaceName);
       await waitForText(noAgents.title);
+    },
+  },
+  {
+    name: 'logo',
+    reach: async (session: Session) => {
+      await loadLogo(session, [0, 120, 90]);
     },
   },
 ] as const;

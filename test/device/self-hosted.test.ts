@@ -8,6 +8,7 @@
 // each scenario's result in scenarios.json. The first step
 // that fails also leaves failure-* files there, the steps after it are skipped, and a screen UIAutomator cannot read is
 // reported as a device failure, never as text that did not appear.
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,8 +19,9 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 
 import { noAgents, refreshAgentsName, refreshLabel } from '../../src/app/agents/messages';
 
-import { notAToken, promptIntro } from '../../src/app/sign-in/messages';
+import { notAToken, promptIntro, signOutLabel } from '../../src/app/sign-in/messages';
 import {
+  accountLabel,
   barName,
   closeLabel,
   fullName,
@@ -35,6 +37,7 @@ import { clientServices } from '../../src/client/test-transport';
 import { get, makeToken, makeWorkspace } from '../bounds/server';
 import {
   appId,
+  boundsOf,
   evidence,
   keep,
   launch,
@@ -48,6 +51,10 @@ import {
   waitForText,
 } from './screen';
 import {
+  digests,
+  filesHolding,
+  loadLogo,
+  logoImages,
   openSignIn,
   selfHosted,
   setupTimeout,
@@ -197,6 +204,54 @@ describe('the app against a self-hosted server', () => {
   );
 
   it(
+    "logo: shows a workspace's new logo after a refresh, moving nothing, and a changed one after the next (adr-019)",
+    step({ needs: 'workspace', leaves: 'logo' }, async ({ server, signIn }) => {
+      const before = await boundsOf(workspaceName);
+      keep('logo-initial');
+      const first = await loadLogo({ server, signIn }, [0, 120, 90]);
+      // The drawing itself is not in the tree, on purpose: the screenshots show it.
+      expect(await boundsOf(workspaceName)).toBe(before);
+      keep('logo-bar');
+      await tap(switchText);
+      await waitForText(closeLabel);
+      keep('logo-picker');
+      await tap(closeLabel);
+      const second = await loadLogo({ server, signIn }, [150, 60, 170], first.image);
+      expect(await boundsOf(workspaceName)).toBe(before);
+      expect(filesHolding(first.name)).toEqual([]);
+      expect(filesHolding(second.name)).not.toEqual([]);
+      keep('logo-changed');
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'logo-offline: reopens offline with the logo it holds (adr-019)',
+    step({ needs: 'logo' }, async ({ whilePaused }) => {
+      const held = logoImages();
+      expect(held).toHaveLength(1);
+      // The server is silent too: it is reached through the cable, which airplane mode does not cut.
+      await whilePaused(async () => {
+        shell('cmd connectivity airplane-mode enable');
+        try {
+          launch();
+          await waitForText(workspaceName);
+          expect(logoImages()).toEqual(held);
+          keep('logo-offline-bar');
+          await tap(switchText);
+          await waitForText(closeLabel);
+          keep('logo-offline-picker');
+          await tap(closeLabel);
+        } finally {
+          shell('cmd connectivity airplane-mode disable');
+        }
+      });
+      await waitForNoText(refreshLabel);
+    }),
+    setupTimeout,
+  );
+
+  it(
     'switch-workspace: names the workspace with its slug when another shares its name, and switches by the picker and by a swipe',
     step({ needs: 'workspace' }, async ({ server, signIn }) => {
       await makeWorkspace(server.url, workspaceName, 'second', signIn);
@@ -297,6 +352,33 @@ describe('the app against a self-hosted server', () => {
       await tap(switchText);
       await waitForText(staleListTitle);
       keep('switcher-failure');
+    }),
+    stepTimeout,
+  );
+
+  // Last, for it ends the session every other scenario shares.
+  it(
+    'logo-signed-out: leaves no copy of the logo on the phone after signing out, the HTTP cache included (adr-019)',
+    step({ needs: 'logo' }, async ({ serverAddress }) => {
+      launch();
+      await waitForText(workspaceName);
+      const [image] = logoImages();
+      if (image === undefined) throw new Error('no logo to remove');
+      const address = shell(`run-as ${appId} cat ${image.replace(/image$/, 'address')}`).trim();
+      const digest = digests().get(image);
+      expect(digest).toBeDefined();
+      await tap(accountLabel);
+      await tap(signOutLabel);
+      // Android writes the buttons of the dialog that asks to confirm in capitals.
+      await tap(signOutLabel.toUpperCase());
+      await waitForText(`Sign in to\n${serverAddress}`);
+      expect(logoImages()).toEqual([]);
+      expect([...digests()].filter(([, other]) => other === digest)).toEqual([]);
+      // Android's HTTP cache names an entry by the digest of its address. The cached reply of the workspace list still
+      // holds the logo's address: every reply of the API stays in that cache, which no sign-out clears yet.
+      const entry = createHash('md5').update(`${serverAddress}${address}`).digest('hex');
+      expect([...digests().keys()].filter((path) => path.includes(entry))).toEqual([]);
+      keep('logo-signed-out');
     }),
     stepTimeout,
   );

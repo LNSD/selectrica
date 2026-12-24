@@ -152,7 +152,8 @@ nix develop .#android -c just android-self-hosted --scenario switch-workspace
 | `sign-in` | the token form |
 | `refused-credential`, `reopen-dated`, `no-workspace`, `workspace-list` | signed in, with no workspace |
 | `server-config` | the server alone |
-| `agents-refresh`, `switch-workspace`, `scroll-frames`, `failed-refresh` | signed in, with one workspace |
+| `agents-refresh`, `logo`, `switch-workspace`, `scroll-frames`, `failed-refresh` | signed in, with one workspace |
+| `logo-offline`, `logo-signed-out` | signed in, with one workspace that has a logo |
 
 A selected run gets a fresh server, account and app like any other. It then does only what brings the app to the
 scenario's start, without the earlier scenarios' assertions, and cleans up the same way. An unknown or empty ID exits 2
@@ -215,7 +216,7 @@ it(
 
 With a current debug build, select the whole file. A later step can depend on an earlier screen, unless it says where
 it starts: `step({ needs: 'workspace' }, async (session) => { ... })` first brings the app there. The places are
-`token-form`, `signed-in` and `workspace`, in `test/device/self-hosted.ts`; a step that moves the app on to one says
+`token-form`, `signed-in`, `workspace` and `logo`, in `test/device/self-hosted.ts`; a step that moves the app on to one says
 `leaves`. Begin a test's name with `<id>: `, a literal, to make it selectable with `--scenario`.
 Never end an ID in a word such as `token` or `password`: `just evidence` takes `token: ...` for a secret and refuses it.
 

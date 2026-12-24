@@ -11,6 +11,7 @@ Run them through the `/code-test` skill: `just test-mobile`, or `just test-mobil
 
 `vitest-native` renders the real `react-native` for Android and replaces reanimated, worklets,
 `react-native-safe-area-context` and `react-native-screens` by default; it prints the list when a run starts.
+The phone's private files are an in-memory tree in [`file-system.setup.ts`](file-system.setup.ts), under the app's own logo store.
 React Navigation is not replaced: `vitest.config.ts` turns vitest-native's navigation preset off, so a test
 renders the real stack. `renderApp` turns fake timers on; move them with `vi.advanceTimersByTimeAsync`. A test
 goes where no control leads with the `navigation` that `render-app.tsx` exports.
@@ -35,6 +36,10 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
   offline line and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch
   with the list.
+- [Workspace logos](workspace-logos.test.tsx): a logo in the bar and in its picker row in place of the initial, the
+  initial until it is drawn and after each failed load, a restart offline, a changed logo, what its requests carry, a
+  screen reader's view of the avatar, and the phone's files after signing out and after losing the workspace. The test
+  says when an image was drawn, so only a device shows the drawing.
 - [Recovery](recovery.test.tsx): the agents through a held, late and failed reply, an offline restart the next day, a
   lost saved copy and a new phone, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
 - [Trying again](retry.test.tsx): the workspace list and the agents, never loaded, tried again twice while the reply is

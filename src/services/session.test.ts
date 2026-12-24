@@ -31,6 +31,7 @@ import {
 } from '../client/test-transport';
 import { readWorkspaces } from '../client/workspaces';
 import * as Environments from './environment/environments';
+import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { Session, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
@@ -166,11 +167,11 @@ const copyOf = (app: App, account: AccountId) =>
 const promptOpen = (app: App) => Effect.map(Stream.runHead(app.session.prompt), Option.getOrThrow);
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.merge(KeyValueStore.layerMemory, secretsInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
   );
 
 const locked = Effect.fail(new SecretFailure({ cause: 'locked' }));

@@ -16,7 +16,8 @@ import * as Server from '../../client/server';
 import { testRecording } from '../../client/test-transport';
 import { WorkspaceId } from '../../client/workspaces';
 import { Environments, layer, type Stamp } from './environments';
-import { EnvironmentKey, environmentPrefix } from './record';
+import { folderName, LogoFiles, layerMemory as logosInMemory } from './logo-files';
+import { EnvironmentKey, environmentPrefix, StorageFailure } from './record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './secrets';
 
 // Two servers whose only workspace has the same ID, as two self-hosted servers set up alike would.
@@ -82,11 +83,13 @@ const keysOf = (store: KeyValueStore.KeyValueStore, environment: EnvironmentKey)
   );
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, testRecording())),
+    Effect.provide(
+      Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory, testRecording()),
+    ),
   );
 
 describe('the active environment', () => {
@@ -1153,5 +1156,118 @@ describe('the stored records', () => {
           expect(yield* keysOf(store, a.key)).toEqual([]);
         }),
       ),
+  );
+});
+
+describe('the workspace logos on the phone', () => {
+  const owner = (environment: EnvironmentKey, account = 'user-1', generation = 0) => ({
+    environment,
+    account: AccountId.make(account),
+    generation,
+  });
+  const keep = (environments: Environments['Service'], of: ReturnType<typeof owner>, id: string) =>
+    environments.logos(of).set(WorkspaceId.make(id), 'https://cdn.test/a.png', new Uint8Array());
+  const heldBy = (environments: Environments['Service'], of: ReturnType<typeof owner>) =>
+    Effect.map(environments.logos(of).held, (held) => [...held.keys()]);
+
+  it.effect('leave with the account or the workspace they belong to, and with no other', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        for (const account of ['user-1', 'user-2'])
+          for (const id of ['w1', 'w2']) yield* keep(environments, owner(a.key, account), id);
+
+        //* When
+        yield* environments.clearAccount(owner(a.key, 'user-1'));
+        yield* environments.clearWorkspace({
+          ...owner(a.key, 'user-2'),
+          workspace: WorkspaceId.make('w1'),
+        });
+
+        //* Then
+        expect(yield* heldBy(environments, owner(a.key, 'user-1'))).toEqual([]);
+        expect(yield* heldBy(environments, owner(a.key, 'user-2'))).toEqual(['w2']);
+      }),
+    ),
+  );
+
+  it.effect.each([
+    [
+      'its account was cleared',
+      (app: Environments['Service'], of: ReturnType<typeof owner>) => app.clearAccount(of),
+    ],
+    ['its server was forgotten', (app: Environments['Service']) => app.forget],
+    [
+      'its server was replaced',
+      (app: Environments['Service']) => Effect.andThen(app.stage(serverB), app.commit),
+    ],
+  ] as const)('drop a late one once %s', ([, end]) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* keep(environments, owner(a.key), 'w1');
+        const before = yield* heldBy(environments, owner(a.key));
+
+        //* When
+        yield* end(environments, owner(a.key));
+        const late = yield* keep(environments, owner(a.key), 'w1');
+
+        //* Then
+        expect(before).toEqual(['w1']);
+        expect(late).toEqual(Option.none());
+        expect(yield* (yield* LogoFiles).folders('')).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('are removed on start once their server or account holds nothing else', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { a } = yield* withA;
+        const files = yield* LogoFiles;
+        const kept = `${folderName(a.key)}/${folderName(firstUser)}/w1`;
+        for (const folder of [
+          kept,
+          `${folderName(a.key)}/other-account/w1`,
+          'other-server/user-1/w1',
+        ])
+          yield* files.set(folder, 'https://cdn.test/a.png', new Uint8Array());
+
+        //* When
+        const { environments } = yield* start;
+
+        //* Then
+        expect(yield* files.folders('')).toEqual([a.key]);
+        expect(yield* files.folders(a.key)).toEqual([firstUser]);
+        expect(yield* heldBy(environments, owner(a.key))).toEqual(['w1']);
+      }),
+    ),
+  );
+
+  it.effect('that could not be removed with their account are removed on the next start', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const files = yield* LogoFiles;
+        const { environments, a } = yield* Effect.provideService(withA, LogoFiles, {
+          ...files,
+          remove: () => Effect.fail(new StorageFailure({ cause: new Error('busy') })),
+        });
+        yield* keep(environments, owner(a.key), 'w1');
+
+        //* When
+        const cleared = yield* Effect.result(environments.clearAccount(owner(a.key)));
+        const left = yield* files.folders('');
+        yield* start;
+
+        //* Then
+        expect(cleared._tag).toBe('Failure');
+        expect(left).toEqual([a.key]);
+        expect(yield* files.folders(a.key)).toEqual([]);
+      }),
+    ),
   );
 });

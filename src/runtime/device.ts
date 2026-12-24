@@ -3,6 +3,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import Constants from 'expo-constants';
 import { addNetworkStateListener, type NetworkState as ExpoNetworkState } from 'expo-network';
 import { AppState, Platform } from 'react-native';
+import * as Logo from '../client/logo';
 import { overFetch } from '../client/no-redirect';
 import { type AppPhase, DeviceSignals, type NetworkState, networkTypes } from '../client/signals';
 import { ClientIdentity } from '../client/transport';
@@ -54,3 +55,6 @@ export const signalsLayer = Layer.succeed(DeviceSignals, {
 export const noRedirectLayer = overFetch(expoFetch as unknown as typeof fetch).pipe(
   Layer.provide(identityLayer),
 );
+
+/** The device's logo client, over Expo's `fetch`. */
+export const logoLayer = Logo.overFetch(expoFetch as unknown as typeof fetch);
