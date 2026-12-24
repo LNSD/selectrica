@@ -616,14 +616,17 @@ export const layer = Layer.effectContext(
         .pipe(Effect.ignore);
     }).pipe(Effect.withSpan('session.renew'));
 
+    const server = yield* ServerService;
+    // Taken before the session is first read, so a server chosen while that read runs is not mistaken for this one.
+    const startedOn = yield* server.current;
     // Start: show the session without waiting for the network, then renew it; and renew on each return to the app.
     yield* resumeSignOut;
     yield* refreshView;
     yield* Effect.forkScoped(renew);
     // A change of server, as setup's Continue or forgetting a server makes, shows that server's session.
     yield* Effect.forkScoped(
-      (yield* ServerService).sessions.pipe(
-        Stream.drop(1),
+      server.sessions.pipe(
+        Stream.dropWhile((session) => session === startedOn),
         Stream.runForEach(() => Effect.andThen(forget, refreshView)),
       ),
     );

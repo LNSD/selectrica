@@ -6,15 +6,26 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
+import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Control } from '../../design/control';
 import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import { sharedNames } from '../../services/workspace';
+import { NothingYet } from '../launch-screen';
+import { Replace } from '../replace';
 import { HeldNotice, heldTap } from '../request-state/request-view';
 import { openPrompt } from '../session';
-import { closeLabel, fullName, swipeTip, switchText, switchToText } from './messages';
+import { SignedIn } from '../signed-in';
+import {
+  closeLabel,
+  fullName,
+  loadingWorkspacesText,
+  swipeTip,
+  switchText,
+  switchToText,
+} from './messages';
 import { DatedRow, LostNotice, StaleListNotice, WorkspaceRows } from './parts';
 import {
   chooseWorkspace,
@@ -53,8 +64,14 @@ export const CloseButton = () => {
  * The picker, opened over the workspace by its bar (prd-007): the dated list with its refresh and its failure, the
  * workspace on screen marked and selected. A tap selects, and only the button below the list, which names the
  * workspace, switches and closes. Leaving any other way changes nothing. The saved list shows at once, offline too.
+ * With no list saved it says that one loads; when none comes, the workspace takes its place, which says why. The
+ * session's notice stays on that screen: a refresh here says that the sign-in ended.
  */
 export default function SwitchWorkspace() {
+  return <SignedIn>{() => <Picker />}</SignedIn>;
+}
+
+const Picker = () => {
   const close = useClose();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -93,7 +110,13 @@ export default function SwitchWorkspace() {
     if (!refreshing) setPulled(false);
   }, [refreshing]);
 
-  if (view === undefined || snapshot === undefined || copy === undefined) return null;
+  if (view === undefined) return <NothingYet />;
+  if (snapshot === undefined || copy === undefined)
+    return refreshing ? (
+      <Waiting mode="area" text={loadingWorkspacesText} />
+    ) : (
+      <Replace to="Workspace" />
+    );
   const onPull = () => {
     setPulled(true);
     tryAgain();
@@ -177,7 +200,7 @@ export default function SwitchWorkspace() {
       </View>
     </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
