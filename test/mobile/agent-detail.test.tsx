@@ -98,11 +98,10 @@ const stubClient = appClientLayer(
   },
 );
 
-const start = (initialUrl?: string) =>
-  renderApp({ client: stubClient, ...(initialUrl === undefined ? {} : { initialUrl }) });
-const restart = async (initialUrl?: string) => {
+const start = (initialUrl = '/workspace') => renderApp({ client: stubClient, initialUrl });
+const restart = async () => {
   await cleanup();
-  await start(initialUrl);
+  await start();
 };
 const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
 /** Lets the list and every picture, with each repeat of a failed load, end. */
@@ -350,7 +349,7 @@ describe('an agent’s detail', () => {
     expect(detail().queryByText('Skills')).not.toBeOnTheScreen();
 
     await press('Back to agents');
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
     expect(await row(/^Critic/)).toBeOnTheScreen();
   });
 
@@ -366,7 +365,7 @@ describe('an agent’s detail', () => {
     expect(detail().getAllByText('This agent is no longer in the workspace.')).toHaveLength(1);
 
     await press('Back to agents');
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 
   test('opened by a link with no workspace says so instead of nothing', async () => {
@@ -484,6 +483,7 @@ test('signing out leaves neither instructions nor a picture on the phone', async
   expect(await storedText()).not.toContain('agent-avatars');
   expect(heldImages()).toHaveLength(1);
 
+  await act(() => navigation.goBack());
   await press('Account');
   await press('Sign out');
   await screen.findByText(`Sign in to ${testServerUrl}`);

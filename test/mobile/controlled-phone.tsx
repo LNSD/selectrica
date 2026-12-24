@@ -130,11 +130,20 @@ export const controlledPhone = (now: Date) => {
     pass,
     start,
     stop,
-    /** Stops the app and starts it again over what `keep` accepts of the stored keys; everything when absent. */
-    restart: async ({ keep = () => true }: { keep?: (key: string) => boolean } = {}) => {
+    /**
+     * Stops the app and starts it again, `at` a link's path if given, over what `keep` accepts of the stored keys;
+     * everything when absent.
+     */
+    restart: async ({
+      keep = () => true,
+      at,
+    }: {
+      keep?: (key: string) => boolean;
+      at?: string;
+    } = {}) => {
       await stop();
       await forget(keep);
-      await start();
+      await start(at);
     },
     /** Stops the app and empties the phone, for the next test to start on a new one. */
     reset: async () => {

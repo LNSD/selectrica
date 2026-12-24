@@ -39,8 +39,10 @@ import {
   appId,
   boundsOf,
   evidence,
+  inFront,
   keep,
   launch,
+  openLink,
   placeOf,
   readTree,
   shell,
@@ -55,6 +57,7 @@ import {
   filesHolding,
   loadLogo,
   logoImages,
+  openAgents,
   openSignIn,
   reloadList,
   selfHosted,
@@ -191,6 +194,9 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
     step({ needs: 'workspace' }, async ({ whilePaused }) => {
       await waitForText(noAgents.title);
       expect(await showsDate()).toBe(false);
+      keep('home');
+      await openAgents();
+      expect(await showsDate()).toBe(false);
       keep('agents-empty');
       await whilePaused(async () => {
         // The app's next ping goes unanswered, and the drop has to last before the date shows.
@@ -202,6 +208,28 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await waitForText(noAgents.title);
     }),
     setupTimeout,
+  );
+
+  it(
+    'home-back: returns from the agents to the one Home by Back and by a link, and leaves the app by Back from it',
+    step({ needs: 'workspace' }, async () => {
+      const bar = barName(workspaceName);
+      const back = () => shell('input keyevent KEYCODE_BACK');
+      launch();
+      await placeOf(bar);
+      await openAgents();
+      back();
+      await placeOf(accountLabel);
+      await openAgents();
+      openLink('selectrica://');
+      await placeOf(accountLabel);
+      keep('home-by-link');
+      back();
+      await expect.poll(inFront, { timeout: 20_000 }).toBe(false);
+      launch();
+      await placeOf(bar);
+    }),
+    stepTimeout,
   );
 
   it(
@@ -342,7 +370,10 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
     step({ needs: 'workspace' }, async ({ server }) => {
       await server.stopDatabase();
       launch();
-      // The date alone on the workspace screen; the list's own failure is on the switcher.
+      // The date alone, in Home's line and then on the agents; the list's own failure is on the switcher.
+      await waitForDate(true);
+      keep('home-stale');
+      await openAgents();
       await waitForDate(true);
       await waitForText(workspaceName);
       const tree = await readTree();

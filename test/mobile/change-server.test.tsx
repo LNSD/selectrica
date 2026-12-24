@@ -12,7 +12,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { press } from './helpers';
-import { navigation, renderApp } from './render-app';
+import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -75,8 +75,11 @@ const inUse = async () => {
   return held;
 };
 
+/** Setup over the server in use, which only a link opens: no screen offers it. */
+const openSetup = () => act(async () => openUrl('/setup'));
+
 const chooseCloud = async () => {
-  await press('Change server');
+  await openSetup();
   await press(cloud);
   await screen.findByText('Sign in to Multica Cloud');
 };
@@ -122,7 +125,7 @@ describe('choosing another server while one is in use', () => {
     await back();
     await back();
     await pause(1_000);
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
     expect(await heldForOldServer()).toEqual(held);
     expect(await heldForOthers()).toEqual([]);
 
@@ -148,7 +151,7 @@ describe('choosing another server while one is in use', () => {
     await back();
     await back();
     await pause(1_000);
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
     expect(await heldForOldServer()).toEqual(held);
     expect(await heldForOthers()).toEqual([]);
   });
@@ -159,7 +162,7 @@ describe('choosing another server while one is in use', () => {
   ])('keeps it when the check of the new address $when', async ({ when, answer, told }) => {
     const held = await inUse();
     stub.answers.set('https://new.example.com/api/config', answer);
-    await press('Change server');
+    await openSetup();
     await press(selfHosted);
     await userEvent.clear(await screen.findByLabelText('Server address'));
     await type('Server address', 'new.example.com');
@@ -180,7 +183,7 @@ describe('choosing another server while one is in use', () => {
       json(200, { issue_blockers_supported: true }),
     );
     stub.answers.set('https://new.example.com/readyz', () => json(200, { status: 'ok' }));
-    await press('Change server');
+    await openSetup();
     await press(selfHosted);
     await userEvent.clear(await screen.findByLabelText('Server address'));
     await type('Server address', 'new.example.com');
@@ -194,7 +197,7 @@ describe('choosing another server while one is in use', () => {
 
   test('gives the new one up when the person goes back while it is being stored', async () => {
     await inUse();
-    await press('Change server');
+    await openSetup();
     const write = AsyncStorage.setItem;
     onTestFinished(() => {
       AsyncStorage.setItem = write;
@@ -207,7 +210,7 @@ describe('choosing another server while one is in use', () => {
     await act(async () => held.resolve());
     await pause(1_000);
 
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
     const index = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
     expect(index.value).toMatchObject({ active: { key: 'e0' }, pending: null, retiring: [] });
   });
@@ -238,7 +241,7 @@ describe('choosing another server while one is in use', () => {
     await open();
     await screen.findByText(noWorkspace);
     stub.sent = [];
-    await press('Change server');
+    await openSetup();
     await press(cloud);
 
     expect(await screen.findByLabelText(codeField)).toBeOnTheScreen();
@@ -270,7 +273,7 @@ describe('choosing another server while one is in use', () => {
     expect(index.value).toMatchObject({ active: { url: cloudServer }, pending: null });
   });
 
-  test('replaces it once signed in, with nothing before the workspace to go back to', async () => {
+  test('replaces it once signed in, with nothing before Home to go back to', async () => {
     await inUse();
     await chooseCloud();
 
@@ -278,7 +281,7 @@ describe('choosing another server while one is in use', () => {
 
     expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
     await pause(1_000);
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
     expect(await heldForOldServer()).toEqual({ stored: {}, secret: undefined });
     const index = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
     expect(index.value).toMatchObject({ active: { url: cloudServer }, pending: null });
@@ -343,12 +346,12 @@ describe('choosing the server already in use', () => {
     await signedIn({ url: cloudServer });
     await open();
     await screen.findByText(noWorkspace);
-    await press('Change server');
+    await openSetup();
 
     await press(cloud);
 
     expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home']);
   });
 });
 

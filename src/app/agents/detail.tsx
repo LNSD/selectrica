@@ -218,7 +218,7 @@ const Gone = ({ unreadable }: { readonly unreadable: boolean }) => {
           <Button
             kind="secondary"
             label={backToAgentsLabel}
-            onPress={() => navigation.dispatch(StackActions.popTo('Workspace'))}
+            onPress={() => navigation.dispatch(StackActions.popTo('Agents'))}
           />
         }
       />

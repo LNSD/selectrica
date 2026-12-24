@@ -1,28 +1,40 @@
 import { useAtomValue } from '@effect/atom-react';
-import { CommonActions, useNavigation } from '@react-navigation/native';
+import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
 import { AsyncResult } from 'effect/reactivity';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { cloudUrl } from '../client/server';
 import { appRuntime } from '../runtime/runtime';
 import { type LeftOff, leftOff } from '../services/server-choice';
-import { homeOf } from './home';
+import { holdsWelcome, homeOf } from './home';
 import { NothingYet } from './launch-screen';
 import { Replace } from './replace';
-import { sessionView } from './session';
-import { WelcomeScreen } from './setup/welcome';
+import { WelcomeScreen, welcomeTitle } from './setup/welcome';
 import { pagesOf } from './sign-in/pages';
+import { SignedIn } from './signed-in';
+import { Launcher } from './workspace/launcher';
+
+/** Its title in the app bar while it is the launcher. */
+export const homeTitle = 'Home';
 
 /**
- * Where a start opens: the session's home (prd-007, "Connect and sign in"). With no account and no sign-out running,
- * that is the page left before a restart, over the ones that lead to it; Welcome when there is none.
+ * Home, where a start opens: the launcher with an account to show (prd-007, "Choose a workspace and read its agents").
+ * It hands over to nothing then, so there is only ever one. With no account and no sign-out running, a start opens the
+ * page left before a restart, over the ones that lead to it; Welcome when there is none.
  */
-export default function Start() {
-  const view = useAtomValue(sessionView);
-  if (!AsyncResult.isSuccess(view)) return <NothingYet />;
-  const session = view.value;
-  const home = homeOf(session);
-  if (home === 'Workspace' || session.status === 'signing-out') return <Replace to={home} />;
-  return <Resume connected={session.status === 'signed-out' && session.connected} />;
+export default function Home() {
+  return (
+    <SignedIn
+      otherwise={(session) =>
+        session.status === 'signing-out' ? (
+          <Replace to={homeOf(session)} />
+        ) : (
+          <Resume connected={!holdsWelcome(session)} />
+        )
+      }
+    >
+      {(shown) => <Launcher {...shown} />}
+    </SignedIn>
+  );
 }
 
 /** The pages of a sign-in left unfinished, first to last, so Back goes through them as before the restart. */
@@ -52,6 +64,13 @@ const pagesLeft = (left: LeftOff, connected: boolean) => {
  */
 const Resume = ({ connected }: { readonly connected: boolean }) => {
   const navigation = useNavigation();
+  const focused = useIsFocused();
+  // The app bar names Home only for the launcher: Welcome, drawn here in place, has its own page's title.
+  // The launcher can take its place on this same screen, as when a sign-in ends after the person went back.
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: welcomeTitle });
+    return () => navigation.setOptions({ title: homeTitle });
+  }, [navigation]);
   const [atOpening] = useState(() => ({
     connected,
     left: appRuntime.atom(leftOff(connected)),
@@ -59,7 +78,8 @@ const Resume = ({ connected }: { readonly connected: boolean }) => {
   const result = useAtomValue(atOpening.left);
   const left = AsyncResult.isSuccess(result) ? result.value : undefined;
   useEffect(() => {
-    if (left === undefined) return;
+    // Under another screen, as while an account signs out there, it leaves that screen alone.
+    if (left === undefined || !focused) return;
     const pages = pagesLeft(left, atOpening.connected);
     if (pages.length > 0)
       navigation.dispatch(({ routes }) =>
@@ -72,6 +92,6 @@ const Resume = ({ connected }: { readonly connected: boolean }) => {
           }),
         }),
       );
-  }, [navigation, left, atOpening]);
+  }, [navigation, left, atOpening, focused]);
   return left?.at === 'welcome' ? <WelcomeScreen /> : <NothingYet />;
 };

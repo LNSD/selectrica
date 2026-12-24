@@ -27,14 +27,16 @@ import { ClientProvider } from '../runtime/provider';
 import About from './about';
 import Account from './account/screen';
 import AgentDetail from './agents/detail';
+import { agentsTitle } from './agents/messages';
+import Agents from './agents/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
-import Start from './index';
+import Home, { homeTitle } from './index';
 import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
-import { WelcomeScreen as Setup } from './setup/welcome';
+import { WelcomeScreen as Setup, welcomeTitle } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
 import { pagesOf } from './sign-in/pages';
@@ -42,7 +44,6 @@ import SignInToReplacement, { SignInToReplacementCode } from './sign-in/replacem
 import SignIn, { SignInCode } from './sign-in/screen';
 import { StartupGate } from './startup-gate';
 import { ScreenEdgesReport, Toasts } from './toasts';
-import Workspace from './workspace/screen';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
 
 // The app's one navigator: a flat native stack, declared here with every screen, its title and its link path
@@ -84,13 +85,13 @@ const screenOptions = ({
 const inDevelopment = () => __DEV__;
 
 /**
- * Every screen. Home is where a start opens, which hands over at once to setup, sign-in or the workspace (prd-007,
- * "Connect and sign in"). A release build registers no development screen, so a link to one opens home (adr-017
+ * Every screen. Home is where a start opens: the launcher once signed in, else it hands over to setup or sign-in
+ * (prd-007, "Connect and sign in"). A release build registers no development screen, so a link to one opens home (adr-017
  * decision 6); the device-test build keeps the catalogue.
  */
 const screens = {
-  Home: { screen: Start, options: { title: 'Selectrica' }, linking: '' },
-  Setup: { screen: Setup, options: { title: 'Selectrica' }, linking: 'setup' },
+  Home: { screen: Home, options: { title: homeTitle }, linking: '' },
+  Setup: { screen: Setup, options: { title: welcomeTitle }, linking: 'setup' },
   SelfHosted: {
     screen: SelfHosted,
     options: { title: 'Self-hosted' },
@@ -114,16 +115,16 @@ const screens = {
     options: { title: promptTitle, presentation: 'modal' as const },
     linking: 'sign-in-again',
   },
-  Workspace: { screen: Workspace, options: { title: 'Agents' }, linking: 'workspace' },
+  Agents: { screen: Agents, options: { title: agentsTitle }, linking: 'workspace' },
   // Its title is the list it belongs to; the agent's own name heads the screen.
   Agent: {
     screen: AgentDetail,
-    options: { title: 'Agents' },
+    options: { title: agentsTitle },
     linking: 'workspace/agent/:agent',
   },
-  // The switcher is a sheet of the same stack: Back and Close both return to the workspace unchanged (adr-017
-  // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens the
-  // workspace in its place.
+  // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
+  // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
+  // Home in its place.
   SwitchWorkspace: {
     screen: SwitchWorkspace,
     options: {
@@ -174,12 +175,14 @@ export const linking = {
   prefixes: ['selectrica://'],
   getStateFromPath: (path, options) =>
     getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
-  // A link to home while the app is open returns to the home under the current screen rather than adding a second. With
-  // none there, the home it opens hands over to the screen already open (`Replace`).
-  getActionFromState: (state, options) =>
-    state.routes.at(-1)?.name === 'Home'
-      ? CommonActions.navigate({ name: 'Home', pop: true })
-      : getActionFromState(state, options),
+  // A link to Home or to Agents while the app is open returns to the one under the current screen rather than adding a
+  // second. With no account, the Home it opens hands over to the screen already open (`Replace`).
+  getActionFromState: (state, options) => {
+    const name = state.routes.at(-1)?.name;
+    return name === 'Home' || name === 'Agents'
+      ? CommonActions.navigate({ name, pop: true })
+      : getActionFromState(state, options);
+  },
 } satisfies Omit<LinkingOptions<RootParamListOf>, 'config'>;
 
 /** React Navigation's theme from the design system's: its colours for what the navigator draws itself. */

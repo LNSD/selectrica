@@ -2,7 +2,7 @@ import { DatedLine } from '../../design/dated-line';
 import type { AgentsView, Copy } from '../../services/agents';
 import { refreshingText } from '../request-state/messages';
 import { loadedText } from '../workspace/messages';
-import { useSavedCopy } from './view';
+import { useAgentsOf } from './view';
 
 /** When the shown agents were loaded, only while they are a saved copy rather than the current list. */
 export const SavedCopyLine = ({
@@ -14,7 +14,7 @@ export const SavedCopyLine = ({
   readonly copy: Copy;
   readonly now: number;
 }) =>
-  useSavedCopy(ready) ? (
+  useAgentsOf(ready.workspace).savedCopy ? (
     <DatedLine
       loadTime={loadedText(copy.loadedAt, now)}
       refreshing={ready.refreshing}

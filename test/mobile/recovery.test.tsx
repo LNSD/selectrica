@@ -13,7 +13,7 @@ import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { 
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
 import { press, pullToRefresh } from './helpers';
-import { navigation } from './render-app';
+import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -65,7 +65,7 @@ const showingAgents = async (other?: typeof home) => {
     json(workspacesReply.response.status, other === undefined ? [home] : [other, home]),
   );
   phone.answer(agents, () => agentReply());
-  await phone.start();
+  await phone.start('/workspace');
   if (other !== undefined) await switchWorkspace(other.name, home.name);
   await row(agent.name);
   // Live updates run once the server accepted the dial.
@@ -119,7 +119,7 @@ describe('the agents', () => {
     await phone.pass('1 day');
 
     //* When
-    await phone.start();
+    await phone.start('/workspace');
     await phone.pass(dateDelay);
 
     //* Then
@@ -133,7 +133,7 @@ describe('the agents', () => {
     await phone.stop();
     await phone.disconnect();
     await phone.pass('1 day');
-    await phone.start();
+    await phone.start('/workspace');
     await phone.pass(dateDelay);
     await screen.findByText(/^Updated yesterday, /);
     phone.answer(agents, () => agentReply({ status: 'working' }));
@@ -152,7 +152,7 @@ describe('the agents', () => {
     await phone.disconnect();
 
     //* When
-    await phone.restart({ keep: (key) => !key.endsWith('/agents') });
+    await phone.restart({ at: '/workspace', keep: (key) => !key.endsWith('/agents') });
     await phone.pass('5 seconds');
 
     //* Then
@@ -448,10 +448,12 @@ describe('a workspace list the old server sends late', () => {
     phone.answer(workspaces, () => json(200, []));
     phone.answer(agents, () => agentReply());
     await phone.start();
+    // The first load is answered before the next one is held.
+    await screen.findByRole('button', { name: 'Check again' });
     const late = phone.hold(workspaces);
     await press('Check again');
     await act(() => late.asked);
-    await press('Change server');
+    await act(async () => openUrl('/setup'));
     await press(cloud);
     await screen.findByText('Sign in to Multica Cloud');
     return late;
@@ -470,6 +472,7 @@ describe('a workspace list the old server sends late', () => {
     await userEvent.press(await screen.findByRole('radio', { name: 'Access token' }));
     await userEvent.type(await screen.findByLabelText('Personal access token'), newToken);
     await press('Sign in');
+    await press(/^Agents/);
     await row('Other agent');
 
     //* When
@@ -484,7 +487,7 @@ describe('a workspace list the old server sends late', () => {
     ).toBeOnTheScreen();
     expect(screen.getByTestId('agent Other agent')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Workspace']);
+    expect(routes()).toEqual(['Home', 'Agents']);
     expect(await activeServer()).toBe(cloudUrl);
     expect([...secureStore.values()]).toContain(newToken);
     expect([...secureStore.values()]).not.toContain(oldToken);
@@ -504,8 +507,10 @@ describe('a workspace list the old server sends late', () => {
     expect(
       await screen.findByRole('button', { name: `Workspace: ${home.name}. Switch workspace` }),
     ).toBeOnTheScreen();
-    expect(await screen.findByTestId(`agent ${agent.name}`)).toBeOnTheScreen();
-    expect(routes()).toEqual(['Workspace']);
+    expect(
+      await screen.findByRole('button', { name: 'Agents, 1 agent · 1 idle' }),
+    ).toBeOnTheScreen();
+    expect(routes()).toEqual(['Home']);
     expect(await activeServer()).toBe(testServerUrl);
     expect([...secureStore.values()]).toContain(oldToken);
   });

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
-import { noAgents } from '../../src/app/agents/messages';
+import { agentsTitle, noAgents } from '../../src/app/agents/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import {
   type BoundServer,
@@ -104,6 +104,12 @@ const heldLogo = async (earlier?: string) => {
   throw new Error('the app holds no new logo within 60s');
 };
 
+/** Opens the agents from Home. */
+export const openAgents = async () => {
+  await tap(agentsTitle);
+  await waitForText(noAgents.body);
+};
+
 /** Loads the workspace list again, as opening the switcher does, and closes it. */
 export const reloadList = async () => {
   await tap(switchText);
@@ -164,6 +170,7 @@ const places = [
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
       await tap(noWorkspace.checkAgain);
       await waitForText(workspaceName);
+      // The line of Home's button to the agents.
       await waitForText(noAgents.title);
     },
   },

@@ -14,7 +14,7 @@ import { DeviceEventEmitter, Dimensions, StyleSheet, View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json } from '../../src/client/test-transport';
 import { press, scrollerOf } from './helpers';
-import { renderApp } from './render-app';
+import { openUrl, renderApp } from './render-app';
 import { remembered, signedIn, testAccount } from './signed-in';
 
 // The test renderer lays nothing out, so each test supplies what the phone would measure: where the error line is on
@@ -40,7 +40,8 @@ const openSignIn = async () => {
 const openChangeServer = async () => {
   await signedIn();
   await open('/');
-  await press('Change server');
+  await screen.findByText('No workspace on this server');
+  await act(async () => openUrl('/setup'));
   await press('Multica Cloud, multica.ai');
   await screen.findByText('Sign in to\nMultica Cloud');
 };

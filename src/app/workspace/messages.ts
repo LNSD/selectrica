@@ -70,5 +70,4 @@ export const noWorkspace = {
   body: (server: string) =>
     `Your account has no workspace on ${server}. Ask a workspace owner to invite you, or create a workspace in the Multica web app, then check again.`,
   checkAgain: 'Check again',
-  changeServer: 'Change server',
 } as const;

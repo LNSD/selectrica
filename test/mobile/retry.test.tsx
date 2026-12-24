@@ -27,16 +27,26 @@ const agents = {
 afterEach(() => phone.reset());
 
 describe.each([
-  { name: 'the workspace list', failing: workspaces, loading: 'Loading your workspaces…' },
-  { name: 'the agents', failing: agents, loading: 'Loading agents…' },
-])('$name, never loaded and tried again', ({ failing, loading }) => {
+  {
+    name: 'the workspace list',
+    failing: workspaces,
+    loading: 'Loading your workspaces…',
+    openAgents: () => press(/^Agents/),
+  },
+  {
+    name: 'the agents',
+    failing: agents,
+    loading: 'Loading agents…',
+    openAgents: async () => {},
+  },
+])('$name, never loaded and tried again', ({ failing, loading, openAgents }) => {
   test('takes a second press as the same try, and opens the workspace once answered', async () => {
     //* Given
     await signedIn();
     phone.answer(workspaces.path, workspaces.reply);
     phone.answer(agents.path, agents.reply);
     phone.answer(failing.path, () => json(503, {}));
-    await phone.start();
+    await phone.start('/workspace');
     await phone.pass('5 seconds');
     await screen.findByRole('button', { name: 'Try again' });
     const before = phone.sent().filter((path) => path === failing.path).length;
@@ -54,10 +64,15 @@ describe.each([
     expect(screen.getByText('The server had a problem.')).toBeOnTheScreen();
     expect(phone.waiting()).toBe(1);
     await retry.release(failing.reply);
+    // Without a workspace list, Home had taken the place of the agents.
+    await openAgents();
     expect(
       await screen.findByTestId(`agent ${agentsReply.response.body[0].name}`),
     ).toBeOnTheScreen();
     expect(phone.sent().filter((path) => path === failing.path)).toHaveLength(before + 1);
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Workspace']);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
+      'Home',
+      'Agents',
+    ]);
   });
 });

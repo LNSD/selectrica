@@ -211,7 +211,7 @@ describe('signing in with an emailed code', () => {
     await press('Sign in');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
     // The trace shows the refused code by the kind the person was told, then the sign-in that followed.
     const spans = records.filter((record) => record.type === 'span');
     expect(spans).toContainEqual(
@@ -768,7 +768,7 @@ describe('signing in with a pasted token', () => {
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Workspace']);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
 
     await press('Sign out');
     await pause(30_000);
@@ -884,7 +884,7 @@ describe('switching between the sign-in methods', () => {
     await checking.give(json(200, testAccount));
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 });
 
@@ -1000,7 +1000,7 @@ describe('a token check that ends after choosing another server', () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Workspace']);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
   });
 });
 
@@ -1462,6 +1462,9 @@ describe('a sign-in that ends after the person left it', () => {
 
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    // With a token, the same Home held Welcome, with its title, until now.
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    expect(screen.queryByText('Selectrica')).not.toBeOnTheScreen();
   });
 
   test('waits under a screen opened over it, and goes on when the person returns', async () => {
@@ -1475,7 +1478,7 @@ describe('a sign-in that ends after the person left it', () => {
 
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Workspace']);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
   });
 
   test('leaves the screen opened after dismissing the prompt as it is', async () => {
@@ -1570,7 +1573,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
       expect(method.sent()).toHaveLength(1);
       await checking.give(json(200, method.accepted));
       expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-      expect(routeNames()).toEqual(['Workspace']);
+      expect(routeNames()).toEqual(['Home']);
     },
   );
 
@@ -1605,7 +1608,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     await emailedCode.leave();
     await checking.give(json(200, session));
     await pause(1_000);
-    await act(async () => navigation.navigate('Workspace'));
+    await act(async () => navigation.navigate('Home'));
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
 
     //* When
@@ -1706,7 +1709,7 @@ describe('a refused credential', () => {
     await press('Sign in');
 
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 
   test('has a read that showed the person signed out sent again once they sign in', async () => {
@@ -1759,7 +1762,7 @@ describe('a refused credential', () => {
 
     //* Then
     expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeOnTheScreen();
-    expect(screens()).toEqual(['Workspace', 'SignInAgain']);
+    expect(screens()).toEqual(['Home', 'SignInAgain']);
   });
 
   test('before any screen is up is not offered again once dismissed', async () => {
@@ -1773,7 +1776,7 @@ describe('a refused credential', () => {
     await pause(1_000);
 
     //* Then
-    expect(screens()).toEqual(['Workspace']);
+    expect(screens()).toEqual(['Home']);
   });
 });
 
@@ -1919,7 +1922,7 @@ describe('signing out', () => {
     expect(
       await screen.findByText('This phone could not start signing out. Nothing changed.'),
     ).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 
   test('that the locked phone cannot end says so, and ends on the next start with its warning', async () => {
@@ -2700,7 +2703,7 @@ describe('the "Signed in" notice', () => {
     await press('Sign in');
 
     expect(await screen.findByText(notice)).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['Workspace']);
+    expect(routeNames()).toEqual(['Home']);
     for (let passed = 0; passed < 5_000; passed += 50) await pause(50);
     expect(screen.queryByText(notice)).not.toBeOnTheScreen();
 
@@ -2720,7 +2723,7 @@ describe('the "Signed in" notice', () => {
     await press('Sign in');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
     expect(screen.queryByText(notice)).not.toBeOnTheScreen();
   });
 });
@@ -2791,7 +2794,7 @@ describe('signing in while an interrupted sign-out is still finishing', () => {
 
     const credentials = sentTo('GET', '/api/me').map((request) => request.headers.authorization);
     expect(credentials).toContain(`Bearer ${typedToken}`);
-    expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 
   test('keeps the typed token when the sign-out ends', async () => {
