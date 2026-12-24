@@ -29,6 +29,7 @@ import Account from './account/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Start from './index';
+import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
 import { WelcomeScreen as Setup } from './setup/welcome';
@@ -143,7 +144,11 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
   createNativeStackNavigator({
     initialRouteName: 'Home',
     screenOptions,
-    screenLayout: ({ children }) => <ScreenEdgesReport>{children}</ScreenEdgesReport>,
+    screenLayout: ({ children, route }) => (
+      <ScreenEdgesReport>
+        <ScreenBoundary screen={route.name}>{children}</ScreenBoundary>
+      </ScreenEdgesReport>
+    ),
     screens: { ...screens, ...extra },
   });
 
