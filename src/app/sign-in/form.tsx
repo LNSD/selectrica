@@ -8,7 +8,7 @@ import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useActiveUrl } from '../session';
-import { attemptIn, type EmailAddress, type SignInAttempt, useOwnAttempt } from './attempt';
+import { attemptIn, type EmailAddress, type SignInAttempt, useAttempt } from './attempt';
 import { codeLength, useCodeEntry } from './code-entry';
 import type { FormServer } from './completion';
 import { useEmailDraft } from './draft';
@@ -49,7 +49,7 @@ const ServerForm = ({
   readonly form: FormServer;
   readonly onSignedIn: () => void;
 }) => {
-  const attempt = useOwnAttempt(form);
+  const attempt = useAttempt(form);
   const [method, setMethod] = useState<'email-code' | 'token'>('email-code');
   const [typed, setTyped] = useState('');
   const keep = useEmailDraft(form, (kept) => {

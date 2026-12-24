@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomSet, useAtomValue } from '@effect/atom-react';
 import { DateTime, Duration, Effect, Exit, Option, Redacted, Schema } from 'effect';
 import { Atom } from 'effect/reactivity';
-import { useContext, useState } from 'react';
+import { useContext } from 'react';
 import { readAccountWith } from '../../client/account';
 import type { Failure } from '../../client/failure';
 import { sendCode, verifyCode } from '../../client/sign-in';
@@ -77,13 +77,15 @@ interface Attempt {
 
 const notBegun: Attempt = { codeIsNext: false };
 
-export type AttemptAtom = Atom.Writable<Attempt>;
+/**
+ * The attempt on one server, by a key that no two servers have: every page and prompt that signs in to it shares it. It
+ * ends when the last of them closes, or when its request does if that is later.
+ */
+const attemptOn = Atom.family((_server: string) => Atom.make(notBegun));
 
-/** An attempt no other page shares, as the sign-in prompt has. */
-export const newAttempt = (): AttemptAtom => Atom.make(notBegun);
-
-/** The attempt the pages of one server share, by a key that no two servers have. It ends when the last of them closes. */
-export const attemptOn = Atom.family((_server: string) => newAttempt());
+/** A replacement's key is its own, so the same address staged again starts anew. */
+const keyOf = ({ on, url }: FormServer) =>
+  on === 'active' ? `active ${url}` : `staged ${on.environment.key}`;
 
 const askForCode = appRuntime.fn(
   ({ form, email }: { readonly form: FormServer; readonly email: EmailAddress }) =>
@@ -140,10 +142,11 @@ const saveDraft = appRuntime.fn(
 );
 
 /**
- * What a page can do with the attempt in `atom` on the server of `form`, and to no other. Each request is refused while
- * another runs, and returns the failure to tell on the page that made it, if there is one.
+ * What a page can do with the attempt on the server of `form`, and to no other. Each request is refused while another
+ * runs, and returns the failure to tell on the page that made it, if there is one.
  */
-export const useAttempt = (form: FormServer, atom: AttemptAtom) => {
+export const useAttempt = (form: FormServer) => {
+  const atom = attemptOn(keyOf(form));
   const registry = useContext(RegistryContext);
   const attempt = useAtomValue(atom);
   const ask = useAtomSet(askForCode, { mode: 'promiseExit' });
@@ -162,11 +165,14 @@ export const useAttempt = (form: FormServer, atom: AttemptAtom) => {
 
   const run = async <A>(task: NonNullable<Attempt['task']>, request: () => Promise<A>) => {
     if (now().task !== undefined) return undefined;
+    // The request outlives its page, so the attempt does too: a page opened again finds it running (adr-004 decision 25).
+    const release = registry.mount(atom);
     change({ task });
     try {
       return await request();
     } finally {
       change({ task: undefined });
+      release();
     }
   };
 
@@ -262,12 +268,6 @@ export const useAttempt = (form: FormServer, atom: AttemptAtom) => {
 };
 
 export type SignInAttempt = ReturnType<typeof useAttempt>;
-
-/** The attempt of a form that shares it with no other page. */
-export const useOwnAttempt = (form: FormServer) => {
-  const [atom] = useState(newAttempt);
-  return useAttempt(form, atom);
-};
 
 /** What a kept draft says of an attempt: a code asked for means the person was entering it. */
 export const attemptIn = ({ email, requestedAt }: Draft): Pick<Attempt, 'codeFor' | 'wait'> => {
