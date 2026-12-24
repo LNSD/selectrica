@@ -1,4 +1,4 @@
-import { Option } from 'effect';
+import { DateTime, Option } from 'effect';
 import { useEffect, useState } from 'react';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
@@ -51,7 +51,7 @@ export const TokenForm = ({
     const token = accessTokenIn(pasted);
     if (Option.isNone(token)) return setProblem(notAToken);
     const failure = await checkToken(token.value);
-    if (failure !== undefined) setProblem(tokenFailure(failure));
+    if (failure !== undefined) setProblem(tokenFailure(failure, DateTime.nowUnsafe()));
   };
 
   if (!shown) return null;

@@ -31,7 +31,6 @@ import {
   emailHelper,
   enterCodeHeading,
   pathTitle,
-  resendLabel,
   sendingText,
   sentTo,
   signedInAs,
@@ -273,12 +272,13 @@ const CodeEntry = ({
       )}
       {task === 'asking' ? (
         <Waiting mode="line" text={sendingText} />
-      ) : entry.wait !== undefined ? (
-        <Text variant="footnote" color="textSecondary">
-          {entry.wait}
-        </Text>
       ) : (
-        <TextAction label={resendLabel} onPress={entry.askAgain} />
+        <TextAction
+          label={entry.resend.label}
+          name={entry.resend.name}
+          onPress={entry.askAgain}
+          disabled={entry.resend.waiting}
+        />
       )}
     </FormPage>
   );

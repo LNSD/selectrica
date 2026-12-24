@@ -47,6 +47,12 @@ describe('the catalogue', () => {
     expect(screen.getByRole('button', { name: 'Change' })).toBeEnabled();
   });
 
+  test('shows an action that has to wait as a disabled button', async () => {
+    await renderCatalogue();
+
+    expect(screen.getByRole('button', { name: 'Send again in 0:42' })).toBeDisabled();
+  });
+
   test('shows every text style and every member with a contrast target', async () => {
     await renderCatalogue();
 

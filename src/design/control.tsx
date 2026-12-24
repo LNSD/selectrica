@@ -17,7 +17,10 @@ import { useTheme } from './theme';
 
 export interface ControlProps {
   readonly role: Role;
-  /** The control's name, the visible label, which tests and device journeys find it by. */
+  /**
+   * What a screen reader says, and what tests and device journeys find it by: the visible label, or what it means where
+   * read aloud it says little, as for a time left.
+   */
   readonly name: string;
   readonly onPress: () => void;
   readonly disabled?: boolean;

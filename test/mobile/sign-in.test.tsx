@@ -6,7 +6,7 @@ import { Clock, DateTime, Deferred, Duration, Effect, Layer, Option } from 'effe
 import { AsyncResult } from 'effect/reactivity';
 import { TestClock } from 'effect/testing';
 import { type ReactNode, useState } from 'react';
-import { Alert, Keyboard, Text } from 'react-native';
+import { Alert, AppState, Keyboard, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { timeOfDay } from '../../src/app/request-state/messages';
 import { RequestView } from '../../src/app/request-state/request-view';
@@ -91,7 +91,16 @@ const refuseWrites = (refused: string) => {
 const open = (initialUrl: string | Promise<string>) =>
   renderApp({ initialUrl, client: services, wrapper: withSecrets });
 
+/** "Send a new code" while it waits, as a screen reader names it. */
+const waitingName = /^Send a new code, available in /;
+const waitingAction = () => screen.getByRole('button', { name: waitingName });
+
 const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis));
+
+/** Lets seconds pass one by one, as a screen that draws each of them sees them. */
+const passSeconds = async (seconds: number) => {
+  for (let passed = 0; passed < seconds; passed += 1) await pause(1_000);
+};
 
 const sentTo = (method: string, path: string) =>
   stub.sent.filter((request) => request.method === method && request.path === path);
@@ -459,7 +468,7 @@ describe('signing in with an emailed code', () => {
     await type('Email', testAccount.email);
     await press('Email me a code');
 
-    expect(await screen.findByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Send a new code' })).not.toBeOnTheScreen();
     await pause(Duration.toMillis(resendWait));
     await press('Send a new code');
@@ -663,8 +672,7 @@ describe('signing in with an emailed code', () => {
 
     expect(await screen.findByText(`Sent to ${testAccount.email}`)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Send a new code' })).not.toBeOnTheScreen();
-    const until = timeOfDay(DateTime.makeUnsafe(requestedAt + 60_000));
-    expect(screen.getByText(`You can ask for a new code at ${until}.`)).toBeOnTheScreen();
+    expect(waitingAction()).toBeDisabled();
     expect(stub.sent).toEqual([]);
   });
 
@@ -675,18 +683,18 @@ describe('signing in with an emailed code', () => {
       record({ email: testAccount.email, requestedAt: Date.now() - 45_000 }),
     );
     await open('/sign-in');
-    expect(await screen.findByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
 
     await pause(14_000);
     expect(screen.queryByRole('button', { name: 'Send a new code' })).not.toBeOnTheScreen();
-    expect(screen.getByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+    expect(waitingAction()).toBeDisabled();
 
     await pause(1_000);
     expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
-    expect(screen.queryByText(/^You can ask for a new code at/)).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: waitingName })).not.toBeOnTheScreen();
   });
 
-  test('allows a new code after the clock moved back, and tells the wait when the server refuses it', async () => {
+  test('allows a new code after the clock moved back, and stays usable when the server refuses it', async () => {
     await remembered();
     const requestedAt = Date.now() + 3_600_000;
     await AsyncStorage.setItem(
@@ -700,10 +708,8 @@ describe('signing in with an emailed code', () => {
 
     await press('Send a new code');
 
-    const until = timeOfDay(DateTime.makeUnsafe(requestedAt + 60_000));
-    expect(
-      await screen.findByText(`Enter that code. You can ask for a new code at ${until}.`),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText('Enter that code.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
   });
 
   test.each([
@@ -2020,7 +2026,7 @@ describe('a sign-in left before it is finished', () => {
     expect(routeNames()).toEqual(kept.pages);
     if (onCode) {
       expect(screen.getByText(`Sent to ${testAccount.email}`)).toBeOnTheScreen();
-      expect(screen.getByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+      expect(waitingAction()).toBeDisabled();
       await goBack();
     }
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
@@ -2137,7 +2143,219 @@ describe('a sign-in left before it is finished', () => {
   });
 });
 
+describe.each([
+  {
+    where: 'the code page',
+    openEmail: async () => {
+      await remembered();
+      await open('/sign-in');
+    },
+  },
+  {
+    where: 'the "Sign in again" prompt',
+    openEmail: async () => {
+      await signedIn();
+      stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+      await open('/');
+      expect(await screen.findByText('Sign in again')).toBeOnTheScreen();
+    },
+  },
+])('"Send a new code" on $where', ({ openEmail }) => {
+  const sent = () => sentTo('POST', '/auth/send-code');
+  const refuse = (headers: Record<string, string> = {}) =>
+    new Response('{}', { status: 429, headers });
+
+  const askForCode = async () => {
+    await openEmail();
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    await screen.findByLabelText('Code from the email');
+  };
+
+  /** The seconds left, as the label shows them. */
+  const shownLeft = () => {
+    const [, minutes, seconds] =
+      /^Send a new code in (\d+):(\d\d)$/.exec(
+        String(
+          screen.getByText(/^Send a new code in /, { includeHiddenElements: true }).props.children,
+        ),
+      ) ?? [];
+    return Number(minutes) * 60 + Number(seconds);
+  };
+
+  beforeEach(() => {
+    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+  });
+
+  test('counts down each second, ignores a tap, and turns on by itself', async () => {
+    //* Given
+    await askForCode();
+    const start = shownLeft();
+    expect(start).toBeGreaterThan(50);
+    expect(start).toBeLessThanOrEqual(60);
+
+    //* When
+    await userEvent.press(waitingAction());
+    const afterTap = shownLeft();
+    await pause(1_000);
+    const next = shownLeft();
+    await pause(1_000);
+
+    //* Then
+    expect(sent()).toHaveLength(1);
+    expect([next, shownLeft()]).toEqual([afterTap - 1, afterTap - 2]);
+    expect(screen.queryByText(/\d:\d\d:\d\d|You can ask/)).not.toBeOnTheScreen();
+    await passSeconds(shownLeft());
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
+    expect(sent()).toHaveLength(1);
+  });
+
+  test('keeps its spoken name while the seconds shown change, so TalkBack does not count aloud', async () => {
+    //* Given
+    await askForCode();
+    const spoken = new Set<unknown>();
+
+    //* When
+    for (let passed = 0; passed < 10; passed += 1) {
+      spoken.add(waitingAction().props.accessibilityLabel);
+      await pause(1_000);
+    }
+
+    //* Then
+    expect(spoken.size).toBeLessThanOrEqual(2);
+    // Its text, which changes each second, is no part of what is read.
+    expect(screen.queryByText(/^Send a new code in /)).not.toBeOnTheScreen();
+  });
+
+  test('starts the count again when a new code is sent', async () => {
+    //* Given
+    await askForCode();
+    await pause(Duration.toMillis(resendWait));
+
+    //* When
+    await press('Send a new code');
+
+    //* Then
+    expect(sent()).toHaveLength(2);
+    expect(waitingAction()).toBeDisabled();
+    expect(shownLeft()).toBeGreaterThan(50);
+  });
+
+  test.each([
+    { away: 20, ended: false },
+    { away: 90, ended: true },
+  ])('is right at once after $away seconds in the background', async ({ away, ended }) => {
+    //* Given
+    const listen = vi.spyOn(AppState, 'addEventListener');
+    await askForCode();
+    const before = shownLeft();
+
+    //* When
+    // The clock moves and no timer fires, as in the background.
+    vi.setSystemTime(Date.now() + away * 1_000);
+    await act(() => {
+      for (const [event, listener] of listen.mock.calls) if (event === 'change') listener('active');
+    });
+
+    //* Then
+    if (ended) expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
+    else expect(shownLeft()).toBe(before - away);
+  });
+
+  test('counts down the time the server gives with a refusal', async () => {
+    //* Given
+    await askForCode();
+    await pause(Duration.toMillis(resendWait));
+    stub.answers.set('POST /auth/send-code', () => refuse({ 'retry-after': '300' }));
+
+    //* When
+    await press('Send a new code');
+
+    //* Then
+    expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
+    expect(screen.getByText('Enter that code.')).toBeOnTheScreen();
+    expect(shownLeft()).toBeGreaterThan(290);
+    await passSeconds(shownLeft() - 1);
+    expect(waitingAction()).toBeDisabled();
+    await passSeconds(1);
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
+  });
+
+  test('says that a new code is being sent, then counts again', async () => {
+    //* Given
+    await askForCode();
+    await pause(Duration.toMillis(resendWait));
+    const asking = held();
+    stub.answers.set('POST /auth/send-code', asking.answer);
+
+    //* When
+    await press('Send a new code');
+    await pause(1_000);
+
+    //* Then
+    expect(screen.getByText('Sending the code…')).toBeOnTheScreen();
+    await asking.give(json(200, { message: 'sent' }));
+    expect(waitingAction()).toBeDisabled();
+  });
+
+  test('stays usable after a refusal that gives no time', async () => {
+    //* Given
+    await askForCode();
+    await pause(Duration.toMillis(resendWait));
+    stub.answers.set('POST /auth/send-code', () => refuse());
+
+    //* When
+    await press('Send a new code');
+
+    //* Then
+    expect(await screen.findByText('Enter that code.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
+  });
+});
+
 describe('the code page', () => {
+  test('left and opened again shows the time left now', async () => {
+    //* Given
+    await remembered();
+    await open('/sign-in');
+    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    await screen.findByLabelText('Code from the email');
+    await goBack();
+    await pause(20_000);
+
+    //* When
+    await press('I already have a code');
+
+    //* Then
+    expect(
+      await screen.findByText(/^Send a new code in 0:(3\d|40)$/, { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+  });
+
+  test('counts a wait the server gives after the page was opened', async () => {
+    //* Given
+    await remembered();
+    const asking = held();
+    stub.answers.set('POST /auth/send-code', asking.answer);
+    await open('/sign-in');
+    await type('Email', testAccount.email);
+    await press('Email me a code');
+    await press('I already have a code');
+    await screen.findByLabelText('Code from the email');
+    await pause(3_000);
+
+    //* When
+    await asking.give(new Response('{}', { status: 429, headers: { 'retry-after': '300' } }));
+
+    //* Then
+    expect(
+      await screen.findByText('Send a new code in 5:00', { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+    expect(waitingAction()).toBeDisabled();
+  });
+
   test.each(['Change', 'Back'])(
     'returns to the email with %s, and goes on with the same wait',
     async (way) => {
@@ -2154,7 +2372,7 @@ describe('the code page', () => {
       expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
       expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
       await press('I already have a code');
-      expect(await screen.findByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+      expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
       expect(sentTo('POST', '/auth/send-code')).toHaveLength(1);
     },
   );
@@ -2163,7 +2381,7 @@ describe('the code page', () => {
     {
       reply: 'the code is sent',
       answer: () => json(200, { message: 'sent' }),
-      told: /^You can ask for a new code at/,
+      told: /^Send a new code in/,
       way: 'Back',
     },
     {
@@ -2183,7 +2401,7 @@ describe('the code page', () => {
     await press('I already have a code');
     await screen.findByLabelText('Code from the email');
     await asking.give(late.answer());
-    expect(await screen.findByText(late.told)).toBeOnTheScreen();
+    expect(await screen.findByText(late.told, { includeHiddenElements: true })).toBeOnTheScreen();
 
     //* When
     if (late.way === 'Change') await press('Change');
@@ -2235,7 +2453,7 @@ describe('the code page', () => {
     await asking.give(json(200, { message: 'sent' }));
 
     //* Then
-    expect(await screen.findByText(/^You can ask for a new code at/)).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: waitingName })).toBeDisabled();
     expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('418');
   });
 
@@ -2332,9 +2550,9 @@ describe('the code page', () => {
 
     //* Then
     expect(await screen.findByText('A code was sent moments ago.')).toBeOnTheScreen();
-    await pause(298_000);
+    await passSeconds(298);
     expect(screen.queryByRole('button', { name: 'Send a new code' })).not.toBeOnTheScreen();
-    await pause(3_000);
+    await passSeconds(3);
     expect(screen.getByRole('button', { name: 'Send a new code' })).toBeOnTheScreen();
   });
 

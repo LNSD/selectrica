@@ -252,7 +252,7 @@ export const useAttempt = (form: FormServer) => {
         change({
           wait: { email, from: DateTime.nowUnsafe(), until: failure.retryAt.value },
         });
-      return { failure, told: sendFailure(failure, Option.fromUndefinedOr(waitOf(email)?.until)) };
+      return { failure, told: sendFailure(failure) };
     },
     checkCode: (email: EmailAddress, code: string) =>
       complete('checking-code', () => verify({ form, email, code })),
