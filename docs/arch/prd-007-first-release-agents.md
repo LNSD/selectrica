@@ -46,15 +46,16 @@ List every agent once. Show working, idle, blocked, failed
 ### Refresh and recover
 
 Show the last successful workspace list and each workspace's agents immediately, and refresh them in the
-background on start and after an extended absence. Offer pull-to-refresh on both.
+background on start, after an extended absence and each time a dropped connection returns. Offer no
+refresh control: both lists catch up by themselves, in place.
 
 The open Agents screen updates live: a run that starts or ends, an agent added or archived and a machine
-that goes offline or returns show within seconds, in place, with no date and no refresh button. When the
+that goes offline or returns show within seconds, in place, with no date. When the
 list stops being current, because live updates dropped or are not available or a reload failed, show when
-it loaded and one visible action to try again. A drop that recovers within a few seconds shows nothing.
+it loaded. The connection bar is the place to try again. A drop that recovers within a few seconds shows nothing.
 
-The workspace list shows its load time and a visible refresh. On failure mark it stale, explain what
-happened and offer the next useful action. A successful refresh replaces a copy and clears its warning.
+The workspace list also loads each time the switcher opens, and shows its load time only while it is not
+current, as Agents does. On failure mark it stale, explain what happened and offer the next useful action. A successful refresh replaces a copy and clears its warning.
 Keep both lists readable while loading.
 Without a copy, distinguish loading, nothing loaded yet, a failed load and a genuinely empty result.
 
@@ -114,7 +115,7 @@ setting and support for text sizes beyond the default wait for a later release.
   and retry online. Verify the workspace, statuses and timestamps throughout, including a late reply.
 - **Recover safely.** Expire a session, sign back in as the same and then a different account, cancel
   a server change and sign out offline. Check what remains visible and the revocation warning.
-- **Use one hand.** Complete setup, read statuses and refresh in light and dark. Follow system appearance.
+- **Use one hand.** Complete setup, read statuses in light and dark. Follow system appearance.
   Preserve contrast, full labels and 48-point targets. Use shared controls, Inter, open-licence
   icons, neutral surfaces and sparse selectrica red (`#f43c29`) accents. Colour alone never carries meaning.
 - **Upgrade.** Install a new build over an existing installation, including an interrupted sign-in.

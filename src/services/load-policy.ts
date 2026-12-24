@@ -1,4 +1,4 @@
-import { Duration } from 'effect';
+import { Duration, Effect, Stream } from 'effect';
 
 /** When the lists the phone keeps, the workspaces and the agents, load again on their own (prd-007). */
 export const loadPolicy = {
@@ -14,6 +14,11 @@ export const loadPolicy = {
    * one the person stops on. Its kept copy shows at once.
    */
   settleDelay: Duration.millis(400),
+  /**
+   * How long after a failed reload the next one is sent while live updates run, doubling up to a cap, so a server in
+   * trouble is not flooded. Nothing else may ask on a quiet workspace, and the list would stay out of date for good.
+   */
+  retry: { first: Duration.seconds(30), cap: Duration.minutes(5) },
 } as const;
 
 /** A list loads when whose it is changed, or when its sign-in became able to send requests; never without one. */
@@ -26,3 +31,20 @@ export const loadsOnArrival = ({
   readonly wasSignedIn: boolean;
   readonly isSignedIn: boolean;
 }) => isSignedIn && (changed || !wasSignedIn);
+
+/** Runs `again` while `due` holds, after the waits of `loadPolicy.retry`, which start over each time it comes to hold. */
+export const retryWhile = (due: Stream.Stream<boolean>, again: Effect.Effect<void>) => {
+  const retries = Effect.gen(function* () {
+    let wait = loadPolicy.retry.first;
+    while (true) {
+      yield* Effect.sleep(wait);
+      yield* again;
+      wait = Duration.min(Duration.times(wait, 2), loadPolicy.retry.cap);
+    }
+  });
+  return due.pipe(
+    Stream.changes,
+    Stream.switchMap((holds) => (holds ? Stream.fromEffect(retries) : Stream.empty)),
+    Stream.runDrain,
+  );
+};

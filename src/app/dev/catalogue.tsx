@@ -231,7 +231,7 @@ const Catalogue = () => {
         />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />
-          <RefreshButton name="Refresh agents" onPress={run(setRefreshing)} busy={refreshing} />
+          <RefreshButton name="Check connection" onPress={run(setRefreshing)} busy={refreshing} />
         </View>
       </Section>
 

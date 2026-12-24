@@ -1,9 +1,6 @@
 // Every text of the agent list, in one place so a later change can revise the wording at once.
 
 export const loadingAgentsText = 'Loading agents…';
-/** The refresh control beside the date, and its name, which contains the label. */
-export const refreshLabel = 'Refresh';
-export const refreshAgentsName = 'Refresh agents';
 
 /** No copy, nothing loading and no failure: the sign-in cannot send requests yet. */
 export const notLoadedText = 'Agents have not been loaded yet. They load once you are signed in.';

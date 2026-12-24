@@ -16,7 +16,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { press, pullToRefresh } from './helpers';
+import { press } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -69,7 +69,12 @@ const openPicker = async () => {
   await screen.findByRole('button', { name: 'Close' });
 };
 const row = (name: RegExp) => screen.getByRole('radio', { name });
-const pull = () => pullToRefresh(screen.getByTestId('agent-rows'));
+/** Loads the workspace list again, as opening the picker does. */
+const reloadList = async () => {
+  await openPicker();
+  await listed();
+  await press('Close');
+};
 
 /** The images in part of the screen, which no query reaches by role: they are hidden as decoration. */
 const imagesIn = (part: ReturnType<typeof row>) => part.queryAll(({ type }) => /image/i.test(type));
@@ -226,13 +231,13 @@ describe('a workspace’s logo', () => {
     const [first] = heldImages();
     stub.list = [{ ...acme, avatar_url: 'https://cdn.test/new.png' }, beta];
     stub.image = () => new Response(null, { status: 404 });
-    await pull();
+    await reloadList();
     await settle();
     expect(stub.images).toHaveLength(2);
     expect(imageUriIn(await bar())).toBe(first);
 
     stub.image = () => imageReply();
-    await pull();
+    await reloadList();
     await settle();
     expect(heldImages()).toHaveLength(1);
     expect(heldImages()).not.toEqual([first]);
@@ -246,7 +251,7 @@ describe('a workspace’s logo', () => {
     const [first] = heldImages();
 
     stub.list = [{ ...acme, avatar_url: 'https://cdn.test/new.png' }, beta];
-    await pull();
+    await reloadList();
     await settle();
     expect(heldImages()).toHaveLength(1);
     expect(heldImages()).not.toEqual([first]);
@@ -258,10 +263,12 @@ describe('a workspace’s logo', () => {
     await withLogo();
     const [held] = heldImages();
     stub.refused = true;
-    await pull();
+    // Opening the picker loads the list, and the refusal opens the prompt over it.
+    await userEvent.press(await bar());
     await settle();
     await screen.findByText('Sign in again');
     await act(async () => navigation.goBack());
+    await press('Close');
 
     expect(heldImages()).toEqual([held]);
     expect(imageUriIn(await bar())).toBe(held);
@@ -312,7 +319,7 @@ describe('the phone holds no logo', () => {
         Effect.promise(() => release.promise),
         imageReply(),
       );
-    await pull();
+    await reloadList();
     await listed();
     expect(stub.images.map(({ url }) => url)).toEqual([
       `${testServerUrl}${signedPath}`,
@@ -329,7 +336,7 @@ describe('the phone holds no logo', () => {
   test('of a workspace the account lost', async () => {
     await withLogo();
     stub.list = [beta];
-    await pull();
+    await reloadList();
     await settle();
 
     expect(await screen.findByText('“Acme” is no longer available to you.')).toBeOnTheScreen();

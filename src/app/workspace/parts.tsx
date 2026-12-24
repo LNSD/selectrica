@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import type { WorkspaceId } from '../../client/workspaces';
 import { DatedLine } from '../../design/dated-line';
-import { RefreshButton } from '../../design/icon-button';
 import { Message } from '../../design/message';
 import { SelectableRow } from '../../design/rows';
 import { space } from '../../design/space';
@@ -17,32 +16,24 @@ import {
   lostText,
   notLoadedYetText,
   offlineList,
-  refreshWorkspacesName,
   shownNowText,
   staleListTitle,
 } from './messages';
 import { dismissLost } from './view';
 
-/** When the list loaded, with the refresh control beside it as the visible alternative to pulling. */
+/** When a list that is not current loaded. It has nothing to press: the list catches up by itself. */
 export const DatedRow = ({
   copy,
   refreshing,
-  onRefresh,
 }: {
   readonly copy: Copy;
   readonly refreshing: boolean;
-  readonly onRefresh: () => void;
 }) => (
-  <View style={styles.dated}>
-    <View style={styles.text}>
-      <DatedLine
-        loadTime={loadedText(copy.loadedAt, Date.now())}
-        refreshing={refreshing}
-        taskText={refreshingText}
-      />
-    </View>
-    <RefreshButton name={refreshWorkspacesName} onPress={onRefresh} busy={refreshing} />
-  </View>
+  <DatedLine
+    loadTime={loadedText(copy.loadedAt, Date.now())}
+    refreshing={refreshing}
+    taskText={refreshingText}
+  />
 );
 
 /**
@@ -98,7 +89,8 @@ export const WorkspaceRows = ({
 
 /**
  * Why the shown list may be out of date, once for the whole list: every workspace is on the one server (adr-014
- * decision 6). Out of reach, it says when the list is from; the refresh control above it is the way to try again.
+ * decision 6). Out of reach, it says when the list is from and offers nothing: the list loads once the connection is
+ * back.
  */
 export const StaleListNotice = ({
   failure,
@@ -133,7 +125,5 @@ export const LostNotice = ({ name }: { readonly name: string }) => {
 };
 
 const styles = StyleSheet.create({
-  text: { flex: 1 },
   unreadable: { paddingVertical: space[3], paddingHorizontal: space[4] },
-  dated: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
 });

@@ -17,13 +17,15 @@ import {
 } from 'effect';
 import { type Agent, readAgents } from '../client/agents';
 import type { Failure } from '../client/failure';
+import { LiveConnection } from '../client/live';
+import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
 import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
 import { LiveEvents } from './live-events';
-import { loadPolicy, loadsOnArrival } from './load-policy';
+import { loadPolicy, loadsOnArrival, retryWhile } from './load-policy';
 import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
 import { type Owner, WorkspaceChoice } from './workspace';
 
@@ -146,10 +148,10 @@ export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt:
 /**
  * The agents of the chosen workspace (prd-007, "Choose a workspace and read its agents" and "Refresh and recover";
  * adr-014 decisions 14 and 15). A workspace's copy shows at once, before anything is sent, and never another's. The
- * list loads when a workspace is chosen with a sign-in that can send requests, once a switch has settled, by hand, on a
- * return after the away limit, and after a live event about agents or their machines or a new connection. A live event
- * never edits the list, since it carries the agent as the server stores it and not as this person may see it. A reply
- * for a workspace no longer shown changes nothing, not even its stored copy.
+ * list loads when a workspace is chosen with a sign-in that can send requests, once a switch has settled, on a return
+ * after the away limit, after a live event about agents or their machines or a new connection, and again after a failure
+ * while live updates run. A live event never edits the list, since it carries the agent as the server stores it and not
+ * as this person may see it. A reply for a workspace no longer shown changes nothing, not even its stored copy.
  */
 export const layer = Layer.effect(
   AgentList,
@@ -158,6 +160,7 @@ export const layer = Layer.effect(
     const choice = yield* WorkspaceChoice;
     const signals = yield* DeviceSignals;
     const live = yield* LiveEvents;
+    const connection = yield* LiveConnection;
     const client = yield* Effect.context<ClientServices>();
 
     const view = yield* SubscriptionRef.make<AgentsView>({ status: 'none' });
@@ -382,9 +385,28 @@ export const layer = Layer.effect(
       Stream.runForEach(returnsAfter(signals.appPhases, loadPolicy.awayLimit), () => startLoad),
     );
 
+    const askForShown = Effect.flatMap(
+      current,
+      Option.match({ onNone: () => Effect.void, onSome: ask }),
+    );
     yield* Effect.forkScoped(
-      Stream.runForEach(Stream.merge(live.events(...reloadKinds), live.resumed), () =>
-        Effect.flatMap(current, Option.match({ onNone: () => Effect.void, onSome: ask })),
+      Stream.runForEach(Stream.merge(live.events(...reloadKinds), live.resumed), () => askForShown),
+    );
+
+    // Without live updates a new connection asks. With no copy the screen offers to try again instead.
+    yield* Effect.forkScoped(
+      retryWhile(
+        Stream.zipLatestWith(
+          SubscriptionRef.changes(view),
+          connection.changes,
+          (shown, state) =>
+            shown.status === 'ready' &&
+            shown.owner.signedIn &&
+            Option.isSome(shown.copy) &&
+            Option.exists(shown.failure, canTryAgain) &&
+            Option.exists(state, ({ state }) => state === 'running'),
+        ),
+        askForShown,
       ),
     );
 

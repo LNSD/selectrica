@@ -96,15 +96,18 @@ export const waitForText = (text: string, timeoutMs = 60_000) =>
     throw new Error(`"${text}" did not appear within ${timeoutMs / 1000}s`);
   });
 
-/** Waits until the screen's view tree no longer holds `text`. */
-export const waitForNoText = (text: string, timeoutMs = 60_000) =>
-  timed(`no text "${text}"`, async () => {
+/** Whether the screen dates a list, as it does only while the list is not current. */
+export const showsDate = async () => (await readTree()).includes('text="Updated ');
+
+/** Waits until the screen dates a list, or no longer does. */
+export const waitForDate = (shown: boolean, timeoutMs = 60_000) =>
+  timed(shown ? 'date' : 'no date', async () => {
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
-      if (!(await readTree()).includes(`text="${xmlEscape(text)}"`)) return;
+      if ((await showsDate()) === shown) return;
       await sleep(500);
     }
-    throw new Error(`"${text}" did not go within ${timeoutMs / 1000}s`);
+    throw new Error(`the date did not ${shown ? 'appear' : 'go'} within ${timeoutMs / 1000}s`);
   });
 
 const xmlEscape = (text: string) =>
@@ -311,11 +314,3 @@ export const step =
       writeFileSync(join(evidence, 'timings.json'), JSON.stringify(timings, null, 2));
     }
   };
-
-/** The platform's refresh gesture, a pull down from the top of the list. */
-export const pullToRefresh = () => {
-  const [width, height] = (/(\d+)x(\d+)/.exec(shell('wm size')) ?? []).slice(1).map(Number);
-  shell(
-    `input swipe ${width / 2} ${Math.round(height * 0.3)} ${width / 2} ${Math.round(height * 0.8)} 600`,
-  );
-};

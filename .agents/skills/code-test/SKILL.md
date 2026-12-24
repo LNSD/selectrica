@@ -238,14 +238,14 @@ afterEach(() => phone.reset());
 
 phone.answer('/api/agents', () => json(200, recorded.response.body));
 await phone.start();
-await phone.pass(dateDelay); // no live updates here, so "Refresh agents" shows after this
+await phone.pass('1 second'); // the dial is accepted, and live updates run
 
 const refresh = phone.hold('/api/agents'); // later requests wait
-await userEvent.press(await screen.findByRole('button', { name: 'Refresh agents' }));
+await phone.event('agent:status'); // a live event makes the app load the agents again
 await act(() => refresh.asked); // the request was sent
 await refresh.release(() => json(503, {})); // it ends now, however late
 
-phone.disconnect(); // later requests fail to reach the server
+await phone.disconnect(); // the live connection drops, and later requests fail to reach the server
 await phone.pass('5 seconds'); // the repeats run out, with no real wait
 await phone.restart({ keep: (key) => !key.endsWith('/agents') }); // lose one saved copy, keep the rest
 ```

@@ -328,8 +328,8 @@ describe('a list the phone refuses to store', () => {
         const load = Effect.gen(function* () {
           const services = yield* Layer.build(
             agentsLayer.pipe(
-              Layer.provideMerge(liveEventsLayer),
               Layer.provideMerge(choiceLayer),
+              Layer.provideMerge(liveEventsLayer),
               Layer.provideMerge(logosLayer),
               Layer.provideMerge(sessionLayer),
               Layer.provideMerge(Environments.layer),

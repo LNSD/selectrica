@@ -247,7 +247,7 @@ temporary probe is present. A custom run does not replace a required standard jo
   only for a terminal failure scenario.
 - Import screen actions from `./screen`. Use `waitForText` for visible text, `readTree` for other
   assertions, `tap` for a label or accessibility name, `typeText` for simple input, `launch` for
-  a cold start and `pullToRefresh` for the list gesture. `tap` closes the keyboard first.
+  a cold start and `waitForDate` for the date of a list that is not current. `tap` closes the keyboard first.
 - `keep` takes a screenshot. Use distinct safe names. Each extra file writes under its own name
   in the run directory. Read `timings.json` for step and nested wait durations. Adding waits to
   their enclosing step counts the same time twice.

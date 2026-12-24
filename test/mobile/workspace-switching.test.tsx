@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { colorsOf } from '../../src/design/palette';
-import { press, pullToRefresh } from './helpers';
+import { press } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -51,8 +51,6 @@ const openPicker = async () => {
   await userEvent.press(await screen.findByRole('button', { name: /^Workspace: / }));
   await screen.findByRole('button', { name: 'Close' });
 };
-
-const pull = () => pullToRefresh(screen.getByTestId('agent-rows'));
 
 const barWidth = 200;
 
@@ -187,8 +185,10 @@ describe('the workspace bar', () => {
     expect(barIsPinned()).toBe(true);
 
     stub.list = [beta, gamma];
-    await pull();
+    // Opening the picker loads the list.
+    await openPicker();
     await settle();
+    await press('Close');
     expect(screen.getByText('“Acme” is no longer available to you.')).toBeOnTheScreen();
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(barIsPinned()).toBe(true);
@@ -320,17 +320,6 @@ describe('the picker', () => {
     expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled();
   });
 
-  test('returns the selection to the workspace shown now when a refresh removes the selected one', async () => {
-    await onAcme();
-    await openPicker();
-    await userEvent.press(row('Beta'));
-    stub.list = [acme, gamma];
-    await press('Refresh workspaces');
-    await settle();
-    expect(screen.queryByRole('radio', { name: 'Beta' })).not.toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled();
-  });
-
   test('offline says so once and marks only what was never loaded, which can still be switched to', async () => {
     await onAcme();
     await settle();
@@ -383,11 +372,12 @@ describe('the picker', () => {
     await press('Try again');
     await bar('Acme');
     stub.listFails = true;
-    await pull();
-    await repeatsPass();
-    expect(screen.queryByText(/The server had a problem/)).not.toBeOnTheScreen();
     await openPicker();
+    await repeatsPass();
     expect(screen.getByText('This list may be out of date.')).toBeOnTheScreen();
+    await press('Close');
+    await bar('Acme');
+    expect(screen.queryByText(/The server had a problem/)).not.toBeOnTheScreen();
   });
 
   test('loads the list again by “Try again” after it failed', async () => {

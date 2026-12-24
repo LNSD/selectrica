@@ -69,13 +69,21 @@ export class FakeSocket implements Socket.WebSocketLike {
   }
 }
 
-/** A `WebSocketConstructor` that records every socket the client dials, in order. */
-export const fakeSockets = () => {
+/** A socket that answers the app's pings, as the server does, so the connection outlives the first one. */
+export class AnsweringSocket extends FakeSocket {
+  override send(data: string | Uint8Array<ArrayBuffer>) {
+    super.send(data);
+    if (this.sent.at(-1) === JSON.stringify({ type: 'ping' })) this.receive({ type: 'pong' });
+  }
+}
+
+/** A `WebSocketConstructor` that records every socket the client dials, each a `Dialled`, in order. */
+export const fakeSockets = (Dialled: typeof FakeSocket = FakeSocket) => {
   const all: Array<FakeSocket> = [];
   // For each dial, how many earlier sockets were still open or opening when it started.
   const openAtDial: Array<number> = [];
   const layer = Layer.succeed(Socket.WebSocketConstructor, (url: string) => {
-    const socket = new FakeSocket(url);
+    const socket = new Dialled(url);
     openAtDial.push(all.filter((earlier) => earlier.readyState < 2).length);
     all.push(socket);
     return socket;

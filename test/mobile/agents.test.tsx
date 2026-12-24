@@ -7,14 +7,15 @@ import { Socket } from 'effect/socket';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { dateDelay } from '../../src/app/agents/view';
 import { parameters } from '../../src/client/parameters';
-import { FakeSocket } from '../../src/client/test-socket';
+import { AnsweringSocket, type FakeSocket } from '../../src/client/test-socket';
 import {
   type Answer,
   appClientLayer,
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import { press, pullToRefresh } from './helpers';
+import { loadPolicy } from '../../src/services/load-policy';
+import { press, record } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -28,13 +29,6 @@ const stub = {
   live: 'accepted' as 'accepted' | 'guest' | 'unanswered',
   sockets: [] as Array<FakeSocket>,
 };
-/** A socket that answers the app's pings, as the server does. */
-class AnsweringSocket extends FakeSocket {
-  override send(data: string | Uint8Array<ArrayBuffer>) {
-    super.send(data);
-    if (this.sent.at(-1) === JSON.stringify({ type: 'ping' })) this.receive({ type: 'pong' });
-  }
-}
 const socketLayer = Layer.succeed(Socket.WebSocketConstructor, (url: string) => {
   const socket = new AnsweringSocket(url);
   stub.sockets.push(socket);
@@ -87,9 +81,8 @@ const row = (name: string, status: string) =>
   });
 const pass = (duration: Duration.Duration) =>
   act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
-const pull = () => pullToRefresh(screen.getByTestId('agent-rows'));
 const event = (type: string) => act(() => stub.sockets.at(-1)?.receive({ type }));
-const refreshButton = () => screen.queryByRole('button', { name: 'Refresh agents' });
+const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
 const date = () => screen.queryByText(/^Updated /);
 
 afterEach(async () => {
@@ -140,17 +133,7 @@ describe('the agents of the chosen workspace', () => {
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
     await repeatsPass();
     expect(date()).toBeOnTheScreen();
-    expect(refreshButton()).toBeOnTheScreen();
-  });
-
-  test('are replaced by a pull', async () => {
-    agents(agent('Builder'));
-    await start();
-    await row('Builder', 'Idle');
-
-    agents(agent('Builder', { status: 'working' }));
-    await pull();
-    expect(await row('Builder', 'Working')).toBeOnTheScreen();
+    expect(controls()).toHaveLength(0);
   });
 
   test('are replaced on the next start', async () => {
@@ -218,14 +201,43 @@ describe('without a copy', () => {
   });
 });
 
+describe('a try again of agents that never loaded', () => {
+  test('dials at once too, however long the next dial was to wait', async () => {
+    stub.offline = true;
+    stub.agents = (request) => transportFailure(request);
+    await AsyncStorage.setItem(
+      'environment/e0/account/account-1/workspaces',
+      record({ workspaces: [acme], unreadable: 0, loadedAt: 0 }),
+    );
+    await start();
+    await screen.findByRole('button', { name: /^Workspace: / });
+    // Each failed dial doubles the wait for the next: the last one here is at least 12 seconds.
+    const failedDials = 4;
+    for (let failed = 0; failed < failedDials; failed++) {
+      await act(() => stub.sockets.at(-1)?.drop());
+      for (let waited = 0; waited < 20 && stub.sockets.length < failed + 2; waited++)
+        await pass(Duration.seconds(1));
+    }
+    await act(() => stub.sockets.at(-1)?.drop());
+    await pass(Duration.seconds(1));
+    expect(stub.sockets).toHaveLength(failedDials + 1);
+
+    stub.offline = false;
+    agents(agent('Builder'));
+    await press('Try again');
+    await pass(Duration.seconds(1));
+    expect(stub.sockets).toHaveLength(failedDials + 2);
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
+  });
+});
+
 describe('while live', () => {
-  test('the agents show no date and no refresh button, however long the screen is open', async () => {
+  test('the agents show no date, however long the screen is open', async () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
     await pass(Duration.minutes(5));
     expect(date()).not.toBeOnTheScreen();
-    expect(refreshButton()).not.toBeOnTheScreen();
     expect(stub.sockets).toHaveLength(1);
     expect(stub.agentRequests).toBe(1);
   });
@@ -272,7 +284,7 @@ describe('the date of a saved copy', () => {
     expect(stub.agentRequests).toBe(2);
   });
 
-  test('shows with one action once live updates stay down, and goes when they are back', async () => {
+  test('shows with nothing to press once live updates stay down, and goes when they are back', async () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
@@ -282,17 +294,16 @@ describe('the date of a saved copy', () => {
     await pass(Duration.sum(parameters.pauseDelay, dateDelay));
     expect(date()).toBeOnTheScreen();
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
-    expect(screen.getAllByRole('button', { name: /refresh|try again/i })).toHaveLength(1);
+    expect(controls()).toHaveLength(0);
 
     stub.offline = false;
     agents(agent('Builder', { status: 'working' }));
     await pass(parameters.liveResumeBound);
     expect(await row('Builder', 'Working')).toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();
-    expect(refreshButton()).not.toBeOnTheScreen();
   });
 
-  test('shows with one action when a reload gets no answer, while live updates still run', async () => {
+  test('shows with nothing to press when a reload gets no answer, while live updates still run', async () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
@@ -302,42 +313,12 @@ describe('the date of a saved copy', () => {
     expect(date()).not.toBeOnTheScreen();
     await pass(Duration.sum(dateDelay, Duration.seconds(1)));
     expect(date()).toBeOnTheScreen();
-    expect(screen.getAllByRole('button', { name: /refresh|try again/i })).toHaveLength(1);
+    expect(controls()).toHaveLength(0);
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
-
-    // The refresh joins the reload already running, and shows it.
     expect(screen.queryByText('Refreshing…')).not.toBeOnTheScreen();
-    await press('Refresh agents');
-    await pass(Duration.seconds(1));
-    expect(screen.getByText('Refreshing…')).toBeOnTheScreen();
   });
 
-  test('goes at once when the person refreshes and the server is back, however long the next dial was to wait', async () => {
-    agents(agent('Builder'));
-    await start();
-    await row('Builder', 'Idle');
-
-    stub.offline = true;
-    // Each failed dial doubles the wait for the next: the last one here is at least 12 seconds.
-    const failedDials = 4;
-    for (let failed = 0; failed < failedDials; failed++) {
-      await act(() => stub.sockets.at(-1)?.drop());
-      for (let waited = 0; waited < 20 && stub.sockets.length < failed + 2; waited++)
-        await pass(Duration.seconds(1));
-    }
-    await act(() => stub.sockets.at(-1)?.drop());
-    await pass(Duration.seconds(1));
-    expect(stub.sockets).toHaveLength(failedDials + 1);
-    expect(date()).toBeOnTheScreen();
-
-    stub.offline = false;
-    await press('Refresh agents');
-    await pass(Duration.seconds(1));
-    expect(stub.sockets).toHaveLength(failedDials + 2);
-    expect(date()).not.toBeOnTheScreen();
-  });
-
-  test('stays for a guest, who refreshes by hand and is not asked to sign in', async () => {
+  test('stays for a guest, who is offered nothing to press and is not asked to sign in', async () => {
     stub.live = 'guest';
     agents(agent('Builder', { status: '' }));
     await start();
@@ -345,11 +326,8 @@ describe('the date of a saved copy', () => {
     expect(await screen.findByText(/^Updated /)).toBeOnTheScreen();
     await pass(Duration.minutes(5));
     expect(stub.sockets).toHaveLength(1);
-
-    agents(agent('Critic', { status: '' }));
-    await press('Refresh agents');
-    expect(await row('Critic', 'Unknown')).toBeOnTheScreen();
-    expect(refreshButton()).toBeOnTheScreen();
+    expect(date()).toBeOnTheScreen();
+    expect(controls()).toHaveLength(0);
     expect(screen.queryByText(/sign in again/i)).not.toBeOnTheScreen();
   });
 
@@ -359,17 +337,17 @@ describe('the date of a saved copy', () => {
     await row('Builder', 'Idle');
 
     stub.agents = () => json(401, {});
-    await pull();
+    await event('agent:status');
     await screen.findByText('Sign in again');
     await act(async () => navigation.goBack());
     expect(await screen.findByText(/^Updated /)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
-    expect(refreshButton()).not.toBeOnTheScreen();
+    expect(controls()).toHaveLength(0);
   });
 });
 
 describe('a failed reload', () => {
-  test('keeps the agents and shows their date with one action and no banner, until one succeeds', async () => {
+  test('keeps the agents and shows their date with no banner, until the app’s next one succeeds', async () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
@@ -379,24 +357,24 @@ describe('a failed reload', () => {
     await repeatsPass();
     expect(date()).toBeOnTheScreen();
     expect(screen.queryByText(/The server cannot be reached\./)).not.toBeOnTheScreen();
-    expect(screen.getAllByRole('button', { name: /refresh|try again/i })).toHaveLength(1);
+    expect(controls()).toHaveLength(0);
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
 
     agents(agent('Builder', { status: 'working' }));
-    await press('Refresh agents');
+    await pass(loadPolicy.retry.first);
     expect(await row('Builder', 'Working')).toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();
   });
 
-  test('that times out offers to refresh, never to sign in', async () => {
+  test('that times out shows the date, and never offers to sign in', async () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
 
     stub.agents = () => Effect.never;
-    await pull();
+    await event('agent:status');
     await pass(parameters.waitLimit);
-    expect(refreshButton()).toBeOnTheScreen();
+    expect(date()).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
   });

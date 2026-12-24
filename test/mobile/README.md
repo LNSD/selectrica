@@ -46,7 +46,7 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   screen reader's view of the avatar, and the phone's files after signing out and after losing the workspace. The test
   says when an image was drawn, so only a device shows the drawing.
 - [Recovery](recovery.test.tsx): the agents through a held, late and failed reply, an offline restart the next day, a
-  lost saved copy and a new phone, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
+  lost saved copy and a new phone, and both lists catching up by themselves after a lost connection, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
 - [Trying again](retry.test.tsx): the workspace list and the agents, never loaded, tried again twice while the reply is
   held: one request, and the workspace once it is answered. Two taps on one spot of the glass, the clipboard and the
   real number pad are in `test/device/native-input.test.ts`.

@@ -19,7 +19,7 @@ import { AccountId } from '../client/account';
 import { parameters } from '../client/parameters';
 import type { DeviceSignals } from '../client/signals';
 import { fakeSignals } from '../client/test-signals';
-import { fakeSockets } from '../client/test-socket';
+import { AnsweringSocket, fakeSockets } from '../client/test-socket';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView, layer as agentsLayer } from './agents';
@@ -61,8 +61,8 @@ const start = (answer: Answer, signals?: Layer.Layer<DeviceSignals>, sockets = f
     const client = appClientLayer(answer, { sockets: sockets.layer });
     const services = yield* Layer.build(
       Layer.merge(agentsLayer, liveWorkspaceLayer).pipe(
-        Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(choiceLayer),
+        Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(logosLayer),
         Layer.provideMerge(sessionLayer),
         Layer.provideMerge(Environments.layer),
@@ -605,7 +605,7 @@ describe('the agent list', () => {
   const live = (agents?: Parameters<typeof server>[1]) =>
     Effect.gen(function* () {
       const signals = yield* fakeSignals;
-      const sockets = fakeSockets();
+      const sockets = fakeSockets(AnsweringSocket);
       const asked = yield* Ref.make<ReadonlyArray<string>>([]);
       const answer = server([workspace('a'), workspace('b')], (id, request) =>
         Effect.gen(function* () {
@@ -770,7 +770,44 @@ describe('the agent list', () => {
     ),
   );
 
-  it.effect('sends no reload by itself after one that failed', () =>
+  it.effect('loads again by itself, ever later, after reloads the server had a problem with', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { first } = loadPolicy.retry;
+        let down = false;
+        const app = yield* live(() => (down ? json(500, {}) : json(200, [agent('one')])));
+        down = true;
+        app.sockets.last().receive({ type: 'agent:status' });
+        // The client repeats a request the server had a problem with before the reload counts as failed.
+        for (let passed = 0; passed < 3; passed++) yield* app.advance(Duration.seconds(1));
+        const failed = (yield* app.asked).length;
+
+        //* When
+        yield* app.advance(Duration.subtract(first, Duration.seconds(5)));
+        const early = (yield* app.asked).length;
+        for (let passed = 0; passed < 10; passed++) yield* app.advance(Duration.seconds(1));
+        const retried = (yield* app.asked).length;
+        yield* app.advance(first);
+        const between = (yield* app.asked).length;
+        down = false;
+        yield* app.advance(first);
+
+        //* Then
+        expect(early).toBe(failed);
+        expect(retried).toBeGreaterThan(failed);
+        expect(between).toBe(retried);
+        expect(yield* app.asked).toHaveLength(between + 1);
+        const shown = yield* until(app.agents, () => true);
+        expect(shown.status === 'ready' && [Option.isSome(shown.failure), shown.behind]).toEqual([
+          false,
+          false,
+        ]);
+      }),
+    ),
+  );
+
+  it.effect('sends no reload by itself after a failure that trying again cannot mend', () =>
     run(
       Effect.gen(function* () {
         //* Given
