@@ -38,8 +38,10 @@ Load `tests-organization` and `tests-tiering` through `/code-rules` for file pla
 
 Use `just test-tier offline` for logic and mobile. In the Android shell, `just test-tier functional` adds the functional device
 tests (self-hosted, native input and cold launch). `just test-tier acceptance` also checks both server bounds and runs
-the entire device project, including both catalogue appearances. Append `--list` to print the selection without
-running anything. Each project keeps its own report. The first failing suite stops the run.
+the entire device project, including both catalogue appearances. Append `--list` to print the full tier without
+running anything or changing evidence. Each project keeps its own report. The first failing suite stops the run.
+Tiers reuse matching full suites. After a successful functional tier, acceptance adds bounds and the device
+cases outside `functional`. A fresh acceptance run uses one device lease for both groups.
 
 This selects automated tests only. Follow `/android-loop` for the release APK and profiling requirements.
 The release-only compatibility claim stays in `just check-claim`. Fixture recording and mutation analysis remain
@@ -76,12 +78,29 @@ Each selected suite uses at most two workers. The report lists the selected file
 A deletion, a setup file, a change outside TypeScript under `src/` or `test/`, or an empty or unavailable
 selection runs both suites in full. Already committed changes are outside the selection.
 
-Run `just mobile-loop --once` before handoff for a full pass. For continuous full passes on save, run
-`just mobile-loop`. Both modes run the gates and both suites;
+For full host coverage before handoff, use `just mobile-loop --once` or go directly to `/android-loop`
+when a journey is due. Either satisfies the same host checks. For continuous feedback on save, run
+`just mobile-loop`. Both modes require the gates and both suites;
 see `just --list` and [`scripts/mobile-loop.ts`](scripts/mobile-loop.ts) for what it runs and reports. Both
 loops share their gates and watched inputs in `packages/android-runner`. The command `just android-loop`
 runs [`scripts/android-loop.ts`](scripts/android-loop.ts) (see `/android-loop`). `mobile-loop` results come from the test
 renderer only: report device behavior as unverified, or verify it with `/android-test`.
+
+## Reuse across handoffs
+
+Builder reports the revision, checks run or reused, and gaps. Tester and Verifier review what those checks
+prove and complete outstanding coverage. On a failure, return the failing scenario and evidence to Builder.
+After a fix, compare again. Keep independent review, manual QA and release profiling in scope.
+
+The full loops and `just test-tier` share successful checks between worktrees of one clone under the Git
+common directory's `selectrica-verification/`. Each check requires the same clean commit, runtime, installed
+dependency resolution and relevant environment. CI, dirty trees and `--changed` always run fresh. Filtered
+tests and `test-kind` never supply a full suite result. A failed or interrupted check stays outstanding.
+The runner prints the original revision and time for each reuse. Append `--recheck` to a full loop or
+tier to force fresh checks and record why. For a single challenged test, run its focused command.
+
+Reuse leaves the original test reports in their worktree. Export criterion evidence there before another
+run replaces those reports. A local check record alone cannot prove a particular acceptance criterion.
 
 ## Choosing the Kind of Test
 

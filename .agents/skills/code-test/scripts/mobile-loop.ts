@@ -5,6 +5,12 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { parseArgs } from 'node:util';
+import {
+  beginCheck,
+  candidateChanged,
+  recordPass,
+  verificationCandidate,
+} from '@selectrica/android-runner/verification';
 import { GATES, superseded, watchAndRun } from './loop.ts';
 
 type Status = 'running' | 'passed' | 'failed' | 'superseded';
@@ -12,6 +18,7 @@ type Status = 'running' | 'passed' | 'failed' | 'superseded';
 interface Step {
   step: string;
   files?: string[];
+  reused?: string;
   exitCode: number;
   durationMs: number;
 }
@@ -20,6 +27,7 @@ interface Step {
 interface Report {
   status: Status;
   started: number;
+  revision?: string;
   steps: Step[];
   // The screen tests run in the React Native test renderer; nothing here touches a device.
   renderer: Status | 'pending' | 'not run';
@@ -30,7 +38,11 @@ interface Report {
 
 const OUTPUT = '.expo/mobile-loop';
 const { values } = parseArgs({
-  options: { once: { type: 'boolean' }, changed: { type: 'boolean' } },
+  options: {
+    once: { type: 'boolean' },
+    changed: { type: 'boolean' },
+    recheck: { type: 'boolean' },
+  },
 });
 if (values.once && values.changed) {
   console.error('Use either --once or --changed.');
@@ -93,9 +105,11 @@ function report(result: Report): void {
 async function iterate(): Promise<number> {
   const started = Date.now();
   const steps: Step[] = [];
+  const candidate = values.changed ? undefined : verificationCandidate(values);
   const result: Report = {
     status: 'running',
     started,
+    revision: candidate?.revision,
     steps,
     renderer: 'pending',
     device: 'unverified',
@@ -114,12 +128,22 @@ async function iterate(): Promise<number> {
     }
     const files = selected?.get(step);
     if (files?.length === 0) continue;
+    const check = beginCheck(candidate, step);
+    if (check.kind === 'reused') {
+      steps.push({ step, reused: check.detail, exitCode: 0, durationMs: Date.now() - before });
+      continue;
+    }
     const exitCode = await runStep(step, files ? ['--maxWorkers=2', ...files] : []);
     steps.push({ step, files, exitCode, durationMs: Date.now() - before });
     if (exitCode !== 0 || superseded()) break;
+    recordPass(check);
   }
   const failed = steps.find((s) => s.exitCode !== 0);
-  result.status = failed ? 'failed' : superseded() ? 'superseded' : 'passed';
+  result.status = failed
+    ? 'failed'
+    : superseded() || candidateChanged(candidate)
+      ? 'superseded'
+      : 'passed';
   result.renderer = steps.some((s) => s.step === 'test-mobile') ? result.status : 'not run';
   result.durationMs = Date.now() - started;
   if (failed) result.firstFailure = failed;
@@ -130,7 +154,7 @@ async function iterate(): Promise<number> {
   console.log(
     `mobile-loop: ${result.status}${where} in ${result.durationMs} ms. Renderer ${result.renderer}; device unverified.`,
   );
-  return failed ? failed.exitCode : 0;
+  return failed ? failed.exitCode : result.status === 'passed' ? 0 : 1;
 }
 
 mkdirSync(OUTPUT, { recursive: true });

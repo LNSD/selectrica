@@ -102,11 +102,16 @@ Builder, Verifier and Tester keep host and device check logs under this worktree
 identify the base and candidate logs by full revision and run the same scenario on both builds.
 
 Every change gets the offline checks. Device changes add the functional or acceptance checks.
+Coverage accumulates across handoffs. Builder runs the affected checks while editing and hands off
+the candidate revision, evidence and gaps. Tester and Verifier independently review the evidence
+and complete missing, invalidated or explicitly challenged checks. Record the reason for a recheck.
+Changing roles alone never requires a repeat. Follow `/code-test` for the scope of each result.
+Independent review, manual QA and required release profiling remain due.
 
 | Tier | What | When |
 |---|---|---|
 | `offline` | `/code-format`, `/code-check` and the tests above | Every push, locally. Hand off without waiting for CI |
-| `functional` | `/android-loop` on one build, checking only what the diff touches. Evidence that `just evidence compare` keeps stands, cited with the head it was taken at (`/code-test`) | Every return after the first device pass |
+| `functional` | Check the affected behavior on one build. Cite kept evidence at its original revision and use `/android-loop` for outstanding journeys | Assess gaps on every return after the first device pass |
 | `acceptance` | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
 
 Follow [tests-organization](docs/code/tests-organization.md) for test placement and

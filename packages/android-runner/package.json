@@ -8,6 +8,7 @@
     "./device": "./src/provide-device.ts",
     "./logs": "./src/runner-logs.ts",
     "./summary": "./src/android-pass.ts",
+    "./verification": "./src/verification.ts",
     "./watch": "./src/watch.ts"
   },
   "dependencies": {

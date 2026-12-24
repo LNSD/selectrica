@@ -6,6 +6,7 @@ import { Cause, Effect, Exit } from 'effect';
 const { values: options } = parseArgs({
   options: {
     once: { type: 'boolean', default: false },
+    recheck: { type: 'boolean', default: false },
     flow: { type: 'string', default: 'home' },
     mode: { type: 'string', default: 'release' },
     serial: { type: 'string', default: '' },
