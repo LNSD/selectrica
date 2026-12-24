@@ -29,6 +29,7 @@ import Account from './account/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import ServerCheck from './dev/server';
 import Start from './index';
+import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
@@ -53,13 +54,15 @@ declare global {
     interface Theme {
       // Imported inline: a bare `Theme` here would name this interface itself.
       readonly design: import('../design/theme').Theme;
+      /** Whether the launch screen still covers the app. Here because the static `screenOptions` read only the theme. */
+      readonly covered: boolean;
     }
   }
 }
 
 /** Every screen on the theme's background, with the app bar in its colours and Inter (adr-016). */
 const screenOptions = ({
-  theme: { design },
+  theme: { design, covered },
 }: {
   readonly theme: NavigationTheme;
 }): NativeStackNavigationOptions => ({
@@ -73,6 +76,8 @@ const screenOptions = ({
   ),
   headerShadowVisible: false,
   contentStyle: { backgroundColor: design.colors.background },
+  // A start hands over to its screen under the launch screen, which would fade out over the end of the push.
+  animation: covered ? 'none' : 'default',
 });
 
 const inDevelopment = () => __DEV__;
@@ -171,7 +176,7 @@ export const linking = {
 } satisfies Omit<LinkingOptions<RootParamListOf>, 'config'>;
 
 /** React Navigation's theme from the design system's: its colours for what the navigator draws itself. */
-const navigationTheme = (design: Theme): NavigationTheme => {
+const navigationTheme = (design: Theme, covered: boolean): NavigationTheme => {
   const base = design.mode === 'D' ? DarkTheme : DefaultTheme;
   return {
     ...base,
@@ -182,6 +187,7 @@ const navigationTheme = (design: Theme): NavigationTheme => {
       text: design.colors.textPrimary,
     },
     design,
+    covered,
   };
 };
 
@@ -199,13 +205,15 @@ export const NavigationRoot = ({
 }) => (
   <SafeAreaProvider initialMetrics={initialWindowMetrics}>
     <ThemeProvider>
-      <ClientProvider>
-        <Toasts>
-          <StartupGate>
-            <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
-          </StartupGate>
-        </Toasts>
-      </ClientProvider>
+      <LaunchScreen>
+        <ClientProvider>
+          <Toasts>
+            <StartupGate>
+              <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
+            </StartupGate>
+          </Toasts>
+        </ClientProvider>
+      </LaunchScreen>
     </ThemeProvider>
   </SafeAreaProvider>
 );
@@ -219,7 +227,7 @@ const Themed = ({
   readonly linking: StaticLinking;
   readonly navigationRef?: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
 }) => {
-  const theme = navigationTheme(useTheme());
+  const theme = navigationTheme(useTheme(), useCovered());
   // The prompt opens from outside any screen, so the stack is reached through a ref of its own when none is given.
   const [ownRef] = useState(() => createNavigationContainerRef<ReactNavigation.RootParamList>());
   const ref = navigationRef ?? ownRef;
@@ -231,6 +239,8 @@ const Themed = ({
       <Navigation
         theme={theme}
         linking={links}
+        // While the link the app was opened with is read.
+        fallback={<NothingYet />}
         ref={ref as unknown as NavigationContainerRefWithCurrent<ParamListBase>}
         onReady={() => setReady(true)}
       />

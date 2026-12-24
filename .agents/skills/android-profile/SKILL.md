@@ -60,8 +60,10 @@ needs no rebuild.
   `launch.renderer` `software`, `launch.mode` `release`): no physical device runs in this loop. On any other target,
   renderer or mode `android-profile` prints that the budget was not checked and fails only for a missing sample. Start
   the target with `ANDROID_GPU=software` to have it checked on a host with a GPU. The value sits above the spread of medians measured on
-  the worktree emulator: on a shared host, eight reports of one build had medians from 578 to 664.5 ms. A slower host
-  can need a new measurement before it holds.
+  the worktree emulator: on a shared host, five reports of one build had medians from 775.5 to 838 ms for a signed-in
+  start, and five from 701 to 743.5 ms for a fresh install. A slower host can need a new measurement before it holds.
+- The figure runs to the person's first screen, since the launch screen stays until that is drawn. It includes reading
+  the session and the kept copy from the phone, so a signed-in start takes longer than a fresh install.
 - A missing sample still fails the run as inconclusive, before the budget is read.
 - The bundle budget leaves about 5% over the size when it was set. A change that grows the bundle past it is
   refused until it shrinks, or the budget is raised.

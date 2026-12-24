@@ -13,6 +13,7 @@ import { TextField } from '../../design/text-field';
 import { appRuntime } from '../../runtime/runtime';
 import { saveTypedAddress } from '../../services/typed-address';
 import { useCoveredHeight } from '../covered-height';
+import { NothingYet } from '../launch-screen';
 import { PinnedButton } from '../toasts';
 import { type Final, useAddressCheck } from './address-check';
 import { useChooseServer } from './choose-server';
@@ -217,7 +218,7 @@ const ServerForm = ({
  */
 export const SelfHostedScreen = () => {
   const kept = useKeptAddress();
-  return kept === undefined ? null : <ServerForm initialText={kept} />;
+  return kept === undefined ? <NothingYet /> : <ServerForm initialText={kept} />;
 };
 
 const styles = StyleSheet.create({

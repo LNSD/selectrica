@@ -10,6 +10,7 @@ import { type AgentStatus, agentStatus, StatusLabel } from '../../design/status'
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import type { Kept } from '../../services/agents';
+import { NothingYet } from '../launch-screen';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { loadedText } from '../workspace/messages';
@@ -110,7 +111,7 @@ export const AgentsSection = ({
   const ready = view?.status === 'ready' && view.workspace === workspace ? view : undefined;
   const savedCopy = useSavedCopy(ready);
   const lastTry = useAtomValue(refreshAgents);
-  if (ready === undefined) return null;
+  if (ready === undefined) return <NothingYet />;
 
   const held = <HeldNotice until={heldTap(lastTry, ready.failure)} />;
 

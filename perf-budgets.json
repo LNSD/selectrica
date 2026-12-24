@@ -3,7 +3,7 @@
     "target": "emulator",
     "renderer": "software",
     "mode": "release",
-    "medianMs": 800
+    "medianMs": 900
   },
   "androidBundleBytes": 8000000
 }

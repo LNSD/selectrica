@@ -1,5 +1,6 @@
 import { StackActions, useIsFocused, useNavigation } from '@react-navigation/native';
 import { useEffect } from 'react';
+import { NothingYet } from './launch-screen';
 
 /**
  * Takes this screen's place with `to`, as a start or a screen whose session no longer fits does: Back does not return
@@ -13,5 +14,6 @@ export const Replace = ({ to }: { readonly to: 'Home' | 'Workspace' | 'SignIn' |
   useEffect(() => {
     if (focused) navigation.dispatch(StackActions.popTo(to));
   }, [navigation, to, focused]);
-  return null;
+  // One that waits its turn must not keep the launch screen over the screen in front.
+  return focused ? <NothingYet /> : null;
 };
