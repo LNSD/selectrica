@@ -3,7 +3,7 @@ import { StackActions, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
 import { Waiting } from '../../design/busy';
@@ -32,6 +32,7 @@ import {
   keptWorkspaces,
   refreshWorkspaces,
   tryWorkspacesAgain,
+  useSavedList,
   workspaceView,
 } from './view';
 
@@ -61,8 +62,8 @@ export const CloseButton = () => {
 };
 
 /**
- * The picker, opened over the workspace by its bar (prd-007): the dated list with its refresh and its failure, the
- * workspace on screen marked and selected. A tap selects, and only the button below the list, which names the
+ * The picker, opened over the workspace by its bar (prd-007): the list with its failure, and its date while it is not
+ * current, the workspace on screen marked and selected. A tap selects, and only the button below the list, which names the
  * workspace, switches and closes. Leaving any other way changes nothing. The saved list shows at once, offline too.
  * With no list saved it says that one loads; when none comes, the workspace takes its place, which says why. The
  * session's notice stays on that screen: a refresh here says that the sign-in ended.
@@ -90,6 +91,7 @@ const Picker = () => {
     AsyncResult.isSuccess(result) && result.value.status === 'ready' ? result.value : undefined;
   const snapshot = view === undefined ? undefined : Option.getOrUndefined(view.snapshot);
   const copy = snapshot?.copy;
+  const dated = useSavedList(view);
   const target = copy?.workspaces.find(({ id }) => id === picked);
   // A refresh took the selected row away: the selection returns to the workspace shown now, for good.
   const gone = picked !== undefined && copy !== undefined && target === undefined;
@@ -103,24 +105,14 @@ const Picker = () => {
   useEffect(() => {
     if (signedIn) refresh();
   }, [signedIn, refresh]);
-  // The pull's own indicator answers a pull only, so opening the picker does not flash it.
-  const [pulled, setPulled] = useState(false);
-  const refreshing = view?.refreshing === true;
-  useEffect(() => {
-    if (!refreshing) setPulled(false);
-  }, [refreshing]);
 
   if (view === undefined) return <NothingYet />;
   if (snapshot === undefined || copy === undefined)
-    return refreshing ? (
+    return view.refreshing ? (
       <Waiting mode="area" text={loadingWorkspacesText} />
     ) : (
       <Replace to="Workspace" />
     );
-  const onPull = () => {
-    setPulled(true);
-    tryAgain();
-  };
   const shownNow = Option.getOrUndefined(Option.map(snapshot.chosen, ({ id }) => id));
   const switchable = target !== undefined && target.id !== shownNow;
   const onSwitch = () => {
@@ -141,30 +133,29 @@ const Picker = () => {
 
   return (
     <View style={styles.screen}>
-      <ScrollView
-        style={styles.list}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={pulled && refreshing} onRefresh={onPull} />}
-      >
-        <View style={styles.above}>
-          {Option.match(view.lost, {
-            onNone: () => null,
-            onSome: (name) => <LostNotice name={name} />,
-          })}
-          <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={() => tryAgain()} />
-          {Option.match(view.failure, {
-            onNone: () => null,
-            onSome: (failure) => (
-              <StaleListNotice
-                failure={failure}
-                copy={copy}
-                onTryAgain={() => tryAgain()}
-                onSignInAgain={() => prompt()}
-              />
-            ),
-          })}
-          <HeldNotice until={heldTap(lastTry, view.failure)} />
-        </View>
+      <ScrollView style={styles.list} contentContainerStyle={styles.content}>
+        {/* A current list says nothing above its rows, and leaves no gap there. A failed one is always dated. */}
+        {dated || Option.isSome(view.lost) ? (
+          <View style={styles.above}>
+            {Option.match(view.lost, {
+              onNone: () => null,
+              onSome: (name) => <LostNotice name={name} />,
+            })}
+            {dated ? <DatedRow copy={copy} refreshing={view.refreshing} /> : null}
+            {Option.match(view.failure, {
+              onNone: () => null,
+              onSome: (failure) => (
+                <StaleListNotice
+                  failure={failure}
+                  copy={copy}
+                  onTryAgain={() => tryAgain()}
+                  onSignInAgain={() => prompt()}
+                />
+              ),
+            })}
+            <HeldNotice until={heldTap(lastTry, view.failure)} />
+          </View>
+        ) : null}
         <WorkspaceRows
           workspaces={copy.workspaces}
           unreadable={copy.unreadable}

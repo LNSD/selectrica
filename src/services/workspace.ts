@@ -8,18 +8,21 @@ import {
   Layer,
   Option,
   PubSub,
+  Ref,
   Schema,
   Semaphore,
   Stream,
   SubscriptionRef,
 } from 'effect';
 import type { Failure } from '../client/failure';
+import { LiveConnection } from '../client/live';
+import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
 import { DeviceSignals, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
 import { type AccountOwner, Environments } from './environment/environments';
-import { loadPolicy, loadsOnArrival } from './load-policy';
+import { loadPolicy, loadsOnArrival, retryWhile } from './load-policy';
 import { WorkspaceLogos } from './logos';
 import { Session, type SessionView } from './session';
 import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
@@ -60,6 +63,7 @@ export interface Snapshot {
  * - `none`: no account, so nothing to choose from;
  * - `ready`: its snapshot, if a list was ever loaded, a workspace whose access was lost and not yet dismissed,
  *   whether a refresh runs, and how the last one failed. A refresh running or failed leaves the snapshot readable.
+ *   The snapshot is `behind` when no load has succeeded since the app opened it or since live updates were interrupted.
  */
 export type WorkspaceView =
   | { readonly status: 'none' }
@@ -71,6 +75,7 @@ export type WorkspaceView =
       readonly lost: Option.Option<string>;
       readonly refreshing: boolean;
       readonly failure: Option.Option<Failure>;
+      readonly behind: boolean;
     };
 
 type Ready = Extract<WorkspaceView, { status: 'ready' }>;
@@ -203,6 +208,8 @@ export const decide = (
  * The view is the one place that says whose they are and what is chosen: every change is one step from what it shows
  * then, and the phone's copy follows it.
  * Only a complete list removes a choice; the first workspace left is then chosen at once.
+ * The list loads on a start, on a return after the away limit, when live updates resume and again after a failure while
+ * they run. It does not follow live events: whether those of another workspace arrive is not known.
  */
 export const layer = Layer.effect(
   WorkspaceChoice,
@@ -211,12 +218,15 @@ export const layer = Layer.effect(
     const session = yield* Session;
     const signals = yield* DeviceSignals;
     const logos = yield* WorkspaceLogos;
+    const live = yield* LiveConnection;
     const client = yield* Effect.context<ClientServices>();
     const scope = yield* Effect.scope;
 
     const view = yield* SubscriptionRef.make<WorkspaceView>({ status: 'none' });
-    const { shareLoad, loadEnded, holdOn, releaseHolds } = yield* makeSharedLoads;
+    const { runningLoad, shareLoad, loadEnded, holdOn, releaseHolds } = yield* makeSharedLoads;
     const choseSame = yield* PubSub.unbounded<void>();
+    // How many times live updates were interrupted, so a load knows whether they were while it ran.
+    const gaps = yield* Ref.make(0);
     // One save at a time, each of what is shown when its turn comes, so an older save never lands over a newer choice.
     const saving = yield* Semaphore.make(1);
 
@@ -260,6 +270,7 @@ export const layer = Layer.effect(
           // unless an earlier refusal still holds it, which then says why.
           refreshing: of.signedIn && Option.isNone(hold),
           failure: Option.map(hold, ({ failure }) => failure),
+          behind: true,
         });
       });
 
@@ -298,9 +309,14 @@ export const layer = Layer.effect(
      * Applies a successful list for `of`: the rules of `decide` on the choice shown now, not the one shown when the
      * list was asked for, then showing the result and saving it.
      */
-    const apply = (of: Owner, entries: ReadonlyArray<Workspace | UnreadableItem>) =>
+    const apply = (
+      of: Owner,
+      entries: ReadonlyArray<Workspace | UnreadableItem>,
+      gapsBefore: number,
+    ) =>
       Effect.gen(function* () {
         const loadedAt = yield* Clock.currentTimeMillis;
+        const behind = gapsBefore < (yield* Ref.get(gaps));
         yield* update(of, (shown) => {
           const { workspaces, unreadable, chosen, lost } = decide(shown.snapshot, entries);
           return {
@@ -309,6 +325,7 @@ export const layer = Layer.effect(
             lost: Option.orElse(lost, () => shown.lost),
             refreshing: false,
             failure: Option.none(),
+            behind,
           };
         });
         yield* save(of, (ready) =>
@@ -329,7 +346,7 @@ export const layer = Layer.effect(
 
     const load = (of: Owner) =>
       Effect.gen(function* () {
-        yield* update(of, (shown) => ({ ...shown, refreshing: true }));
+        const gapsBefore = yield* Ref.get(gaps);
         const result = yield* Effect.result(readWorkspaces.pipe(Effect.provide(client)));
         if (result._tag === 'Failure') {
           const failure = result.failure.failure;
@@ -343,7 +360,7 @@ export const layer = Layer.effect(
         yield* loadEnded(ownerKey(of), Option.none());
         // The list shows even when it cannot be stored: only a restart then opens on the copy before it. The failure
         // is logged, so it leaves evidence.
-        yield* apply(of, result.success).pipe(
+        yield* apply(of, result.success, gapsBefore).pipe(
           Effect.catch((failure) =>
             Effect.logError('workspace list not stored', Cause.fail(failure)).pipe(
               Effect.annotateLogs('operation', 'workspaces.store'),
@@ -368,6 +385,8 @@ export const layer = Layer.effect(
       const { owner } = shown;
       const hold = owner.signedIn ? yield* holdOn(ownerKey(owner)) : Option.none();
       if (Option.isSome(hold)) return { status: 'held', until: hold.value.until };
+      // Shown before the load is found: it may be a reload that runs with nothing on screen saying so.
+      yield* update(owner, (shown) => ({ ...shown, refreshing: true }));
       return { status: 'running', load: yield* shareLoad(ownerKey(owner), load(owner)) };
     });
 
@@ -411,6 +430,61 @@ export const layer = Layer.effect(
     // A return after the away limit loads the list again.
     yield* Effect.forkScoped(
       Stream.runForEach(returnsAfter(signals.appPhases, loadPolicy.awayLimit), () => startLoad),
+    );
+
+    /** Counts a gap in live updates: a workspace renamed, added or lost meanwhile is not in the list shown. */
+    const missed = Effect.andThen(
+      Ref.update(gaps, (n) => n + 1),
+      SubscriptionRef.update(view, (shown) =>
+        shown.status === 'ready' && !shown.behind ? { ...shown, behind: true } : shown,
+      ),
+    );
+    yield* Effect.forkScoped(
+      live.changes.pipe(
+        Stream.map(Option.exists(({ state }) => state === 'paused')),
+        // Each redial that fails tells "paused" again, which is still the same gap.
+        Stream.changes,
+        Stream.runForEach((paused) => (paused ? missed : Effect.void)),
+      ),
+    );
+    /** Loads the list with nothing on screen saying so (adr-016 decision 13), unless a stated time holds it. */
+    const reload = Effect.gen(function* () {
+      const shown = yield* SubscriptionRef.get(view);
+      if (shown.status !== 'ready' || !shown.owner.signedIn) return;
+      const { owner } = shown;
+      // A load already running may be too old to have what a gap hid.
+      const older = yield* runningLoad(ownerKey(owner));
+      if (Option.isSome(older)) yield* Fiber.await(older.value);
+      // Unlike the agents' reload it does not wait the time out: the list is still behind or failed, so the retry below
+      // asks again after it.
+      if (Option.isSome(yield* holdOn(ownerKey(owner)))) return;
+      yield* Fiber.await(yield* shareLoad(ownerKey(owner), load(owner)));
+    });
+    yield* Effect.forkScoped(
+      live.resumed.pipe(
+        // At most one waits, so a connection that keeps dropping costs one more load, not one for each drop.
+        Stream.buffer({ capacity: 1, strategy: 'sliding' }),
+        // Counted here too: a drop shorter than the pause delay never shows as paused.
+        Stream.runForEach(() => Effect.andThen(missed, reload)),
+      ),
+    );
+    // Without live updates a resume loads it. With no list yet the screen offers to try again instead. Unlike the agents,
+    // which load on every switch, a list only behind is asked for too: after a switch to another workspace during an
+    // outage the connection is a new one, so no resume follows.
+    yield* Effect.forkScoped(
+      retryWhile(
+        Stream.zipLatestWith(
+          SubscriptionRef.changes(view),
+          live.changes,
+          (shown, state) =>
+            shown.status === 'ready' &&
+            shown.owner.signedIn &&
+            Option.isSome(shown.snapshot) &&
+            Option.match(shown.failure, { onNone: () => shown.behind, onSome: canTryAgain }) &&
+            Option.exists(state, ({ state }) => state === 'running'),
+        ),
+        reload,
+      ),
     );
 
     return WorkspaceChoice.of({

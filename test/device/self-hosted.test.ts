@@ -17,7 +17,7 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, expect, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 
-import { noAgents, refreshAgentsName, refreshLabel } from '../../src/app/agents/messages';
+import { noAgents } from '../../src/app/agents/messages';
 
 import { notAToken, promptIntro, signOutLabel } from '../../src/app/sign-in/messages';
 import {
@@ -42,12 +42,12 @@ import {
   keep,
   launch,
   placeOf,
-  pullToRefresh,
   readTree,
   shell,
+  showsDate,
   tap,
   typeText,
-  waitForNoText,
+  waitForDate,
   waitForText,
 } from './screen';
 import {
@@ -56,6 +56,7 @@ import {
   loadLogo,
   logoImages,
   openSignIn,
+  reloadList,
   selfHosted,
   setupTimeout,
   signInWithToken,
@@ -100,14 +101,14 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
     step({ needs: 'signed-in' }, async ({ server, signIn }) => {
       launch();
       await waitForText(noWorkspace.title);
-      // The token is withdrawn on the server, as from the web app; the next refresh is refused.
+      // The token is withdrawn on the server, as from the web app; the next request is refused.
       const tokens = (await get(server.url, '/api/tokens', signIn)) as Array<{ id: string }>;
       for (const { id } of tokens)
         await fetch(`${server.url}/api/tokens/${id}`, {
           method: 'DELETE',
           headers: { authorization: `Bearer ${signIn}` },
         });
-      pullToRefresh();
+      await tap(noWorkspace.checkAgain);
       await waitForText(promptIntro);
       keep('prompt');
       const token = await makeToken(server.url, 'device check again', {}, signIn);
@@ -174,10 +175,10 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'workspace-list: shows the workspace list end to end, with its refresh (SC-002, SC-007)',
+    'workspace-list: shows the workspace list end to end (SC-002, SC-007)',
     step({ needs: 'signed-in', leaves: 'workspace' }, async ({ server, signIn }) => {
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
-      // The new workspace proves the refresh completed even on a fast connection.
+      // The new workspace proves the load completed even on a fast connection.
       await tap(noWorkspace.checkAgain);
       await waitForText(workspaceName);
       keep('list');
@@ -186,25 +187,25 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    "agents-refresh: shows the chosen workspace's agents, here none, live with no date, and the date with its refresh once the server is silent (prd-007)",
+    "agents-refresh: shows the chosen workspace's agents, here none, live with no date, and the date once the server is silent (prd-007)",
     step({ needs: 'workspace' }, async ({ whilePaused }) => {
       await waitForText(noAgents.title);
-      expect(await readTree()).not.toContain(`content-desc="${refreshAgentsName}"`);
+      expect(await showsDate()).toBe(false);
       keep('agents-empty');
       await whilePaused(async () => {
-        pullToRefresh();
-        await waitForText(refreshLabel);
+        // The app's next ping goes unanswered, and the drop has to last before the date shows.
+        await waitForDate(true);
         keep('agents-saved-copy');
       });
       // Nothing is tapped: the connection comes back by itself, reloads the list and takes the date away.
-      await waitForNoText(refreshLabel);
+      await waitForDate(false);
       await waitForText(noAgents.title);
     }),
     setupTimeout,
   );
 
   it(
-    "logo: shows a workspace's new logo after a refresh, moving nothing, and a changed one after the next (adr-019)",
+    "logo: shows a workspace's new logo once the list loads again, moving nothing, and a changed one after the next (adr-019)",
     step({ needs: 'workspace', leaves: 'logo' }, async ({ server, signIn }) => {
       const before = await boundsOf(workspaceName);
       keep('logo-initial');
@@ -246,7 +247,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
           shell('cmd connectivity airplane-mode disable');
         }
       });
-      await waitForNoText(refreshLabel);
+      await waitForDate(false);
     }),
     setupTimeout,
   );
@@ -262,7 +263,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       const second = listed.find(({ slug }) => slug.startsWith('second-'));
       const first = listed.find((workspace) => workspace !== second);
       if (!first || !second) throw new Error('two workspaces expected');
-      pullToRefresh();
+      await reloadList();
       await waitForText(first.slug);
       keep('bar');
       await tap(switchText);
@@ -271,7 +272,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       // A row only selects; the button below the list switches.
       await tap(fullName(workspaceName, second.slug));
       await tap(switchToText(fullName(workspaceName, second.slug)));
-      // A drag down from the bar pulls to refresh and switches nothing; a swipe left on it shows the next workspace.
+      // A drag down from the bar only scrolls and switches nothing; a swipe left on it shows the next workspace.
       const shown = await placeOf(barName(fullName(workspaceName, second.slug)));
       keep('switched');
       shell(`input swipe ${shown.x} ${shown.y} ${shown.x + 20} ${shown.y + 700} 400`);
@@ -288,7 +289,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
     step({ needs: 'workspace' }, async ({ server, signIn }) => {
       for (let index = 1; index <= 40; index++)
         await makeWorkspace(server.url, `Scroll workspace ${index}`, 'scroll', signIn);
-      pullToRefresh();
+      await reloadList();
       await waitForText(workspaceName);
       await tap(switchText);
       await waitForText(closeLabel);
@@ -337,16 +338,14 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'failed-refresh: shows the date with one refresh after a failed refresh, keeping the agents (SC-007)',
+    'failed-refresh: shows the date after a failed load, with nothing to press, keeping the agents (SC-007)',
     step({ needs: 'workspace' }, async ({ server }) => {
       await server.stopDatabase();
-      pullToRefresh();
-      // One date and one refresh on the workspace screen; the list's own failure is on the switcher.
-      await waitForText(refreshLabel);
+      launch();
+      // The date alone on the workspace screen; the list's own failure is on the switcher.
+      await waitForDate(true);
       await waitForText(workspaceName);
       const tree = await readTree();
-      // The button carries its name once; its label inside is a text node of the same control.
-      expect(tree.match(new RegExp(`content-desc="${refreshAgentsName}"`, 'g'))).toHaveLength(1);
       expect(tree).not.toContain('content-desc="Try again"');
       keep('agents-stale');
       await tap(switchText);

@@ -15,7 +15,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import { press, pullToRefresh } from './helpers';
+import { press } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -210,6 +210,17 @@ describe('a start, signed in', () => {
     expect(screen.queryByText('No workspace on this server')).not.toBeOnTheScreen();
   });
 
+  test('with only unreadable entries, tried again, opens the workspace once one can be read', async () => {
+    listing({ id: 7 });
+    await start();
+    await screen.findByText('Your workspaces could not be shown');
+
+    listing(acme);
+    await press('Try again');
+
+    expect(await bar('Acme')).toBeOnTheScreen();
+  });
+
   test('shows a recorded reply with one added property and no failure', async () => {
     const [workspace] = recorded.response.body;
     const reply = [{ ...workspace, added_later: { kind: 'new' } }];
@@ -272,7 +283,7 @@ describe('the picker over another screen', () => {
 });
 
 describe('a switch', () => {
-  test('shows the next workspace from the top, while a refresh keeps the place', async () => {
+  test('shows the next workspace from the top, while a load of the list keeps the place', async () => {
     // The renderer does not scroll, so this reads the command the list sends to the platform.
     const { default: commands } = await vi.importActual<{
       default: { scrollTo: (list: unknown, x: number, y: number, animated: boolean) => void };
@@ -285,8 +296,10 @@ describe('a switch', () => {
     scrollTo.mockClear();
     stub.asked = 0;
 
-    await pullToRefresh(screen.getByText('Account'));
+    // Opening the picker loads the list.
+    await press('Workspace: Acme. Switch workspace');
     await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await press('Close');
     expect(stub.asked).toBeGreaterThan(0);
     expect(scrollTo).not.toHaveBeenCalled();
 
@@ -320,7 +333,7 @@ describe('a switch', () => {
 });
 
 describe('signed out, with a saved list', () => {
-  test('a refresh in the picker offers to sign in again, which opens the prompt', async () => {
+  test('the picker shows its date and sends nothing, and the screen under it offers to sign in again', async () => {
     listing(acme, beta);
     await start();
     await bar('Acme');
@@ -331,13 +344,31 @@ describe('signed out, with a saved list', () => {
     await press('Workspace: Acme. Switch workspace');
     await screen.findByRole('radio', { name: 'Beta' });
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();
+    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    const before = stub.asked;
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(stub.asked).toBe(before);
 
-    await press('Refresh workspaces');
-    expect(await screen.findByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
-
+    await press('Close');
     await press('Sign in again');
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
+  });
+});
+
+describe('an account with no workspace', () => {
+  test('is told so with no date, and with the date once the list could not load', async () => {
+    listing();
+    await start();
+    await screen.findByText('No workspace on this server');
+    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+
+    offline();
+    await restart();
+    await screen.findByText('No workspace on this server');
+    await repeatsPass();
+
+    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(screen.getByText('No workspace on this server')).toBeOnTheScreen();
   });
 });
 

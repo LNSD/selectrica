@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 
 import { StyleSheet, View } from 'react-native';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
-import { heldAt } from '../../client/retry';
+import { canTryAgain, heldAt } from '../../client/retry';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
@@ -109,9 +109,6 @@ export const Action = ({
     taskText={busyText}
   />
 );
-
-/** Whether a failure's next step is to send the same request again. */
-const canTryAgain = ({ nextStep }: Failure) => nextStep === 'try-again' || nextStep === 'wait';
 
 /**
  * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given

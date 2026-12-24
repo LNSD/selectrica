@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup } from '@testing-library/react-native';
-import { Duration, Effect } from 'effect';
+import { Duration, Effect, Layer } from 'effect';
+import { Socket } from 'effect/socket';
 import { vi } from 'vitest';
+import { AnsweringSocket, type FakeSocket } from '../../src/client/test-socket';
 import { type Answer, appClientLayer, transportFailure } from '../../src/client/test-transport';
 import { renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
@@ -19,15 +21,27 @@ interface Held {
 
 /**
  * A phone whose connection, clock and storage a test moves by hand. The app's own services, screens and navigation run
- * over it. The clock starts at `now` and moves only through `pass`. Call `reset` after each test.
+ * over it. Live updates run whenever a dial finds it connected. The clock starts at `now` and moves only through
+ * `pass`. Call `reset` after each test.
  */
 export const controlledPhone = (now: Date) => {
   const answers = new Map<string, Answer>();
   const sent: Array<string> = [];
   let connected = true;
   let waiting = 0;
+  let sockets: Array<FakeSocket> = [];
 
-  const services = appClientLayer((request) => {
+  const dialled = Layer.succeed(Socket.WebSocketConstructor, (url: string) => {
+    const socket = new AnsweringSocket(url);
+    sockets.push(socket);
+    setTimeout(() => {
+      if (!connected) return socket.drop();
+      socket.open();
+      socket.receive({ type: 'auth_ack' });
+    });
+    return socket;
+  });
+  const answered: Answer = (request) => {
     const { pathname } = new URL(request.url);
     sent.push(pathname);
     if (!connected) return transportFailure(request);
@@ -35,7 +49,8 @@ export const controlledPhone = (now: Date) => {
     return answer === undefined
       ? Effect.die(new Error(`The test gave no answer for ${pathname}`))
       : answer(request);
-  });
+  };
+  const services = appClientLayer(answered, { sockets: dialled });
 
   const pass = (duration: Duration.Input) =>
     act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
@@ -95,13 +110,18 @@ export const controlledPhone = (now: Date) => {
         release: (answer) => act(async () => released.resolve(answer)),
       };
     },
-    /** Every later request fails to reach the server. */
-    disconnect: () => {
-      connected = false;
-    },
+    /** The live connection drops, and every later request and dial fails to reach the server. */
+    disconnect: () =>
+      act(async () => {
+        connected = false;
+        sockets.at(-1)?.drop();
+      }),
+    /** Later requests and dials reach the server again; the app finds out when it next tries. */
     reconnect: () => {
       connected = true;
     },
+    /** The server sends a live event of `type`. */
+    event: (type: string) => act(async () => sockets.at(-1)?.receive({ type })),
     /** The path of every request sent since the phone was made or reset, in order. */
     sent: (): ReadonlyArray<string> => sent,
     /** How many requests wait for an answer. */
@@ -124,6 +144,7 @@ export const controlledPhone = (now: Date) => {
         await forget(() => false);
         answers.clear();
         sent.length = 0;
+        sockets = [];
         connected = true;
         vi.useRealTimers();
       }

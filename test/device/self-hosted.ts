@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { noAgents } from '../../src/app/agents/messages';
-import { noWorkspace } from '../../src/app/workspace/messages';
+import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import {
   type BoundServer,
   get,
@@ -21,7 +21,6 @@ import {
   appId,
   evidence,
   launch,
-  pullToRefresh,
   results,
   shell,
   step,
@@ -105,8 +104,15 @@ const heldLogo = async (earlier?: string) => {
   throw new Error('the app holds no new logo within 60s');
 };
 
+/** Loads the workspace list again, as opening the switcher does, and closes it. */
+export const reloadList = async () => {
+  await tap(switchText);
+  await waitForText(closeLabel);
+  await tap(closeLabel);
+};
+
 /**
- * Gives the first workspace a logo of one colour on the server and refreshes the app until it holds the image. Returns
+ * Gives the first workspace a logo of one colour on the server and loads the list until the app holds the image. Returns
  * its file and the last part of the address it was served at, which nothing else on the phone holds.
  */
 export const loadLogo = async (
@@ -121,7 +127,7 @@ export const loadLogo = async (
   const workspace = listed.find(({ slug }) => slug.startsWith('device-'));
   if (workspace === undefined) throw new Error('no workspace to give a logo');
   const address = await setLogo(server.url, workspace.id, color, signIn);
-  pullToRefresh();
+  await reloadList();
   return { image: await heldLogo(earlier), name: address.split('/').at(-1) ?? address };
 };
 

@@ -19,11 +19,14 @@ import { TestClock } from 'effect/testing';
 import { AccountId } from '../client/account';
 import type { DeviceSignals } from '../client/signals';
 import { fakeSignals } from '../client/test-signals';
+import { AnsweringSocket, fakeSockets } from '../client/test-socket';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
 import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { layer as liveEventsLayer } from './live-events';
+import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
 import { layer as logosLayer } from './logos';
 import { Session, type SessionView, layer as sessionLayer } from './session';
@@ -36,17 +39,20 @@ const workspace = (id: string) => ({ id, name: id, slug: id });
 
 /**
  * Starts the app's session and workspace choice over the phone's stores, with the test server active. `session`, when
- * given, stands in for the app's session layer.
+ * given, stands in for the app's session layer. With `sockets` the live connection follows the chosen workspace over them.
  */
 const start = (
   answer: Answer,
   signals?: Layer.Layer<DeviceSignals>,
   session: typeof sessionLayer = sessionLayer,
+  sockets?: ReturnType<typeof fakeSockets>,
 ) =>
   Effect.gen(function* () {
-    const client = appClientLayer(answer);
+    const client = appClientLayer(answer, { sockets: sockets?.layer });
     const services = yield* Layer.build(
-      choiceLayer.pipe(
+      (sockets === undefined ? Layer.empty : liveWorkspaceLayer).pipe(
+        Layer.provideMerge(choiceLayer),
+        Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(logosLayer),
         Layer.provideMerge(session),
         Layer.provideMerge(Environments.layer),
@@ -736,6 +742,246 @@ describe('the workspace list, refused for too many requests', () => {
         //* When
         yield* signInHere(app.services, 'mul_bob', 'token', bob);
         yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+
+        //* Then
+        expect(app.calls()).toBe(2);
+      }),
+    ),
+  );
+});
+
+describe('the workspace list, while live updates run', () => {
+  /** The app with its first list loaded and live updates running; `reply` answers the later requests, counted from 2. */
+  const live = (
+    reply: (request: number) => ReturnType<Answer>,
+    first: ReadonlyArray<ReturnType<typeof workspace>> = [workspace('a')],
+  ) =>
+    Effect.gen(function* () {
+      const sockets = fakeSockets(AnsweringSocket);
+      let calls = 0;
+      const app = yield* start(
+        () => {
+          calls += 1;
+          return calls === 1 ? json(200, first) : reply(calls);
+        },
+        undefined,
+        sessionLayer,
+        sockets,
+      );
+      yield* signInHere(app.services, 'mul_alice', 'token', alice);
+      yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+      const accept = Effect.gen(function* () {
+        yield* settle;
+        sockets.last().open();
+        yield* settle;
+        sockets.last().receive({ type: 'auth_ack' });
+        yield* settle;
+      });
+      yield* accept;
+      const advance = (duration: Duration.Duration) =>
+        Effect.andThen(TestClock.adjust(duration), settle);
+      /** Drops the connection, waits until it shows as paused and the app dials again. */
+      const drop = Effect.gen(function* () {
+        sockets.last().drop();
+        yield* settle;
+        yield* advance(Duration.seconds(2));
+      });
+      const shown = Effect.map(
+        until(app.choice, () => true),
+        (view) => ({
+          behind: view.status === 'ready' && view.behind,
+          ids:
+            view.status === 'ready' && Option.isSome(view.snapshot)
+              ? view.snapshot.value.copy.workspaces.map(({ id }) => id)
+              : [],
+        }),
+      );
+      return { ...app, accept, advance, drop, shown, calls: () => calls };
+    });
+
+  it.effect('is out of date from a drop until the one load that follows the resume', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live(() => json(200, [workspace('a'), workspace('added')]));
+        const before = yield* app.shown;
+        yield* app.drop;
+        const down = { ...(yield* app.shown), calls: app.calls() };
+
+        //* When
+        yield* app.accept;
+        yield* app.advance(Duration.seconds(10));
+
+        //* Then
+        expect(before).toEqual({ behind: false, ids: ['a'] });
+        expect(down).toEqual({ behind: true, ids: ['a'], calls: 1 });
+        expect(yield* app.shown).toEqual({ behind: false, ids: ['a', 'added'] });
+        expect(app.calls()).toBe(2);
+      }),
+    ),
+  );
+
+  it.effect('loads again after a load that the resume found running', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const release = yield* Deferred.make<void>();
+        const app = yield* live((request) =>
+          request === 2
+            ? Effect.as(Deferred.await(release), json(200, [workspace('a')]))
+            : json(200, [workspace('a'), workspace('added')]),
+        );
+        yield* app.drop;
+        yield* Effect.forkChild(app.choice.refresh);
+        yield* app.accept;
+        const whileRunning = app.calls();
+
+        //* When
+        yield* Deferred.succeed(release, undefined);
+        yield* settle;
+
+        //* Then
+        expect(whileRunning).toBe(2);
+        expect(app.calls()).toBe(3);
+        expect(yield* app.shown).toEqual({ behind: false, ids: ['a', 'added'] });
+      }),
+    ),
+  );
+
+  it.effect('loads by itself after a switch during an outage, which no resume follows', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live(
+          () => json(200, [workspace('a'), workspace('b'), workspace('added')]),
+          [workspace('a'), workspace('b')],
+        );
+        yield* app.drop;
+        yield* app.choice.choose(WorkspaceId.make('b'));
+        yield* app.accept;
+        const connected = { ...(yield* app.shown), calls: app.calls() };
+
+        //* When
+        yield* app.advance(loadPolicy.retry.first);
+
+        //* Then
+        expect(connected).toEqual({ behind: true, ids: ['a', 'b'], calls: 1 });
+        expect(yield* app.shown).toEqual({ behind: false, ids: ['a', 'b', 'added'] });
+      }),
+    ),
+  );
+
+  it.effect('is still out of date after a load that a drop overtook', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const release = yield* Deferred.make<void>();
+        const app = yield* live(() =>
+          Effect.as(Deferred.await(release), json(200, [workspace('a'), workspace('added')])),
+        );
+        yield* Effect.forkChild(app.choice.refresh);
+        yield* settle;
+        yield* app.drop;
+
+        //* When
+        yield* Deferred.succeed(release, undefined);
+        yield* settle;
+
+        //* Then
+        expect(yield* app.shown).toEqual({ behind: true, ids: ['a', 'added'] });
+      }),
+    ),
+  );
+
+  it.effect('sends nothing on a resume before the time a refusal stated, then loads', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live((request) =>
+          request === 2
+            ? json(429, {}, { 'retry-after': '60' })
+            : json(200, [workspace('a'), workspace('added')]),
+        );
+        yield* app.choice.refresh;
+        yield* app.drop;
+
+        //* When
+        yield* app.accept;
+        yield* app.advance(Duration.seconds(50));
+        const held = app.calls();
+        yield* app.advance(loadPolicy.retry.cap);
+
+        //* Then
+        expect(held).toBe(2);
+        expect(yield* app.shown).toEqual({ behind: false, ids: ['a', 'added'] });
+      }),
+    ),
+  );
+
+  it.effect('loads again, ever later, after reloads that failed, until one succeeds', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { first } = loadPolicy.retry;
+        const app = yield* live((request) =>
+          request < 8 ? json(500, {}) : json(200, [workspace('a'), workspace('added')]),
+        );
+        yield* Effect.forkChild(app.choice.refresh);
+        // The client repeats a request the server had a problem with, twice, before the load counts as failed.
+        yield* settle;
+        yield* app.advance(Duration.seconds(1));
+        yield* app.advance(Duration.seconds(2));
+        const failed = app.calls();
+
+        //* When
+        yield* app.advance(Duration.subtract(first, Duration.seconds(5)));
+        const early = app.calls();
+        for (let passed = 0; passed < 10; passed++) yield* app.advance(Duration.seconds(1));
+        const retried = app.calls();
+        yield* app.advance(first);
+        const between = app.calls();
+        yield* app.advance(first);
+
+        //* Then
+        expect([failed, early, retried, between, app.calls()]).toEqual([4, 4, 7, 7, 8]);
+        expect(yield* app.shown).toEqual({ behind: false, ids: ['a', 'added'] });
+      }),
+    ),
+  );
+
+  it.effect('waits no longer than the cap between reloads through a long server trouble', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live(() => json(500, {}));
+        yield* Effect.forkChild(app.choice.refresh);
+        yield* settle;
+
+        //* When
+        // The whole minutes with no request, between one reload and the next and after the last.
+        const quiet = [0];
+        for (let passed = 0; passed < 40; passed++) {
+          const before = app.calls();
+          yield* app.advance(Duration.minutes(1));
+          if (app.calls() === before) quiet[quiet.length - 1] += 1;
+          else quiet.push(0);
+        }
+
+        //* Then
+        expect(Math.max(...quiet)).toBeLessThanOrEqual(Duration.toMinutes(loadPolicy.retry.cap));
+      }),
+    ),
+  );
+
+  it.effect('is not asked for again after a failure that trying again cannot mend', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* live(() => json(404, {}));
+
+        //* When
+        yield* app.choice.refresh;
+        yield* app.advance(Duration.minutes(30));
 
         //* Then
         expect(app.calls()).toBe(2);

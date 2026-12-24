@@ -28,7 +28,6 @@ export const loadingWorkspacesText = 'Loading your workspaces…';
 export const notLoadedText =
   'Your workspaces have not been loaded yet. They load once you are signed in.';
 
-export const refreshWorkspacesName = 'Refresh workspaces';
 export const shownNowText = 'Shown now';
 export const switchText = 'Switch';
 /** The picker's button once another workspace is selected: it names what a tap does. */
@@ -59,7 +58,7 @@ export const staleListTitle = 'This list may be out of date.';
 /** Every listed workspace is one this version of the app cannot read. */
 export const unreadableWorkspaces = {
   title: 'Your workspaces could not be shown',
-  body: 'The server listed them in a form this app could not read. Refresh to try again.',
+  body: 'The server listed them in a form this app could not read.',
 } as const;
 
 /** Named once, when a complete list no longer has the chosen workspace. */

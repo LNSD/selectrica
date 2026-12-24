@@ -3,7 +3,8 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { AgentList } from '../../services/agents';
 import { WorkspaceLogos } from '../../services/logos';
-import { WorkspaceChoice } from '../../services/workspace';
+import { WorkspaceChoice, type WorkspaceView } from '../../services/workspace';
+import { useLasting } from '../agents/view';
 
 const choice = Effect.gen(function* () {
   return yield* WorkspaceChoice;
@@ -56,6 +57,18 @@ export const refreshWorkspaces = appRuntime.fn(refresh);
  * from `refreshWorkspaces`, so a load the app asked for never says that a tap was not sent.
  */
 export const tryWorkspacesAgain = appRuntime.fn(refresh);
+
+/**
+ * Whether the shown list is a saved one rather than the current one, which its date then says, as for the agents: a
+ * failed load, or a sign-in that can load nothing, say so at once; a gap or a load still running only once it lasted.
+ */
+export const useSavedList = (view: Extract<WorkspaceView, { status: 'ready' }> | undefined) => {
+  const lasting = useLasting(
+    view !== undefined && (view.behind || view.refreshing),
+    view === undefined ? undefined : `${view.owner.environment}/${view.owner.account}`,
+  );
+  return view !== undefined && (Option.isSome(view.failure) || !view.owner.signedIn || lasting);
+};
 
 /** Chooses a workspace and remembers it on this phone. */
 export const chooseWorkspace = appRuntime.fn((id: WorkspaceId) =>

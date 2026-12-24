@@ -36,6 +36,21 @@ const liveState = appRuntime.atom(
 export const dateDelay = Duration.seconds(5);
 
 /**
+ * Whether `waiting` has held for `dateDelay` without a break for the same `key`, so another workspace or account starts
+ * its own wait.
+ */
+export const useLasting = (waiting: boolean, key: string | undefined) => {
+  const [late, setLate] = useState<string>();
+  useEffect(() => {
+    setLate(undefined);
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(key), Duration.toMillis(dateDelay));
+    return () => clearTimeout(timer);
+  }, [waiting, key]);
+  return waiting && late !== undefined && late === key;
+};
+
+/**
  * Whether the shown agents are a saved copy rather than the current list, which their date then says. A failed load,
  * or live updates that will not come back by themselves, say so at once; a drop or a reload still running only once
  * it has lasted `dateDelay`.
@@ -45,14 +60,6 @@ export const useSavedCopy = (view: Extract<AgentsView, { status: 'ready' }> | un
   const live = AsyncResult.isSuccess(result) ? Option.getOrUndefined(result.value) : undefined;
   const settled = view !== undefined && (Option.isSome(view.failure) || live?.state === 'stopped');
   const waiting = view !== undefined && (view.behind || live?.state !== 'running');
-  const workspace = view?.workspace;
-  // The workspace whose wait ran out, so another one starts its own.
-  const [late, setLate] = useState<string>();
-  useEffect(() => {
-    setLate(undefined);
-    if (!waiting) return;
-    const timer = setTimeout(() => setLate(workspace), Duration.toMillis(dateDelay));
-    return () => clearTimeout(timer);
-  }, [waiting, workspace]);
-  return settled || (waiting && late !== undefined && late === workspace);
+  const lasting = useLasting(waiting, view?.workspace);
+  return settled || lasting;
 };

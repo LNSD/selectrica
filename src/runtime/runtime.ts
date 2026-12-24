@@ -64,8 +64,8 @@ export const appServices = (
   // unseen.
   const services: Layer.Layer<AppServices, StorageFailure | Environments.UnreadableServerList> =
     Layer.mergeAll(AgentList.layer, LiveWorkspace.layer, PhoneEvents.layer).pipe(
-      Layer.provideMerge(LiveEvents.layer),
       Layer.provideMerge(WorkspaceChoice.layer),
+      Layer.provideMerge(LiveEvents.layer),
       Layer.provideMerge(WorkspaceLogos.layer),
       Layer.provideMerge(Session.layer),
       Layer.provideMerge(Environments.layer),

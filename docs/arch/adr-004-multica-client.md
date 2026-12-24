@@ -13,7 +13,7 @@ status: "proposed"
 servers. Use one Effect client with hand-written schemas, a bounded wait, safe retries and one failure
 mapping. Screens show progress, preserve data and input on failure, and offer a useful next step.
 In the first release the open Agents screen uses the live connection below, to know when to reload its list.
-Every other screen uses refresh.
+The workspace list reloads when that connection returns after a gap. Every other screen uses refresh.
 
 For ordinary changes start at [Transport](#transport-and-server-address), [Failures](#failures-in-the-users-terms)
 or [Parameters](#parameters). The numbered decisions remain stable for code and test references.
@@ -281,6 +281,9 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - The screen that met the refusal holds its end time. Until it passes, a refresh or try again on that screen
       is not sent and the time is shown again. When it passes, the screen offers try again and sends
       nothing by itself. With no time, try again is offered at once beside the advice to wait.
+    - The workspace list and the agents, once loaded, have no refresh control (prd-007) and are the exception. While
+      live updates run, a reload that failed in a way that trying again can mend is sent again by the app, after 30 s,
+      then ever later up to 5 min, and never before a stated time.
 13. **A refused credential raises one sign-in prompt, and the screen is still there after it**.
     - **One signal per credential.** Every request and the live connection signal a refused credential to one
       sign-in service, stamped with the credential they were sent under. A signal stamped with a credential that is
@@ -544,7 +547,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       success is the failure in place of the loading state; `Failure` with `previousSuccess` keeps the
       content and shows the failure beside it; the `waiting` flag over content is refreshing.
     - A refresh is `useAtomRefresh`, offered by the platform's usual refresh action in every live-connection state
-     ; a successful refresh replaces the content.
+     ; a successful refresh replaces the content. The workspace list and the agents offer none and reload by themselves.
     - **HYP-006**: when a screen leaves, its read atoms are disposed and disposal interrupts their requests, so no
       result or failure appears afterwards. Interruption aborts a request in flight (Contract); whether
       React Native's `fetch` honours the abort is DEF-001. If it does not, the reply is still discarded.

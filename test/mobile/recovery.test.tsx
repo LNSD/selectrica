@@ -1,14 +1,17 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, screen, userEvent, within } from '@testing-library/react-native';
+import { Duration } from 'effect';
 import { afterEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/agents/view';
+import { parameters } from '../../src/client/parameters';
 import { cloudUrl } from '../../src/client/server';
 import { json, testServerUrl } from '../../src/client/test-transport';
+import { loadPolicy } from '../../src/services/load-policy';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press } from './helpers';
+import { press, pullToRefresh } from './helpers';
 import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -39,11 +42,20 @@ const switchWorkspace = async (from: string, to: string) => {
   await choose(to);
 };
 
-/** Refreshes by the control that shows once live updates, which never connect here, have been away for a while. */
-const refreshAgents = async () => {
-  await phone.pass(dateDelay);
-  await press('Refresh agents');
+/** The agents load again, as they do when one of them changes on the server. */
+const reloadAgents = () => phone.event('agent:status');
+/** Loses the connection for long enough that a list shows it is no longer current. */
+const loseConnection = async () => {
+  await phone.disconnect();
+  await phone.pass(Duration.sum(parameters.pauseDelay, dateDelay));
 };
+/** The connection returns, and live updates resume by themselves. */
+const connectionReturns = async () => {
+  phone.reconnect();
+  await phone.pass(parameters.liveResumeBound);
+};
+const date = () => screen.queryByText(/^Updated /);
+const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
 
 /** A signed-in phone showing the recorded agent, in the recorded workspace the person chose over `other`. */
 const showingAgents = async (other?: typeof home) => {
@@ -55,16 +67,18 @@ const showingAgents = async (other?: typeof home) => {
   await phone.start();
   if (other !== undefined) await switchWorkspace(other.name, home.name);
   await row(agent.name);
+  // Live updates run once the server accepted the dial.
+  await phone.pass('1 second');
 };
 
 afterEach(() => phone.reset());
 
 describe('the agents', () => {
-  test('stay readable while a refresh waits for its reply, then show what it brings', async () => {
+  test('stay readable while a reload waits for its reply, then show what it brings', async () => {
     //* Given
     await showingAgents();
     const refresh = phone.hold(agents);
-    await refreshAgents();
+    await reloadAgents();
     await act(() => refresh.asked);
     expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
 
@@ -80,7 +94,7 @@ describe('the agents', () => {
     //* Given
     await showingAgents(other);
     const late = phone.hold(agents);
-    await refreshAgents();
+    await reloadAgents();
     await act(() => late.asked);
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
     await switchWorkspace(home.name, other.name);
@@ -100,7 +114,7 @@ describe('the agents', () => {
     //* Given
     await showingAgents();
     await phone.stop();
-    phone.disconnect();
+    await phone.disconnect();
     await phone.pass('1 day');
 
     //* When
@@ -112,30 +126,29 @@ describe('the agents', () => {
     expect(screen.getByText(/^Updated yesterday, /)).toBeOnTheScreen();
   });
 
-  test('reopened offline from an older copy are replaced by a refresh once connected', async () => {
+  test('reopened offline from an older copy are replaced once connected, with no tap', async () => {
     //* Given
     await showingAgents();
     await phone.stop();
-    phone.disconnect();
+    await phone.disconnect();
     await phone.pass('1 day');
     await phone.start();
     await phone.pass(dateDelay);
     await screen.findByText(/^Updated yesterday, /);
-    phone.reconnect();
     phone.answer(agents, () => agentReply({ status: 'working' }));
 
     //* When
-    await press('Refresh agents');
+    await connectionReturns();
 
     //* Then
     expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
-    expect(screen.queryByText(/^Updated yesterday, /)).not.toBeOnTheScreen();
+    expect(date()).not.toBeOnTheScreen();
   });
 
   test('whose saved copy is gone tell the failure offline, in the workspace still chosen', async () => {
     //* Given
     await showingAgents(other);
-    phone.disconnect();
+    await phone.disconnect();
 
     //* When
     await phone.restart({ keep: (key) => !key.endsWith('/agents') });
@@ -151,6 +164,131 @@ describe('the agents', () => {
   });
 });
 
+describe('the lists through a lost connection', () => {
+  const renamed = { ...other, name: 'Renamed workspace' };
+  const added = { ...home, id: 'added', name: 'Added workspace', slug: 'added' };
+  const listing = (...list: ReadonlyArray<typeof home>) =>
+    phone.answer(workspaces, () => json(200, list));
+  const openSwitcher = async () => {
+    await press(`Workspace: ${home.name}. Switch workspace`);
+    await screen.findByRole('radio', { name: new RegExp(`^${other.name}`) });
+    await phone.pass('1 second');
+  };
+  const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
+
+  test('the agents are dated while it is down, then catch up in place with no tap', async () => {
+    //* Given
+    await showingAgents();
+    expect(date()).not.toBeOnTheScreen();
+    await loseConnection();
+    expect(date()).toBeOnTheScreen();
+    expect(controls()).toHaveLength(0);
+    phone.answer(agents, () => agentReply({ status: 'working' }));
+
+    //* When
+    await connectionReturns();
+
+    //* Then
+    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(date()).not.toBeOnTheScreen();
+  });
+
+  test('the agents whose reload fails after it returns stay dated until the next one the app sends', async () => {
+    //* Given
+    await showingAgents();
+    await loseConnection();
+    phone.answer(agents, () => json(500, {}));
+    const before = sentTo(agents);
+    phone.reconnect();
+    for (let waited = 0; waited < 30 && sentTo(agents) === before; waited++)
+      await phone.pass('1 second');
+    await phone.pass('5 seconds');
+    expect(sentTo(agents)).toBeGreaterThan(before);
+    expect(date()).toBeOnTheScreen();
+    expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
+    expect(controls()).toHaveLength(0);
+    phone.answer(agents, () => agentReply({ status: 'working' }));
+
+    //* When
+    await phone.pass(loadPolicy.retry.first);
+
+    //* Then
+    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(date()).not.toBeOnTheScreen();
+  });
+
+  test('the open switcher catches up in place with no tap, and keeps the workspace selected', async () => {
+    //* Given
+    await showingAgents(other);
+    await openSwitcher();
+    await userEvent.press(screen.getByRole('radio', { name: other.name }));
+    expect(date()).not.toBeOnTheScreen();
+    await loseConnection();
+    expect(date()).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: `Switch to ${other.name}` })).toBeEnabled();
+    listing(renamed, home, added);
+
+    //* When
+    await connectionReturns();
+
+    //* Then
+    expect(screen.getAllByRole('radio').map((shown) => shown.props.accessibilityLabel)).toEqual([
+      renamed.name,
+      `${home.name}, Shown now`,
+      added.name,
+    ]);
+    expect(screen.getByRole('button', { name: `Switch to ${renamed.name}` })).toBeEnabled();
+    expect(date()).not.toBeOnTheScreen();
+  });
+
+  test('the open switcher returns to the workspace shown now when the selected one is gone', async () => {
+    //* Given
+    await showingAgents(other);
+    await openSwitcher();
+    await userEvent.press(screen.getByRole('radio', { name: other.name }));
+    await loseConnection();
+    listing(home);
+
+    //* When
+    await connectionReturns();
+
+    //* Then
+    expect(screen.queryByRole('radio', { name: other.name })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled();
+  });
+
+  test('the switcher loads the list each time it opens', async () => {
+    //* Given
+    await showingAgents(other);
+    await openSwitcher();
+    await press('Close');
+    listing(other, home, added);
+
+    //* When
+    await openSwitcher();
+
+    //* Then
+    expect(await screen.findByRole('radio', { name: added.name })).toBeOnTheScreen();
+    expect(date()).not.toBeOnTheScreen();
+  });
+
+  test('neither list loads by pulling it down', async () => {
+    //* Given
+    await showingAgents(other);
+    await openSwitcher();
+    const before = phone.sent().length;
+
+    //* When
+    await pullToRefresh(screen.getByRole('radio', { name: other.name }));
+    await press('Close');
+    await pullToRefresh(await screen.findByTestId('agent-rows'));
+    await phone.pass('1 second');
+
+    //* Then
+    expect(phone.sent()).toHaveLength(before);
+  });
+});
+
 describe('two workspaces through an outage', () => {
   /** Both workspaces loaded, the other one last and shown, and then the connection lost. */
   const losingConnection = async () => {
@@ -158,7 +296,7 @@ describe('two workspaces through an outage', () => {
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
     await switchWorkspace(home.name, other.name);
     await row('Other agent');
-    phone.disconnect();
+    await phone.disconnect();
   };
 
   test('stay readable with their date, and the switcher names the failure', async () => {
@@ -166,13 +304,13 @@ describe('two workspaces through an outage', () => {
     await losingConnection();
 
     //* When
-    await refreshAgents();
-    await phone.pass('5 seconds');
+    await phone.pass(Duration.sum(parameters.pauseDelay, dateDelay));
 
     //* Then
     expect((await row('Other agent')).getByText('Idle')).toBeOnTheScreen();
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
     await press(`Workspace: ${other.name}. Switch workspace`);
+    await phone.pass('5 seconds');
     expect(
       await screen.findByText(/^You’re offline, or the server can’t be reached/),
     ).toBeOnTheScreen();
@@ -182,7 +320,7 @@ describe('two workspaces through an outage', () => {
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
   });
 
-  test('refresh only the one shown once connected, not the one loaded last', async () => {
+  test('load only the one shown once connected, not the one loaded last', async () => {
     //* Given
     await losingConnection();
     await switchWorkspace(other.name, home.name);
@@ -192,10 +330,9 @@ describe('two workspaces through an outage', () => {
       asked.push(request.headers['x-workspace-id']);
       return agentReply({ status: 'working' });
     });
-    phone.reconnect();
 
     //* When
-    await press('Refresh agents');
+    await connectionReturns();
 
     //* Then
     expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
@@ -282,7 +419,7 @@ describe('a new phone', () => {
     //* Given
     await showingAgents();
     const pending = phone.hold(agents);
-    await refreshAgents();
+    await reloadAgents();
     await act(() => pending.asked);
     expect(phone.waiting()).toBe(1);
 
