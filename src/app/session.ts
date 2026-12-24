@@ -1,7 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Effect, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { appRuntime } from '../runtime/runtime';
 import { Session } from '../services/session';
 
@@ -37,10 +37,9 @@ export const signOut = appRuntime.fn(() => Effect.flatMap(session, (service) => 
 export const useRetryOnSignIn = (signedOutShown: boolean, retry: () => void) => {
   const view = useAtomValue(sessionView);
   const signedIn = AsyncResult.isSuccess(view) && view.value.status === 'signed-in';
-  const retryRef = useRef(retry);
-  retryRef.current = retry;
+  const onSignedIn = useEffectEvent(retry);
   useEffect(() => {
-    if (signedOutShown && signedIn) retryRef.current();
+    if (signedOutShown && signedIn) onSignedIn();
   }, [signedOutShown, signedIn]);
 };
 

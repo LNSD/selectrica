@@ -1,13 +1,18 @@
 /** @module-tag integration */
+import { useAtomValue } from '@effect/atom-react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
-import { Clock, DateTime, Deferred, Duration, Effect, Layer } from 'effect';
+import { Clock, DateTime, Deferred, Duration, Effect, Layer, Option } from 'effect';
+import { AsyncResult } from 'effect/reactivity';
 import { TestClock } from 'effect/testing';
-import type { ReactNode } from 'react';
-import { Alert, Keyboard } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { Alert, Keyboard, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { timeOfDay } from '../../src/app/request-state/messages';
+import { RequestView } from '../../src/app/request-state/request-view';
+import { promptOpen } from '../../src/app/session';
 import { resendWait } from '../../src/app/sign-in/attempt';
+import { ClientFailure, signedOut } from '../../src/client/failure';
 import {
   type Answer,
   appClientLayer,
@@ -15,6 +20,7 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
+import { Button } from '../../src/design/button';
 import * as DeviceSecrets from '../../src/runtime/device-secrets';
 import { SecretStoreContext } from '../../src/runtime/provider';
 import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
@@ -1649,6 +1655,29 @@ describe('a sign-in page left while its request runs, and opened again', () => {
   });
 });
 
+/** A read the server answers as signed out once told to, counting how often it was sent. */
+const RefusedRead = () => {
+  const [reads, setReads] = useState(1);
+  const [refused, setRefused] = useState(false);
+  return (
+    <>
+      <Text>{`Reads: ${reads}`}</Text>
+      <Button kind="secondary" label="Refuse the read" onPress={() => setRefused(true)} />
+      <RequestView
+        result={
+          refused
+            ? AsyncResult.fail(new ClientFailure({ failure: signedOut }))
+            : AsyncResult.initial(true)
+        }
+        gate={{ refreshUnlessWaiting: () => setReads(reads + 1), heldUntil: Option.none() }}
+        onSignInAgain={() => {}}
+      >
+        {() => null}
+      </RequestView>
+    </>
+  );
+};
+
 describe('a refused credential', () => {
   test('offers sign-in once and returns to the same screen, which loads again', async () => {
     await signedIn();
@@ -1672,6 +1701,34 @@ describe('a refused credential', () => {
 
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('Workspace');
+  });
+
+  test('has a read that showed the person signed out sent again once they sign in', async () => {
+    //* Given
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await renderApp({
+      initialUrl: '/fixtures/refused-read',
+      client: services,
+      wrapper: withSecrets,
+      routes: { 'fixtures/refused-read': RefusedRead },
+    });
+    await screen.findByRole('heading', { name: 'Sign in again' });
+    const reads = () => screen.getByText(/^Reads: /, { includeHiddenElements: true });
+    await userEvent.press(
+      screen.getByRole('button', { name: 'Refuse the read', includeHiddenElements: true }),
+    );
+    expect(reads()).toHaveTextContent('Reads: 1');
+
+    //* When
+    await press('Use a personal access token instead');
+    await type('Personal access token', 'mul_again00000');
+    await press('Sign in');
+    await pause(1_000);
+
+    //* Then
+    expect(reads()).toHaveTextContent('Reads: 2');
   });
 
   /** A start whose sign-in is refused while the phone still reads the link it opens at; gives the link's answer. */
@@ -1714,6 +1771,11 @@ describe('a refused credential', () => {
   });
 });
 
+/** Whether the session still asks for the prompt, which no screen of the app tells. */
+const Asked = () => (
+  <Text>{`Asked: ${AsyncResult.getOrElse(useAtomValue(promptOpen), () => 'unread')}`}</Text>
+);
+
 describe('a dismissed sign-in prompt', () => {
   test('leaves "Sign in again" on the account, which opens the prompt again', async () => {
     await signedIn();
@@ -1728,6 +1790,23 @@ describe('a dismissed sign-in prompt', () => {
     await press('Sign in again');
 
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
+  });
+
+  test('is closed for the session too when left by Back', async () => {
+    await signedIn();
+    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
+    await renderApp({
+      initialUrl: '/fixtures/asked',
+      client: services,
+      wrapper: withSecrets,
+      routes: { 'fixtures/asked': Asked },
+    });
+    await screen.findByText('Sign in again');
+    expect(screen.getByText('Asked: true', { includeHiddenElements: true })).toBeOnTheScreen();
+
+    await goBack();
+
+    expect(await screen.findByText('Asked: false')).toBeOnTheScreen();
   });
 });
 

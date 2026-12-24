@@ -104,6 +104,8 @@ const ServerForm = ({
     if (next === initialText) check.withdraw();
     else check.checkAfterPause(next);
     clearUnsaved();
+    // Leaving the screen interrupts this at its first asynchronous step, so nothing may wait before the address's write
+    // starts: the last keystroke would be lost.
     keep(next);
   };
 

@@ -8,13 +8,15 @@ import { useSavedCopy } from './view';
 export const SavedCopyLine = ({
   ready,
   copy,
+  now,
 }: {
   readonly ready: Extract<AgentsView, { status: 'ready' }>;
   readonly copy: Copy;
+  readonly now: number;
 }) =>
   useSavedCopy(ready) ? (
     <DatedLine
-      loadTime={loadedText(copy.loadedAt, Date.now())}
+      loadTime={loadedText(copy.loadedAt, now)}
       refreshing={ready.refreshing}
       taskText={refreshingText}
     />

@@ -69,10 +69,10 @@ export const CloseButton = () => {
  * session's notice stays on that screen: a refresh here says that the sign-in ended.
  */
 export default function SwitchWorkspace() {
-  return <SignedIn>{() => <Picker />}</SignedIn>;
+  return <SignedIn>{({ now }) => <Picker now={now} />}</SignedIn>;
 }
 
-const Picker = () => {
+const Picker = ({ now }: { readonly now: number }) => {
   const close = useClose();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -141,13 +141,14 @@ const Picker = () => {
               onNone: () => null,
               onSome: (name) => <LostNotice name={name} />,
             })}
-            {dated ? <DatedRow copy={copy} refreshing={view.refreshing} /> : null}
+            {dated ? <DatedRow copy={copy} now={now} refreshing={view.refreshing} /> : null}
             {Option.match(view.failure, {
               onNone: () => null,
               onSome: (failure) => (
                 <StaleListNotice
                   failure={failure}
                   copy={copy}
+                  now={now}
                   onTryAgain={() => tryAgain()}
                   onSignInAgain={() => prompt()}
                 />

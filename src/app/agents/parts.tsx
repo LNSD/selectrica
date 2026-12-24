@@ -71,11 +71,13 @@ const useOpenAgent = () => {
  */
 export const AgentsSection = ({
   workspace,
+  now,
   onTryAgain,
   onSignInAgain,
 }: {
   /** The workspace the screen names; another's agents are never shown under it, not even while a switch lands. */
   readonly workspace: WorkspaceId;
+  readonly now: number;
   /** The next step of a first load that failed. */
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
@@ -106,7 +108,7 @@ export const AgentsSection = ({
         {copy.agents.length === 0 ? null : (
           <Text variant="subhead">{summary(copy.agents.map(agentWord))}</Text>
         )}
-        <SavedCopyLine ready={ready} copy={copy} />
+        <SavedCopyLine ready={ready} copy={copy} now={now} />
         {copy.agents.length === 0 && copy.unreadable === 0 ? (
           <View style={styles.empty}>
             <Text variant="headline">{noAgents.title}</Text>

@@ -2,7 +2,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, screen, userEvent, within } from '@testing-library/react-native';
 import { Duration } from 'effect';
-import { afterEach, describe, expect, test } from 'vitest';
+import { AppState } from 'react-native';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { dateDelay } from '../../src/app/agents/view';
 import { parameters } from '../../src/client/parameters';
 import { cloudUrl } from '../../src/client/server';
@@ -286,6 +287,102 @@ describe('the lists through a lost connection', () => {
 
     //* Then
     expect(phone.sent()).toHaveLength(before);
+  });
+});
+
+describe('a load time through midnight', () => {
+  const justBefore = new Date(2026, 11, 21, 23, 58);
+
+  const showingJustBeforeMidnight = async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(justBefore);
+    await showingAgents(other);
+  };
+
+  /** Both lists loaded just before midnight, then the connection lost, with the agents' date showing. */
+  const datedBeforeMidnight = async () => {
+    const listen = vi.spyOn(AppState, 'addEventListener');
+    await showingJustBeforeMidnight();
+    await loseConnection();
+    expect(date()).toHaveTextContent(/^Updated \D*(23|11):58/);
+    return {
+      /** The phone sleeps past midnight, when no timer runs, and the person opens the app again. */
+      returnAfterMidnight: () =>
+        act(() => {
+          vi.setSystemTime(new Date(2026, 11, 22, 0, 5));
+          for (const [event, listener] of listen.mock.calls)
+            if (event === 'change') listener('active');
+        }),
+    };
+  };
+
+  test('says yesterday on the agents once the app is opened again', async () => {
+    //* Given
+    const { returnAfterMidnight } = await datedBeforeMidnight();
+
+    //* When
+    await returnAfterMidnight();
+
+    //* Then
+    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+  });
+
+  test('says yesterday on the agents left open', async () => {
+    //* Given
+    await datedBeforeMidnight();
+
+    //* When
+    await phone.pass('2 minutes');
+
+    //* Then
+    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+  });
+
+  test('says yesterday after a second midnight on agents that loaded again the evening before it', async () => {
+    //* Given
+    await showingJustBeforeMidnight();
+    await phone.pass('1 day');
+    await reloadAgents();
+    await phone.pass('1 second');
+    await loseConnection();
+    expect(date()).toHaveTextContent(/^Updated \D*(23|11):58/);
+
+    //* When
+    await phone.pass('2 minutes');
+
+    //* Then
+    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+  });
+
+  test('says yesterday on the page of an open agent', async () => {
+    //* Given
+    const { returnAfterMidnight } = await datedBeforeMidnight();
+    await press(new RegExp(`^${agent.name}`));
+    const page = within(await screen.findByTestId('agent-detail'));
+    await phone.pass(dateDelay);
+    expect(page.getByText(/^Updated /)).not.toHaveTextContent(/yesterday/);
+
+    //* When
+    await returnAfterMidnight();
+
+    //* Then
+    expect(page.getByText(/^Updated /)).toHaveTextContent(/^Updated yesterday, /);
+  });
+
+  test('says yesterday in the open switcher, in its date and its failure', async () => {
+    //* Given
+    const { returnAfterMidnight } = await datedBeforeMidnight();
+    await press(`Workspace: ${home.name}. Switch workspace`);
+    await phone.pass('5 seconds');
+    expect(date()).not.toHaveTextContent(/yesterday/);
+    expect(screen.getByText(/^This list is from /)).not.toHaveTextContent(/yesterday/);
+
+    //* When
+    await returnAfterMidnight();
+
+    //* Then
+    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+    expect(screen.getByText(/^This list is from yesterday, /)).toBeOnTheScreen();
   });
 });
 
