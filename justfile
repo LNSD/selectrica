@@ -1134,10 +1134,14 @@ _android-profile MODE RUNS WARMUP:
       exit 1
     fi
     # The launch budget in perf-budgets.json holds only on its own target class, renderer and build mode;
-    # anywhere else the median is reported and nothing fails.
+    # diagnostic runs elsewhere can still report a median.
     budget() { node -p "require('./perf-budgets.json').launch.$1"; }
     if [[ "$ANDROID_TARGET_KIND" != "$(budget target)" || "$renderer" != "$(budget renderer)" || "{{MODE}}" != "$(budget mode)" ]]; then
       echo "budget: not checked; it holds for mode $(budget mode) on target $(budget target) with renderer $(budget renderer), this run is {{MODE}} on $ANDROID_TARGET_KIND with renderer $renderer"
+      if [[ "${ANDROID_REQUIRE_LAUNCH_BUDGET:-}" == 1 ]]; then
+        echo "release-regression: the release candidate needs a checked launch budget" >&2
+        exit 1
+      fi
       exit 0
     fi
     limit=$(budget medianMs)
@@ -1260,6 +1264,13 @@ ANDROID_COMMAND := "packages/android-runner/src/android-command.ts"
 [group: 'android']
 android-loop *FLAGS:
     node {{ANDROID_COMMAND}} loop {{FLAGS}}
+
+# Validate a release candidate on a quiet host, including the cold-launch budget (Android shell)
+[group: 'android']
+release-regression:
+    just test-tier acceptance
+    just check-bundle-size
+    ANDROID_GPU=software ANDROID_REQUIRE_LAUNCH_BUDGET=1 just android-loop --once --mode release --flow home --profile
 
 # Boot this worktree's headless emulator, or select the physical device SERIAL (Android shell)
 [group: 'android']

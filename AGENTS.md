@@ -106,13 +106,21 @@ Coverage accumulates across handoffs. Builder runs the affected checks while edi
 the candidate revision, evidence and gaps. Tester and Verifier independently review the evidence
 and complete missing, invalidated or explicitly challenged checks. Record the reason for a recheck.
 Changing roles alone never requires a repeat. Follow `/code-test` for the scope of each result.
-Independent review, manual QA and required release profiling remain due.
+Independent review and manual QA remain due.
+
+Skip performance tests during development, including PR review, QA and rechecks. Run only the
+measurements directly required by the issue, such as launch timing for a startup optimization.
+A skipped performance check leaves no gap in routine PR coverage.
 
 | Tier | What | When |
 |---|---|---|
 | `offline` | `/code-format`, `/code-check` and the tests above | Every push, locally. Hand off without waiting for CI |
 | `functional` | Check the affected behavior on one build. Cite kept evidence at its original revision and use `/android-loop` for outstanding journeys | Assess gaps on every return after the first device pass |
-| `acceptance` | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, cold launch | Once per pull request, and again only when shared code changed widely |
+| `acceptance` | Full acceptance pass on the emulator with `/android-loop`: themes, landscape, untimed startup | Once per pull request, and again only when shared code changed widely |
+
+Before shipping each release candidate, run release regression validation through `/android-loop`
+on a quiet host. Require acceptance and passing cold-launch and Android bundle size budgets
+for that revision. Missing or inconclusive results block release.
 
 Follow [tests-organization](docs/code/tests-organization.md) for test placement and
 [tests-tiering](docs/code/tests-tiering.md) for tags and cumulative coverage. Use `/code-test` to run a

@@ -1,10 +1,14 @@
 ---
 name: android-profile
-description: Time the Android app's cold launch over repeated runs against its budget, compare two revisions, check the bundle size budget and record a Perfetto trace of a slow launch. Use for any Android startup or bundle size claim, to compare launch time between two revisions, to change a performance budget, or when asked to profile or trace the app on a device. Needs the Android shell, a target and the current build installed (android-target, android-build)
+description: Time the Android app's cold launch over repeated runs against its budget, compare two revisions, check the bundle size budget and record a Perfetto trace of a slow launch. Use for pre-release validation or work that directly requires performance measurements. Needs the Android shell, a target and the current build installed (android-target, android-build)
 allowed-tools: Bash(nix develop .#android -c just android-profile*) Bash(nix develop .#android -c just android-trace*) Bash(nix develop -c just android-profile-compare*) Bash(nix develop -c just check-bundle-size*)
 ---
 
 # Android Profile
+
+Run both budgets during pre-release regression validation through `/android-loop`. During development,
+measure only what the issue directly requires. For example, a bundle reduction needs the size check
+alone. Skip profiling, traces and performance comparisons for routine changes.
 
 Profiling needs the Android shell and the build of the current source. It uses this worktree's target when it has one,
 with that build installed through `/android-build`, and leaves it running. Otherwise it leases an emulator, installs the
@@ -54,19 +58,19 @@ needs no rebuild.
 | Budget | Key | Checked by | Fails when |
 |---|---|---|---|
 | Cold launch | `launch.medianMs`, for `launch.target`, `launch.renderer` and `launch.mode` | `android-profile` | the median of a conclusive run is over it |
-| Android bundle | `androidBundleBytes` | `check-bundle-size`, in CI on every pull request (`test` workflow, `bundle` job) | the Hermes bundle `expo export` writes for Android is larger |
+| Android bundle | `androidBundleBytes` | `check-bundle-size`, in release regression validation and on release tags (`test` workflow, `bundle` job) | the Hermes bundle `expo export` writes for Android is larger |
 
 - The launch budget holds for a **release build on an emulator** that renders in software (`launch.target` `emulator`,
   `launch.renderer` `software`, `launch.mode` `release`): no physical device runs in this loop. On any other target,
   renderer or mode `android-profile` prints that the budget was not checked and fails only for a missing sample. Start
-  the target with `ANDROID_GPU=software` to have it checked on a host with a GPU. The value sits above the spread of medians measured on
+  the target with `ANDROID_GPU=software` to have it checked on a host with a GPU. Release regression validation fails if the budget was skipped. The value sits above the spread of medians measured on
   the worktree emulator: on a shared host, five reports of one build had medians from 775.5 to 838 ms for a signed-in
   start, and five from 701 to 743.5 ms for a fresh install. A slower host can need a new measurement before it holds.
 - The figure runs to the person's first screen, since the launch screen stays until that is drawn. It includes reading
   the session and the kept copy from the phone, so a signed-in start takes longer than a fresh install.
 - A missing sample still fails the run as inconclusive, before the budget is read.
-- The bundle budget leaves about 5% over the size when it was set. A change that grows the bundle past it is
-  refused until it shrinks, or the budget is raised.
+- The bundle budget leaves about 5% over the size when it was set. An oversized bundle blocks release
+  until it shrinks or the budget is raised.
 
 To change a budget, measure first: five `android-profile release 20 2` runs on the budget's target class for the
 launch, or `check-bundle-size` for the bundle. Edit the value in `perf-budgets.json` in the pull request that needs
