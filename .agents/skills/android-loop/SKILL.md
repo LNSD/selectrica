@@ -32,7 +32,14 @@ target with `android-appearance` before each pass: light, then dark, then the
 default again. Each pass leaves its screenshots, named after it, in its own evidence directory, which the summary
 names on that pass's `android-test` step; a failed restore of the defaults is listed under the checks not run.
 
-A pass runs the gates and both test suites (as `mobile-loop` does). For a new emulator it builds or reuses
+A pass requires the same five host checks as `mobile-loop --once`. It reuses matching passes and
+runs missing checks in order. When a journey is due, go straight to this command. A separate
+`mobile-loop --once` first would cover the same prerequisites. See `/code-test` for reuse across
+worktrees. The summary marks each reused step `reused` and gives its original revision and time
+in `detail`. Use `--recheck` to repeat all host prerequisites when their evidence is challenged.
+The requested journey and profile always run once the prerequisites pass.
+
+For a new emulator it builds or reuses
 the APK before requesting a slot. For a selected target or an explicit serial it checks the target first
 to choose the right ABI. It then runs the journey with
 `android-test`, which installs and launches it. A step runs only when every step before it passed; nothing is
@@ -58,13 +65,13 @@ Finish editing source before a `--once` pass. A pass builds from the tree as it 
 
 `AGENTS.md` sets the three check tiers. This loop serves the functional and acceptance tiers:
 
-- Functional, every return after the first device pass: one `--once` pass with `--flow` set to the journey that
-  covers the diff, on one build. Check by hand on that build only the screens the diff touches.
+- Functional, every return after the first device pass: review existing evidence first. For an outstanding
+  journey use `--once` with `--flow` on one build. Check by hand on that build only the screens the diff touches.
 - Acceptance, once per pull request and again only when shared code changed widely: one `--once --profile` pass,
   then the full acceptance pass on the same build: each theme, landscape, and the cold launch the profile timed.
 
-Evidence from an earlier pass stands for the files the diff leaves alone. Cite it with the head it was taken at
-and the files unchanged since, as listed by `git diff --name-only <that head> HEAD`.
+Use `just evidence review` and `just evidence compare` through `/code-test` before carrying a criterion
+forward. Cite the tested revision. An app change can affect a device journey through another screen.
 
 ## When a device check fails
 

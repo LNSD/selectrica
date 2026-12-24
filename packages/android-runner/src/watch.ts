@@ -1,6 +1,6 @@
 import { type FSWatcher, watch } from 'node:fs';
 
-export const GATES = ['fmt-check', 'check', 'lint', 'test', 'test-mobile'];
+export const GATES = ['fmt-check', 'check', 'lint', 'test', 'test-mobile'] as const;
 
 const WATCHED_DIRECTORIES = ['src', 'test', 'assets'];
 const WATCHED_FILES = new Set([

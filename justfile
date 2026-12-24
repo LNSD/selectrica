@@ -123,7 +123,7 @@ check-docs *EXTRA_FLAGS:
 
 ## Test
 
-# Run all automated suites through the given tier (offline, functional or acceptance), or print the selection with --list
+# Complete a cumulative tier (offline, functional or acceptance). --list shows full scope, --recheck runs it fresh
 [group: 'test']
 [positional-arguments]
 test-tier TIER *FLAGS:
@@ -263,7 +263,7 @@ test-mutation-survivors *FILES:
 _list-changed-tests:
     @pnpm exec vitest list --project logic --project mobile --changed --filesOnly --json
 
-# Run all gates on save, once in full (--once), or once with affected tests (--changed)
+# Check on save or once (--once), reusing full passes unless --recheck. --changed runs affected tests fresh
 [group: 'test']
 mobile-loop *FLAGS:
     node .agents/skills/code-test/scripts/mobile-loop.ts {{FLAGS}}
@@ -1256,7 +1256,7 @@ _android-profile-target MODE CALLER:
 # Runs an Android command through the client of the shared android-runner-daemon, which records it
 ANDROID_COMMAND := "packages/android-runner/src/android-command.ts"
 
-# Run the gates, then the journey on this worktree's target; on every save, or once with --once (Android shell)
+# Complete host checks (--recheck forces fresh checks), then run the journey on save or --once (Android shell)
 [group: 'android']
 android-loop *FLAGS:
     node {{ANDROID_COMMAND}} loop {{FLAGS}}

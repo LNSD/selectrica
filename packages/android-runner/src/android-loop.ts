@@ -10,10 +10,12 @@ import {
 } from './android-pass.ts';
 import { runCommand } from './android-process.ts';
 import { makeTarget, readTarget, type Target } from './android-target.ts';
+import { beginCheck, candidateChanged, recordPass, verificationCandidate } from './verification.ts';
 import { GATES, watchSources } from './watch.ts';
 
 const Options = Schema.Struct({
   once: Schema.Boolean,
+  recheck: Schema.optionalKey(Schema.Boolean),
   mode: Schema.Literals(['debug', 'release']),
   flow: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/)),
   profile: Schema.Boolean,
@@ -94,7 +96,28 @@ function pass(options: Options, target: Target, saves: Queue.Queue<void>) {
       });
 
     const steps = Effect.gen(function* () {
-      for (const gate of GATES) yield* step(gate, just([gate], 600_000).pipe(Effect.map(timed)));
+      const candidate = identity.dirty ? undefined : verificationCandidate(options);
+      for (const gate of GATES) {
+        yield* step(
+          gate,
+          Effect.gen(function* () {
+            const check = beginCheck(candidate, gate);
+            if (check.kind === 'reused') {
+              return { exitCode: 0, outcome: 'reused' as const, detail: check.detail };
+            }
+            const result = timed(yield* just([gate], 600_000));
+            if (result.exitCode === 0 && !result.outcome && (yield* Queue.size(saves)) === 0)
+              recordPass(check);
+            return result;
+          }),
+        );
+      }
+      if (candidate && (candidate.revision !== identity.revision || candidateChanged(candidate))) {
+        yield* step(
+          'verify-source',
+          Effect.succeed({ exitCode: 1, detail: 'source changed during host checks' }),
+        );
+      }
       // An unselected worktree boots x86_64. Resolve explicit or existing targets first
       // so a physical device still gets its arm64 build.
       const buildFirst =

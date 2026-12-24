@@ -48,7 +48,7 @@ export interface Comparison {
 }
 
 const NOT_CARRIED =
-  'This is not an approval. The offline and device tiers, reviews and QA are due on the candidate as AGENTS.md says.';
+  'Keep covers only the named criterion. Complete missing tier checks, independent review and QA on the candidate.';
 
 /** `./src/` and `src` name the same files, and a record may hold either. */
 const plain = (path: string) => posix.normalize(path).replace(/(?<=.)\/+$/, '');
@@ -222,9 +222,10 @@ const runnerOf = (record: EvidenceRecord): Runner =>
 const SHARED =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|tsconfig\.json|app\.json|(?!stryker\.|vitest\.mutation\.)[^/]+\.config\.[cm]?[jt]s|flake\.nix|flake\.lock|justfile)$/;
 const SHARED_BY: Record<Runner, RegExp> = {
-  'vitest-host': /^test\/(?!device\/).*\.setup\.ts$/,
+  'vitest-host':
+    /^(?:test\/(?!device\/).*\.setup\.ts|packages\/android-runner\/src\/(?:verification|watch)\.ts|\.agents\/skills\/code-test\/scripts\/(?:mobile-loop|loop)\.ts|test\/select\.ts)$/,
   'vitest-device':
-    /^(?:test\/device\/[^/]+\.setup\.ts|multica-releases\.json|packages\/android-runner\/.*)$/,
+    /^(?:test\/device\/[^/]+\.setup\.ts|test\/select\.ts|test\/android\/.*|multica-releases\.json|packages\/android-runner\/.*)$/,
   'android-loop':
     /^(?:packages\/android-runner\/.*|\.agents\/skills\/code-test\/scripts\/(?:android-loop|loop)\.ts|\.agents\/skills\/android-target\/scripts\/.*)$/,
 };
