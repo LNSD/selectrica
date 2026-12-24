@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { decideFrame, type FrameDecision } from './live-frame';
 

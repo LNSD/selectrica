@@ -1,9 +1,7 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterAll, beforeAll, inject, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
+import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { noAgents } from '../../src/app/agents/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
@@ -16,6 +14,8 @@ import {
   signInAccount,
   startServer,
 } from '../bounds/server';
+import { prepareContainerRuntime } from './container-runtime';
+import { resetApp } from './debug-app';
 import {
   adb,
   appId,
@@ -23,7 +23,6 @@ import {
   launch,
   pullToRefresh,
   results,
-  run,
   shell,
   step,
   tap,
@@ -31,29 +30,13 @@ import {
   waitForText,
 } from './screen';
 
-/** Allow server startup and first bundle on a cold machine. */
+/** Allow server startup on a cold machine. */
 export const setupTimeout = 600_000;
 /** Default budget for a scenario: its prerequisites, when it runs alone, its interaction and its assertions. */
 export const stepTimeout = 300_000;
-const { serial, metroPort } = inject('device');
 
 const testsOf = (suite: Readonly<RunnerTestSuite>): ReadonlyArray<RunnerTestCase> =>
   suite.tasks.flatMap((task) => (task.type === 'suite' ? testsOf(task) : [task]));
-
-/** Writes one of the app's shared preferences files, through the debug build's `run-as`. */
-const writeAppPreferences = (entries: string) => {
-  const file = join(evidence, 'preferences.xml');
-  writeFileSync(
-    file,
-    `<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n${entries}</map>\n`,
-  );
-  adb('push', file, '/data/local/tmp/selectrica-preferences.xml');
-  shell(
-    `run-as ${appId} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/selectrica-preferences.xml shared_prefs/${appId}_preferences.xml'`,
-  );
-  shell('rm /data/local/tmp/selectrica-preferences.xml');
-  rmSync(file);
-};
 
 /**
  * The device's animation scales, 0 for the length of the run: the tree cannot be read while something moves
@@ -72,6 +55,8 @@ const setAnimationScales = (scale: string) => {
 /** Open the disposable server on a fresh install and wait for its sign-in screen. */
 export const openSignIn = async (serverAddress: string) => {
   launch();
+  // Android can report the activity displayed while Metro is still serving a blank screen.
+  await waitForText('Connect to Multica', 90_000);
   await tap('Self-hosted, A server you or your team run');
   await tap('Server address');
   await typeText(serverAddress);
@@ -189,11 +174,16 @@ type Place = (typeof places)[number]['name'];
 type Route = { readonly needs?: Place; readonly leaves?: Place };
 type Body = (session: Session) => Promise<void>;
 
-/** Register once per journey. Vitest owns the lease, and these hooks own the server and Metro. */
+/**
+ * Register once per journey. The global setup owns the device, the installed build and Metro; these hooks own the
+ * server and the app's state.
+ */
 export const selfHosted = () => {
   let session: Session;
-  let metro: ChildProcess | undefined;
   let server: BoundServer | undefined;
+  let stopContainerRuntime: (() => void) | undefined;
+  /** The port on the device's localhost that reaches the server, once it does. */
+  let reversedPort: string | undefined;
   let setup: 'passed' | 'failed' = 'failed';
   let selected = new Set<string>();
   /** How many of `places` the app has passed, 0 on a fresh install. */
@@ -225,64 +215,24 @@ export const selfHosted = () => {
         .filter(({ mode }) => mode === 'run')
         .map(({ name }) => name),
     );
+    stopContainerRuntime = await prepareContainerRuntime();
     server = await startServer(releases.upper);
     // A fresh test account and its mul_ token (adr-006 decision 23); neither is stored.
     const signIn = await signInAccount(server, 'device');
     const token = await makeToken(server.url, 'device check', {}, signIn);
 
-    // The device's localhost to this machine's server and Metro.
+    // The device's localhost to this machine's server.
     const serverPort = new URL(server.url).port;
     adb('reverse', `tcp:${serverPort}`, `tcp:${serverPort}`);
-    adb('reverse', 'tcp:8081', `tcp:${metroPort}`);
+    reversedPort = serverPort;
 
     const serverAddress = `http://localhost:${serverPort}`;
-    // The app is bundled by Metro; the person names the server in setup and signs in with the token.
-    // In this run's process group, which ends with the lease even when no teardown runs. `pnpm exec` would leave it.
-    metro = spawn('node_modules/.bin/expo', ['start', '--port', metroPort, '--clear'], {
-      stdio: 'ignore',
-      env: { ...process.env, CI: '1', RCT_METRO_PORT: metroPort, EXPO_PUBLIC_STILL_BUSY_RING: '1' },
-    });
-    for (let tries = 0; ; tries++) {
-      const status = await fetch(`http://localhost:${metroPort}/status`).then(
-        (response) => response.text(),
-        () => '',
-      );
-      if (status.includes('packager-status:running')) break;
-      if (tries > 120) throw new Error('Metro did not start');
-      await sleep(1000);
-    }
-    // Bundles once before any timed step, so the first launch does not wait on the bundler.
-    await fetch(`http://localhost:${metroPort}/index.bundle?platform=android&dev=true`);
-
-    // The debug build of this source, which loads its JavaScript from Metro.
-    run('just', ['_android-install', serial, 'debug']);
-    // Android asks the debug build for local network access on its first launch; the dialog would cover the app.
-    shell(
-      `pm clear-permission-flags ${appId} android.permission.ACCESS_LOCAL_NETWORK user-set user-fixed`,
-    );
-    shell(`pm grant ${appId} android.permission.ACCESS_LOCAL_NETWORK`);
-    // A fresh install's state: no server and no sign-in from an earlier run.
-    shell(`pm clear ${appId}`);
-    shell(`pm grant ${appId} android.permission.ACCESS_LOCAL_NETWORK`);
-    writeAppPreferences('    <string name="debug_http_host">localhost:8081</string>\n');
+    // The person names the server in setup and signs in with the token. Nothing is left of an earlier file's session.
+    resetApp();
     setAnimationScales('0');
     session = { server, serverAddress, signIn, token, whilePaused };
     setup = 'passed';
   }, setupTimeout);
-
-  const stopMetro = async () => {
-    // The next file uses the same port. Its readiness check must not see the old Metro.
-    if (!metro || metro.exitCode !== null || metro.signalCode !== null) return;
-    const child = metro;
-    const exited = once(child, 'exit');
-    const force = setTimeout(() => child.kill('SIGKILL'), 5000);
-    try {
-      child.kill();
-      await exited;
-    } finally {
-      clearTimeout(force);
-    }
-  };
 
   /** Writes what each scenario of the file came to. Only a run of all of them can stand for the journey. */
   const record = (suite: Readonly<RunnerTestSuite>, teardown: Record<string, string>) => {
@@ -318,9 +268,12 @@ export const selfHosted = () => {
       }
     };
     await undo('animations', () => setAnimationScales('1'));
-    await undo('ports', () => adb('reverse', '--remove-all'));
-    await undo('metro', stopMetro);
+    // Only the server's: the files after this one still need Metro's.
+    await undo('ports', () => {
+      if (reversedPort) adb('reverse', '--remove', `tcp:${reversedPort}`);
+    });
     await undo('server', () => server?.stop());
+    await undo('container runtime', () => stopContainerRuntime?.());
     record(suite, teardown);
     if (failures.length > 0) throw new AggregateError(failures, 'the teardown failed');
   }, setupTimeout);

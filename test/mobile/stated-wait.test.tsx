@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { screen, userEvent } from '@testing-library/react-native';
 import { DateTime } from 'effect';
 import { afterEach, expect, test } from 'vitest';

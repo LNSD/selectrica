@@ -43,8 +43,8 @@ and left as it was; an emulator the loop booted is stopped when it exits, unless
 `--mode debug` builds the debug APK, which needs Metro (`/android-build`). The build compiles `x86_64` for the
 emulator and `arm64-v8a` for a physical device, and a record of another ABI is rebuilt.
 
-A task that also runs `just android-self-hosted` needs the debug APK: run the loop with `--mode debug --keep-target`, and the
-self-hosted journey reuses that build. The loop's debug journey needs Metro: set `adb reverse tcp:8081 tcp:$RCT_METRO_PORT` and start Metro on `RCT_METRO_PORT` first, as `/android-build` says. Stop that Metro before `just android-self-hosted`, which starts its own on the same port. Skip `--profile` there: a debug APK loads its JavaScript from Metro, so its
+`just test-device` prepares its own debug build and Metro.
+The loop's debug journey needs Metro: set `adb reverse tcp:8081 tcp:$RCT_METRO_PORT` and start Metro on `RCT_METRO_PORT` first, as `/android-build` says. Stop that Metro before `just test-device`, which starts its own on the same port. Skip `--profile` there: a debug APK loads its JavaScript from Metro, so its
 launch times say nothing about the app. Build release only when the task reports launch times or verifies the
 release APK.
 
@@ -56,11 +56,11 @@ Finish editing source before a `--once` pass. A pass builds from the tree as it 
 
 ## Pick the tier
 
-`AGENTS.md` sets the three check tiers. This loop serves tiers 1 and 2:
+`AGENTS.md` sets the three check tiers. This loop serves the functional and acceptance tiers:
 
-- Tier 1, every return after the first device pass: one `--once` pass with `--flow` set to the journey that
+- Functional, every return after the first device pass: one `--once` pass with `--flow` set to the journey that
   covers the diff, on one build. Check by hand on that build only the screens the diff touches.
-- Tier 2, once per pull request and again only when shared code changed widely: one `--once --profile` pass,
+- Acceptance, once per pull request and again only when shared code changed widely: one `--once --profile` pass,
   then the full acceptance pass on the same build: each theme, landscape, and the cold launch the profile timed.
 
 Evidence from an earlier pass stands for the files the diff leaves alone. Cite it with the head it was taken at

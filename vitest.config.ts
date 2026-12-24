@@ -69,4 +69,20 @@ const otherProjects: Array<TestProjectConfiguration> = [
   },
 ];
 
-export default defineConfig({ test: { projects: [...offlineProjects, ...otherProjects] } });
+export const testTags = [
+  { name: 'unit', description: 'Isolated functions, schemas and services' },
+  { name: 'integration', description: 'Modules working together, screens and server startup' },
+  { name: 'contract', description: 'Recorded API exchanges and release compatibility' },
+  { name: 'e2e', description: 'Installed app on Android' },
+  { name: 'smoke', description: 'Server health, cold launch and sign-in' },
+  { name: 'property', description: 'Properties over generated inputs' },
+  { name: 'functional', description: 'Device journeys for the first device tier' },
+  { name: 'catalogue', description: 'Full visual acceptance in both appearances' },
+];
+
+export default defineConfig({
+  test: {
+    projects: [...offlineProjects, ...otherProjects],
+    tags: testTags,
+  },
+});

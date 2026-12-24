@@ -11,11 +11,27 @@ scope: "global"
 use a logic test to check that the service retains the last successful result. Use a
 screen test to check that the user can still read it and see that it is stale.
 
+## Choose the Vitest project by what must run
+
+The file path and suffix determine which project discovers the test. Use the smallest
+environment that can prove the claim. Apply the tags in [tests-tiering](tests-tiering.md)
+so a run filtered by kind also finds it.
+
+| What must run | File location | Project |
+|---|---|---|
+| A module or its collaborators on the host | Beside the module in `src/` as `*.test.ts` | `logic` |
+| Standalone logic or replay of recorded exchanges | `test/**/*.test.ts` outside the dedicated projects below | `logic` |
+| A route in the React Native renderer | `test/mobile/**/*.test.tsx` | `mobile` |
+| A server at each supported version bound | `test/bounds/bounds.test.ts` | `bounds` |
+| The app installed on Android | `test/device/**/*.test.ts` | `device` |
+| The release check for missing exchanges | `test/exchanges/claim.test.ts` | `claim` |
+
+Keep fixture recording in the separate `record` project at `test/bounds/record.test.ts`.
+Recording writes the evidence that contract tests read.
+
 ## Keep logic independent of the renderer
 
-Put a module's logic tests beside the code in `src/` as `*.test.ts`. Put standalone
-logic tests under `test/` with the same suffix. Both locations belong to the `logic`
-Vitest project. Keep route rendering and native dependencies out of these tests.
+Keep route rendering and native dependencies out of the `logic` project.
 
 Use a named example for a particular input and outcome. For an invariant, exercise the
 same property over many generated inputs with `it.prop` or `it.effect.prop` from
@@ -114,12 +130,12 @@ describe('fetchRun', () => {
 
 ## Distinguish a rendered screen from an installed app
 
-Put screen integration tests in `test/mobile/` as `*.test.tsx` for the `mobile` Vitest
-project. Render the real routes and providers, act on controls found by role and name and
+In a screen integration test, render the real routes and providers, act on controls found by role and name and
 assert what appears on screen. Import test APIs from `vitest`. Keep `jest.*` out of test code.
 
-Use an Android journey under `test/android/` when the behavior depends on the installed
-app, native services or actual connectivity. A screen test can show the retry control
+Register each Android journey as a Vitest test in `test/device/`. Keep any Maestro steps
+in `test/android/` as YAML and invoke them from the device test. Let the device project
+acquire the target and prepare the app. A screen test can show the retry control
 after a simulated connection failure. Only a device journey can establish what happens
 when the phone loses its connection.
 
@@ -134,5 +150,6 @@ when the phone loses its connection.
 
 ## References
 
+- [tests-tiering](tests-tiering.md) - Companion: Classifying tests and selecting coverage
 - [tests-functions](tests-functions.md) - Foundation: Isolating fixtures and controlling time within a case
 - [principle-information-hiding](principle-information-hiding.md) - Foundation: Testing through the public surface

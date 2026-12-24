@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { DateTime, Option } from 'effect';
 import { describe, expect, it } from 'vitest';
 import type { Failure } from './failure';

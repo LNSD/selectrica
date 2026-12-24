@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, screen, userEvent, within } from '@testing-library/react-native';
 import { afterEach, describe, expect, test } from 'vitest';

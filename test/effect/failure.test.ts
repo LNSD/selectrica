@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { describe, it } from '@effect/vitest';
 import { assertExitFailure, assertFailure } from '@effect/vitest/utils';
 import { Cause, Effect, Schema } from 'effect';

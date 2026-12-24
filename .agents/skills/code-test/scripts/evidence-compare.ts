@@ -48,7 +48,7 @@ export interface Comparison {
 }
 
 const NOT_CARRIED =
-  'This is not an approval. Tier 0, the device tiers, reviews and QA are due on the candidate as AGENTS.md says.';
+  'This is not an approval. The offline and device tiers, reviews and QA are due on the candidate as AGENTS.md says.';
 
 /** `./src/` and `src` name the same files, and a record may hold either. */
 const plain = (path: string) => posix.normalize(path).replace(/(?<=.)\/+$/, '');
@@ -326,7 +326,7 @@ const commandFor = (record: EvidenceRecord): string => {
   const filter = pattern === undefined ? '' : ` -t ${quoted(`^${pattern}$`)}`;
   if (runner === 'vitest-host') return `nix develop -c just ${recipeOf(path)} ${path}${filter}`;
   const id = /(?:^| )([a-z0-9-]+): /.exec(test ?? '')?.[1];
-  const device = 'nix develop .#android -c just android-self-hosted';
+  const device = 'nix develop .#android -c just test-device';
   return id === undefined ? `${device} ${path}${filter}` : `${device} --scenario ${id}`;
 };
 

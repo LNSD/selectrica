@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';

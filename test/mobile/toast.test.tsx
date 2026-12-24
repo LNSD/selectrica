@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { AppState, DeviceEventEmitter, StyleSheet } from 'react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';

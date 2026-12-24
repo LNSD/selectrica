@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { screen, userEvent } from '@testing-library/react-native';
 import { describe, expect, test } from 'vitest';
 import { shownOn } from '../../src/design/palette';

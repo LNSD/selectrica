@@ -1,3 +1,4 @@
+/** @module-tag unit */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The server the app starts on, by build: a release build must reach Cloud whatever the build variables say.

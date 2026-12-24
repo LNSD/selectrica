@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { act, screen, userEvent } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Animated } from 'react-native';

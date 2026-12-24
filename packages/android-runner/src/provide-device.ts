@@ -8,9 +8,6 @@ import { recordRequest } from './android-request.ts';
 import type { HeldDevice } from './hold-device.ts';
 import { groupOf } from './host-processes.ts';
 
-/** The process group that `just android-self-hosted` starts Vitest in. */
-const RUN_GROUP = 'ANDROID_RUN_GROUP';
-
 export interface ProvidedDevice {
   readonly serial: string;
   readonly metroPort: string;
@@ -52,12 +49,10 @@ function prepareEvidence(requestId: string, runId: string, { serial, leaseId }: 
 
 /** Gets this Vitest run an emulator. `release` returns it and says whether the tests passed. */
 export async function provideDevice() {
-  const group = Number(process.env[RUN_GROUP]);
+  const group = process.pid;
   // The daemon ends the whole group with the lease. Any other group could hold the shell that started Vitest.
-  if (!group || groupOf(process.pid) !== group) {
-    throw new Error(
-      'the device tests run in a process group of their own; use: just android-self-hosted',
-    );
+  if (process.env.ANDROID_RUN_GROUP !== 'vitest' || groupOf(process.pid) !== group) {
+    throw new Error('the device tests run in a process group of their own; use: just test-device');
   }
   const provided = Promise.withResolvers<ProvidedDevice>();
   const over = Promise.withResolvers<number>();

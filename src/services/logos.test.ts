@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { describe, expect, it } from '@effect/vitest';
 import { faker } from '@faker-js/faker/locale/en';
 import { Context, Deferred, Effect, Layer, Option, Schema, type Scope, Stream } from 'effect';

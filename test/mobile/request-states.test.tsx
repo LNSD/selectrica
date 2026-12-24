@@ -1,3 +1,4 @@
+/** @module-tag integration */
 import { screen } from '@testing-library/react-native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
