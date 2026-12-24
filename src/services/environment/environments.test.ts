@@ -851,6 +851,64 @@ describe('the sign-in on a server', () => {
 });
 
 describe('the stored records', () => {
+  type Owned = { readonly a: EnvironmentKey; readonly environments: Environments['Service'] };
+  const inA = ({ a }: Owned) => ({ environment: a, account: details.account });
+  it.effect.each([
+    {
+      removal: 'its server is forgotten',
+      remove: ({ environments }: Owned) => environments.forget,
+      owner: ({ a }: Owned): string => a,
+    },
+    {
+      removal: 'its server is replaced',
+      remove: ({ environments }: Owned) =>
+        Effect.andThen(environments.stage(serverB), environments.commit),
+      owner: ({ a }: Owned): string => a,
+    },
+    {
+      removal: 'its account is cleared',
+      remove: (owned: Owned) => owned.environments.clearAccount(inA(owned)),
+      owner: (): string => details.account,
+    },
+    {
+      removal: 'its workspace is cleared',
+      remove: (owned: Owned) =>
+        owned.environments.clearWorkspace({ ...inA(owned), workspace: sharedWorkspace }),
+      owner: (): string => sharedWorkspace,
+    },
+  ])('leave no key naming the owner, unreadable ones included, once $removal', (removal) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a, stampA } = yield* withA;
+        const owned: Owned = { a: a.key, environments };
+        // The copy `withA` stored is another account's, in a workspace of the same ID.
+        yield* environments.clearAccount({ environment: a.key, account: firstUser });
+        yield* environments.signIn(a.key, Redacted.make('mul_current'), details);
+        const store = yield* KeyValueStore.KeyValueStore;
+        const stamp = inSharedWorkspace(stampA.environment, details.account);
+        yield* saveCopy(environments, stamp, 'agents of A');
+        yield* store.set(`environment/${a.key}/sign-in`, 'not a reference');
+        yield* store.set(
+          `environment/${a.key}/account/${details.account}/workspace/${sharedWorkspace}/selected`,
+          'not a record',
+        );
+        yield* environments.signedIn(a.key);
+        yield* environments.records(stamp, Schema.String).get('selected');
+        const naming = Effect.map(store.keys, (keys) =>
+          keys.filter((key) => key.includes(removal.owner(owned))),
+        );
+        expect(yield* naming).toContainEqual(expect.stringContaining('unreadable/'));
+
+        //* When
+        yield* removal.remove(owned);
+
+        //* Then
+        expect(yield* naming).toEqual([]);
+      }),
+    ),
+  );
+
   it.effect('stores {version: 1, value} and reads an unknown version as unreadable', () =>
     run(
       Effect.gen(function* () {

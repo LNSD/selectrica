@@ -1,5 +1,5 @@
 import { Data, Effect, Option, Schema } from 'effect';
-import type { KeyValueStore } from 'effect/persistence';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import { recordRejection } from '../../client/evidence';
 
 /**
@@ -107,6 +107,13 @@ export const records = <A, I>(
 
 /** Every key a server's data is stored under starts with this; removing the prefix removes all of it. */
 export const environmentPrefix = (key: EnvironmentKey) => `environment/${key}/`;
+
+/**
+ * App storage as one server's records see it. A record opened here stays under the server's prefix wherever it is moved,
+ * set aside as unreadable included, so removing the server removes it too.
+ */
+export const serverStore = (store: KeyValueStore.KeyValueStore, key: EnvironmentKey) =>
+  KeyValueStore.prefix(store, environmentPrefix(key));
 
 /** Removes everything stored for a server in app storage (adr-014 decision 9). */
 export const clearEnvironment = (store: KeyValueStore.KeyValueStore, key: EnvironmentKey) =>
