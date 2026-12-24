@@ -13,7 +13,7 @@ import {
   Stream,
 } from 'effect';
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
-import { elapsedSince, type RequestName, timed } from './activity';
+import { type CheckEnd, elapsedSince, type RequestName, timed } from './activity';
 import {
   type ApiRoot,
   absoluteFrom,
@@ -50,7 +50,9 @@ export type Problem =
         | 'too-many-redirects'
         | 'timed-out';
     }
-  | { readonly step: 'identify'; readonly reason: 'not-multica' | 'not-ready' | 'timed-out' };
+  | { readonly step: 'identify'; readonly reason: 'not-multica' | 'not-ready' | 'timed-out' }
+  /** A defect of the app ended the check at this step, so it says nothing about the server. */
+  | { readonly step: StepId; readonly reason: 'app-error' };
 
 /** A server that passed: the final address after redirects and the version it reports. */
 export interface Checked {
@@ -282,12 +284,16 @@ export const check = (root: ApiRoot): Stream.Stream<Progress, never, NoRedirectC
             const problem = Exit.isSuccess(exit)
               ? Option.none<Problem>()
               : Option.map(Cause.findErrorOption(exit.cause), (failed) => failed.problem);
+            const endWithoutProblem = (): CheckEnd => {
+              if (Exit.isSuccess(exit)) return 'passed';
+              return Cause.hasInterruptsOnly(exit.cause) ? 'cancelled' : 'app-error';
+            };
             yield* activity.add({
               _tag: 'ServerCheck',
               ...times,
               step: Option.isSome(problem) ? problem.value.step : yield* Ref.get(step),
               end: Option.match(problem, {
-                onNone: () => (Exit.isSuccess(exit) ? 'passed' : 'cancelled'),
+                onNone: endWithoutProblem,
                 onSome: ({ reason }) => reason,
               }),
             });

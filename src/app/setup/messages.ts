@@ -79,6 +79,11 @@ export const problemText = (problem: Problem): { readonly title: string; readonl
       };
     case 'timed-out':
       return tookTooLong;
+    case 'app-error':
+      return {
+        title: 'The check stopped unexpectedly',
+        fix: "Something went wrong in the app, so this server wasn't checked. Nothing was saved. Try again, or close the app and open it again if this keeps happening.",
+      };
   }
 };
 
@@ -97,7 +102,9 @@ export const passedFacts = (checked: Checked): { readonly [S in StepId]?: string
 
 /** What the failed step saw, where the cause above the checks does not already say it. */
 export const failedFact = (problem: Problem) =>
-  problem.step === 'reach' ? 'No answer from the server' : undefined;
+  problem.step === 'reach' && problem.reason !== 'app-error'
+    ? 'No answer from the server'
+    : undefined;
 
 export const notSaved = {
   title: "Couldn't save the server",

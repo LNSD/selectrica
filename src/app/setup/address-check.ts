@@ -6,6 +6,7 @@ import { type ApiRoot, rootText } from '../../client/api-root';
 import { check, type Progress } from '../../client/server-check';
 import { appRuntime } from '../../runtime/runtime';
 import { type AddressProblem, parseAddress } from './address';
+import { progressOf } from './run-progress';
 
 /** How long typing must pause before the address is checked (prd-007, "Connect and sign in"). */
 export const typingPause = 700;
@@ -68,9 +69,7 @@ export const useAddressCheck = () => {
   const result = useAtomValue(
     running ? checkRun(new RunKey({ root: new RootKey(root), attempt })) : noRun,
   );
-  const progress: Progress = AsyncResult.isSuccess(result)
-    ? result.value
-    : { _tag: 'At', step: 'reach' };
+  const progress = progressOf(result);
 
   useEffect(() => {
     if (!running || address === undefined || progress._tag === 'At') return;
