@@ -23,12 +23,13 @@ import { remembered, signedIn, testAccount } from './signed-in';
 
 type HostView = ComponentRef<typeof View>;
 
-/** Every server has no workspace, and refuses every code. */
-const services = appClientLayer((request) =>
-  new URL(request.url).pathname === '/api/workspaces'
-    ? json(200, [])
-    : json(400, { error: 'invalid code' }),
-);
+/** Every server has no workspace, sends a code when asked, and refuses every code. */
+const services = appClientLayer((request) => {
+  const { pathname } = new URL(request.url);
+  if (pathname === '/api/workspaces') return json(200, []);
+  if (pathname === '/auth/send-code') return json(200, { message: 'sent' });
+  return json(400, { error: 'invalid code' });
+});
 
 const open = (initialUrl: string) => renderApp({ initialUrl, client: services });
 
@@ -103,7 +104,7 @@ describe.each([
   const openCodeEntry = async () => {
     await openPage();
     await userEvent.type(await screen.findByLabelText('Email'), testAccount.email);
-    await press('I already have a code');
+    await press('Email me a code');
     return screen.findByLabelText(codeField);
   };
 

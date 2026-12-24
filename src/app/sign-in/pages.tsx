@@ -176,8 +176,8 @@ export const CodePage = ({ on }: { readonly on: PageServer }) => {
     if (resumes) takeOver();
   }, [resumes]);
 
-  // The reply to asking for a code can come after the person went on to this page. It is open already, and must not open
-  // again once they go back.
+  // A link can open this page while a code is asked for. When the reply comes it is open already, and must not open again
+  // once the person goes back.
   const alreadyOpen = useEffectEvent(clearCodeNext);
   useEffect(() => {
     if (codeIsNext) alreadyOpen();

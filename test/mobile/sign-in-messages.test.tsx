@@ -97,8 +97,9 @@ describe('signing in with a token', () => {
 
 describe('a sign-in the server refuses with a stated wait', () => {
   const enterCode = async () => {
+    phone.answer('/auth/send-code', () => json(200, codeSent.response.body));
     await typeEmail();
-    await press('I already have a code');
+    await press('Email me a code');
     await userEvent.type(await screen.findByLabelText('Code from the email'), '123456');
   };
   const enterToken = async () => userEvent.type(await openToken(), 'mul_pasted0123');

@@ -326,8 +326,7 @@ describe('choosing another server while one is in use', () => {
     );
     await press('Check again');
     await chooseCloud();
-    await type('Email', testAccount.email);
-    await press('I already have a code');
+    await askForCode();
     await type(codeField, '123');
 
     //* When

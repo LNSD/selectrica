@@ -3,22 +3,14 @@ import { useEffect, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
-import { NavigationRow } from '../../design/rows';
 import { TextField } from '../../design/text-field';
 import { type FailureMessage, tryAgainLabel } from '../request-state/messages';
-import { type EmailAddress, emailIn, type SignInAttempt } from './attempt';
-import {
-  cannotBeReached,
-  emailLabel,
-  enterEmail,
-  haveCodeLabel,
-  sendCodeLabel,
-  sendingText,
-} from './messages';
+import { emailIn, type SignInAttempt } from './attempt';
+import { cannotBeReached, emailLabel, enterEmail, sendCodeLabel, sendingText } from './messages';
 
 /**
- * The email a code is sent to, with asking for one and going on with one already sent. While not `shown` it draws
- * nothing, and its problems are gone when it is shown again.
+ * The email a code is sent to, with asking for one. While not `shown` it draws nothing, and its problems are gone when it
+ * is shown again.
  */
 export const EmailForm = ({
   attempt,
@@ -35,7 +27,7 @@ export const EmailForm = ({
 }) => {
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<FailureMessage | 'unreachable' | undefined>(undefined);
-  const { task, enterCode } = attempt;
+  const { task } = attempt;
 
   const clear = () => {
     setProblem(undefined);
@@ -47,28 +39,21 @@ export const EmailForm = ({
     setFieldError(undefined);
   }, [shown]);
 
-  /** Goes on with the typed email, or asks for one. */
-  const withEmail = (go: (email: EmailAddress) => void) => () => {
+  const ask = async () => {
     clear();
-    Option.match(emailIn(typed), {
-      onNone: () => setFieldError(enterEmail.what),
-      onSome: go,
-    });
-  };
-
-  const ask = withEmail(async (email) => {
-    const before = attempt.codeFor;
+    const address = emailIn(typed);
+    if (Option.isNone(address)) return setFieldError(enterEmail.what);
+    const email = address.value;
     const reply = await attempt.askForCode(email);
     if (reply === undefined) return;
-    if (reply === 'sent') return attempt.enterAskedCode(email, before);
+    if (reply === 'sent') return attempt.enterCode(email);
     // A code sent moments ago can still be entered.
-    if (reply.failure.kind === 'too-many-requests')
-      return attempt.enterAskedCode(email, before, reply.told);
+    if (reply.failure.kind === 'too-many-requests') return attempt.enterCode(email, reply.told);
     if (reply.failure.kind !== 'unreachable') return setProblem(reply.told);
     // Told below the field, where the keyboard would cover it.
     Keyboard.dismiss();
     setProblem('unreachable');
-  });
+  };
 
   if (!shown) return null;
   return (
@@ -108,7 +93,6 @@ export const EmailForm = ({
           />
         </>
       )}
-      <NavigationRow title={haveCodeLabel} onPress={withEmail((email) => enterCode(email))} />
     </>
   );
 };
