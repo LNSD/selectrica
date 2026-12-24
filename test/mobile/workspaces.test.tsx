@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
+import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
-import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { failureMessage, unreadableItemText } from '../../src/app/request-state/messages';
+import { unreadableWorkspaces } from '../../src/app/workspace/messages';
+import { unreadable } from '../../src/client/failure';
 import {
   type Answer,
   appClientLayer,
@@ -11,8 +13,8 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
+import { press, pullToRefresh } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -22,9 +24,6 @@ const stubClient = appClientLayer((request) => {
   stub.asked += 1;
   return stub.answer(request);
 });
-const withStubClient = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
-);
 
 const entry = (id: string, name: string, slug = id) => ({
   id,
@@ -52,7 +51,7 @@ const offline = () => {
 };
 
 /** Starts the app as a person opening it does: a start that is signed in opens the workspace. */
-const start = () => renderApp({ wrapper: withStubClient });
+const start = () => renderApp({ client: stubClient });
 
 /** Stops the app and starts it again over the same phone storage. */
 const restart = async () => {
@@ -66,7 +65,6 @@ const repeatsPass = () => act(() => vi.advanceTimersByTimeAsync(5_000));
 const bar = (name: string) =>
   screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });
 
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 /** In the open picker, selects a row, then presses the button that switches. */
 const selectAndSwitch = async (name: string) => {
   await userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
@@ -213,10 +211,18 @@ describe('a start, signed in', () => {
 
   test('shows a recorded reply with one added property and no failure', async () => {
     const [workspace] = recorded.response.body;
-    listing({ ...workspace, added_later: { kind: 'new' } });
+    const reply = [{ ...workspace, added_later: { kind: 'new' } }];
+    stub.answer = (request) => json(200, request.url.endsWith('/api/agents') ? [] : reply);
     await start();
+    await repeatsPass();
+    // A failure shows as text: its box has a role no query by role finds.
+    for (const failure of [
+      unreadableWorkspaces.title,
+      unreadableItemText,
+      failureMessage(unreadable).what,
+    ])
+      expect(screen.queryByText(failure, { exact: false })).not.toBeOnTheScreen();
     expect(await bar(workspace.name)).toBeOnTheScreen();
-    expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
   });
 });
 
@@ -278,8 +284,7 @@ describe('a switch', () => {
     scrollTo.mockClear();
     stub.asked = 0;
 
-    // Pulled from below the bar, which keeps the renderer's events from the list.
-    await fireEvent(screen.getByText('Account'), 'refresh');
+    await pullToRefresh(screen.getByText('Account'));
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(stub.asked).toBeGreaterThan(0);
     expect(scrollTo).not.toHaveBeenCalled();
@@ -338,7 +343,7 @@ describe('signed out, with a saved list', () => {
 describe('the picker opened from a cold link', () => {
   const openPicker = async () => {
     listing(acme, beta);
-    await renderApp({ initialUrl: '/workspace/switch', wrapper: withStubClient });
+    await renderApp({ initialUrl: '/workspace/switch', client: stubClient });
   };
   const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 

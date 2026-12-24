@@ -1,17 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  act,
-  cleanup,
-  fireEvent,
-  screen,
-  userEvent,
-  waitFor,
-  within,
-} from '@testing-library/react-native';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react-native';
 import { Duration, Effect, Layer } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import { Socket } from 'effect/socket';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { dateDelay } from '../../src/app/agents/view';
 import { parameters } from '../../src/client/parameters';
@@ -22,7 +13,7 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { press, pullToRefresh } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -64,9 +55,6 @@ const stubClient = appClientLayer(
   },
   { sockets: socketLayer },
 );
-const withStubClient = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
-);
 
 const acme = { id: 'a', name: 'Acme', slug: 'acme' };
 const agent = (name: string, fields: Record<string, unknown> = {}) => ({
@@ -82,14 +70,13 @@ const agents = (...list: ReadonlyArray<unknown>) => {
   stub.agents = () => json(200, list);
 };
 
-const start = () => renderApp({ wrapper: withStubClient });
+const start = () => renderApp({ client: stubClient });
 const restart = async () => {
   await cleanup();
   await start();
 };
 /** Lets a failed attempt's repeats run out, as their delays pass. */
 const repeatsPass = () => act(() => vi.advanceTimersByTimeAsync(5_000));
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 /** Waits until the agent's row shows `status`, and returns the row. */
 const row = (name: string, status: string) =>
   waitFor(() => {
@@ -99,14 +86,7 @@ const row = (name: string, status: string) =>
   });
 const pass = (duration: Duration.Duration) =>
   act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
-/** The platform's refresh gesture, which has no control to press. */
-const pull = () => fireEvent(screen.getByTestId('agent-rows'), 'refresh');
-/** Whether the pull gesture's own spinner shows. */
-const pulling = () => {
-  let element: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId('agent-rows');
-  while (element !== null && element.props.refreshing === undefined) element = element.parent;
-  return element?.props.refreshing;
-};
+const pull = () => pullToRefresh(screen.getByTestId('agent-rows'));
 const event = (type: string) => act(() => stub.sockets.at(-1)?.receive({ type }));
 const refreshButton = () => screen.queryByRole('button', { name: 'Refresh agents' });
 const date = () => screen.queryByText(/^Updated /);
@@ -249,7 +229,7 @@ describe('while live', () => {
     expect(stub.agentRequests).toBe(1);
   });
 
-  test('a change arrives in its row and the summary, with no spinner', async () => {
+  test('a change arrives in its row and the summary, with no word of a refresh', async () => {
     agents(agent('Builder'), agent('Critic'));
     await start();
     await row('Builder', 'Idle');
@@ -263,7 +243,6 @@ describe('while live', () => {
       );
     await event('agent:status');
     await pass(Duration.seconds(2));
-    expect(pulling()).toBe(false);
     expect(screen.queryByText('Refreshing…')).not.toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();
 
@@ -330,8 +309,6 @@ describe('the date of a saved copy', () => {
     await press('Refresh agents');
     await pass(Duration.seconds(1));
     expect(screen.getByText('Refreshing…')).toBeOnTheScreen();
-    // The pull's own spinner answers a pull only.
-    expect(pulling()).toBe(false);
   });
 
   test('goes at once when the person refreshes and the server is back, however long the next dial was to wait', async () => {

@@ -6,6 +6,7 @@ import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
+import { press, record } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -13,7 +14,6 @@ import { remembered, signedIn, testAccount } from './signed-in';
 const phone = controlledPhone(new Date(2026, 11, 21, 9, 0));
 const [workspace] = workspacesReply.response.body;
 
-const record = (value: unknown) => JSON.stringify({ version: 1, value });
 const saveList = () =>
   AsyncStorage.setItem(
     `environment/e0/account/${testAccount.id}/workspaces`,
@@ -47,8 +47,6 @@ const states = {
 };
 
 const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
-const press = async (name: string | RegExp) =>
-  userEvent.press(await screen.findByRole('button', { name }));
 const confirmSignOut = () =>
   vi
     .spyOn(Alert, 'alert')

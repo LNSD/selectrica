@@ -1,19 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, transportFailure } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { record } from './helpers';
 import { navigation, openUrl, renderApp } from './render-app';
 import { remembered, signedIn } from './signed-in';
 
 // Every request fails, so a screen shows its own state and nothing leaves the test.
 const offline = appClientLayer(transportFailure);
-const withOffline = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={offline}>{children}</ClientServicesContext.Provider>
-);
 
-const openAt = (initialUrl: string) => renderApp({ initialUrl, wrapper: withOffline });
+const openAt = (initialUrl: string) => renderApp({ initialUrl, client: offline });
 
 afterEach(async () => {
   await cleanup();
@@ -127,7 +123,7 @@ describe('a link to home with the start already handed over', () => {
     async (path) => {
       await remembered();
       // A sign-in that ended leaves the first connection recorded, so the start opens sign-in, not setup.
-      await AsyncStorage.setItem('first-connection', JSON.stringify({ version: 1, value: true }));
+      await AsyncStorage.setItem('first-connection', record(true));
       const errors = unhandled();
       await openAt('/');
       await screen.findByRole('button', { name: 'Choose another server' });

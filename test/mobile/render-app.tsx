@@ -1,8 +1,9 @@
 import { createNavigationContainerRef, createStaticNavigation } from '@react-navigation/native';
 import { render } from '@testing-library/react-native';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import { vi } from 'vitest';
 import { linking, NavigationRoot, rootStack } from '../../src/app/navigator';
+import { ClientServicesContext } from '../../src/runtime/provider';
 
 interface RenderAppOptions {
   /** The path the app opens at, as a `selectrica://` link would give it: `/dev/server`. Home when absent. A
@@ -10,6 +11,8 @@ interface RenderAppOptions {
   readonly initialUrl?: string | Promise<string>;
   /** Extra screens used only by tests, keyed by their path: `fixtures/inbox`. */
   readonly routes?: Readonly<Record<string, ComponentType>>;
+  /** The client's services the app runs on, in place of the live ones: a stub transport's. */
+  readonly client?: ComponentProps<typeof ClientServicesContext.Provider>['value'];
   /** Wraps the app, above its providers, as the app's own entry has nothing there. */
   readonly wrapper?: ComponentType<{ readonly children: ReactNode }>;
 }
@@ -28,7 +31,12 @@ export const openUrl = (path: string) => linkListener?.(appLink(path));
  * Renders the app's root stack, plus any test-only `routes`. Its screens are imported through Vite, so `vi.mock`
  * reaches the modules they import. Timers are fake from here on.
  */
-export const renderApp = ({ initialUrl = '/', routes = {}, wrapper }: RenderAppOptions = {}) => {
+export const renderApp = ({
+  initialUrl = '/',
+  routes = {},
+  client,
+  wrapper,
+}: RenderAppOptions = {}) => {
   // Screens wait on timers (the short delay, a stated wait), which a test moves with vi.advanceTimersByTimeAsync.
   vi.useFakeTimers();
   const Navigation = createStaticNavigation(
@@ -38,7 +46,7 @@ export const renderApp = ({ initialUrl = '/', routes = {}, wrapper }: RenderAppO
       ),
     ),
   );
-  return render(
+  const app = (
     <NavigationRoot
       Navigation={Navigation}
       navigationRef={navigation}
@@ -53,7 +61,14 @@ export const renderApp = ({ initialUrl = '/', routes = {}, wrapper }: RenderAppO
           };
         },
       }}
-    />,
+    />
+  );
+  return render(
+    client === undefined ? (
+      app
+    ) : (
+      <ClientServicesContext.Provider value={client}>{app}</ClientServicesContext.Provider>
+    ),
     { wrapper },
   );
 };

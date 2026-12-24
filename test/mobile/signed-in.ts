@@ -1,9 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { testServerUrl } from '../../src/client/test-transport';
+import { record } from './helpers';
 import { secureStore } from './secure-store.setup';
-
-/** A stored record, in the format the app writes (adr-014 decision 17). */
-const record = (value: unknown) => JSON.stringify({ version: 1, value });
 
 /** A phone that remembered the test server in setup and has not signed in. */
 export const remembered = () =>

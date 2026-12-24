@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { typingPause } from '../../src/app/setup/address-check';
 import {
@@ -11,7 +10,7 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { press } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -33,12 +32,7 @@ const services = appClientLayer((request) => {
   return answer === undefined ? transportFailure(request) : answer(request);
 });
 
-const withStub = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
-);
-
-const open = (initialUrl = '/') => renderApp({ initialUrl, wrapper: withStub });
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
+const open = (initialUrl = '/') => renderApp({ initialUrl, client: services });
 const type = async (label: string, text: string) =>
   userEvent.type(await screen.findByLabelText(label), text);
 const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis));

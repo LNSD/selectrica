@@ -4,6 +4,7 @@ import { afterEach, expect, test } from 'vitest';
 import { notSentYet } from '../../src/app/request-state/messages';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
+import { press } from './helpers';
 import { signedIn } from './signed-in';
 
 const workspaces = '/api/workspaces';
@@ -25,7 +26,6 @@ const refusal = () => json(429, {}, { 'retry-after': '900' });
 const statedTime = DateTime.makeUnsafe(now.getTime() + 900_000);
 const notSent = () => screen.queryByText(notSentYet(statedTime));
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
-const press = async (name: string) => userEvent.press(await screen.findByRole('button', { name }));
 
 /** The workspace screen of an account whose first list was refused. */
 const refusedWorkspaces = async () => {

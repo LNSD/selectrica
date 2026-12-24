@@ -1,10 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
-import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import { type Answer, appClientLayer, transportFailure } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
 import { renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 
@@ -38,9 +36,6 @@ export const controlledPhone = (now: Date) => {
       ? Effect.die(new Error(`The test gave no answer for ${pathname}`))
       : answer(request);
   });
-  const wrapper = ({ children }: { readonly children: ReactNode }) => (
-    <ClientServicesContext.Provider value={services}>{children}</ClientServicesContext.Provider>
-  );
 
   const pass = (duration: Duration.Input) =>
     act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
@@ -50,7 +45,7 @@ export const controlledPhone = (now: Date) => {
       vi.useFakeTimers();
       vi.setSystemTime(now);
     }
-    await renderApp({ initialUrl, wrapper });
+    await renderApp({ initialUrl, client: services });
   };
 
   /**

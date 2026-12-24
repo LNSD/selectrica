@@ -1,6 +1,5 @@
-import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
+import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { DateTime, Duration, Effect, Layer } from 'effect';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { notSentYet, timeOfDay, tooOldText } from '../../src/app/request-state/messages';
 import { FeatureOffCodes } from '../../src/client/failure';
@@ -11,7 +10,7 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import { ClientServicesContext } from '../../src/runtime/provider';
+import { pullToRefresh } from './helpers';
 import { navigation, renderApp } from './render-app';
 
 // The stub transport every request of the app reaches; each test sets its own answer. Only the transport is
@@ -25,10 +24,6 @@ const stubClient = Layer.merge(
   }),
   // A feature-off list holding a test-only code, in place of the app's empty one (adr-004 decision 27).
   Layer.succeed(FeatureOffCodes, new Set(['test_feature_off'])),
-);
-
-const withStubClient = ({ children }: { readonly children: ReactNode }) => (
-  <ClientServicesContext.Provider value={stubClient}>{children}</ClientServicesContext.Provider>
 );
 
 const configUrl = 'https://multica.test/api/config';
@@ -54,15 +49,13 @@ const inTurn = (...answers: ReadonlyArray<Answer>): Answer => {
   };
 };
 
-const openServerCheck = () => renderApp({ initialUrl: '/dev/server', wrapper: withStubClient });
+const openServerCheck = () => renderApp({ initialUrl: '/dev/server', client: stubClient });
 
 // Runs the client's repeats and delays to their end: the whole wait limit passes on the fake clock.
 const settle = () =>
   act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(parameters.waitLimit)));
 
-// The platform's pull-to-refresh: the event reaches the RefreshControl around the screen's content.
-const pullToRefresh = (inside: string) =>
-  act(async () => fireEvent(screen.getByText(inside), 'refresh'));
+const pullFrom = (inside: string) => pullToRefresh(screen.getByText(inside));
 
 // No failure text shows a status code or the server's wording (FR-013).
 const expectNoServerWording = () => {
@@ -276,7 +269,7 @@ describe('a refresh over content', () => {
     await screen.findByText('Version: 0.9.1');
 
     //* When
-    await pullToRefresh('Version: 0.9.1');
+    await pullFrom('Version: 0.9.1');
 
     //* Then
     expect(
@@ -296,7 +289,7 @@ describe('a refresh over content', () => {
     await screen.findByText('Version: 0.9.1');
 
     //* When
-    await pullToRefresh('Version: 0.9.1');
+    await pullFrom('Version: 0.9.1');
 
     //* Then
     expect(await screen.findByText('Refreshing…')).toBeOnTheScreen();
@@ -313,7 +306,7 @@ describe('a refresh over content', () => {
     await screen.findByText('Version: 0.9.1');
 
     //* When
-    await pullToRefresh('Version: 0.9.1');
+    await pullFrom('Version: 0.9.1');
 
     //* Then
     expect(await screen.findByText('Version: 0.9.2')).toBeOnTheScreen();
@@ -349,7 +342,7 @@ describe('a refusal for too many requests with a stated wait', () => {
 
     //* When
     await userEvent.press(tryAgain);
-    await pullToRefresh('The server refused: too many requests.');
+    await pullFrom('The server refused: too many requests.');
 
     //* Then
     expect(await screen.findByText(notSentYet(at))).toBeOnTheScreen();
@@ -401,18 +394,18 @@ describe('a refusal for too many requests with a stated wait', () => {
     );
     await openServerCheck();
     await screen.findByText('Version: 0.9.1');
-    await pullToRefresh('Version: 0.9.1');
+    await pullFrom('Version: 0.9.1');
     const at = retryAt();
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
 
     //* When
-    await pullToRefresh('Version: 0.9.1');
+    await pullFrom('Version: 0.9.1');
     await userEvent.press(tryAgain);
     const heldNotice = screen.queryByText(notSentYet(at));
     const contentWhileHeld = screen.queryByText('Version: 0.9.1');
     await act(() => vi.advanceTimersByTimeAsync(61_000));
     const askedWhenTimePassed = stub.asked.length;
-    await pullToRefresh('Version: 0.9.1');
+    await pullFrom('Version: 0.9.1');
 
     //* Then
     expect(heldNotice).not.toBeNull();
@@ -454,7 +447,7 @@ describe('leaving the screen while its read runs', () => {
           stopped = true;
         });
       });
-    await renderApp({ initialUrl: '/', wrapper: withStubClient });
+    await renderApp({ initialUrl: '/', client: stubClient });
     await act(() => navigation.navigate('ServerCheck'));
     await screen.findByText('Loading…');
 
