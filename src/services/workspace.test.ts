@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
   Context,
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -10,6 +11,7 @@ import {
   Schema,
   type Scope,
   Stream,
+  SubscriptionRef,
 } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
@@ -23,7 +25,7 @@ import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { loadPolicy } from './load-policy';
 import { layer as logosLayer } from './logos';
-import { Session, layer as sessionLayer } from './session';
+import { Session, type SessionView, layer as sessionLayer } from './session';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice, type WorkspaceView } from './workspace';
 
@@ -598,6 +600,144 @@ describe('the workspace choice', () => {
         expect(yield* until(app.choice, () => true)).toMatchObject({
           snapshot: Option.some({ copy: { workspaces: [{ id: 'a' }, { id: 'b' }] } }),
         });
+      }),
+    ),
+  );
+});
+
+describe('the workspace list, refused for too many requests', () => {
+  const wait = Duration.minutes(10);
+  const isRefused = (view: WorkspaceView) =>
+    view.status === 'ready' &&
+    Option.exists(view.failure, ({ kind }) => kind === 'too-many-requests');
+
+  /** The app whose first list was refused at time zero; every later one is answered. */
+  const refused = (
+    headers: Record<string, string> = { 'retry-after': '600' },
+    session: typeof sessionLayer = sessionLayer,
+  ) =>
+    Effect.gen(function* () {
+      const signals = yield* fakeSignals;
+      let calls = 0;
+      const app = yield* start(
+        () => {
+          calls += 1;
+          return calls === 1 ? json(429, {}, headers) : json(200, [workspace('a')]);
+        },
+        signals.layer,
+        session,
+      );
+      yield* signInHere(app.services, 'mul_alice', 'token', alice);
+      yield* until(app.choice, isRefused);
+      yield* settle;
+      return { ...app, signals, calls: () => calls };
+    });
+
+  const moments = [
+    { when: 'just before', at: Duration.subtract(wait, Duration.millis(1)), sent: 0 },
+    { when: 'exactly at', at: wait, sent: 1 },
+    { when: 'just after', at: Duration.sum(wait, Duration.millis(1)), sent: 1 },
+  ];
+
+  it.effect.each(moments)('sends $sent requests for a try again $when the stated time', (moment) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* refused();
+        yield* TestClock.adjust(moment.at);
+
+        //* When
+        const held = yield* app.choice.refresh;
+
+        //* Then
+        expect(app.calls()).toBe(1 + moment.sent);
+        expect(Option.map(held, DateTime.toEpochMillis)).toEqual(
+          moment.sent === 0 ? Option.some(Duration.toMillis(wait)) : Option.none(),
+        );
+      }),
+    ),
+  );
+
+  it.effect.each(moments)('sends $sent requests for a return $when the stated time', (moment) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* refused();
+        yield* app.signals.app('background');
+        yield* settle;
+        yield* TestClock.adjust(moment.at);
+
+        //* When
+        yield* app.signals.app('active');
+        yield* settle;
+
+        //* Then
+        expect(app.calls()).toBe(1 + moment.sent);
+      }),
+    ),
+  );
+
+  it.effect('holds nothing when the server stated no time', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* refused({});
+
+        //* When
+        yield* app.choice.refresh;
+
+        //* Then
+        expect(app.calls()).toBe(2);
+      }),
+    ),
+  );
+
+  it.effect('says why nothing loads when the account shows again before the stated time', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const hidden = yield* SubscriptionRef.make(false);
+        // The session, which shows no account while `hidden`, as during a sign-out that then fails.
+        const hiding = Layer.effect(
+          Session,
+          Effect.map(Session, (session) => ({
+            ...session,
+            view: Stream.zipLatestWith(
+              session.view,
+              SubscriptionRef.changes(hidden),
+              (view, hides): SessionView => (hides ? { status: 'none' } : view),
+            ),
+          })),
+        ).pipe(Layer.provideMerge(sessionLayer));
+        const app = yield* refused(undefined, hiding);
+        yield* SubscriptionRef.set(hidden, true);
+        yield* until(app.choice, (view) => view.status === 'none');
+
+        //* When
+        yield* SubscriptionRef.set(hidden, false);
+        const shown = yield* until(app.choice, (view) => view.status === 'ready');
+        yield* settle;
+
+        //* Then
+        expect(isRefused(shown)).toBe(true);
+        expect(shown).toMatchObject({ refreshing: false });
+        expect(app.calls()).toBe(1);
+      }),
+    ),
+  );
+
+  it.effect('does not hold another account', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const app = yield* refused();
+
+        //* When
+        yield* signInHere(app.services, 'mul_bob', 'token', bob);
+        yield* until(app.choice, (view) => view.status === 'ready' && Option.isSome(view.snapshot));
+
+        //* Then
+        expect(app.calls()).toBe(2);
       }),
     ),
   );

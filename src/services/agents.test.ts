@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
   Context,
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -992,4 +993,220 @@ describe('the agent list', () => {
         }),
       ),
   );
+
+  describe('refused for too many requests', () => {
+    const wait = Duration.minutes(10);
+    const refusal = () => json(429, {}, { 'retry-after': String(Duration.toMillis(wait) / 1_000) });
+    const isRefused = (view: AgentsView) =>
+      view.status === 'ready' &&
+      Option.exists(view.failure, ({ kind }) => kind === 'too-many-requests');
+
+    /** The app whose first list of agents was refused at time zero; every later one is answered. */
+    const refused = (first: () => ReturnType<Answer> = refusal) =>
+      Effect.gen(function* () {
+        const signals = yield* fakeSignals;
+        const asked: Array<string> = [];
+        const app = yield* start(
+          server([workspace('a'), workspace('b')], (id) => {
+            asked.push(id);
+            return asked.length === 1 ? first() : json(200, [agent(`${id}-1`)]);
+          }),
+          signals.layer,
+        );
+        yield* until(app.agents, isRefused);
+        yield* settle;
+        return { ...app, signals, asked };
+      });
+    type Refused = Effect.Success<ReturnType<typeof refused>>;
+
+    const triggers: Record<
+      string,
+      (app: Refused, at: Duration.Duration) => Effect.Effect<unknown>
+    > = {
+      'a try again': (app, at) => Effect.andThen(TestClock.adjust(at), app.agents.refresh),
+      'a return after the away limit': (app, at) =>
+        Effect.gen(function* () {
+          yield* app.signals.app('background');
+          yield* settle;
+          yield* TestClock.adjust(at);
+          yield* app.signals.app('active');
+        }),
+    };
+
+    it.effect.each(
+      Object.keys(triggers).flatMap((trigger) => [
+        { trigger, when: 'just before', at: Duration.subtract(wait, Duration.millis(1)), sent: 0 },
+        { trigger, when: 'exactly at', at: wait, sent: 1 },
+        { trigger, when: 'just after', at: Duration.sum(wait, Duration.millis(1)), sent: 1 },
+      ]),
+    )('sends $sent requests for $trigger $when the stated time', ({ trigger, at, sent }) =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* refused();
+
+          //* When
+          yield* triggers[trigger]?.(app, at) ?? Effect.die(trigger);
+          yield* settle;
+
+          //* Then
+          expect(app.asked).toHaveLength(1 + sent);
+        }),
+      ),
+    );
+
+    it.effect('tells a try again held back until when', () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* refused();
+
+          //* When
+          const held = yield* app.agents.refresh;
+
+          //* Then
+          expect(Option.map(held, DateTime.toEpochMillis)).toEqual(
+            Option.some(Duration.toMillis(wait)),
+          );
+        }),
+      ),
+    );
+
+    it.effect('holds nothing when the server stated no time', () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* refused(() => json(429, {}));
+
+          //* When
+          yield* app.agents.refresh;
+
+          //* Then
+          expect(app.asked).toHaveLength(2);
+        }),
+      ),
+    );
+
+    it.effect('holds only its own workspace, and still after a visit to another', () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* refused();
+          const visit = (id: string) =>
+            Effect.gen(function* () {
+              yield* app.choice.choose(WorkspaceId.make(id));
+              yield* settle;
+              yield* TestClock.adjust(loadPolicy.settleDelay);
+              yield* settle;
+            });
+          yield* visit('b');
+
+          //* When
+          yield* visit('a');
+
+          //* Then
+          expect(app.asked).toEqual(['a', 'b']);
+          const back = yield* until(app.agents, () => true);
+          expect(isRefused(back)).toBe(true);
+          expect(back).toMatchObject({ workspace: 'a', refreshing: false });
+        }),
+      ),
+    );
+
+    it.effect('waits for the stated time, then sends one request, when live updates resume', () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const minute = Duration.minutes(1);
+          let sent = 0;
+          const app = yield* live(() => {
+            sent += 1;
+            return sent === 2
+              ? json(429, {}, { 'retry-after': '60' })
+              : json(200, [agent(`list-${sent}`)]);
+          });
+          yield* app.agents.refresh;
+          app.sockets.last().drop();
+          yield* settle;
+          yield* app.advance(Duration.seconds(2));
+          yield* app.accept;
+          const before = Duration.subtract(minute, Duration.millis(2_001));
+
+          //* When
+          yield* app.advance(before);
+          const early = yield* app.asked;
+          yield* app.advance(Duration.millis(1));
+
+          //* Then
+          expect(early).toHaveLength(2);
+          expect(yield* app.asked).toHaveLength(3);
+        }),
+      ),
+    );
+
+    /** Both lists refused, then the credential refused by the first request for another workspace's agents. */
+    const signedOutWhileHeld = Effect.gen(function* () {
+      const asked: Array<string> = [];
+      let answers: 'refusing' | 'signed out' | 'answering' = 'refusing';
+      const app = yield* start((request) => {
+        const { pathname } = new URL(request.url);
+        asked.push(pathname);
+        if (answers === 'signed out') return json(401, {});
+        if (pathname === '/api/agents')
+          return answers === 'refusing' ? refusal() : json(200, [agent('a-1')]);
+        return answers === 'refusing' && asked.length > 1
+          ? refusal()
+          : json(200, [workspace('a'), workspace('b')]);
+      });
+      yield* until(app.agents, isRefused);
+      yield* settle;
+      yield* app.choice.refresh;
+      answers = 'signed out';
+      yield* app.choice.choose(WorkspaceId.make('b'));
+      yield* settle;
+      yield* TestClock.adjust(loadPolicy.settleDelay);
+      yield* until(app.agents, (view) => view.status === 'ready' && !view.owner.signedIn);
+      yield* app.choice.choose(WorkspaceId.make('a'));
+      yield* settle;
+      answers = 'answering';
+      return { ...app, asked };
+    });
+
+    it.effect('does not hold either list once the same account signs in again', () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* signedOutWhileHeld;
+          const before = app.asked.length;
+
+          //* When
+          yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
+          yield* settle;
+
+          //* Then
+          expect(app.asked.slice(before).sort()).toEqual(['/api/agents', '/api/workspaces']);
+          expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['a-1']));
+        }),
+      ),
+    );
+
+    it.effect('signed out, tells a try again of the workspaces to sign in, not to wait', () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const app = yield* signedOutWhileHeld;
+
+          //* When
+          const held = yield* app.choice.refresh;
+
+          //* Then
+          expect(held).toEqual(Option.none());
+          const shown = Option.getOrThrow(yield* Stream.runHead(app.choice.view));
+          expect(shown.status === 'ready' && Option.map(shown.failure, ({ kind }) => kind)).toEqual(
+            Option.some('signed-out'),
+          );
+        }),
+      ),
+    );
+  });
 });

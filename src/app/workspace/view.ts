@@ -46,10 +46,16 @@ export const keptWorkspaces = appRuntime.atom(
   ),
 );
 
-/** Loads the workspace list again. */
-export const refreshWorkspaces = appRuntime.fn(() =>
-  Effect.flatMap(choice, (service) => service.refresh),
-);
+const refresh = () => Effect.flatMap(choice, (service) => service.refresh);
+
+/** Loads the workspace list again because the app asks, as when the picker opens. */
+export const refreshWorkspaces = appRuntime.fn(refresh);
+
+/**
+ * Loads the workspace list again because the person asks. Its result is the time that held the tap back, if any. Apart
+ * from `refreshWorkspaces`, so a load the app asked for never says that a tap was not sent.
+ */
+export const tryWorkspacesAgain = appRuntime.fn(refresh);
 
 /** Chooses a workspace and remembers it on this phone. */
 export const chooseWorkspace = appRuntime.fn((id: WorkspaceId) =>

@@ -1,6 +1,6 @@
 import { DateTime, Option } from 'effect';
 import { describe, expect, it } from 'vitest';
-import type { Failure } from '../../client/failure';
+import type { Failure } from './failure';
 import { heldAt } from './retry';
 
 const deadline = DateTime.makeUnsafe('2026-01-01T09:00:00.000Z');

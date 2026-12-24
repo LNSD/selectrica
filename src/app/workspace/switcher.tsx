@@ -12,10 +12,17 @@ import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import { sharedNames } from '../../services/workspace';
+import { HeldNotice, heldTap } from '../request-state/request-view';
 import { openPrompt } from '../session';
 import { closeLabel, fullName, swipeTip, switchText, switchToText } from './messages';
 import { DatedRow, LostNotice, StaleListNotice, WorkspaceRows } from './parts';
-import { chooseWorkspace, keptWorkspaces, refreshWorkspaces, workspaceView } from './view';
+import {
+  chooseWorkspace,
+  keptWorkspaces,
+  refreshWorkspaces,
+  tryWorkspacesAgain,
+  workspaceView,
+} from './view';
 
 /** Closes the switcher onto the screen under it, or onto the workspace when a cold link opened it over nothing. */
 const useClose = () => {
@@ -54,6 +61,8 @@ export default function SwitchWorkspace() {
   const result = useAtomValue(workspaceView);
   const keptResult = useAtomValue(keptWorkspaces);
   const refresh = useAtomSet(refreshWorkspaces);
+  const tryAgain = useAtomSet(tryWorkspacesAgain);
+  const lastTry = useAtomValue(tryWorkspacesAgain);
   const choose = useAtomSet(chooseWorkspace);
   const prompt = useAtomSet(openPrompt);
   const switched = useRef(false);
@@ -87,7 +96,7 @@ export default function SwitchWorkspace() {
   if (view === undefined || snapshot === undefined || copy === undefined) return null;
   const onPull = () => {
     setPulled(true);
-    refresh();
+    tryAgain();
   };
   const shownNow = Option.getOrUndefined(Option.map(snapshot.chosen, ({ id }) => id));
   const switchable = target !== undefined && target.id !== shownNow;
@@ -119,18 +128,19 @@ export default function SwitchWorkspace() {
             onNone: () => null,
             onSome: (name) => <LostNotice name={name} />,
           })}
-          <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={() => refresh()} />
+          <DatedRow copy={copy} refreshing={view.refreshing} onRefresh={() => tryAgain()} />
           {Option.match(view.failure, {
             onNone: () => null,
             onSome: (failure) => (
               <StaleListNotice
                 failure={failure}
                 copy={copy}
-                onTryAgain={() => refresh()}
+                onTryAgain={() => tryAgain()}
                 onSignInAgain={() => prompt()}
               />
             ),
           })}
+          <HeldNotice until={heldTap(lastTry, view.failure)} />
         </View>
         <WorkspaceRows
           workspaces={copy.workspaces}

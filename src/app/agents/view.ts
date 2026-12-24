@@ -13,11 +13,14 @@ const list = Effect.gen(function* () {
 /** The agents of the chosen workspace, as the screen reads them. */
 export const agentsView = appRuntime.atom(Stream.unwrap(Effect.map(list, ({ view }) => view)));
 
-/** Loads the chosen workspace's agents again, and dials at once when live updates are waiting to reconnect. */
+/**
+ * Loads the chosen workspace's agents again because the person asks, and dials at once when live updates are waiting to
+ * reconnect. Its result is the time that held the tap back, if any.
+ */
 export const refreshAgents = appRuntime.fn(() =>
   Effect.gen(function* () {
     yield* (yield* LiveConnection).reconnectNow;
-    yield* (yield* list).refresh;
+    return yield* (yield* list).refresh;
   }),
 );
 

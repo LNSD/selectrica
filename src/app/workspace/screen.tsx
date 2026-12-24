@@ -16,7 +16,7 @@ import { agentsView, refreshAgents } from '../agents/view';
 import { Replace } from '../replace';
 
 import { signInAgainLabel } from '../request-state/messages';
-import { FailureNotice, NotLoaded } from '../request-state/request-view';
+import { FailureNotice, HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { openPrompt, sessionView } from '../session';
 import {
   signedOutNotice,
@@ -34,7 +34,7 @@ import {
   unreadableWorkspaces,
 } from './messages';
 import { DatedRow, LostNotice } from './parts';
-import { chooseWorkspace, refreshWorkspaces, workspaceView } from './view';
+import { chooseWorkspace, tryWorkspacesAgain, workspaceView } from './view';
 
 /**
  * Where a signed-in start opens (prd-007, "Choose a workspace and read its agents"): the chosen workspace named above
@@ -46,7 +46,8 @@ export default function Workspace() {
   const navigation = useNavigation();
   const session = useAtomValue(sessionView);
   const result = useAtomValue(workspaceView);
-  const refresh = useAtomSet(refreshWorkspaces);
+  const refresh = useAtomSet(tryWorkspacesAgain);
+  const lastTry = useAtomValue(tryWorkspacesAgain);
   const agents = useAtomValue(agentsView);
   const reloadAgents = useAtomSet(refreshAgents);
   const choose = useAtomSet(chooseWorkspace);
@@ -160,10 +161,14 @@ export default function Workspace() {
       </ScrollView>
     );
 
+  const held = <HeldNotice until={heldTap(lastTry, view.failure)} />;
   const failure = Option.match(view.failure, {
     onNone: () => null,
     onSome: (failure) => (
-      <FailureNotice failure={failure} onTryAgain={onRefresh} onSignInAgain={() => prompt()} />
+      <>
+        <FailureNotice failure={failure} onTryAgain={onRefresh} onSignInAgain={() => prompt()} />
+        {held}
+      </>
     ),
   });
   // No workspace to show: none kept yet, none on the server, or none this app could read.
@@ -179,6 +184,7 @@ export default function Workspace() {
           onTryAgain={onRefresh}
           onSignInAgain={() => prompt()}
         />
+        {held}
         {accountRow}
       </>
     ),

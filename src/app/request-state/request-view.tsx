@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 
 import { StyleSheet, View } from 'react-native';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
+import { heldAt } from '../../client/retry';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
@@ -20,7 +21,6 @@ import {
   signInAgainLabel,
   tryAgainLabel,
 } from './messages';
-import { heldAt } from './retry';
 
 // The shared request states of adr-004 decision 26: loading, empty, failure with its next step, and refreshing,
 // rendered from the client's values, drawn with the design system's content states (adr-016 decision 14).
@@ -60,6 +60,36 @@ export const useRefreshGate = (
     },
   };
 };
+
+/** Says that the last tap sent nothing, and the server's stated time; nothing when no tap was held. */
+export const HeldNotice = ({ until }: { readonly until: Option.Option<DateTime.Utc> }) =>
+  Option.match(until, {
+    onNone: () => null,
+    onSome: (at) => (
+      <View role="alert">
+        <Message kind="warning" body={notSentYet(at)} />
+      </View>
+    ),
+  });
+
+/**
+ * The time to show after a try again that a service held back, from that try again's `result`. None while it runs, and
+ * none once `failure` is no longer the refusal that stated the time, such as after a later load succeeded.
+ */
+export const heldTap = (
+  result: AsyncResult.AsyncResult<Option.Option<DateTime.Utc>, unknown>,
+  failure: Option.Option<Failure>,
+): Option.Option<DateTime.Utc> =>
+  AsyncResult.isSuccess(result) && !result.waiting
+    ? Option.filter(result.value, (until) =>
+        Option.exists(
+          failure,
+          (shown) =>
+            shown.kind === 'too-many-requests' &&
+            Option.exists(shown.retryAt, (at) => DateTime.Equivalence(at, until)),
+        ),
+      )
+    : Option.none();
 
 /** A next step's control: a full-width secondary button, busy while `busyText` says what it is doing. */
 export const Action = ({
@@ -192,14 +222,7 @@ export const RequestView = <A,>({
           onSignInAgain={onSignInAgain}
         />
       )}
-      {Option.match(gate.heldUntil, {
-        onNone: () => null,
-        onSome: (at) => (
-          <View role="alert">
-            <Message kind="warning" body={notSentYet(at)} />
-          </View>
-        ),
-      })}
+      <HeldNotice until={gate.heldUntil} />
       {Option.match(content, {
         onNone: () => null,
         onSome: (value) =>
