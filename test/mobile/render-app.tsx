@@ -5,8 +5,9 @@ import { vi } from 'vitest';
 import { linking, NavigationRoot, rootStack } from '../../src/app/navigator';
 
 interface RenderAppOptions {
-  /** The path the app opens at, as a `selectrica://` link would give it: `/dev/server`. Home when absent. */
-  readonly initialUrl?: string;
+  /** The path the app opens at, as a `selectrica://` link would give it: `/dev/server`. Home when absent. A
+   * promise holds the navigation back until it resolves, as Android does while it reads the link. */
+  readonly initialUrl?: string | Promise<string>;
   /** Extra screens used only by tests, keyed by their path: `fixtures/inbox`. */
   readonly routes?: Readonly<Record<string, ComponentType>>;
   /** Wraps the app, above its providers, as the app's own entry has nothing there. */
@@ -18,8 +19,10 @@ export const navigation = createNavigationContainerRef<ReactNavigation.RootParam
 
 let linkListener: ((url: string) => void) | undefined;
 
+const appLink = (path: string) => `selectrica://${path.replace(/^\//, '')}`;
+
 /** Delivers a `selectrica://` link to the app already running, as Android does when one opens it. */
-export const openUrl = (path: string) => linkListener?.(`selectrica://${path.replace(/^\//, '')}`);
+export const openUrl = (path: string) => linkListener?.(appLink(path));
 
 /**
  * Renders the app's root stack, plus any test-only `routes`. Its screens are imported through Vite, so `vi.mock`
@@ -41,7 +44,8 @@ export const renderApp = ({ initialUrl = '/', routes = {}, wrapper }: RenderAppO
       navigationRef={navigation}
       linking={{
         ...linking,
-        getInitialURL: () => `selectrica://${initialUrl.replace(/^\//, '')}`,
+        getInitialURL: () =>
+          typeof initialUrl === 'string' ? appLink(initialUrl) : initialUrl.then(appLink),
         subscribe: (listener) => {
           linkListener = listener;
           return () => {
