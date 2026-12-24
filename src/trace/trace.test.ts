@@ -36,7 +36,7 @@ import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
 import { layer as liveEventsLayer } from '../services/live-events';
 import { layer as logosLayer } from '../services/logos';
-import { layer as sessionLayer } from '../services/session';
+import { Session, layer as sessionLayer } from '../services/session';
 import { signInHere } from '../services/test-sign-in';
 import { layer as choiceLayer } from '../services/workspace';
 import { layer, writeTo } from './trace';
@@ -812,6 +812,52 @@ describe('the removal of stored data', () => {
       }).pipe(Effect.provide(KeyValueStore.layerMemory)),
     );
   }
+});
+
+describe('a sign-out that withdraws a token', () => {
+  it.effect('records its requests without the token, its prefix or a reply body', () =>
+    Effect.gen(function* () {
+      //* Given
+      const prefix = 'mul_withdraw';
+      const secret = `${prefix}_secret_8c4e`;
+      const replyMarker = 'reply_body_marker_1b7f';
+      const answer: Answer = ({ method, url }) => {
+        if (method === 'DELETE') return json(500, { error: replyMarker });
+        if (new URL(url).pathname === '/api/tokens')
+          return json(200, [{ id: 'token-1', token_prefix: prefix, name: replyMarker }]);
+        return json(401, { error: replyMarker });
+      };
+      const signOut = Effect.gen(function* () {
+        const services = yield* Layer.build(
+          sessionLayer.pipe(
+            Layer.provideMerge(Environments.layer),
+            Layer.provideMerge(appClientLayer(answer)),
+          ),
+        );
+        const environments = Context.get(services, Environments.Environments);
+        yield* environments.stage(testServerUrl);
+        yield* environments.commit;
+        yield* signInHere(services, secret, 'token', {
+          id: AccountId.make('account-1'),
+          name: 'Alice',
+          email: 'alice@example.test',
+        });
+        yield* Context.get(services, Session).signOut;
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+      );
+
+      //* When
+      const { parsed, lines } = yield* recorded(signOut);
+
+      //* Then
+      const everything = lines.join('\n');
+      expect(parsed.map(({ name }) => name)).toContain('session.sign-out');
+      expect(everything).toContain('client DELETE /api/tokens/');
+      for (const text of [prefix, replyMarker]) expect(everything).not.toContain(text);
+    }),
+  );
 });
 
 describe('a write to the protected store', () => {
