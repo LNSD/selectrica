@@ -13,6 +13,7 @@ import { useTheme } from './theme';
 export const Button = ({
   kind,
   label,
+  name = label,
   onPress,
   disabled = false,
   busy = false,
@@ -20,6 +21,8 @@ export const Button = ({
 }: {
   readonly kind: 'primary' | 'secondary';
   readonly label: string;
+  /** What a screen reader says for the label, when the two differ, as for a time left. */
+  readonly name?: string;
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly busy?: boolean;
@@ -36,7 +39,7 @@ export const Button = ({
   return (
     <Control
       role="button"
-      name={shown}
+      name={late ? taskText : name}
       onPress={onPress}
       disabled={disabled}
       busy={busy}
@@ -55,7 +58,13 @@ export const Button = ({
     >
       <View style={styles.content}>
         {busy ? <BusyIndicator size={20} color={ink} /> : null}
-        <Text variant={primary ? 'labelLarge' : 'label'} color={ink} style={styles.label}>
+        <Text
+          variant={primary ? 'labelLarge' : 'label'}
+          color={ink}
+          style={styles.label}
+          // TalkBack says a focused control again when a text in it changes, even with a name of its own.
+          importantForAccessibility={name === label ? 'auto' : 'no-hide-descendants'}
+        >
           {shown}
         </Text>
       </View>
@@ -73,5 +82,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space[1],
   },
-  label: { textAlign: 'center', flexShrink: 1 },
+  // Digits of one width, so a label that counts down keeps its place.
+  label: { textAlign: 'center', flexShrink: 1, fontVariant: ['tabular-nums'] },
 });

@@ -19,7 +19,7 @@ import {
   codeLabel,
   codeSentTo,
   emailIntro,
-  resendLabel,
+  sendingText,
   signInLabel,
   tokenIntro,
   useEmailLabel,
@@ -140,11 +140,13 @@ const CodeStep = ({
       />
       <Button
         kind="secondary"
-        label={resendLabel}
+        label={entry.resend.label}
+        name={entry.resend.name}
         onPress={entry.askAgain}
-        disabled={task !== undefined || entry.wait !== undefined}
+        disabled={entry.resend.waiting || (task !== undefined && task !== 'asking')}
+        busy={task === 'asking'}
+        taskText={sendingText}
       />
-      {entry.wait === undefined ? null : <Text color="textSecondary">{entry.wait}</Text>}
       <NavigationRow title={changeEmailLabel} onPress={attempt.leaveCode} />
     </>
   );

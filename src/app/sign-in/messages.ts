@@ -1,7 +1,7 @@
-import { type DateTime, Option } from 'effect';
+import { DateTime, Duration, Option } from 'effect';
 import { type Failure, signInUnreadable } from '../../client/failure';
 import { cloudUrl } from '../../client/server';
-import { type FailureMessage, failureMessage, timeOfDay } from '../request-state/messages';
+import { type FailureMessage, failureMessage } from '../request-state/messages';
 import { selfHostedSteps } from '../setup/messages';
 
 // Every text of sign-in and sign-out, in one place. No text carries a status code, the server's wording or a secret
@@ -41,8 +41,33 @@ export const sentTo = (email: string) => `Sent to ${email}`;
 
 export const codeSentTo = (email: string) => `Enter the code we sent to ${email}.`;
 
-/** When a new code may be asked for, at a time the phone's clock reads. */
-export const resendAt = (at: DateTime.Utc) => `You can ask for a new code at ${timeOfDay(at)}.`;
+/** A wait of `left` ms in words, rounded up to ten seconds so that it never ends before the real one. */
+const inWords = (left: number) => {
+  const total = Math.ceil(left / 10_000) * 10;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return [
+    ...(minutes > 0 ? [`${minutes} minute${minutes === 1 ? '' : 's'}`] : []),
+    ...(seconds > 0 ? [`${seconds} seconds`] : []),
+  ].join(' ');
+};
+
+/**
+ * "Send a new code" as shown and as a screen reader says it, with the time left when it has to wait `left` ms. The
+ * spoken time moves in steps of ten seconds: TalkBack says a focused control again each time its name changes.
+ */
+export const resendAction = (
+  left: number | undefined,
+): { readonly label: string; readonly name: string } => {
+  if (left === undefined) return { label: resendLabel, name: resendLabel };
+  // Rounded up, so it never says 0:00 while it still waits.
+  const total = Math.ceil(left / 1000);
+  const shown = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  return {
+    label: `${resendLabel} in ${shown}`,
+    name: `${resendLabel}, available in ${inWords(left)}`,
+  };
+};
 
 export const enterEmail: FailureMessage = {
   what: 'Enter your email.',
@@ -58,19 +83,11 @@ export const notAToken: FailureMessage = {
 };
 
 /** A failure of asking for a code, in sign-in's terms. */
-export const sendFailure = (
-  failure: Failure,
-  waitUntil: Option.Option<DateTime.Utc>,
-): FailureMessage => {
+export const sendFailure = (failure: Failure): FailureMessage => {
   switch (failure.kind) {
     case 'too-many-requests':
-      return {
-        what: 'A code was sent moments ago.',
-        next: Option.match(waitUntil, {
-          onNone: () => 'Enter that code, or wait a minute and ask for a new one.',
-          onSome: (at) => `Enter that code. ${resendAt(at)}`,
-        }),
-      };
+      // "Send a new code" shows the wait itself.
+      return { what: 'A code was sent moments ago.', next: 'Enter that code.' };
     case 'not-accepted':
       return {
         what: 'The code could not be sent to this email.',
@@ -98,7 +115,7 @@ export const cannotBeReached = {
 export const refusedCode = 'This code is wrong or has expired.';
 
 /** A failure of checking a pasted token, in sign-in's terms (adr-014 decision 4). */
-export const tokenFailure = (failure: Failure): FailureMessage => {
+export const tokenFailure = (failure: Failure, now: DateTime.Utc): FailureMessage => {
   switch (failure.kind) {
     case 'signed-out':
       return {
@@ -111,17 +128,26 @@ export const tokenFailure = (failure: Failure): FailureMessage => {
             what: 'This token does not allow use from the app.',
             next: 'Paste a token with full access to your account.',
           }
-        : signInFailure(failure);
+        : signInFailure(failure, now);
     default:
-      return signInFailure(failure);
+      return signInFailure(failure, now);
   }
 };
 
-/** Failures sign-in shares: a deleted or disabled account is told directly, with no prompt (adr-014 decision 12). */
-export const signInFailure = (failure: Failure): FailureMessage => {
+/**
+ * Failures sign-in shares: a deleted or disabled account is told directly, with no prompt (adr-014 decision 12), and a
+ * wait the server states is told as the time left at `now`, when it refused.
+ */
+export const signInFailure = (failure: Failure, now: DateTime.Utc): FailureMessage => {
   if (failure.kind === 'not-allowed' && failure.reason === 'account-deleted')
     return { what: 'This account has been deleted.', next: 'Sign in with another account.' };
-  return failureMessage(failure);
+  if (failure.kind !== 'too-many-requests') return failureMessage(failure);
+  const { what, next } = failureMessage({ ...failure, retryAt: Option.none() });
+  const left = Option.match(failure.retryAt, {
+    onNone: () => 0,
+    onSome: (at) => Duration.toMillis(DateTime.distance(now, at)),
+  });
+  return { what, next: left > 0 ? `Wait ${inWords(left)}, then try again.` : next };
 };
 
 export const signedOutNotice: FailureMessage = {

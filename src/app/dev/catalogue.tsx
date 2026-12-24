@@ -221,6 +221,7 @@ const Catalogue = () => {
         <Button kind="secondary" label="Use this server" onPress={() => {}} disabled />
         <Link label="Multica documentation" onPress={() => {}} />
         <TextAction label="Change" onPress={() => {}} />
+        <TextAction label="Send again in 0:42" onPress={() => {}} disabled />
         <Segmented
           options={[
             { value: 'code', label: 'Emailed code' },

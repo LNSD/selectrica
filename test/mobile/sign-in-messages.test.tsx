@@ -95,6 +95,35 @@ describe('signing in with a token', () => {
   });
 });
 
+describe('a sign-in the server refuses with a stated wait', () => {
+  const enterCode = async () => {
+    await typeEmail();
+    await press('I already have a code');
+    await userEvent.type(await screen.findByLabelText('Code from the email'), '123456');
+  };
+  const enterToken = async () => userEvent.type(await openToken(), 'mul_pasted0123');
+
+  test.each([
+    { kind: 'code', path: '/auth/verify-code', enter: enterCode },
+    { kind: 'token', path: '/api/me', enter: enterToken },
+  ])('says how long to wait before the $kind is tried again, and no clock time', async (method) => {
+    //* Given
+    phone.answer(
+      method.path,
+      () => new Response('{}', { status: 429, headers: { 'retry-after': '300' } }),
+    );
+    await method.enter();
+
+    //* When
+    await press('Sign in');
+
+    //* Then
+    expect(await screen.findByText('The server refused: too many requests.')).toBeOnTheScreen();
+    expect(screen.getByText('Wait 5 minutes, then try again.')).toBeOnTheScreen();
+    expect(screen.queryByText(/\d:\d\d/)).not.toBeOnTheScreen();
+  });
+});
+
 describe('saving a sign-in again', () => {
   test('says that it is being saved until the phone has kept it', async () => {
     //* Given
