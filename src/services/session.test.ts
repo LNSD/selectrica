@@ -4,6 +4,7 @@ import {
   Context,
   DateTime,
   Deferred,
+  Duration,
   Effect,
   Exit,
   Fiber,
@@ -1279,6 +1280,47 @@ describe('signing out', () => {
       })),
     );
 
+  it.effect('warns when the server forbids the withdrawal and the token still works', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({
+          'GET /api/tokens': () => json(403, { error: 'forbidden' }),
+          'GET /api/me': () => json(200, alice),
+        });
+        const app = yield* signedIn(server.answer, 'token');
+
+        //* When
+        yield* app.session.signOut;
+
+        //* Then
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+      }),
+    ),
+  );
+
+  it.effect('deletes nothing and warns when an entry of the list cannot be read', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({
+          'GET /api/tokens': () =>
+            json(200, [{ id: 'token-0', token_prefix: pasted.slice(0, 12) }, { id: 'token-1' }]),
+          'DELETE /api/tokens/token-0': () => new Response(null, { status: 204 }),
+          'GET /api/me': () => json(200, alice),
+        });
+        const app = yield* signedIn(server.answer, 'token');
+
+        //* When
+        yield* app.session.signOut;
+
+        //* Then
+        expect(server.sent.filter(({ method }) => method === 'DELETE')).toEqual([]);
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+      }),
+    ),
+  );
+
   it.effect('withdraws a pasted token, removes the account data and keeps the server', () =>
     run(
       Effect.gen(function* () {
@@ -1306,6 +1348,42 @@ describe('signing out', () => {
         expect(Option.map(yield* app.environments.active, ({ url }) => url)).toEqual(
           Option.some(testServerUrl),
         );
+      }),
+    ),
+  );
+
+  it.effect('asks the server to withdraw the token before removing its secret', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const secrets = yield* SecretStore;
+        const order: Array<string> = [];
+        const server = serverWith({
+          'GET /api/tokens': tokenList([pasted.slice(0, 12)]),
+          'DELETE /api/tokens/token-0': () => {
+            order.push('withdrawal');
+            return new Response(null, { status: 204 });
+          },
+          'GET /api/me': () => {
+            order.push('check');
+            return refused();
+          },
+        });
+        const recording = Layer.succeed(SecretStore, {
+          ...secrets,
+          remove: (id) =>
+            Effect.andThen(
+              Effect.sync(() => order.push('secret removed')),
+              secrets.remove(id),
+            ),
+        });
+        const app = yield* signedIn(server.answer, 'token').pipe(Effect.provide(recording));
+
+        //* When
+        yield* app.session.signOut;
+
+        //* Then
+        expect(order).toEqual(['withdrawal', 'check', 'secret removed']);
       }),
     ),
   );
@@ -1395,6 +1473,40 @@ describe('signing out', () => {
         yield* Fiber.join(fiber);
 
         //* Then
+        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* currentSecret(app)).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('waits one limit in all when the list and the deletion are slow', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        // Just under the limit of one attempt, so each succeeds.
+        const delay = Duration.subtract(parameters.attemptLimit, Duration.seconds(1));
+        const slow = (reply: () => Response) => () => Effect.delay(Effect.sync(reply), delay);
+        const server = serverWith({
+          'GET /api/tokens': slow(tokenList([pasted.slice(0, 12)])),
+          'DELETE /api/tokens/token-0': slow(() => new Response(null, { status: 204 })),
+          'GET /api/me': () => Effect.never,
+        });
+        const app = yield* signedIn(server.answer, 'token');
+
+        //* When
+        const fiber = yield* Effect.forkChild(app.session.signOut);
+        // Each step lets the request that follows be sent; together they make the wait limit.
+        yield* TestClock.adjust(delay);
+        yield* TestClock.adjust(delay);
+        yield* TestClock.adjust(Duration.subtract(parameters.waitLimit, Duration.times(delay, 2)));
+        yield* Fiber.join(fiber);
+
+        //* Then
+        expect(server.sent.map(({ method }) => method).slice(0, 3)).toEqual([
+          'GET',
+          'DELETE',
+          'GET',
+        ]);
         expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),

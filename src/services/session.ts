@@ -16,18 +16,15 @@ import {
 } from 'effect';
 import type { HttpClient } from 'effect/http';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
-import { type Account, AccountId, readAccountWith, renewSession } from '../client/account';
+import { type Account, AccountId, renewSession } from '../client/account';
 import {
   Credential,
   CredentialUnavailable,
   type IssuedCredential,
   RefusedCredential,
 } from '../client/credential';
-import type { ClientFailure } from '../client/failure';
-import { parameters } from '../client/parameters';
 import { type Server, Server as ServerService, type ServerSession } from '../client/server';
 import { appMoves, DeviceSignals } from '../client/signals';
-import { deleteToken, listTokens } from '../client/tokens';
 import {
   type ActiveSession,
   Environments as EnvironmentsService,
@@ -44,6 +41,7 @@ import {
 } from './environment/record';
 import type { SecretFailure } from './environment/secrets';
 import { clearTypedAddress } from './typed-address';
+import { withdraw } from './withdrawal';
 
 /** The account last signed in on a server, kept until sign-out so its copy can be restored (adr-014 decision 13). */
 const AccountRecord = Schema.Struct({
@@ -221,42 +219,6 @@ interface Loaded {
 }
 
 const sameSecret = Redacted.makeEquivalence(Equivalence.String);
-
-/**
- * Withdraws a pasted token, within one wait limit for the list, the deletion and the check (adr-014 decision 11). It
- * deletes only for one unambiguous prefix match across a complete list, and only an invalid-credential refusal, at
- * any step, confirms the withdrawal. Nothing it sends signals a refused credential, and all of it goes to the
- * server session the token belongs to.
- */
-export const withdraw = (token: IssuedCredential) => {
-  const refusedAsInvalid = (error: ClientFailure) => error.failure.kind === 'signed-out';
-  return Effect.gen(function* () {
-    const listed = yield* Effect.result(listTokens(token));
-    if (listed._tag === 'Failure') {
-      if (refusedAsInvalid(listed.failure)) return 'withdrawn' as const;
-    } else {
-      const value = Redacted.value(token.secret);
-      const matches = listed.success.filter(
-        ({ token_prefix }) => token_prefix !== '' && value.startsWith(token_prefix),
-      );
-      const [only] = matches;
-      if (matches.length === 1 && only !== undefined) {
-        const deleted = yield* Effect.result(deleteToken(token, only.id));
-        if (deleted._tag === 'Failure' && refusedAsInvalid(deleted.failure))
-          return 'withdrawn' as const;
-      }
-    }
-    const checked = yield* Effect.result(readAccountWith(token));
-    return checked._tag === 'Failure' && refusedAsInvalid(checked.failure)
-      ? ('withdrawn' as const)
-      : ('unconfirmed' as const);
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: parameters.waitLimit,
-      orElse: () => Effect.succeed('unconfirmed' as const),
-    }),
-  );
-};
 
 /**
  * The session on the active server, and the credential, refusal signal and prompt the client's requests use
