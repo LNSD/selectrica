@@ -68,11 +68,13 @@ const agentsOf = `Workspace: ${workspace.name}. Switch workspace`;
 
 describe('a screen opened by its link', () => {
   test.each<[string, keyof typeof states, string, string | RegExp]>([
+    ['/setup', 'no server', 'Setup', welcome],
     ['/workspace', 'no server', 'Setup', welcome],
     ['/workspace/switch', 'no server', 'Setup', welcome],
     ['/account', 'no server', 'Setup', welcome],
     ['/sign-in', 'no server', 'Setup', welcome],
     ['/sign-in/code', 'no server', 'Setup', welcome],
+    ['/setup', 'a server and no sign-in', 'Setup', welcome],
     ['/workspace', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
@@ -101,23 +103,45 @@ describe('a screen opened by its link', () => {
     expect(found).not.toHaveLength(0);
   });
 
+  // A defect, marked until it is fixed: the prompt opens and says that a sign-in ended, where there was none to end.
+  test.fails.each<[keyof typeof states, string]>([
+    ['no server', 'Setup'],
+    ['a server and no sign-in', 'SignIn'],
+  ])('/sign-in-again with %s hands over to %s', async (state, route) => {
+    //* Given
+    await states[state]();
+
+    //* When
+    await phone.start('/sign-in-again');
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(routes()).toEqual([route]);
+  });
+
   test.each([
-    ['says that the sign-in cannot be read when the protected store fails', true],
-    ['says nothing of a sign-in it can read', false],
-  ])('the account %s', async (_name, fails) => {
+    ['/account', 'says that the sign-in cannot be read when the protected store fails', 1],
+    ['/account', 'says nothing of a sign-in it can read', 0],
+    // Told of the session, then of the agents, which were never loaded.
+    ['/workspace', 'says that the sign-in cannot be read when the protected store fails', 2],
+    ['/workspace', 'says nothing of a sign-in it can read', 0],
+  ])('%s %s', async (path, _name, times) => {
     //* Given
     await states['signed in']();
-    if (fails)
+    if (times > 0)
       vi.spyOn(secureStore, 'get').mockImplementation(() => {
         throw new Error('The protected store is locked');
       });
 
     //* When
-    await phone.start('/account');
-    await screen.findByText(testAccount.email);
+    await phone.start(path);
+    await phone.pass('10 seconds');
 
     //* Then
-    expect(screen.queryAllByText(unreadableNotice.what)).toHaveLength(fails ? 1 : 0);
+    const shown = path === '/account' ? testAccount.email : agentsOf;
+    const content = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
+    expect(content).not.toHaveLength(0);
+    expect(screen.queryAllByText(unreadableNotice.what)).toHaveLength(times);
   });
 
   test('the workspace offers to sign in again when the sign-in ended with no list saved', async () => {

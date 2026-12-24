@@ -27,6 +27,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   check, a refused sign-in, a restart, the switch, and the server in use chosen again.
 - [Hand-over](hand-over.test.tsx): each signed-in screen and sign-in opened by its link in each state of the session,
   showing its content or that state's home; a sign-out or a refusal under an open screen; and what Back finds after.
+- [Sign-in messages](sign-in-messages.test.tsx): what sign-in says while a code is sent and a sign-in is saved again, and of
+  a refused email, an empty token field and a token of too narrow a scope.
 - [Number pad](number-pad.test.tsx): the first sign-in and the sign-in to another server with the number pad open:
   the page ending above it and scrolling to the line about a refused code or a rejected paste. The test supplies the
   measurements, so the real height of the pad is a device check.

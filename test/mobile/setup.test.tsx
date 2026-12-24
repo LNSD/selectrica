@@ -2,7 +2,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { Duration, Effect } from 'effect';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Linking } from 'react-native';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { typingPause } from '../../src/app/setup/address-check';
 import { setupLimit } from '../../src/client/server-check';
 import {
@@ -844,4 +845,15 @@ test('About is reachable before the first connection', async () => {
       'selectrica is an independent client built on Multica. It is not affiliated with or endorsed by Index Labs.',
     ),
   ).toBeOnTheScreen();
+});
+
+test('About opens Multica on GitHub outside the app', async () => {
+  const opened = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  onTestFinished(() => opened.mockRestore());
+  await openWelcome();
+  await userEvent.press(await screen.findByRole('button', { name: 'About this app' }));
+
+  await userEvent.press(await screen.findByRole('link', { name: 'Multica on GitHub' }));
+
+  expect(opened.mock.calls).toEqual([['https://github.com/multica-ai/multica']]);
 });
