@@ -340,6 +340,38 @@ describe('the active environment', () => {
 });
 
 describe('the sign-in on a server', () => {
+  it.effect('saved by an earlier version of the app is still read, under the same ID', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { a } = yield* withA;
+        const store = yield* KeyValueStore.KeyValueStore;
+        const secrets = yield* SecretStore;
+        // Written out, not saved by the app under test, so a change of the stored format fails here.
+        yield* store.set(
+          `environment/${a.key}/sign-in`,
+          '{"version":1,"value":{"id":"0123456789abcdef0123456789abcdef","kind":"session","account":"account-a"}}',
+        );
+        yield* secrets.set(
+          `${a.key}/0123456789abcdef0123456789abcdef`,
+          Redacted.make('mul_earlier'),
+        );
+
+        //* When
+        const { environments } = yield* start;
+        const read = Option.getOrThrow(yield* environments.signedIn(a.key));
+
+        //* Then
+        expect({ ...read, secret: Redacted.value(read.secret) }).toEqual({
+          id: '0123456789abcdef0123456789abcdef',
+          kind: 'session',
+          account: 'account-a',
+          secret: 'mul_earlier',
+        });
+      }),
+    ),
+  );
+
   it.effect('discards on start a secret no sign-in refers to', () =>
     run(
       Effect.gen(function* () {

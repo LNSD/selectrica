@@ -17,6 +17,10 @@ import { type SecretFailure, type SecretStore, tracedSecrets } from './secrets';
 export const SignInKind = Schema.Literals(['session', 'token']);
 export type SignInKind = typeof SignInKind.Type;
 
+/** The phone's own name for a sign-in, generated on the phone. A session keeps it when it is renewed (adr-014). */
+export const SignInId = Schema.String.pipe(Schema.brand('SignInId'));
+export type SignInId = typeof SignInId.Type;
+
 /** What is known of a sign-in besides its secret: how it was made and the server-issued account it signs in. */
 export interface SignInDetails {
   readonly kind: SignInKind;
@@ -26,7 +30,7 @@ export interface SignInDetails {
 // `kind` and `account` arrived after the first format, which only setup could write and never did; a reference
 // without them is read as a sign-in that cannot be used, so it opens signed-out recovery.
 const SignInReference = Schema.Struct({
-  id: Schema.String,
+  id: SignInId,
   kind: Schema.optionalKey(SignInKind),
   account: Schema.optionalKey(AccountId),
 });
@@ -35,7 +39,7 @@ type SignInReference = typeof SignInReference.Type;
 /** Names a secret by the server that issued it and the sign-in it belongs to (adr-014 decision 1). */
 export interface SecretName {
   readonly environment: EnvironmentKey;
-  readonly signIn: string;
+  readonly signIn: SignInId;
 }
 
 /** The secret of one sign-in on a server, or every secret of that server when which one it uses is not known. */
@@ -52,7 +56,7 @@ interface Credentials {
   ) => Effect.Effect<Read<SignInReference>, StorageFailure>;
   readonly setReference: (
     environment: EnvironmentKey,
-    reference: SignInDetails & { readonly id: string },
+    reference: SignInDetails & { readonly id: SignInId },
   ) => Effect.Effect<void, StorageFailure>;
   readonly removeReference: (environment: EnvironmentKey) => Effect.Effect<void, StorageFailure>;
   /** The secret: none when missing. A protected store that cannot be read fails instead. */
