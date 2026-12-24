@@ -185,12 +185,45 @@ describe('the launch screen', () => {
     expect(shown()).toEqual(["Couldn't show this screen"]);
   });
 
-  test('goes for a link to sign-in with no server chosen, which has nothing to draw', async () => {
+  test.each(['/sign-in', '/workspace/switch'])(
+    'gives way to welcome for a link to %s with no server chosen',
+    async (path) => {
+      //* Given
+      const shown = shownAtHide('Self-hosted');
+
+      //* When
+      await open(path);
+      await settle();
+
+      //* Then
+      expect(shown()).toEqual(['Self-hosted']);
+      expect(hide).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('gives way to the saved list for a link to the picker', async () => {
+    //* Given
+    await keptCopy();
+    const shown = shownAtHide('Kept workspace');
+
     //* When
-    await open('/sign-in');
+    await open('/workspace/switch');
     await settle();
 
     //* Then
+    expect(shown()).toEqual(['Kept workspace']);
+  });
+
+  test('gives way to the line that a first list loads, never waiting for the server', async () => {
+    //* Given
+    await signedIn();
+
+    //* When
+    await open('/workspace/switch');
+    await settle();
+
+    //* Then
+    expect(screen.getByText('Loading your workspaces…')).toBeOnTheScreen();
     expect(hide).toHaveBeenCalledTimes(1);
   });
 

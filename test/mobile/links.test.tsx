@@ -30,7 +30,6 @@ describe('a selectrica:// link', () => {
   test.each([
     ['/', 'Home', 'Selectrica'],
     ['/setup/self-hosted', 'SelfHosted', 'Self-hosted'],
-    ['/sign-in', 'SignIn', 'Sign in'],
     ['/about', 'About', 'About'],
     ['/dev/server', 'ServerCheck', 'Server check'],
     ['/dev/catalogue', 'Catalogue', 'Catalogue'],
@@ -59,14 +58,14 @@ describe('a selectrica:// link', () => {
 
 // A link that arrives while the app is open lands on one screen, never a second home over the one left.
 describe('a selectrica:// link to the app already open', () => {
-  const onSignIn = async () => {
+  const onServerStep = async () => {
     await openAt('/');
     await screen.findByRole('heading', { name: 'Selectrica' });
-    await act(async () => navigation.navigate('SignIn'));
-    await screen.findByRole('heading', { name: 'Sign in' });
+    await act(async () => navigation.navigate('SelfHosted'));
+    await screen.findByRole('heading', { name: 'Self-hosted' });
   };
   test.each(['/nowhere', '/', ''])('to %j returns to the home already open', async (path) => {
-    await onSignIn();
+    await onServerStep();
     const home = navigation.getRootState()?.routes[0]?.key;
     await act(async () => openUrl(path));
     expect(routes()).toEqual(['Home']);
@@ -75,11 +74,11 @@ describe('a selectrica:// link to the app already open', () => {
   });
 
   test('to a screen opens it over the one the person is on', async () => {
-    await onSignIn();
+    await onServerStep();
     await act(async () => openUrl('/about'));
-    expect(routes()).toEqual(['Home', 'SignIn', 'About']);
+    expect(routes()).toEqual(['Home', 'SelfHosted', 'About']);
     await act(async () => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+    expect(navigation.getCurrentRoute()?.name).toBe('SelfHosted');
   });
 });
 
@@ -183,9 +182,9 @@ describe('a link to a development screen in a release build', () => {
     vi.stubGlobal('__DEV__', false);
     await openAt('/');
     await screen.findByRole('heading', { name: 'Selectrica' });
-    await act(async () => navigation.navigate('SignIn'));
+    await act(async () => navigation.navigate('SelfHosted'));
     await act(async () => openUrl(path));
-    expect(routes()).toEqual(['Home', 'SignIn']);
+    expect(routes()).toEqual(['Home', 'SelfHosted']);
   });
 
   test('About offers no catalogue', async () => {

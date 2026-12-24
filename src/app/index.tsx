@@ -1,11 +1,11 @@
 import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useNavigation } from '@react-navigation/native';
-import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useState } from 'react';
 import { cloudUrl } from '../client/server';
 import { appRuntime } from '../runtime/runtime';
 import { type LeftOff, leftOff } from '../services/server-choice';
+import { homeOf } from './home';
 import { NothingYet } from './launch-screen';
 import { Replace } from './replace';
 import { sessionView } from './session';
@@ -13,19 +13,15 @@ import { WelcomeScreen } from './setup/welcome';
 import { pagesOf } from './sign-in/pages';
 
 /**
- * Where a start opens: setup until the first connection (prd-007, "Connect and sign in"); the account's
- * screen once signed in, or after a refusal with its copy kept; sign-in after signing out, keeping the server. A sign-in
- * not finished opens on the page that was left.
+ * Where a start opens: the session's home (prd-007, "Connect and sign in"). With no account and no sign-out running,
+ * that is the page left before a restart, over the ones that lead to it; Welcome when there is none.
  */
 export default function Start() {
   const view = useAtomValue(sessionView);
   if (!AsyncResult.isSuccess(view)) return <NothingYet />;
   const session = view.value;
-  if (session.status === 'signed-in') return <Replace to="Workspace" />;
-  // Sign-in opens while signing out goes on; one the phone stopped is told there, and finished.
-  if (session.status === 'signing-out') return <Replace to="SignIn" />;
-  if (session.status === 'signed-out' && Option.isSome(session.account))
-    return <Replace to="Workspace" />;
+  const home = homeOf(session);
+  if (home === 'Workspace' || session.status === 'signing-out') return <Replace to={home} />;
   return <Resume connected={session.status === 'signed-out' && session.connected} />;
 }
 

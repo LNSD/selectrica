@@ -9,23 +9,13 @@ import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
-import { useSignOut } from '../account/sign-out';
-import { SigningOutOrGone } from '../account/signing-out';
 import { AgentsSection } from '../agents/parts';
 import { agentsView, refreshAgents } from '../agents/view';
 import { NothingYet } from '../launch-screen';
-import { Replace } from '../replace';
-
-import { signInAgainLabel } from '../request-state/messages';
 import { FailureNotice, HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { openPrompt, sessionView } from '../session';
-import {
-  signedOutNotice,
-  signingOutText,
-  signOutLabel,
-  signOutNotStarted,
-  unreadableNotice,
-} from '../sign-in/messages';
+import { openPrompt } from '../session';
+import { signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
+import { SignedIn, type SignedInShown } from '../signed-in';
 import { WorkspaceBar } from './bar';
 import {
   accountLabel,
@@ -44,8 +34,11 @@ import { chooseWorkspace, tryWorkspacesAgain, workspaceView } from './view';
  * refreshes in the background. The workspace list's own date, refresh and failure are the picker's.
  */
 export default function Workspace() {
+  return <SignedIn>{(shown) => <ChosenWorkspace {...shown} />}</SignedIn>;
+}
+
+const ChosenWorkspace = ({ session, notice, signOut }: SignedInShown) => {
   const navigation = useNavigation();
-  const session = useAtomValue(sessionView);
   const result = useAtomValue(workspaceView);
   const refresh = useAtomSet(tryWorkspacesAgain);
   const lastTry = useAtomValue(tryWorkspacesAgain);
@@ -53,7 +46,7 @@ export default function Workspace() {
   const reloadAgents = useAtomSet(refreshAgents);
   const choose = useAtomSet(chooseWorkspace);
   const prompt = useAtomSet(openPrompt);
-  const { signingOut, notStarted, onSignOut } = useSignOut();
+  const { signingOut, notStarted, onSignOut } = signOut;
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -83,13 +76,6 @@ export default function Workspace() {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [shownId]);
 
-  if (!AsyncResult.isSuccess(session)) return <NothingYet />;
-  const signedIn = session.value;
-  if (signedIn.status === 'none') return <Replace to="Setup" />;
-  if (signedIn.status === 'signing-out') return <SigningOutOrGone signingOut={signingOut} />;
-  const account =
-    signedIn.status === 'signed-in' ? Option.some(signedIn.account) : signedIn.account;
-  if (Option.isNone(account)) return <SigningOutOrGone signingOut={signingOut} />;
   if (view === undefined || view.status === 'none') return <NothingYet />;
 
   const onRefresh = () => refresh();
@@ -103,17 +89,6 @@ export default function Workspace() {
     setPulled(true);
     onRefreshAll();
   };
-  const sessionNotice =
-    signedIn.status === 'signed-out' ? (
-      <Message
-        kind="warning"
-        title={signedOutNotice.what}
-        body={signedOutNotice.next}
-        actions={<Button kind="secondary" label={signInAgainLabel} onPress={() => prompt()} />}
-      />
-    ) : signedIn.unreadable ? (
-      <Message kind="warning" title={unreadableNotice.what} body={unreadableNotice.next} />
-    ) : null;
   const lost = Option.match(view.lost, {
     onNone: () => null,
     onSome: (name) => <LostNotice name={name} />,
@@ -123,9 +98,9 @@ export default function Workspace() {
   );
 
   const notices =
-    sessionNotice === null && lost === null ? null : (
+    notice === null && lost === null ? null : (
       <View key="notices" style={styles.notices}>
-        {sessionNotice}
+        {notice}
         {lost}
       </View>
     );
@@ -152,7 +127,7 @@ export default function Workspace() {
           {/* The agents' date and control are the screen's only ones; the list's own are on the picker. */}
           <AgentsSection
             workspace={chosen.id}
-            signedIn={signedIn.status === 'signed-in'}
+            signedIn={session.status === 'signed-in'}
             onRefresh={onRefreshAll}
             onSignInAgain={() => prompt()}
           />
@@ -195,7 +170,7 @@ export default function Workspace() {
         return (
           <>
             <Text variant="heading">{noWorkspace.title}</Text>
-            <Text>{noWorkspace.body(signedIn.url)}</Text>
+            <Text>{noWorkspace.body(session.url)}</Text>
             {dated}
             {failure}
             {notStarted ? (
@@ -237,12 +212,12 @@ export default function Workspace() {
 
   return (
     <ScrollView contentContainerStyle={styles.content} refreshControl={refreshControl}>
-      {sessionNotice}
+      {notice}
       {lost}
       {content}
     </ScrollView>
   );
-}
+};
 
 const styles = StyleSheet.create({
   content: { padding: space[4], gap: space[4] },

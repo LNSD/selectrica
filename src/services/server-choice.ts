@@ -21,7 +21,10 @@ export type ServerChoice =
 const orLog = <R>(what: string, cleanup: Effect.Effect<void, StorageFailure, R>) =>
   cleanup.pipe(Effect.catch((failure) => Effect.logWarning(what, Cause.fail(failure))));
 
-/** With no server active there is nothing to lose: the first one is active from its choice (adr-014 decision 6). */
+/**
+ * With no server active there is nothing to lose: the first one is active from its choice (adr-014 decision 6). It ends
+ * once the session shows the server, so the sign-in it opens never finds none and hands back to setup.
+ */
 const rememberFirstServer = (url: string) =>
   Effect.gen(function* () {
     const environments = yield* Environments;
@@ -29,6 +32,8 @@ const rememberFirstServer = (url: string) =>
     yield* environments.commit;
     // The address would only be filled in again.
     yield* orLog('typed address not cleared', clearTypedAddress);
+    const { view } = yield* Session;
+    yield* Stream.runHead(Stream.filter(view, ({ status }) => status !== 'none'));
   });
 
 /** The active server chosen again: nothing changes, and a replacement left by an earlier run is given up. */
