@@ -36,7 +36,12 @@ import {
   type SignInKind,
   type StagedServer,
 } from './environment/environments';
-import { type EnvironmentKey, records, type StorageFailure } from './environment/record';
+import {
+  type Environment,
+  type EnvironmentKey,
+  records,
+  type StorageFailure,
+} from './environment/record';
 import type { SecretFailure } from './environment/secrets';
 import { clearTypedAddress } from './typed-address';
 
@@ -98,6 +103,41 @@ export type SessionView =
       readonly account: AccountRecord;
       readonly unreadable: boolean;
     };
+
+/**
+ * What the phone stores of the session on the active server, as `viewOf` needs it. A started sign-out hides the rest, so
+ * nothing else is read then. `signIn` is `unreadable` when the phone failed to read it; a flag it failed to read is unset.
+ */
+export type Stored =
+  | { readonly server: Environment; readonly signingOut: true; readonly stopped: boolean }
+  | {
+      readonly server: Environment;
+      readonly signingOut: false;
+      readonly account: Option.Option<AccountRecord>;
+      readonly signIn: 'unreadable' | Option.Option<Pick<SignIn, 'account'>>;
+      readonly connected: boolean;
+      readonly tokenMayWork: boolean;
+    };
+
+/** A sign-in counts only with the account it was saved for: requests and screens both go by this. */
+const signInOf = <S extends Pick<SignIn, 'account'>>(
+  account: Option.Option<AccountRecord>,
+  signIn: Option.Option<S>,
+) => Option.filter(signIn, (saved) => Option.exists(account, ({ id }) => id === saved.account));
+
+/** What the screens show for what is stored on the active server: none when no server is remembered. */
+export const viewOf = (active: Option.Option<Stored>): SessionView => {
+  if (Option.isNone(active)) return { status: 'none' };
+  const stored = active.value;
+  const { key: environment, url } = stored.server;
+  if (stored.signingOut) return { status: 'signing-out', url, stopped: stored.stopped };
+  const { account, signIn, connected, tokenMayWork } = stored;
+  // The protected store failed: the sign-in is kept and authenticated requests wait (adr-014 decision 1).
+  const unreadable = signIn === 'unreadable';
+  if (Option.isSome(account) && (unreadable || Option.isSome(signInOf(account, signIn))))
+    return { status: 'signed-in', environment, url, account: account.value, unreadable };
+  return { status: 'signed-out', environment, url, account, connected, tokenMayWork };
+};
 
 /** The server a sign-in form signs in to: the active one, or the staged replacement it was opened for. */
 export type SignInServer = 'active' | StagedServer;
@@ -269,7 +309,7 @@ export const layer = Layer.effectContext(
         const account = yield* accountOf(environment).get(accountKey);
         if (Option.isNone(account)) return Option.none();
         const signIn = yield* environments.signedIn(environment);
-        return Option.filter(signIn, (signIn) => signIn.account === account.value.id);
+        return signInOf(account, signIn);
       });
 
     /**
@@ -302,47 +342,41 @@ export const layer = Layer.effectContext(
       return Option.map(signIn, (signIn) => ({ environment, server, signIn }));
     });
 
-    /** What storage says of the session; a protected store that fails shows the sign-in as kept. */
-    const storedView: Effect.Effect<SessionView> = Effect.gen(function* () {
+    /**
+     * Reads what `viewOf` decides on; a failed read never fails it. The sign-out marker comes first: once a sign-out has
+     * started, the protected store is not read.
+     */
+    const readStored: Effect.Effect<Option.Option<Stored>> = Effect.gen(function* () {
       const active = yield* activeServer;
-      if (Option.isNone(active)) return { status: 'none' } as const;
-      const { key: environment, url } = active.value;
-      const marker = yield* Effect.option(markerOf(environment).get(signOutKey));
+      if (Option.isNone(active)) return Option.none();
+      const server = active.value;
+      const marker = yield* Effect.option(markerOf(server.key).get(signOutKey));
       if (Option.isSome(Option.flatten(marker)))
-        return { status: 'signing-out', url, stopped: yield* isStopped(environment) } as const;
-      const account = yield* accountOf(environment)
+        return Option.some({ server, signingOut: true, stopped: yield* isStopped(server.key) });
+      const account = yield* accountOf(server.key)
         .get(accountKey)
         .pipe(Effect.orElseSucceed(() => Option.none<AccountRecord>()));
       const read = yield* Effect.result(readSignIn);
-      // The protected store failed: the sign-in is kept and authenticated requests wait (adr-014 decision 1).
-      const unreadable = read._tag === 'Failure';
-      if (Option.isSome(account) && (unreadable || Option.isSome(read.success)))
-        return {
-          status: 'signed-in',
-          environment,
-          url,
-          account: account.value,
-          unreadable,
-        } as const;
       const isSet = (flag: Effect.Effect<Option.Option<boolean>, StorageFailure>) =>
         flag.pipe(
           Effect.map(Option.getOrElse(() => false)),
           Effect.orElseSucceed(() => false),
         );
-      return {
-        status: 'signed-out',
-        environment,
-        url,
+      return Option.some({
+        server,
+        signingOut: false,
         account,
+        signIn:
+          read._tag === 'Failure' ? 'unreadable' : Option.map(read.success, ({ signIn }) => signIn),
         connected: yield* isSet(settings.get(connectedKey)),
-        tokenMayWork: yield* isSet(tokenMayWorkOf(environment).get(tokenMayWorkKey)),
-      } as const;
+        tokenMayWork: yield* isSet(tokenMayWorkOf(server.key).get(tokenMayWorkKey)),
+      });
     });
 
     /** Shows what storage says. If the session changed while it was read, it is read again and never shown. */
     const refreshView: Effect.Effect<void> = Effect.gen(function* () {
       const { generation } = yield* Ref.get(loaded);
-      const next = yield* storedView;
+      const next = viewOf(yield* readStored);
       const shown = yield* SubscriptionRef.modifyEffect(view, (before) =>
         Effect.map(Ref.get(loaded), (now): [boolean, SessionView] =>
           now.generation === generation ? [true, next] : [false, before],
@@ -487,11 +521,13 @@ export const layer = Layer.effectContext(
           );
           if (!marked) return;
           yield* forget;
-          yield* SubscriptionRef.set(view, {
-            status: 'signing-out',
-            url: server.url,
+          // Not read back: a phone that fails to read the marker it just wrote would show the account again.
+          const started: Stored = {
+            server: { key: environment, url: server.url },
+            signingOut: true,
             stopped: yield* isStopped(environment),
-          });
+          };
+          yield* SubscriptionRef.set(view, viewOf(Option.some(started)));
           yield* finishSignOut(active.value).pipe(
             Effect.mapError((cause) => new SignOutUnfinished({ cause })),
             Effect.ensuring(Effect.andThen(forget, refreshView)),
