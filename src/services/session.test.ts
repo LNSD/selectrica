@@ -32,8 +32,9 @@ import {
 import { readWorkspaces } from '../client/workspaces';
 import * as Environments from './environment/environments';
 import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { EnvironmentKey } from './environment/record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
-import { Session, layer as sessionLayer } from './session';
+import { Session, type SessionView, type Stored, layer as sessionLayer, viewOf } from './session';
 import { signInHere } from './test-sign-in';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
@@ -182,11 +183,13 @@ const faultyPhone = Effect.gen(function* () {
   const store = yield* KeyValueStore.KeyValueStore;
   const faults: {
     secrets: Partial<SecretStore['Service']>;
+    /** App storage fails to read a key that ends so. */
+    unreadable: string | undefined;
     /** App storage refuses to write a key that ends so. */
     unwritable: string | undefined;
     /** App storage refuses to remove a key that ends so. */
     unremovable: string | undefined;
-  } = { secrets: {}, unwritable: undefined, unremovable: undefined };
+  } = { secrets: {}, unreadable: undefined, unwritable: undefined, unremovable: undefined };
   const layer = Layer.merge(
     Layer.succeed(SecretStore, {
       get: (id) => (faults.secrets.get ?? secrets.get)(id),
@@ -196,6 +199,12 @@ const faultyPhone = Effect.gen(function* () {
     }),
     Layer.succeed(KeyValueStore.KeyValueStore, {
       ...store,
+      get: (key) =>
+        faults.unreadable !== undefined && key.endsWith(faults.unreadable)
+          ? Effect.fail(
+              new KeyValueStore.KeyValueStoreError({ method: 'get', key, message: 'busy' }),
+            )
+          : store.get(key),
       set: (key, value) =>
         faults.unwritable !== undefined && key.endsWith(faults.unwritable)
           ? Effect.fail(
@@ -216,6 +225,7 @@ const faultyPhone = Effect.gen(function* () {
     secrets,
     restore: Effect.sync(() => {
       faults.secrets = {};
+      faults.unreadable = undefined;
       faults.unwritable = undefined;
       faults.unremovable = undefined;
     }),
@@ -224,6 +234,90 @@ const faultyPhone = Effect.gen(function* () {
 
 const refused = () => json(401, { error: 'invalid token' });
 const workspaces = () => json(200, []);
+
+describe('what the screens show', () => {
+  const server = { key: EnvironmentKey.make('server-one'), url: testServerUrl };
+  const at = { environment: server.key, url: server.url };
+  const kept = Option.some(alice);
+  /** Nothing stored on a remembered server, but what the case is about. */
+  const stored = (over: Partial<Extract<Stored, { signingOut: false }>> = {}): Stored => ({
+    server,
+    signingOut: false,
+    account: Option.none(),
+    signIn: Option.none(),
+    connected: false,
+    tokenMayWork: false,
+    ...over,
+  });
+  const signedOut = {
+    status: 'signed-out',
+    ...at,
+    account: Option.none(),
+    connected: false,
+    tokenMayWork: false,
+  } as const;
+
+  it.each<[string, Stored | undefined, SessionView]>([
+    ['nothing with no server', undefined, { status: 'none' }],
+    [
+      'a running sign-out',
+      { server, signingOut: true, stopped: false },
+      { status: 'signing-out', url: server.url, stopped: false },
+    ],
+    [
+      'a sign-out the phone stopped',
+      { server, signingOut: true, stopped: true },
+      { status: 'signing-out', url: server.url, stopped: true },
+    ],
+    [
+      'the account as signed in with its sign-in',
+      stored({ account: kept, signIn: Option.some({ account: alice.id }) }),
+      { status: 'signed-in', ...at, account: alice, unreadable: false },
+    ],
+    [
+      'the account as signed in when its sign-in cannot be read',
+      stored({ account: kept, signIn: 'unreadable' }),
+      { status: 'signed-in', ...at, account: alice, unreadable: true },
+    ],
+    [
+      'signed out when the sign-in cannot be read and no account is kept',
+      stored({ signIn: 'unreadable' }),
+      signedOut,
+    ],
+    [
+      'signed out when the sign-in is of another account',
+      stored({ account: kept, signIn: Option.some({ account: bob.id }) }),
+      { ...signedOut, account: kept },
+    ],
+    [
+      'signed out when a sign-in has no account',
+      stored({ signIn: Option.some({ account: alice.id }) }),
+      signedOut,
+    ],
+    ['signed out before a first connection', stored(), signedOut],
+    [
+      'signed out after a first connection',
+      stored({ connected: true }),
+      { ...signedOut, connected: true },
+    ],
+    [
+      'signed out with the account kept',
+      stored({ account: kept, connected: true }),
+      { ...signedOut, account: kept, connected: true },
+    ],
+    [
+      'signed out with a token that may still work',
+      stored({ tokenMayWork: true }),
+      { ...signedOut, tokenMayWork: true },
+    ],
+  ])('is %s', (_name, active, shown) => {
+    //* When
+    const view = viewOf(Option.fromUndefinedOr(active));
+
+    //* Then
+    expect(view).toEqual(shown);
+  });
+});
 
 describe('a sign-in', () => {
   it.effect('survives a restart', () =>
@@ -287,6 +381,30 @@ describe('a sign-in', () => {
           expect(yield* promptOpen(restarted)).toBe(false);
         }),
       ),
+  );
+});
+
+describe('a sign-in when a flag of a signed-out view cannot be read', () => {
+  it.effect.each(['first-connection', '/token-may-work'])('is still shown: %s', (flag) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = serverWith({});
+        const phone = yield* faultyPhone;
+        yield* signedIn(server.answer, 'token').pipe(Effect.provide(phone.layer));
+        phone.faults.unreadable = flag;
+
+        //* When
+        const restarted = yield* start(server.answer).pipe(Effect.provide(phone.layer));
+
+        //* Then
+        expect(yield* view(restarted)).toMatchObject({
+          status: 'signed-in',
+          account: alice,
+          unreadable: false,
+        });
+      }),
+    ),
   );
 });
 
