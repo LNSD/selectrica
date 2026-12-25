@@ -1,6 +1,6 @@
 ---
 name: "adr-004-multica-client"
-description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections, the agent list, the runtime list or recorded exchanges."
+description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections, the agent list, the runtime list, an agent's activity and runs, or recorded exchanges."
 type: "adr"
 status: "proposed"
 ---
@@ -748,7 +748,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
     bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28), `GET /readyz` (decision 1) and
-    `GET /api/agents` (decision 31), for `GET /api/runtimes` and `GET /api/agent-task-snapshot`, whose rows are in decisions 32 and 33, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
+    `GET /api/agents` (decision 31), for `GET /api/runtimes`, `GET /api/agent-task-snapshot`, `GET /api/agent-activity-30d`, `GET /api/agents/{id}/tasks` and `GET /api/workspaces/{id}/members`, whose rows are in decisions 32 to 36, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
     (decision 11), that document is this record, and the list is this decision.
     Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
     it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
@@ -964,7 +964,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | HDR-001 | `X-Client-Platform` | Yes | `mobile` | Decision 3 |
     | HDR-002 | `X-Client-OS` | Yes | The value stored with the exchange, `ios` or `android` | Decision 3 |
     | HDR-003 | `X-Client-Capabilities` | Yes | Absent while the list is empty, which it is today. Once a feature adds a token, the value the client builds from its list, matched in full | Decision 4 |
-    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, `GET /api/runtimes` and `GET /api/agent-task-snapshot`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5, 31, 32 and 33, and the rule below |
+    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, `GET /api/runtimes`, `GET /api/agent-task-snapshot`, `GET /api/agent-activity-30d` and `GET /api/agents/{id}/tasks`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5 and 31 to 35, and the rule below |
     | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
     | HDR-006 | `Idempotency-Key` | Yes | Absent: every route of this list only reads | Decisions 8 and 9 |
     | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
@@ -1258,6 +1258,115 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       | OUT-049 | `200` to a plain member | The member of OUT-038, who is not in that private project, after OUT-048 | The same tasks, the one of the private project `restricted` and with no issue |
       | OUT-050 | `200` with an empty array to a guest | The guest of OUT-004, after OUT-048 | An empty array |
 
+### An agent's activity, runs and owner
+
+34. **How the agents have been doing is one read of `GET /api/agent-activity-30d`, whole, for the workspace named by
+    `X-Workspace-ID`.** The grades of decisions 34 to 36 are those of decision 32: **Reported**, read in
+    `multica-ai/multica` under `server/` at `2e230d5` (v0.15.0) and `1d0a818` (v0.17.0), in `cmd/server/router.go`,
+    `internal/handler/agent.go`, `internal/handler/workspace.go`, `internal/middleware/guest.go`,
+    `pkg/taskfailure/failure.go` and `pkg/db/queries/agent.sql`; and **Observed**, seen on 2026-12-25 on the disposable
+    server of adr-006 decision 22 at both bounds.
+    - **The request.** `GET /api/agent-activity-30d` with the headers of decisions 3 to 5, no query and no body. The reply
+      is a bare JSON array with no paging. The app asks the platform to keep no copy of it, as for the agent list. It is
+      sent once for the workspace, never once per agent.
+    - **What it holds.** One entry for each agent and UTC day on which a run ended, over the last 30 days. A run counts on
+      the day it ended, and one still going counts nowhere. A day with none has no entry (Reported).
+    - **Who sees which entries.** Only those of agents the reader may see, in the same shape for a plain member as for an
+      owner. A guest gets `403` (Observed), so a guest is shown no such part and no error.
+    - **The entry the app reads.** All of it is needed. An entry that cannot be read is counted, as decision 16 asks. The
+      entries are added up and it may be of any agent, so with one the app shows no sum, and says that it cannot.
+
+      | Field | Type | Present by, unconfirmed (decision 29) |
+      |---|---|---|
+      | `agent_id` | string | Multica v0.2.20 |
+      | `bucket_at` | string, midnight UTC of the day | Multica v0.2.20 |
+      | `task_count`, `failed_count` | number | Multica v0.2.20 |
+      | `completed_count` | number | Multica v0.4.44 |
+      | `duration_ms`, `duration_count` | number | Multica v0.6.0 |
+
+    - **The duration is a total.** `duration_ms` adds up the runs of the day that have a start and an end, and
+      `duration_count` is how many those are (Reported). Their quotient over the week is a mean. A typical time cannot be
+      had from it, since one long run moves it, so the app says "on average" and never "usual".
+    - **The share that succeeded** is completed runs over completed and failed ones. A cancelled run is in the total alone.
+    - **The live messages.** `task:completed`, `task:failed` and `task:cancelled` say that a run ended, and ask for the read
+      again. An owner and a plain member receive the first two (Observed, decision 33). The third is Reported.
+    - **Feature-off replies and capability tokens.** None was found for the routes of decisions 34 to 36 (Reported).
+    - **Its outcomes**, which join the list of decision 30, each owed at both bounds:
+
+      | ID | Outcome | How it is produced | Criterion before storing |
+      |---|---|---|---|
+      | OUT-051 | `200` to an owner | After OUT-050, the agent of OUT-035 has one completed, one failed and one cancelled run | One entry for the agent, with 3 runs, 1 completed, 1 failed and 1 cancelled |
+      | OUT-052 | `200` to a plain member | The member of OUT-038, after OUT-051 | The same entry |
+      | OUT-053 | `403` to a guest | The guest of OUT-004, after OUT-051 | `403` |
+
+35. **An agent's latest runs are read in pages from `GET /api/agents/{id}/tasks`, when its page opens.**
+    - **The request.** The agent's ID in the path, `X-Workspace-ID`, `limit`, and from the second page `before`. The server
+      gives at most 200 entries a page (Reported). The app asks the platform to keep no copy of the reply.
+    - **Paging.** The reply is a bare JSON array, latest created first. The header `X-Agent-Tasks-Next-Cursor`, present by
+      Multica v0.6.0, holds the next page's `before` and is absent on the last page (Observed). The app sends it back as
+      it came.
+    - **Runs that ended.** The array also holds runs that wait or go on, and is in the order they were created, not ended.
+      The app keeps those that ended, in the order they ended, and reads on until it has as many as the page shows. A run
+      that was created long before it ended can therefore join the list only when an older page is read.
+    - **Where it departs from decision 17.** A page is that decision's part, but the list goes on differently in two ways.
+      Asking for more reads again from the first page and not from the last cursor: a run on a page already read may have
+      ended since, and would otherwise be missing between newer and older ones. And more is asked for by "Show more", not
+      on reaching the end: the list is a section in the middle of an agent's page, with About under it.
+    - **Who sees which entries.** Whoever may open the agent. A plain member gets the same shape. A run in a private
+      project the reader is not in comes `restricted`, with its state, times, kind and failure reason, and neither an issue
+      nor a text (Observed). A guest gets `403` (Observed), as does a member for a private agent they may not open
+      (Reported).
+    - **The entry the app reads.** Every other property is dropped when the reply is decoded, **the server's `error` text
+      and the run's `result` among them**, so neither can be shown, kept or logged.
+
+      | Field | Type | Present by, unconfirmed (decision 29) |
+      |---|---|---|
+      | `id` | string | Multica v0.1.8 |
+      | `status` | string, open, as in decision 33 | Multica v0.1.8 |
+      | `created_at` | string | Multica v0.1.8 |
+      | `started_at`, `completed_at` | string or null | Multica v0.1.8 |
+      | `issue_id` | string, empty without an issue | Multica v0.1.8 |
+      | `failure_reason` | string, open, absent without one | Multica v0.2.14 |
+      | `kind`, `trigger_summary` | string, may be absent | Multica v0.2.20 |
+      | `restricted` | boolean, absent when false | Multica v0.8.2 |
+
+      Only `id` and `status` are needed. An unreadable entry never hides the others (decision 16).
+    - **Naming a run.** An entry carries its issue's ID and neither its identifier nor its title (Observed). The app names
+      it from the tasks copy when that holds the issue, else by `trigger_summary`, else by its kind. It sends no request
+      for an issue. `trigger_summary` is the start of a comment, up to 200 characters, so it can hold Markdown and a
+      mention with an ID in it: the app shows a link's words and drops its target.
+    - **Why a run failed.** `failure_reason` is one word of an open set. The app has its own sentence for each it knows. For
+      any other, `agent_error.unknown` included, it shows the outcome alone.
+    - **Its life.** A read belongs to the page that asked, and stops when the page closes. The runs are held in memory for
+      that page alone. A message that a run of this agent ended asks again, as does a connection that returns.
+    - **Its outcomes**, each owed at both bounds:
+
+      | ID | Outcome | How it is produced | Criterion before storing |
+      |---|---|---|---|
+      | OUT-054 | `200` to an owner, with a next page | After OUT-053, two runs a page | Two entries and the header |
+      | OUT-055 | `200` to an owner, the last page | The `before` of OUT-054 | One entry and no header |
+      | OUT-056 | `200` to a plain member | The member of OUT-038 | Three entries, the ones of the private project `restricted` and without a text |
+      | OUT-057 | `403` to a guest | The guest of OUT-004 | `403` |
+
+36. **An agent's owner is named from one read of `GET /api/workspaces/{id}/members`.**
+    - **The request.** The workspace's ID in the path, no `X-Workspace-ID`, no query and no body. The reply is a bare JSON
+      array with no paging, and the app asks the platform to keep no copy of it.
+    - **The entry the app reads.** `user_id` and `name`, both present by Multica v0.1.8. The email address, the role, the
+      picture and the rest are dropped when the reply is decoded.
+    - **Who sees which entries.** An owner and a plain member get every member. Guests are left out unless the client says it
+      knows that role, which this one does not. A guest gets the members too (Observed), but their agent entries name no
+      owner, so nothing is shown from it.
+    - **The agent's fields.** `owner_id` and `max_concurrent_tasks` of the entry of decision 31, both present by Multica
+      v0.1.8. A guest's reduced entry carries neither in a usable form.
+    - **The live messages.** One of kind `member` asks for the list again (Reported).
+    - **Its outcomes**, each owed at both bounds:
+
+      | ID | Outcome | How it is produced | Criterion before storing |
+      |---|---|---|---|
+      | OUT-058 | `200` to an owner | After OUT-057 | The owner and the member of OUT-038, each with a name |
+      | OUT-059 | `200` to a plain member | The member of OUT-038 | The same two |
+      | OUT-060 | `200` to a guest | The guest of OUT-004 | The owner and the member among the entries |
+
 ### Parameters
 
 Every number of this design is a named parameter, set in one place. None has a source beyond its rationale; each
@@ -1383,6 +1492,9 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   runtime route and the join that showing offline to an owner or admin needs; LNSD schedules that change.
 - **The task snapshot is one more read on every start and switch, and on each `task` or `agent` event that can change it**
   (decision 33). Its size grows with the tasks that wait, not with the workspace's history.
+- **The activity and the members are two more reads on every start and switch** (decisions 34 and 36), so an agent opened
+  offline has its week and its owner. The activity is read again each time a run ends, at most once a second.
+- **Opening an agent sends a request**, for its runs alone (decision 35). The rest of its page never waits for it.
 - **The runtime list is one more read on every start, switch and `daemon` event** (decision 32), beside the agent list.
   An event of that kind asks for both. The replies are small, with no instructions in them.
 - **prd-007's blocked and failed have no server basis** (decision 31). The agent list cannot tell either state from
@@ -1600,6 +1712,13 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
 - **States not seen.** `waiting_local_directory` and `deferred` are Reported only.
 - **First releases.** Each entry is "present by" until the release before it is run.
 
+## Open Points of Decisions 34 to 36
+
+- **A cancelled run's message.** `task:cancelled` is Reported, not observed.
+- **A database whose time zone is not UTC.** The server cuts days in the zone of its database session. The published setup
+  runs in UTC. Another zone would shift every day by the same hours.
+- **First releases.** Each entry is "present by" until the release before it is run.
+
 ## Hypotheses to Confirm
 
 Each is a design point that rests on an inference. A review may challenge any of them; each names what settles it.
@@ -1678,6 +1797,9 @@ Each is a design point that rests on an inference. A review may challenge any of
 - [ ] Runtimes are grouped by `runtime_mode` and `daemon_id`, never by name
 - [ ] The task snapshot sends `GET /api/agent-task-snapshot` with `X-Workspace-ID` only and no query, and nothing of a task
   beyond the table of decision 33 is decoded
+- [ ] The activity is read once for the workspace, and with an entry that cannot be read no sum is shown
+- [ ] A read of an agent's runs stops when its page closes, and neither `error` nor `result` is decoded
+- [ ] Of a member, only the user ID and the name are decoded
 
 ## References
 

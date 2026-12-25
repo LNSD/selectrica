@@ -45,11 +45,11 @@ describe('what an agent is set up with', () => {
 
 describe('the facts of an agent', () => {
   it('leave out what the server did not give', () => {
-    expect(factsOf(agent({}), undefined, false)).toEqual([]);
+    expect(factsOf(agent({}), undefined, undefined, false)).toEqual([]);
   });
 
   it('leave out a creation time that cannot be read', () => {
-    expect(factsOf(agent({ created: 'soon' }), undefined, false)).toEqual([]);
+    expect(factsOf(agent({ created: 'soon' }), undefined, undefined, false)).toEqual([]);
   });
 });
 

@@ -3,7 +3,9 @@ import { LiveConnection } from '../client/live';
 import { AgentList } from './agents';
 import { ComputerList } from './computers';
 import { ConnectionStatus } from './connection-status';
+import { MemberList } from './members';
 import { TaskList } from './tasks';
+import { WeekList } from './week';
 import { WorkspaceChoice } from './workspace';
 
 export class Recovery extends Context.Service<
@@ -11,7 +13,7 @@ export class Recovery extends Context.Service<
   {
     /**
      * Brings the app up to date with the server, as the person's one try: it dials at once when live updates wait to
-     * reconnect, and loads the workspace list and the shown workspace's agents, tasks and computers. It does nothing while a
+     * reconnect, and loads the workspace list and the shown workspace's agents, with their tasks, week and owners, and computers. It does nothing while a
      * try runs. A load already running is joined, and a list whose refusal stated a time still ahead is left out.
      */
     readonly recover: Effect.Effect<void>;
@@ -31,10 +33,20 @@ export const layer = Layer.effect(
     const agents = yield* AgentList;
     const computers = yield* ComputerList;
     const tasks = yield* TaskList;
+    const week = yield* WeekList;
+    const members = yield* MemberList;
     return Recovery.of({
       recover: status.tryAgain(
         Effect.all(
-          [live.reconnectNow, workspaces.refresh, agents.refresh, tasks.refresh, computers.refresh],
+          [
+            live.reconnectNow,
+            workspaces.refresh,
+            agents.refresh,
+            tasks.refresh,
+            week.refresh,
+            members.refresh,
+            computers.refresh,
+          ],
           { concurrency: 'unbounded', discard: true },
         ),
       ),

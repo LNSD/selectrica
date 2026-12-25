@@ -1,5 +1,5 @@
 // The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz`, `GET /api/agents`,
-// `GET /api/runtimes` (decision 32), `GET /api/agent-task-snapshot` (decision 33), the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
+// `GET /api/runtimes` (decision 32), `GET /api/agent-task-snapshot` (decision 33), an agent's activity, runs and owner (decisions 34 to 36), the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
 // follows a change there.
 
 import type { Failure } from '../../src/client/failure';
@@ -18,6 +18,9 @@ export type RouteId =
   | 'agents'
   | 'runtimes'
   | 'tasks'
+  | 'activity'
+  | 'runs'
+  | 'members'
   | 'avatar'
   | 'agent-picture';
 
@@ -35,6 +38,9 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     agents: { method: 'GET', path: '/api/agents' },
     runtimes: { method: 'GET', path: '/api/runtimes' },
     tasks: { method: 'GET', path: '/api/agent-task-snapshot' },
+    activity: { method: 'GET', path: '/api/agent-activity-30d' },
+    runs: { method: 'GET', path: '/api/agents/{id}/tasks' },
+    members: { method: 'GET', path: '/api/workspaces/{id}/members' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -55,6 +61,8 @@ export const onRoute = (path: string, template: string) => {
  */
 export type Expected =
   | { readonly decodes: true }
+  /** A page that decodes, and whether it says where the next one starts. */
+  | { readonly page: 'more' | 'last' }
   | { readonly kind: Failure['kind'] }
   | { readonly readiness: Readiness }
   | { readonly logo: 'loaded' | LogoProblem };
@@ -221,6 +229,23 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-048', route: 'tasks', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-049', route: 'tasks', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-050', route: 'tasks', expected: { decodes: true }, lower: owed, upper: owed },
+  // How the agents have been doing (decisions 34 to 36), to an owner, a plain member and a guest.
+  { id: 'OUT-051', route: 'activity', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-052', route: 'activity', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-053',
+    route: 'activity',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  { id: 'OUT-054', route: 'runs', expected: { page: 'more' }, lower: owed, upper: owed },
+  { id: 'OUT-055', route: 'runs', expected: { page: 'last' }, lower: owed, upper: owed },
+  { id: 'OUT-056', route: 'runs', expected: { page: 'last' }, lower: owed, upper: owed },
+  { id: 'OUT-057', route: 'runs', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
+  { id: 'OUT-058', route: 'members', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-059', route: 'members', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-060', route: 'members', expected: { decodes: true }, lower: owed, upper: owed },
   {
     // Never owed; stored at a bound only if OUT-008's run there gets this 500 instead.
     id: 'OUT-022',
@@ -274,8 +299,12 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
   { name: 'x-client-os', expect: 'stored' },
   // HDR-003: absent while the client's list of reply forms is empty, then the value built from it, in full.
   { name: 'x-client-capabilities', expect: 'stored' },
-  // HDR-004: the stored workspace on `GET /api/agents`, `GET /api/runtimes` and the task snapshot, absent on every other route.
-  { name: 'x-workspace-id', expect: 'storedOn', routes: ['agents', 'runtimes', 'tasks'] },
+  // HDR-004: the stored workspace on each route that reads inside one, absent on every other, the members' included.
+  {
+    name: 'x-workspace-id',
+    expect: 'storedOn',
+    routes: ['agents', 'runtimes', 'tasks', 'activity', 'runs'],
+  },
   { name: 'x-workspace-slug', expect: 'absent' },
   { name: 'idempotency-key', expect: 'absent' },
   { name: 'traceparent', expect: 'absent' },

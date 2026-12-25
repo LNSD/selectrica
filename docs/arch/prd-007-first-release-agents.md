@@ -48,9 +48,12 @@ agent needs attention when it failed or is blocked, has no runtime, or has tasks
 empty group is left out. Show working, idle, blocked, failed (the agent error state) or offline in words. Label
 unfamiliar states as unknown. Beside the name each row shows the state, and under it the mark of its tool, the model and the effort. A third line says what an agent at work is on and for
 how long, or why one needs attention. A row opens the agent's own page, to read only: its state, model and effort,
-its description, what it is doing now, who may use it, its runtime and when it was created, its skills and its
-instructions. When it needs attention, the page says why and what ends it, above what it is doing. What it is doing loads,
-fails and is tried again apart from the rest of the page. Leave out what is not set or what the server did not send.
+its description, what it is doing now, how its last seven days went, its recent work, whose it is, its runtime, who may use
+it, how many tasks it may run at once and when it was created, its skills and its instructions. When it needs attention, the page says why and what ends it, above what it is doing. The week tells how many runs
+ended, the share that succeeded, their average time and the days on which some failed. Recent work lists the latest runs that
+ended, three at first and ten more each time, and a failed one says why in the app's own words, never the server's. What it is
+doing, its week and its recent work each load, fail and are tried again apart from the rest of the page. A person the server
+refuses one of them does not see that part. Leave out what is not set or what the server did not send.
 
 ### See which computers are up
 
@@ -86,7 +89,8 @@ current, as Agents does. On failure mark it stale, explain what happened and off
 Keep both lists readable while loading.
 Without a copy, distinguish loading, nothing loaded yet, a failed load and a genuinely empty result.
 
-From a saved copy nothing claims to be live: a task reads as running when last updated, with that time.
+From a saved copy nothing claims to be live: a task reads as running when last updated, with that time, and the week shows
+when it was saved. Recent work is not saved, and says so offline.
 
 Switch offline from the saved list. Never flash the previous workspace's agents, tasks or runtimes. Recheck membership
 after an access error. Only a complete successful list can establish loss of access. Remove copies

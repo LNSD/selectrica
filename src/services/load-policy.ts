@@ -1,4 +1,4 @@
-import { Duration, Effect, Stream } from 'effect';
+import { Clock, Duration, Effect, Queue, Stream } from 'effect';
 
 /** When the lists the phone keeps, the workspaces, the agents, their tasks and the computers, load again on their own (prd-007). */
 export const loadPolicy = {
@@ -31,6 +31,21 @@ export const loadsOnArrival = ({
   readonly wasSignedIn: boolean;
   readonly isSignedIn: boolean;
 }) => isSignedIn && (changed || !wasSignedIn);
+
+/** Runs `reload` for each ask, the starts at least `loadPolicy.reloadSpacing` apart. It never ends. */
+export const reloadForAsks = <R>(
+  asks: Queue.Dequeue<void>,
+  reload: Effect.Effect<void, never, R>,
+) =>
+  Effect.gen(function* () {
+    while (true) {
+      yield* Queue.take(asks);
+      const started = yield* Clock.currentTimeMillis;
+      yield* reload;
+      const spent = (yield* Clock.currentTimeMillis) - started;
+      yield* Effect.sleep(Duration.millis(Duration.toMillis(loadPolicy.reloadSpacing) - spent));
+    }
+  });
 
 /** Runs `again` while `due` holds, after the waits of `loadPolicy.retry`, which start over each time it comes to hold. */
 export const retryWhile = (due: Stream.Stream<boolean>, again: Effect.Effect<void>) => {

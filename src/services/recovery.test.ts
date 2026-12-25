@@ -9,9 +9,11 @@ import { AgentList } from './agents';
 import { ComputerList } from './computers';
 import { layer as statusLayer } from './connection-status';
 import type { EnvironmentKey } from './environment/record';
+import { MemberList } from './members';
 import { layer, Recovery } from './recovery';
 import { Session, type SessionView } from './session';
 import { TaskList } from './tasks';
+import { WeekList } from './week';
 import { WorkspaceChoice } from './workspace';
 
 const signedIn: Extract<SessionView, { status: 'signed-in' }> = {
@@ -64,6 +66,14 @@ const start = Effect.gen(function* () {
             view: Stream.never,
             refresh: Effect.as(note('tasks'), Option.none()),
           }),
+          Layer.succeed(WeekList, {
+            view: Stream.never,
+            refresh: Effect.as(note('week'), Option.none()),
+          }),
+          Layer.succeed(MemberList, {
+            view: Stream.never,
+            refresh: Effect.as(note('members'), Option.none()),
+          }),
         ),
       ),
     ),
@@ -71,7 +81,15 @@ const start = Effect.gen(function* () {
   return { recover: Context.get(services, Recovery).recover, loaded, asked };
 });
 
-const everything = ['agents', 'computers', 'live updates', 'tasks', 'workspaces'];
+const everything = [
+  'agents',
+  'computers',
+  'live updates',
+  'members',
+  'tasks',
+  'week',
+  'workspaces',
+];
 
 describe('a recovery', () => {
   it.effect('reconnects and loads every list once, however often it is asked while it runs', () =>

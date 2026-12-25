@@ -24,22 +24,26 @@ export const sinceText = (at: number, now: number) => {
   if (passed < day) return `${Math.floor(passed / hour)} h`;
   return `${Math.floor(passed / day)} d`;
 };
-const agoText = (at: number, now: number) => {
+/** The same in words: "12 min ago", or "just now". */
+export const agoText = (at: number, now: number) => {
   const since = sinceText(at, now);
   return since === 'now' ? 'just now' : `${since} ago`;
 };
 
 /** What asked for a task that has no issue to name, in the app's words. */
-const kindText: { readonly [kind: string]: string } = {
+export const kindText: { readonly [kind: string]: string } = {
   chat: 'Chat',
   autopilot: 'Scheduled work',
   doc_comment: 'Comment on a document',
   quick_create: 'Creating an issue',
 };
 
+export const privateWorkText = 'Work in a private project';
+export const otherWorkText = 'Other work';
+
 /** What a task is about, with no reference: its issue's title, or its kind. */
 const taskTitle = ({ issue, kind = '', restricted }: KeptTask) =>
-  issue?.title ?? kindText[kind] ?? (restricted ? 'Work in a private project' : 'Other work');
+  issue?.title ?? kindText[kind] ?? (restricted ? privateWorkText : otherWorkText);
 
 /** A task in one line: "SEL-237 · Build the connection bar", or its kind. */
 const taskLine = (task: KeptTask) =>

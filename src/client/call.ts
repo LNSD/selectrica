@@ -1,5 +1,6 @@
 import { Context, Duration, Effect, Option, Random, type Redacted, Schedule, Schema } from 'effect';
 import {
+  Headers,
   HttpClient,
   type HttpClientError,
   HttpClientRequest,
@@ -16,6 +17,7 @@ import {
   signInUnreadable,
   tookTooLong,
 } from './failure';
+import type { Part } from './paging';
 import { parameters } from './parameters';
 import { type NoteTries, recordRequest } from './record-request';
 import { runOn, Server, type ServerSession } from './server';
@@ -75,6 +77,18 @@ const decoded =
   (response: HttpClientResponse.HttpClientResponse) =>
     Effect.flatMap(response.json, Schema.decodeUnknownEffect(schema, { errors: 'all' })).pipe(
       Effect.tap(recordEntries),
+    );
+
+/** Reads one part of a list: its body as `decoded` does, and the cursor in the reply's header `nextHeader`. */
+const decodedPart =
+  <Item>(schema: Schema.Decoder<ReadonlyArray<Item>>, nextHeader: string) =>
+  (response: HttpClientResponse.HttpClientResponse) =>
+    Effect.map(
+      decoded(schema)(response),
+      (items): Part<Item, string> => ({
+        items,
+        next: Option.filter(Headers.get(response.headers, nextHeader), (next) => next !== ''),
+      }),
     );
 
 /**
@@ -194,17 +208,24 @@ const authorizationHeader = (
   token: Redacted.Redacted<string>,
 ) => HttpClientRequest.bearerToken(request, token);
 
-/** `read` under the given credential, on the server session it belongs to. It signals nothing. */
-export const readUnder = <A>(
+const runUnder = <A, E>(
   { secret, server }: IssuedCredential,
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
-  schema: Schema.Decoder<A>,
+  readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
 ) =>
-  run(server, name, authorizationHeader(request, secret), decoded(schema), {
+  run(server, name, authorizationHeader(request, secret), readReply, {
     repeat: true,
     userEntered: false,
   });
+
+/** `read` under the given credential, on the server session it belongs to. It signals nothing. */
+export const readUnder = <A>(
+  credential: IssuedCredential,
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A>,
+) => runUnder(credential, name, request, decoded(schema));
 
 /** `sendIgnoringBody` under the given credential, on the server session it belongs to. It signals nothing. */
 export const sendIgnoringBodyUnder = (
@@ -219,15 +240,15 @@ export const sendIgnoringBodyUnder = (
   });
 
 /**
- * `read` with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
+ * Runs a read with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
  * stamped with the credential the request was sent under (adr-004 decision 13). A 503 from the credential check is
  * a server problem and signals nothing (FR-018). A credential the phone cannot read sends nothing and signals
  * nothing: the sign-in is kept (adr-014 decision 1).
  */
-export const readSignedIn = <A>(
+const runSignedIn = <A, E>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
-  schema: Schema.Decoder<A>,
+  readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
 ) =>
   Effect.gen(function* () {
     const sentUnder = yield* (yield* Credential).current.pipe(
@@ -240,9 +261,24 @@ export const readSignedIn = <A>(
       yield* refused.signal(sentUnder);
       return yield* Effect.fail(new ClientFailure({ failure: signedOut }));
     }
-    return yield* readUnder(sentUnder.value, name, request, schema).pipe(
+    return yield* runUnder(sentUnder.value, name, request, readReply).pipe(
       Effect.tapError((error) =>
         error.failure.kind === 'signed-out' ? refused.signal(sentUnder) : Effect.void,
       ),
     );
   });
+
+/** `read` under the current credential, with what `runSignedIn` says of a refused one. */
+export const readSignedIn = <A>(
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A>,
+) => runSignedIn(name, request, decoded(schema));
+
+/** `readSignedIn` for one part of a list whose reply names the next part in the header `nextHeader`. */
+export const readPartSignedIn = <Item>(
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<ReadonlyArray<Item>>,
+  nextHeader: string,
+) => runSignedIn(name, request, decodedPart(schema, nextHeader));

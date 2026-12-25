@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Option, Schema } from 'effect';
+import { AccountId } from '../client/account';
 import { type Agent, AgentId, readAgents } from '../client/agents';
 import { RuntimeId } from '../client/computers';
 import { emojiOf } from '../client/emoji';
@@ -25,7 +26,7 @@ const LeftOut = Schema.TaggedStruct('LeftOut', {});
  *
  * Its details follow (adr-018 decisions 2 and 3): each is absent when the server did not give it, or when an earlier
  * build saved the copy, and empty when the server says that nothing is set. Of the
- * other IDs only the runtime's is kept, and never the picture's address.
+ * other IDs only the runtime's and the owner's are kept, and never the picture's address.
  */
 const Kept = Schema.Struct({
   id: AgentId,
@@ -45,6 +46,9 @@ const Kept = Schema.Struct({
   /** The names of the enabled skills, in the server's order. */
   skills: Schema.optionalKey(Schema.Array(Schema.String)),
   instructions: Schema.optionalKey(Schema.Union([Schema.String, LeftOut])),
+  owner: Schema.optionalKey(AccountId),
+  /** How many tasks it may run at once. */
+  limit: Schema.optionalKey(Schema.Number),
 });
 export type Kept = typeof Kept.Type;
 
@@ -119,6 +123,10 @@ const detailsOf = (agent: Agent): Partial<Kept> => {
           ),
         }),
     ...(typeof instructions === 'string' ? { instructions } : {}),
+    ...(agent.owner_id ? { owner: agent.owner_id } : {}),
+    ...(typeof agent.max_concurrent_tasks === 'number'
+      ? { limit: agent.max_concurrent_tasks }
+      : {}),
   };
 };
 

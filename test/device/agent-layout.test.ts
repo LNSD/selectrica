@@ -84,7 +84,13 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
       await tap(name);
       await waitForText(detailText.skills);
       keep('agent-chips');
-      for (const text of [model, 'Medium effort', ...skills])
+      for (const text of [model, 'Medium effort'])
+        expect((await edgesOf(text)).right, text).toBeLessThan(screenWidth());
+      // The skills are below what the agent did and About.
+      shell('input swipe 540 1600 540 600 500');
+      await waitForText(skills.at(-1) ?? '');
+      keep('agent-skills');
+      for (const text of skills)
         expect((await edgesOf(text)).right, text).toBeLessThan(screenWidth());
     }),
     setupTimeout,

@@ -53,7 +53,9 @@ export const effortText = (level: string) => `${level} effort`;
 /** The labels of an agent's details, and what stands for a list or a text the server says is empty. */
 export const detailText = {
   about: 'About',
+  owner: 'Owner',
   access: 'Access',
+  atOnce: 'At once',
   runtime: 'Runtime',
   created: 'Created',
   skills: 'Skills',
@@ -65,6 +67,9 @@ export const detailText = {
   leftOut:
     'The instructions are not saved on this phone. They show here after the agents next load.',
 } as const;
+
+/** How many tasks an agent may run at the same time. */
+export const limitText = (limit: number) => (limit === 1 ? '1 task' : `Up to ${limit} tasks`);
 
 /** Who may use an agent. */
 export const accessText = {

@@ -155,8 +155,15 @@ export const post = async (
 };
 
 /** A plain setup read, such as the guest's pending invitations. */
-export const get = async (url: string, path: string, token: string) => {
-  const response = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+export const get = async (
+  url: string,
+  path: string,
+  token: string,
+  headers: Record<string, string> = {},
+) => {
+  const response = await fetch(`${url}${path}`, {
+    headers: { authorization: `Bearer ${token}`, ...headers },
+  });
   const reply: unknown = await response.json();
   if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(reply)}`);
   return reply;

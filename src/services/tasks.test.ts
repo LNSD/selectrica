@@ -26,9 +26,11 @@ import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
 import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
+import { MemberList, layer as membersLayer } from './members';
 import { Session, layer as sessionLayer } from './session';
 import { TaskList, type TasksView, layer as tasksLayer } from './tasks';
 import { signInHere } from './test-sign-in';
+import { WeekList, layer as weekLayer } from './week';
 import { layer as choiceLayer, WorkspaceChoice } from './workspace';
 
 // The tasks beside the agents, as the app runs them: both lists follow the same workspace and live connection.
@@ -51,10 +53,36 @@ const task = (name: string, fields: Record<string, unknown> = {}) => ({
 });
 const agent = { id: 'agent', name: 'agent', status: 'idle', runtime_bound: true };
 
+const day = {
+  agent_id: 'agent-marker',
+  bucket_at: `${new Date().toISOString().slice(0, 10)}T00:00:00Z`,
+  task_count: 1,
+  completed_count: 1,
+  failed_count: 0,
+  duration_ms: 1,
+  duration_count: 1,
+};
+const member = {
+  user_id: 'account-dana',
+  name: 'Dana marker',
+  email: 'dana@example.test',
+  role: 'admin',
+};
+
 type Lists = (workspace: string, request: Parameters<Answer>[0]) => ReturnType<Answer>;
 
+/** How the server answers for the week and the members, given what each would hold. */
+type Beside = (
+  request: Parameters<Answer>[0],
+  entries: ReadonlyArray<unknown>,
+) => Effect.Effect<Response>;
+
 /** The app signed in as Alice, its live connection accepted once `accept` runs. */
-const start = (tasks: Lists, workspaces: () => ReadonlyArray<string> = () => ['a', 'b']) =>
+const start = (
+  tasks: Lists,
+  workspaces: () => ReadonlyArray<string> = () => ['a', 'b'],
+  beside: Beside = () => Effect.succeed(json(200, [])),
+) =>
   Effect.gen(function* () {
     const asked = yield* Ref.make<ReadonlyArray<string>>([]);
     const signals = yield* fakeSignals;
@@ -71,13 +99,15 @@ const start = (tasks: Lists, workspaces: () => ReadonlyArray<string> = () => ['a
       return Effect.gen(function* () {
         yield* Ref.update(asked, (all) => [...all, `${pathname} ${workspace}`]);
         if (pathname === '/api/agents') return json(200, [agent]);
+        if (pathname === '/api/agent-activity-30d') return yield* beside(request, [day]);
+        if (pathname.endsWith('/members')) return yield* beside(request, [member]);
         const reply = tasks(workspace, request);
         return Effect.isEffect(reply) ? yield* reply : reply;
       });
     };
     const client = appClientLayer(answer, { sockets: sockets.layer });
     const services = yield* Layer.build(
-      Layer.mergeAll(tasksLayer, agentsLayer, liveWorkspaceLayer).pipe(
+      Layer.mergeAll(tasksLayer, weekLayer, membersLayer, agentsLayer, liveWorkspaceLayer).pipe(
         Layer.provideMerge(choiceLayer),
         Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(imagesLayer),
@@ -117,6 +147,8 @@ const start = (tasks: Lists, workspaces: () => ReadonlyArray<string> = () => ['a
       })),
       choice: Context.get(services, WorkspaceChoice),
       tasks: Context.get(services, TaskList),
+      week: Context.get(services, WeekList),
+      members: Context.get(services, MemberList),
       session: Context.get(services, Session),
     };
   });
@@ -358,7 +390,7 @@ describe('the stored copy of the tasks', () => {
           app.environments.forget(Option.getOrThrow(active).key),
         ),
     ],
-  ] as const)('leaves no issue title on the phone once %s', ([, end]) =>
+  ] as const)('leaves no title, count or member’s name on the phone once %s', ([, end]) =>
     run(
       Effect.gen(function* () {
         //* Given
@@ -371,6 +403,10 @@ describe('the stored copy of the tasks', () => {
             return holds ? Effect.as(Deferred.await(late), reply) : reply;
           },
           () => listed,
+          (_, entries) => {
+            const reply = json(200, entries);
+            return holds ? Effect.as(Deferred.await(late), reply) : Effect.succeed(reply);
+          },
         );
         yield* settle;
         const store = yield* KeyValueStore.KeyValueStore;
@@ -379,7 +415,8 @@ describe('the stored copy of the tasks', () => {
         yield* store.set(key.replace(/tasks$/, 'unreadable/tasks'), 'an older marker');
         const before = yield* onPhone;
         holds = true;
-        yield* Effect.forkScoped(app.tasks.refresh);
+        for (const { refresh } of [app.tasks, app.week, app.members])
+          yield* Effect.forkScoped(refresh);
         yield* settle;
 
         //* When
@@ -391,7 +428,9 @@ describe('the stored copy of the tasks', () => {
         yield* settle;
 
         //* Then
-        expect(before).toContain('title marker');
+        for (const kept of ['title marker', 'agent-marker', 'Dana marker'])
+          expect(before).toContain(kept);
+        expect(before).not.toMatch(/dana@|admin/);
         expect(after).not.toMatch(/marker/);
         const lateOwner = (yield* onPhone).split('\n').filter((line) => line.includes('/a/'));
         expect(lateOwner.join('\n')).not.toMatch(/marker/);

@@ -1,6 +1,6 @@
 ---
 name: "adr-018-agent-detail-copy"
-description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list, beside the copies of its tasks and runtimes. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
+description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list, beside the copies of its tasks, its runtimes, its week and its owner's name. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
 type: "adr"
 status: "proposed"
 ---
@@ -50,6 +50,8 @@ screen belong to its build.
    | Access | `permission_mode`, and `target_type` of each `invocation_targets` item | The mode, and which kinds of target it has: workspace, member or team. **No target ID**, so no other member's user ID |
    | Skills | `name` and `enabled` of each `skills` item | The names of enabled skills, in the order sent. **No description, ID or disabled skill** |
    | Instructions | `instructions` | The whole text, within decision 4 |
+   | Owner | `owner_id` | The user ID, to find the name in the members copy (adr-014 decision 15) or to say "You". Never shown |
+   | At once | `max_concurrent_tasks` | The number as sent |
 
    A disabled skill is left out because its name alone would suggest that the agent uses it; the owner has yet to
    confirm this (Open Points). The older `visibility` field is not read: it says `private` for an agent shared with
@@ -99,15 +101,18 @@ screen belong to its build.
 ### The contract
 
 8. **An agent's own facts come from its entry of `GET /api/agents`.** What it is working on comes from the tasks copy, and
-   its computer and tool from the runtimes copy, both of [adr-014](adr-014-phone-storage.md) decision 15. The lists keep all
-   three current, so opening an agent sends nothing. Each part shows without the others: a failed read of the tasks never
-   blanks the identity, the facts, the skills or the instructions. These fields join the table of adr-004
+   its computer and tool from the runtimes copy, its week from the week copy and its owner's name from the members copy,
+   all of [adr-014](adr-014-phone-storage.md) decision 15. The lists keep them current. **Its recent runs are the one part
+   read when its page opens** (adr-004 decision 35), and they are not kept. Each part shows without the others: a failed
+   read of the tasks, the week or the runs never blanks the rest, and the page waits for none of them. These fields join the table of adr-004
    decision 31, where `description`, `avatar_url` and `created_at` already are. No request, query, header or
    capability token is added.
 
    | Field | Type | Present by, unconfirmed (adr-004 decision 29) |
    |---|---|---|
    | `instructions` | string | Multica v0.1.9 |
+   | `owner_id` | string or null | Multica v0.1.8 |
+   | `max_concurrent_tasks` | number | Multica v0.1.8 |
    | `skills[].name` | string | Multica v0.1.8 |
    | `skills[].enabled` | boolean | Multica v0.4.0 |
    | `model` | string | Multica v0.2.8 |
@@ -147,7 +152,7 @@ screen belong to its build.
 
 ## Consequences
 
-- An agent opens instantly and reads in full on a train. Opening one sends no request.
+- An agent opens instantly, and all but its recent runs reads on a train. Opening one sends a request for those alone.
 - **Anyone who can open an unlocked phone's app can read the instructions**, even after the sign-in is refused, until
   someone signs out on that phone. Nothing done on the server clears an offline phone. The alternative was to leave
   instructions out, and the detail would then lose its most informative part.
@@ -162,7 +167,7 @@ screen belong to its build.
 
 - Open an agent offline after a restart: every detail is there, with the date of the list.
 - Sign out, lose the workspace, forget the server, and sign out while a list is loading: after each, no
-  instruction text and no issue title is left in app storage, set-aside copies included.
+  instruction text, issue title, count of runs or member's name is left in app storage, set-aside copies included.
 - Remove an agent while the phone is offline: its details still open. Reconnect and load the list: they are gone.
 - Turn a member into a guest and load the list: only the name and an emoji avatar remain of the details, and
   nothing reads as "not set".
@@ -175,6 +180,8 @@ screen belong to its build.
 - Load a list over a set-aside copy: the set-aside copy is gone.
 - Load an entry with one unreadable skill and one unreadable target: the other skills show, and access is unknown.
 - Search the logs, traces and copied diagnostics of these runs for the instruction text: none is found.
+- Open an agent, then another before the first one's runs arrive: the second shows its own runs only.
+- Read runs with a trigger text and an error: neither is in app storage or in a log.
 - Inspect the stored copy: it holds no target ID, avatar address, skill description or disabled skill.
 
 ## Open Points

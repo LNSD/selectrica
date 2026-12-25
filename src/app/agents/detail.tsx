@@ -15,6 +15,7 @@ import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
 import type { Kept } from '../../services/agents';
+import type { Place } from '../../services/workspace-list';
 import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
@@ -32,16 +33,19 @@ import {
   notLoadedText,
 } from './messages';
 import { Now } from './now';
+import { ownerName, useMembersOf } from './owner';
+import { RecentWork } from './recent';
 import { SavedCopyLine } from './saved-copy';
 import { Section } from './section';
 import { agentsView, refreshAgents, useAgentsOf } from './view';
+import { useWeekOf, WeekCard } from './week';
 import { agentWord, tellsNoState } from './word';
 import { noticeText } from './work-messages';
 import { useWork, type WorkView } from './work-view';
 
 /**
- * One agent, to read only (adr-018): what the loaded lists say of it, so it opens with no request and no wait, online or
- * offline, and follows the lists while it is open.
+ * One agent, to read only (adr-018): what the loaded lists say of it, so it opens with no wait, online or offline, and
+ * follows the lists while it is open. Its recent runs alone are asked for when it opens.
  */
 export default function AgentDetail({ route }: StaticScreenProps<{ readonly agent: string }>) {
   return (
@@ -70,6 +74,8 @@ const Detail = ({
 
   const view = useWork(ready?.workspace);
   const { savedCopy } = useAgentsOf(ready?.workspace);
+  const week = useWeekOf(ready?.workspace);
+  const members = useMembersOf(ready?.workspace);
 
   const listed = copy?.agents.find((agent) => agent.id === id);
   // The agent as last listed, so one that leaves the list while it is open is still named.
@@ -77,15 +83,27 @@ const Detail = ({
   if (listed !== undefined && listed !== last) setLast(listed);
   const agent = listed ?? last;
 
-  // The phone is still being read: the workspaces, or the copies of the chosen one's agents, tasks and computers.
+  // The phone is still being read: the workspaces, or the copies of the chosen one's agents, and of what goes with them.
   const isChosen = Option.exists(workspaces?.snapshot ?? Option.none(), ({ chosen }) =>
     Option.isSome(chosen),
   );
-  if (workspaces === undefined || (ready === undefined ? isChosen : !view.isRead))
-    return <NothingYet />;
+  const isRead = view.isRead && week.ready !== undefined && members.ready !== undefined;
+  if (workspaces === undefined || (ready === undefined ? isChosen : !isRead)) return <NothingYet />;
 
   const content = () => {
-    if (listed !== undefined) return <Details agent={listed} view={view} />;
+    if (ready !== undefined && listed !== undefined)
+      return (
+        <Details
+          agent={listed}
+          view={view}
+          place={ready}
+          owner={ownerName(
+            listed,
+            ready.owner.account,
+            Option.flatMap(Option.fromUndefinedOr(members.ready), ({ copy }) => copy),
+          )}
+        />
+      );
     // Nothing to say of the agent yet: no list has loaded, or one that may name it still loads.
     if (ready === undefined) {
       if (Option.isNone(workspaces.snapshot))
@@ -145,7 +163,18 @@ const Header = ({ agent }: { readonly agent: Kept }) => {
 };
 
 /** What the lists carry of an agent; anything they do not carry is left out. */
-const Details = ({ agent, view }: { readonly agent: Kept; readonly view: WorkView }) => {
+const Details = ({
+  agent,
+  view,
+  place,
+  owner,
+}: {
+  readonly agent: Kept;
+  readonly view: WorkView;
+  readonly place: Place;
+  /** The owner's name, when it is known. */
+  readonly owner: string | undefined;
+}) => {
   const now = useClock();
   const { runtime, work, standing, saved } = view.of(agent);
   const { skills, instructions } = agent;
@@ -153,7 +182,7 @@ const Details = ({ agent, view }: { readonly agent: Kept; readonly view: WorkVie
   const description = (agent.description ?? '').trim();
   const kind = runtime?.seen?.kind;
   const mark = kind === undefined ? undefined : <RuntimeMark kind={kind} />;
-  const facts = factsOf(agent, runtime, view.computersSaved).map(({ tool, ...fact }) => ({
+  const facts = factsOf(agent, owner, runtime, view.computersSaved).map(({ tool, ...fact }) => ({
     ...fact,
     mark: tool === undefined ? undefined : <RuntimeMark kind={tool} />,
   }));
@@ -171,6 +200,13 @@ const Details = ({ agent, view }: { readonly agent: Kept; readonly view: WorkVie
       ) : null}
       {view.tasks.refused || tellsNoState(agent) ? null : (
         <Now work={work} tasks={view.tasks} now={now} />
+      )}
+      {/* Nor is a guest, whose entry tells no state, told how the agent has been doing. */}
+      {tellsNoState(agent) ? null : (
+        <>
+          <WeekCard workspace={place.workspace} agent={agent.id} now={now} />
+          <RecentWork place={place} agent={agent.id} tasks={view.tasks.copy} now={now} />
+        </>
       )}
       {facts.length === 0 ? null : (
         <Section title={detailText.about}>

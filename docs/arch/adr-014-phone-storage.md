@@ -137,6 +137,20 @@ The implementation and server evidence remain open.
       reader lost leave with it. A message about an agent asks for that save too. As with an agent's details, an offline
       phone keeps them, dated, until then ([adr-018](adr-018-agent-detail-copy.md) decision 7).
     - The format is version 1, and a build without this copy ignores the record.
+
+    Keep one dated copy of the week and one of the members' names per workspace beside them, by the same rules, each in a
+    record of its own.
+
+    - The week holds, for each agent and UTC day of the last seven: how many runs ended, how many completed and how many
+      failed, and the total and the number of their durations. The rest of the 30 days the server sends is dropped.
+    - The names hold each member's user ID and name. The ID finds the owner of an agent and is never shown. **No email
+      address and no role** is decoded, so none can be kept.
+    - Whatever removes the agents copy removes both, a copy set aside as unreadable included, and a reply that arrives
+      after that is not saved (decision 14). The next save replaces each whole.
+    - Both formats are version 1, and a build without these copies ignores the records.
+
+    **An agent's run history is not kept.** Its texts are the start of what people wrote. They are held in memory while the
+    agent's page is open, and offline the page says that they are not saved on this phone.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
     server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.

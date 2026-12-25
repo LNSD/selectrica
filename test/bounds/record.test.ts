@@ -7,10 +7,13 @@ import { Effect, Exit, Layer, Option, Redacted } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
-import { readAgents } from '../../src/client/agents';
+import { readActivity } from '../../src/client/agent-activity';
+import { AgentId, readAgents } from '../../src/client/agents';
 import { readRuntimes } from '../../src/client/computers';
 import { type LogoClient, overFetch } from '../../src/client/logo';
+import { readMembers } from '../../src/client/members';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
+import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
 import { readTasks } from '../../src/client/tasks';
@@ -22,6 +25,7 @@ import {
 } from '../../src/client/test-transport';
 import { deleteToken, TokenId } from '../../src/client/tokens';
 import { calls, logoAt, pictureAt, recordedCode, recordedEmail } from '../exchanges/calls';
+import { nextPageHeader } from '../exchanges/check';
 import { type CredentialKind, type Exchange, isImage } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
 import {
@@ -244,6 +248,52 @@ const makeWork = async (
   return String(issue.id);
 };
 
+/**
+ * The setup of OUT-051 in adr-004 decision 34, after `makeWork`: the task that runs fails, the one on the private issue
+ * is taken and completed, and one that a comment asked for is cancelled while it waits.
+ */
+const endWork = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  work: {
+    readonly agent: string;
+    readonly runtime: string;
+    readonly running: string;
+    readonly issue: string;
+  },
+) => {
+  const daemon = (path: string, body: object = {}) =>
+    post(server.url, `/api/daemon/${path}`, body, ownerToken);
+  await daemon(`tasks/${work.running}/fail`, {
+    error: 'the raw text of an error',
+    failure_reason: 'agent_error.provider_quota_limit',
+  });
+  const claimed = await daemon(`runtimes/${work.runtime}/tasks/claim`);
+  const { id } = claimed.task as { id: string };
+  await daemon(`tasks/${id}/start`);
+  await daemon(`tasks/${id}/complete`, { output: 'Done' });
+  const inside = { 'x-workspace-id': workspace };
+  await post(
+    server.url,
+    `/api/issues/${work.issue}/comments`,
+    { content: `[@Recording agent](mention://agent/${work.agent}) please look again` },
+    ownerToken,
+    inside,
+  );
+  const tasks = (await get(
+    server.url,
+    `/api/agents/${work.agent}/tasks`,
+    ownerToken,
+    inside,
+  )) as Array<{
+    id: string;
+    status: string;
+  }>;
+  for (const task of tasks.filter(({ status }) => status === 'queued'))
+    await post(server.url, `/api/tasks/${task.id}/cancel`, {}, ownerToken, inside);
+};
+
 /** The reply's entry for the agent, when the client decoded the reply. */
 const agentEntry = (captured: Captured, agent: string) =>
   captured.response.status === 200 && captured.decoded
@@ -296,6 +346,7 @@ const toExchange = (
       return value === null ? [] : [[name, value]];
     }),
   );
+  const next = captured.response.headers.get(nextPageHeader);
   return {
     outcome,
     release,
@@ -316,6 +367,7 @@ const toExchange = (
     response: {
       status: captured.response.status,
       contentType: captured.response.headers.get('content-type') ?? '',
+      ...(next === null ? {} : { next }),
       // A reply with no body, such as a 204, is stored as null.
       body: redact(bodyOf(captured)),
     },
@@ -739,6 +791,102 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'the guest of OUT-004, in whose project the running task of OUT-048 is',
             first,
           );
+
+          // How the agent has been doing (adr-004 decisions 34 to 36).
+          await endWork(server, first, signIn, {
+            agent,
+            runtime: String(agentEntry(owned, agent)?.runtime_id),
+            running: String(running?.id),
+            issue: String(running?.issue_id),
+          });
+          const counts = (captured: Captured) => {
+            const days = captured.decoded ? (JSON.parse(captured.body) as Array<Entry>) : [];
+            const sum = (field: string) =>
+              days.reduce((total, day) => total + Number(day[field]), 0);
+            return (
+              days.every(({ agent_id }) => agent_id === agent) &&
+              [sum('task_count'), sum('completed_count'), sum('failed_count')].join() === '3,1,1' &&
+              sum('cancelled_count') === 1
+            );
+          };
+          const refusedGuest = (captured: Captured) => captured.response.status === 403;
+          const ended =
+            'after OUT-050, the agent of OUT-035 has one failed, one completed and one cancelled run';
+          for (const [outcome, who, holds, action] of [
+            ['OUT-051', signIn, counts, ended],
+            ['OUT-052', outsider, counts, 'the member of OUT-038, after OUT-051'],
+            ['OUT-053', guest.token, refusedGuest, 'the guest of OUT-004, after OUT-051'],
+          ] as const) {
+            const activity = await sendCall(server.url, readActivity(first), who);
+            await record(outcome, activity, 'sign-in token', holds(activity), action, first);
+          }
+
+          const runsOf = (limit: number, before: Option.Option<string> = Option.none()) =>
+            readRuns(first, AgentId.make(agent), { limit, before });
+          const runsIn = (captured: Captured) =>
+            captured.decoded ? (JSON.parse(captured.body) as Array<Entry>) : [];
+          const cursorOf = ({ response }: Captured) =>
+            Option.fromNullOr(response.headers.get(nextPageHeader));
+          const newest = await sendCall(server.url, runsOf(2), signIn);
+          await record(
+            'OUT-054',
+            newest,
+            'sign-in token',
+            runsIn(newest).length === 2 && Option.isSome(cursorOf(newest)),
+            'the runs of OUT-051, two a page',
+            first,
+          );
+          const oldest = await sendCall(server.url, runsOf(2, cursorOf(newest)), signIn);
+          await record(
+            'OUT-055',
+            oldest,
+            'sign-in token',
+            runsIn(oldest).length === 1 &&
+              runsIn(oldest)[0]?.failure_reason === 'agent_error.provider_quota_limit' &&
+              Option.isNone(cursorOf(oldest)),
+            'the page after OUT-054',
+            first,
+          );
+          const members = await sendCall(server.url, runsOf(20), outsider);
+          const closedRuns = runsIn(members).filter(
+            ({ issue_id }) => issue_id !== running?.issue_id,
+          );
+          await record(
+            'OUT-056',
+            members,
+            'sign-in token',
+            runsIn(members).length === 3 &&
+              closedRuns.length === 1 &&
+              closedRuns.every(
+                ({ restricted, issue_id, trigger_summary }) =>
+                  restricted === true && !issue_id && !trigger_summary,
+              ),
+            'the member of OUT-038, who is not in the private project of one of the runs',
+            first,
+          );
+          const guestRuns = await sendCall(server.url, runsOf(20), guest.token);
+          await record(
+            'OUT-057',
+            guestRuns,
+            'sign-in token',
+            refusedGuest(guestRuns),
+            'the guest of OUT-004, after OUT-051',
+            first,
+          );
+
+          const named = (captured: Captured) =>
+            captured.decoded &&
+            (JSON.parse(captured.body) as Array<Entry>).filter(
+              ({ user_id, name, role }) => user_id && name && role !== 'guest',
+            ).length === 2;
+          for (const [outcome, who, action] of [
+            ['OUT-058', signIn, 'after OUT-057, the owner and the member of OUT-038'],
+            ['OUT-059', outsider, 'the member of OUT-038'],
+            ['OUT-060', guest.token, 'the guest of OUT-004'],
+          ] as const) {
+            const people = await sendCall(server.url, readMembers(first), who);
+            await record(outcome, people, 'sign-in token', named(people), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -750,6 +898,16 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-048',
             'OUT-049',
             'OUT-050',
+            'OUT-051',
+            'OUT-052',
+            'OUT-053',
+            'OUT-054',
+            'OUT-055',
+            'OUT-056',
+            'OUT-057',
+            'OUT-058',
+            'OUT-059',
+            'OUT-060',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

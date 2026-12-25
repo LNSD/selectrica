@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
+import { AccountId } from './account';
 import { readSignedIn } from './call';
 import { RuntimeId } from './computers';
 import { openLiterals, tolerantArray, tolerantOptional } from './tolerant';
@@ -78,6 +79,10 @@ export const Agent = Schema.Struct({
   skills: tolerantOptional(tolerantArray(Skill)),
   /** @server present by Multica v0.1.9, unconfirmed (adr-018 decision 8) */
   instructions: tolerantOptional(Schema.String),
+  /** Whose agent it is; empty or absent for a guest. @server present by Multica v0.1.8, unconfirmed (adr-018 decision 8) */
+  owner_id: tolerantOptional(AccountId),
+  /** How many tasks it may run at once. @server present by Multica v0.1.8, unconfirmed (adr-018 decision 8) */
+  max_concurrent_tasks: tolerantOptional(Schema.Number),
 });
 export type Agent = typeof Agent.Type;
 

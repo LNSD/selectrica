@@ -59,7 +59,10 @@ const restart = async () => {
 };
 
 /** Lets a failed attempt's repeats run out, as their delays pass. */
-const repeatsPass = () => act(() => vi.advanceTimersByTimeAsync(5_000));
+const repeatsPass = async () => {
+  // In steps: the phone's stores answer in real time, and one long step can end before they have.
+  for (let step = 0; step < 10; step += 1) await act(() => vi.advanceTimersByTimeAsync(500));
+};
 
 const bar = (name: string) =>
   screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });

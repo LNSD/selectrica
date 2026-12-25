@@ -34,6 +34,14 @@ const standsIn = {
 /** @server present by Multica v0.1.8, unconfirmed (adr-004 decision 33) */
 export const TaskState = openLiterals(Object.keys(standsIn) as Array<keyof typeof standsIn>);
 
+/** The states of a task that is over. */
+export type EndedState = {
+  [S in keyof typeof standsIn]: (typeof standsIn)[S] extends 'finished' ? S : never;
+}[keyof typeof standsIn];
+
+/** Whether `state`, as sent, is one the app knows to be over. */
+export const isEnded = (state: string): state is EndedState => taskPlace(state) === 'finished';
+
 /** Whether a task in `state`, as sent, waits, runs or is over; undefined for a state the app does not know. */
 export const taskPlace = (state: string) =>
   Object.hasOwn(standsIn, state) ? standsIn[state as keyof typeof standsIn] : undefined;

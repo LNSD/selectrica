@@ -1,0 +1,44 @@
+{
+  "outcome": "OUT-052",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-25T22:49:48.099Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the member of OUT-038, after OUT-051",
+    "workspace": "10da3da6-32ee-43ff-9cb9-18bfe94c9572"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-activity-30d",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "10da3da6-32ee-43ff-9cb9-18bfe94c9572"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "agent_id": "472009ed-f080-4cdb-9ca3-528b07ec9b08",
+        "bucket_at": "2026-12-25T00:00:00Z",
+        "task_count": 3,
+        "failed_count": 1,
+        "completed_count": 1,
+        "cancelled_count": 1,
+        "duration_ms": 31.948,
+        "duration_count": 2
+      }
+    ]
+  }
+}

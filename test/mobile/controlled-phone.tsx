@@ -29,10 +29,11 @@ interface Held {
  * `pass`. Call `reset` after each test.
  */
 export const controlledPhone = (now: Date) => {
-  // Read on every start, whatever a test is about: a workspace with no computers and no tasks unless the test answers otherwise.
+  // Read on every start, whatever a test is about: a workspace with no computers, tasks or activity unless the test answers otherwise.
   const quiet: ReadonlyArray<[string, Answer]> = [
     ['/api/runtimes', () => json(200, [])],
     ['/api/agent-task-snapshot', () => json(200, [])],
+    ['/api/agent-activity-30d', () => json(200, [])],
   ];
   const answers = new Map(quiet);
   const sent: Array<string> = [];
@@ -56,15 +57,25 @@ export const controlledPhone = (now: Date) => {
     const { pathname } = new URL(request.url);
     sent.push(pathname);
     if (!connected) return transportFailure(request);
-    const answer = answers.get(pathname);
+    const answer =
+      answers.get(pathname) ??
+      // The members and the runs name a workspace or an agent in the path.
+      (/^\/api\/(workspaces\/[^/]+\/members|agents\/[^/]+\/tasks)$/.test(pathname)
+        ? () => json(200, [])
+        : undefined);
     return answer === undefined
       ? Effect.die(new Error(`The test gave no answer for ${pathname}`))
       : answer(request);
   };
   const services = Layer.merge(appClientLayer(answered, { sockets: dialled }), signals.layer);
 
-  const pass = (duration: Duration.Input) =>
-    act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
+  /** In steps: the phone's stores answer in real time, and one long step can end before they have. */
+  const pass = async (duration: Duration.Input) => {
+    const whole = Duration.toMillis(duration);
+    const step = Math.max(1, Math.ceil(whole / 10));
+    for (let left = whole; left > 0; left -= step)
+      await act(() => vi.advanceTimersByTimeAsync(Math.min(left, step)));
+  };
 
   const start = async (initialUrl = '/') => {
     if (!vi.isFakeTimers()) {
