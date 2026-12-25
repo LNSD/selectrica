@@ -1,14 +1,13 @@
 /** @module-tag integration */
 import { useAtomValue } from '@effect/atom-react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, fireEvent, screen, userEvent } from '@testing-library/react-native';
-import { Clock, DateTime, Deferred, Duration, Effect, Layer, Option } from 'effect';
+import { act, cleanup, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { Clock, Deferred, Duration, Effect, Layer, Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { TestClock } from 'effect/testing';
 import { type ReactNode, useState } from 'react';
-import { Alert, AppState, DeviceEventEmitter, Keyboard, StyleSheet, Text } from 'react-native';
+import { AppState, DeviceEventEmitter, Keyboard, StyleSheet, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { timeOfDay } from '../../src/app/request-state/messages';
 import { RequestView } from '../../src/app/request-state/request-view';
 import { promptOpen } from '../../src/app/session';
 import { resendWait } from '../../src/app/sign-in/attempt';
@@ -26,7 +25,7 @@ import * as DeviceSecrets from '../../src/runtime/device-secrets';
 import { SecretStoreContext } from '../../src/runtime/provider';
 import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
-import { press, record, scrollerOf } from './helpers';
+import { closePromptWithBack, confirmSignOut, press, record, scrollerOf, signOut } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
@@ -166,14 +165,6 @@ const held = () => {
 /** The kept email and request time, as a restart would read them. */
 const keptDraft = async () =>
   JSON.parse((await AsyncStorage.getItem('environment/e0/sign-in/draft')) ?? 'null')?.value;
-
-/** Answers the sign-out confirmation as the person who goes ahead. */
-const confirmSignOut = () =>
-  vi
-    .spyOn(Alert, 'alert')
-    .mockImplementation((_title, _body, buttons) =>
-      buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
-    );
 
 const stored = async () =>
   JSON.stringify(await AsyncStorage.multiGet(await AsyncStorage.getAllKeys()));
@@ -508,17 +499,16 @@ describe('signing in with an emailed code', () => {
   test('has no token to withdraw at sign-out', async () => {
     await remembered();
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
-    confirmSignOut();
     await open('/sign-in');
     await askForCode();
     await type('Code from the email', '123456');
     await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
 
-    await press('Sign out');
+    await signOut();
     await pause(30_000);
 
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     expect(sentTo('GET', '/api/tokens')).toEqual([]);
   });
 
@@ -785,10 +775,9 @@ describe('signing in with a pasted token', () => {
     expect([...secureStore.values()]).toContain('mul_pasted0123');
   });
 
-  test('leaves only the account behind it after a first sign-in, and only sign-in after signing out', async () => {
+  test('leaves only the account behind it after a first sign-in, and only Welcome after signing out', async () => {
     await remembered();
     stub.answers.set('GET /api/me', () => json(200, testAccount));
-    confirmSignOut();
     await open('/');
     // Setup's Continue, which opens sign-in over setup.
     await act(async () => navigation.navigate('SignIn'));
@@ -798,16 +787,15 @@ describe('signing in with a pasted token', () => {
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
 
-    await press('Sign out');
+    await signOut();
     await pause(30_000);
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     // The saved sign-in is known to be a token, so sign-out tried to withdraw it and says it could not.
     expect(sentTo('GET', '/api/tokens')).not.toEqual([]);
     expect(
       screen.getByText('Signed out on this phone, but the token may still work.'),
     ).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['SignIn']);
-    expect(screen.getByText('Choose another server')).toBeOnTheScreen();
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
   });
 
   test('refuses a token without the prefix before sending anything', async () => {
@@ -1243,170 +1231,6 @@ describe('the code page when another server is chosen over it', () => {
   });
 });
 
-describe('the "Sign in again" prompt when another server is chosen over it', () => {
-  const newToken = 'mul_other00000';
-  const typedToken = 'mul_first00000';
-  const tokensSentToOther = () => sentToOther().map((request) => request.headers.authorization);
-
-  const typeToken = async () => {
-    await press('Use a personal access token instead');
-    await type('Personal access token', typedToken);
-  };
-
-  /** The prompt with input typed for the server in use, by default a token, under setup opened by a link and the new server's sign-in. */
-  const chooseOverPrompt = async (fill = typeToken) => {
-    await signedIn();
-    stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
-    stub.answers.set('GET /api/me', () => json(200, testAccount));
-    await open('/');
-    expect(await screen.findByText('Sign in again')).toBeOnTheScreen();
-    await fill();
-    await act(async () => openUrl('/setup'));
-    await press('Multica Cloud, multica.ai');
-    expect(await screen.findByText('Sign in to\nMultica Cloud')).toBeOnTheScreen();
-  };
-
-  const backToPrompt = async () => {
-    await act(async () => navigation.goBack());
-    await act(async () => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
-  };
-
-  /** Signs in to the new server and goes back; the switch is made, and the old server's cleanup held until told. */
-  const backWhileCleaningUp = async () => {
-    const write = AsyncStorage.setItem;
-    const switching = Promise.withResolvers<void>();
-    const cleaning = Promise.withResolvers<void>();
-    // The first write switches servers. The second ends the cleanup of the old one, which the screens wait for.
-    const writes = [switching, cleaning];
-    AsyncStorage.setItem = async (key, value) => {
-      if (key === 'environments') await writes.shift()?.promise;
-      return write(key, value);
-    };
-    onTestFinished(() => {
-      AsyncStorage.setItem = write;
-    });
-    await choose('Access token');
-    await type('Personal access token', newToken);
-    await press('Sign in');
-    await pause(200);
-    await backToPrompt();
-    await act(async () => switching.resolve());
-    await pause(200);
-    expect(writes).toEqual([]);
-    return async () => {
-      await act(async () => cleaning.resolve());
-      await pause(1_000);
-    };
-  };
-
-  test('keeps the typed token for its own server when the new one is not signed in to', async () => {
-    await chooseOverPrompt();
-    await backToPrompt();
-    await pause(1_000);
-
-    expect(screen.getByLabelText('Personal access token')).toHaveDisplayValue(typedToken);
-    await press('Sign in');
-    await pause(1_000);
-
-    expect(sentTo('GET', '/api/me').map(({ origin }) => origin)).toEqual([testServerUrl]);
-    expect(sentToOther()).toEqual([]);
-  });
-
-  test.each([
-    { input: 'a token', fill: typeToken, submit: 'Sign in' },
-    {
-      input: 'an email',
-      fill: () => type('Email', 'first@example.test'),
-      submit: 'Email me a code',
-    },
-    {
-      input: 'a code',
-      fill: async () => {
-        await askForCode('first@example.test');
-        await type('Code from the email', '111111');
-      },
-      submit: 'Sign in',
-    },
-  ])(
-    'sends the new server nothing from $input typed before it, while the old one is cleaned up',
-    async ({ fill, submit }) => {
-      await chooseOverPrompt(fill);
-      const endCleanup = await backWhileCleaningUp();
-      const before = sentToOther().length;
-
-      await press(submit);
-      await pause(200);
-
-      expect(sentToOther().slice(before)).toEqual([]);
-      await endCleanup();
-      expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
-      expect(tokensSentToOther()).not.toContain(`Bearer ${typedToken}`);
-      expect(JSON.stringify(sentToOther())).not.toMatch(/first@example\.test|111111/);
-    },
-  );
-
-  test('never offers the new server an email typed while the old one is cleaned up', async () => {
-    await chooseOverPrompt(() => type('Email', 'first@example.test'));
-    const endCleanup = await backWhileCleaningUp();
-
-    await type('Email', '.uk');
-    expect(screen.getByLabelText('Email')).toHaveDisplayValue('first@example.test.uk');
-    await endCleanup();
-
-    expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
-  });
-
-  test('never offers the new server an email whose code is asked for again while the old one is cleaned up', async () => {
-    stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
-    await chooseOverPrompt(async () => {
-      await type('Email', 'first@example.test');
-      await press('Email me a code');
-      await press('Change the email');
-    });
-    const endCleanup = await backWhileCleaningUp();
-
-    await press('Email me a code');
-    await pause(200);
-    await endCleanup();
-
-    expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
-  });
-
-  test('is emptied when the switch ends only after Back, and sends the new server only its own', async () => {
-    await chooseOverPrompt();
-    const write = AsyncStorage.setItem;
-    const writing = Promise.withResolvers<void>();
-    const held = vi.fn<typeof write>(async (key, value) => {
-      if (key === 'environments') await writing.promise;
-      return write(key, value);
-    });
-    AsyncStorage.setItem = held;
-    onTestFinished(() => {
-      AsyncStorage.setItem = write;
-    });
-    await choose('Access token');
-    await type('Personal access token', newToken);
-    await press('Sign in');
-    await pause(200);
-    expect(held).toHaveBeenCalledWith('environments', expect.anything());
-
-    await backToPrompt();
-    await act(async () => writing.resolve());
-    await pause(1_000);
-
-    expect(screen.queryByDisplayValue(typedToken)).not.toBeOnTheScreen();
-    expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
-    await press('Use a personal access token instead');
-    expect(await screen.findByLabelText('Personal access token')).toHaveDisplayValue('');
-    await type('Personal access token', newToken);
-    await press('Sign in');
-    await pause(1_000);
-    expect(tokensSentToOther()).toContain(`Bearer ${newToken}`);
-    expect(tokensSentToOther()).not.toContain(`Bearer ${typedToken}`);
-  });
-});
-
 describe('leaving setup without choosing another server', () => {
   test('returns to the sign-in with what was typed', async () => {
     await remembered();
@@ -1617,31 +1441,6 @@ describe('a sign-in page left while its request runs, and opened again', () => {
       expect(method.sent()).toHaveLength(2);
     },
   );
-
-  test('says that a sign-out ended, after a sign-in whose reply came with its pages closed', async () => {
-    //* Given
-    const checking = held();
-    stub.answers.set(emailedCode.request, checking.answer);
-    await remembered();
-    await open('/');
-    await act(async () => navigation.navigate('SignIn'));
-    await emailedCode.enter();
-    await press('Sign in');
-    await emailedCode.leave();
-    await checking.give(json(200, session));
-    await pause(1_000);
-    await act(async () => navigation.navigate('Home'));
-    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-
-    //* When
-    confirmSignOut();
-    await press('Sign out');
-    await pause(30_000);
-
-    //* Then
-    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
-    expect(screen.getByText('You are signed out.')).toBeOnTheScreen();
-  });
 
   test('holds back a code while the token check runs', async () => {
     //* Given
@@ -1867,56 +1666,111 @@ describe('a dismissed sign-in prompt', () => {
 });
 
 describe('signing out', () => {
+  const removes =
+    'This removes your account, the server and what was loaded from this phone. Nothing changes on the server.';
+  const mayWork = 'Signed out on this phone, but the token may still work.';
+
+  test('of a code session promises no withdrawal', async () => {
+    await signedIn({ kind: 'session' });
+    await open('/account');
+
+    await press('Sign out');
+    expect(await screen.findByText(removes)).toBeOnTheScreen();
+    await confirmSignOut();
+
+    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+  });
+
+  test('keeps the warning over a restart until it is dismissed', async () => {
+    await signedIn({ kind: 'token' });
+    await open('/account');
+    await signOut();
+    await pause(30_000);
+    expect(await screen.findByText(mayWork)).toBeOnTheScreen();
+    // The warning says it, so no toast does too.
+    expect(screen.queryByText('You are signed out.')).not.toBeOnTheScreen();
+
+    await restart();
+    expect(await screen.findByText(mayWork)).toBeOnTheScreen();
+    expect(screen.queryByText('You are signed out.')).not.toBeOnTheScreen();
+    await press('Dismiss');
+    await waitFor(() => expect(screen.queryByText(mayWork)).not.toBeOnTheScreen());
+
+    await restart();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
+    expect(screen.queryByText(mayWork)).not.toBeOnTheScreen();
+  });
+
+  test('fills in nothing typed for the old server at the next', async () => {
+    await remembered();
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    stub.answers.set('GET /api/tokens', () => json(401, {}));
+    await AsyncStorage.setItem('setup/address', record('typed.example.test'));
+    await open('/sign-in');
+    await type('Email', 'typed@example.test');
+    await choose('Access token');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+
+    await signOut();
+    await press(/^Self-hosted/);
+
+    expect(await screen.findByLabelText('Server address')).toHaveDisplayValue('');
+    await goBack();
+    await press(/^Multica Cloud/);
+    expect(await screen.findByLabelText('Email')).toHaveDisplayValue('');
+    await choose('Access token');
+    expect(await screen.findByLabelText('Personal access token')).toHaveDisplayValue('');
+  });
+
   test('confirms, works offline and says how to withdraw a token it could not', async () => {
     await signedIn({ kind: 'token' });
-    confirmSignOut();
     await open('/account');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
 
     await press('Sign out');
+    expect(
+      await screen.findByText(
+        `${removes} The app also asks the server to withdraw your access token.`,
+      ),
+    ).toBeOnTheScreen();
+    await confirmSignOut();
     await pause(30_000);
 
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'Sign out?',
-      'This removes your account and its data from this phone. The server stays remembered.',
-      expect.anything(),
-    );
     expect(
       await screen.findByText('Signed out on this phone, but the token may still work.'),
     ).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
-    expect(screen.getByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(
+      screen.getByText(/^https?:.* could not confirm it was withdrawn\. Withdraw it/),
+    ).toHaveTextContent(new RegExp(testServerUrl));
+    expect(routeNames()).toEqual(['Home']);
     expect(secureStore.size).toBeLessThanOrEqual(1);
     expect(await AsyncStorage.getItem('environment/e0/account')).toBeNull();
   });
 
-  test('from the account over the workspace leaves only sign-in, which says it is done', async () => {
+  test('from the account over the workspace leaves only Welcome, which says it is done', async () => {
     await signedIn({ kind: 'session' });
-    confirmSignOut();
     await open('/workspace');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     await act(async () => navigation.navigate('Account'));
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
 
-    await press('Sign out');
+    await signOut();
 
     expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['SignIn']);
+    expect(routeNames()).toEqual(['Home']);
   });
 
-  test('that is still running is not told as unfinished after going back', async () => {
+  test('that is still running is not told as unfinished', async () => {
     await signedIn({ kind: 'token' });
     stub.answers.set('GET /api/tokens', () => Effect.never);
-    confirmSignOut();
     await open('/workspace');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     await act(async () => navigation.navigate('Account'));
-    await press('Sign out');
+    await signOut();
 
-    await act(async () => navigation.goBack());
-
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     expect(screen.queryByText('Signing out is not finished.')).not.toBeOnTheScreen();
     expect(screen.queryByText(/signed out/i)).not.toBeOnTheScreen();
     await pause(30_000);
@@ -1925,24 +1779,32 @@ describe('signing out', () => {
     ).toBeOnTheScreen();
   });
 
-  test('does nothing when the person cancels', async () => {
+  test.each([
+    ['Cancel', () => press('Cancel')],
+    ['Back', closePromptWithBack],
+    ['a tap on the dimmed screen', () => userEvent.press(screen.getByTestId('scrim'))],
+  ])('changes nothing when the person closes the prompt with %s', async (_, close) => {
     await signedIn();
-    vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     await open('/account');
-
+    const before = await stored();
     await press('Sign out');
+    expect(await screen.findByRole('heading', { name: 'Sign out?' })).toBeOnTheScreen();
 
+    await close();
+
+    expect(screen.queryByRole('heading', { name: 'Sign out?' })).not.toBeOnTheScreen();
     expect(screen.getByText(testAccount.name)).toBeOnTheScreen();
-    expect(await AsyncStorage.getItem('environment/e0/account')).not.toBeNull();
+    expect(await stored()).toBe(before);
+    expect(secureStore.has('secret.e0.s0')).toBe(true);
+    expect(stub.sent.some(({ path }) => path === '/api/tokens')).toBe(false);
   });
 
   test('that the phone cannot record leaves the account signed in, and works on a second try', async () => {
     await signedIn({ kind: 'token' });
-    confirmSignOut();
     const allowWrites = refuseWrites('environment/e0/sign-out');
     await open('/account');
 
-    await press('Sign out');
+    await signOut();
 
     expect(
       await screen.findByText('This phone could not start signing out. Nothing changed.'),
@@ -1951,20 +1813,19 @@ describe('signing out', () => {
     expect(navigation.getCurrentRoute()?.name).toBe('Account');
 
     allowWrites();
-    await press('Sign out');
+    await signOut();
     await pause(30_000);
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     expect([...secureStore.values()]).not.toContain('mul_test');
   });
 
   test('that the phone cannot record says so where the account has no workspace', async () => {
     await signedIn({ kind: 'token' });
-    confirmSignOut();
     refuseWrites('environment/e0/sign-out');
     await open('/workspace');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
 
-    await press('Sign out');
+    await signOut();
 
     expect(
       await screen.findByText('This phone could not start signing out. Nothing changed.'),
@@ -1974,16 +1835,15 @@ describe('signing out', () => {
 
   test('that the locked phone cannot end says so, and ends on the next start with its warning', async () => {
     await signedIn({ kind: 'token' });
-    confirmSignOut();
     await open('/account');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
     protectedStore.locked = true;
 
-    await press('Sign out');
+    await signOut();
 
     expect(await screen.findByText('Signing out is not finished.')).toBeOnTheScreen();
     expect(screen.queryByText(/signed out/i)).not.toBeOnTheScreen();
-    expect(screen.queryByLabelText('Email')).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeDisabled();
     expect([...secureStore.values()]).toContain('mul_test');
 
     await cleanup();
@@ -1993,24 +1853,23 @@ describe('signing out', () => {
     expect(
       await screen.findByText('Signed out on this phone, but the token may still work.'),
     ).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('SignIn');
+    expect(routeNames()).toEqual(['Home']);
     expect([...secureStore.values()]).not.toContain('mul_test');
   });
 
   test('that the locked phone cannot end is finished by trying again', async () => {
     await signedIn({ kind: 'session' });
-    confirmSignOut();
     await open('/account');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
     protectedStore.locked = true;
-    await press('Sign out');
+    await signOut();
     expect(await screen.findByText('Signing out is not finished.')).toBeOnTheScreen();
 
     protectedStore.locked = false;
     await press('Try again');
 
     expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Email')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
     expect([...secureStore.values()]).not.toContain('mul_test');
   });
 });
@@ -2779,43 +2638,6 @@ describe('a sign-in the phone cannot save', () => {
   });
 });
 
-describe('signing in while an interrupted sign-out is still finishing', () => {
-  const typedToken = 'mul_again00000';
-
-  /** A restart with an unfinished sign-out, whose token withdrawal waits for the server, and a new token typed. */
-  const typeWhileSigningOut = async () => {
-    await signedIn({ kind: 'token' });
-    await AsyncStorage.setItem('environment/e0/sign-out', record({ account: testAccount.id }));
-    const withdrawal = held();
-    stub.answers.set('GET /api/tokens', withdrawal.answer);
-    stub.answers.set('GET /api/me', () => json(200, testAccount));
-    await open('/');
-    await choose('Access token');
-    await type('Personal access token', typedToken);
-    expect(sentTo('GET', '/api/tokens')).toHaveLength(1);
-    return withdrawal;
-  };
-
-  test('checks the typed token and signs in once the sign-out ends', async () => {
-    const withdrawal = await typeWhileSigningOut();
-    await press('Sign in');
-    await withdrawal.give(json(200, []));
-    await pause(1_000);
-
-    const credentials = sentTo('GET', '/api/me').map((request) => request.headers.authorization);
-    expect(credentials).toContain(`Bearer ${typedToken}`);
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
-  });
-
-  test('keeps the typed token when the sign-out ends', async () => {
-    const withdrawal = await typeWhileSigningOut();
-    await withdrawal.give(json(200, []));
-    await pause(30_000);
-
-    expect(screen.getByLabelText('Personal access token')).toHaveDisplayValue(typedToken);
-  });
-});
-
 describe('the room around the sign-in content', () => {
   type View = ReturnType<typeof screen.getByText>;
   const heading = (url = testServerUrl) => screen.getByText(`Sign in to ${url}`);
@@ -2887,15 +2709,12 @@ describe('the room around the sign-in content', () => {
     expect(room(scrollerOf(heading()).parent).bottom).toBe(300 + 48);
   });
 
-  test('is the same when the sign-in is to a server that will replace the one in use', async () => {
+  test('is the same when the sign-in is to a server that will replace the one chosen before', async () => {
     //* Given
     phoneInsets({ bottom: 48 });
-    await signedIn();
-    await open('/');
-    await screen.findByText('No workspace on this server');
-    await act(async () => openUrl('/setup'));
-    await press('Multica Cloud, multica.ai');
-    await screen.findByText('Sign in to Multica Cloud');
+    await remembered();
+    await open('/sign-in');
+    await chooseAnother();
     const atRest = room(heading('Multica Cloud'));
 
     //* When

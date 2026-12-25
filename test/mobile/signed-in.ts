@@ -10,6 +10,12 @@ export const remembered = () =>
     record({ active: { key: 'e0', url: testServerUrl }, pending: null, retiring: [] }),
   );
 
+/** A phone that an earlier build signed out and left with its server; signing out now removes the server. */
+export const leftSignedOut = async () => {
+  await remembered();
+  await AsyncStorage.setItem('first-connection', record(true));
+};
+
 export const testAccount = { id: 'account-1', name: 'Test Person', email: 'person@example.test' };
 
 /**

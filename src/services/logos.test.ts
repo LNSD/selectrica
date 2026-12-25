@@ -354,7 +354,10 @@ describe('the workspace logos', () => {
       'the account is cleared',
       ({ environments, owner }: Started) => environments.clearAccount(owner),
     ],
-    ['the server is forgotten', ({ environments }: Started) => environments.forget],
+    [
+      'the server is forgotten',
+      ({ environments, owner }: Started) => environments.forget(owner.environment),
+    ],
   ] as const)('are not saved by a load that ends after %s', ([, end]) =>
     run(
       Effect.gen(function* () {

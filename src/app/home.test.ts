@@ -14,13 +14,13 @@ const account = {
   email: 'person@example.test',
 };
 
+const noServer: SessionView = { status: 'none', tokenMayWork: Option.none() };
 const signedOut = (kept: boolean, connected: boolean): SessionView => ({
   status: 'signed-out',
   environment,
   url,
   account: kept ? Option.some(account) : Option.none(),
   connected,
-  tokenMayWork: false,
 });
 const signedIn = (unreadable: boolean): SessionView => ({
   status: 'signed-in',
@@ -33,13 +33,13 @@ const signedIn = (unreadable: boolean): SessionView => ({
 
 describe('the home of a session', () => {
   it.each<[string, SessionView, string]>([
-    ['with no server', { status: 'none' }, 'Setup'],
+    ['with no server', noServer, 'Setup'],
     ['signed out before a first connection', signedOut(false, false), 'SignIn'],
     ['signed out after one', signedOut(false, true), 'SignIn'],
     ['signed out with the account kept', signedOut(true, true), 'Home'],
     ['signed out with the account kept and no connection recorded', signedOut(true, false), 'Home'],
-    ['signing out', { status: 'signing-out', url, stopped: false }, 'SignIn'],
-    ['with a sign-out the phone stopped', { status: 'signing-out', url, stopped: true }, 'SignIn'],
+    ['signing out', { status: 'signing-out', url, stopped: false }, 'Home'],
+    ['with a sign-out the phone stopped', { status: 'signing-out', url, stopped: true }, 'Home'],
     ['signed in', signedIn(false), 'Home'],
     ['signed in with a sign-in the phone cannot read', signedIn(true), 'Home'],
   ])('%s is %3$s', (_name, session, home) => {
@@ -49,10 +49,10 @@ describe('the home of a session', () => {
 
 describe('Welcome in place of the launcher on Home', () => {
   it.each<[string, SessionView, boolean]>([
-    ['with no server', { status: 'none' }, true],
+    ['with no server', noServer, true],
     ['signed out before a first connection', signedOut(false, false), true],
     ['signed out after one', signedOut(false, true), false],
-    ['signing out', { status: 'signing-out', url, stopped: false }, false],
+    ['signing out', { status: 'signing-out', url, stopped: false }, true],
     ['signed in', signedIn(false), false],
   ])('%s is %3$s', (_name, session, welcome) => {
     expect(holdsWelcome(session)).toBe(welcome);

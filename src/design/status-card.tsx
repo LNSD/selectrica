@@ -6,6 +6,7 @@ import { connectionForm } from './connection-form';
 import { Icon } from './icon';
 import { RefreshButton } from './icon-button';
 import { CircleAlert, CircleMinus, Clock } from './icons';
+import { TextAction } from './link';
 import type { Member } from './palette';
 import { Panel } from './panel';
 import { space } from './space';
@@ -13,8 +14,8 @@ import { connectionTitle } from './state-words';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-// The status card (adr-016 decision 8b): the one verdict on the connection, first on its screen, with why and the one
-// next step.
+// The status card (adr-016 decision 8b): the one verdict on the connection, first on its screen, with why, the one
+// next step and a quiet way out.
 
 /** Each state's symbol, words and colour. */
 export const cardState = {
@@ -57,6 +58,8 @@ export interface StatusCardProps {
     readonly busy?: boolean;
     readonly taskText?: string;
   };
+  /** Another way on, quieter than `action` and under it, for when that does not help. Drawn only with an `action`. */
+  readonly otherwise?: { readonly label: string; readonly onPress: () => void };
   /** The quiet control beside the time, where nothing needs doing. */
   readonly refresh?: {
     readonly name: string;
@@ -82,6 +85,7 @@ export const StatusCard = ({
   reached,
   cause,
   action,
+  otherwise,
   refresh,
 }: StatusCardProps) => {
   const { colors } = useTheme();
@@ -131,6 +135,11 @@ export const StatusCard = ({
       {action === undefined ? null : (
         <View style={styles.action}>
           <Button kind="primary" {...action} />
+          {otherwise === undefined ? null : (
+            <View style={styles.otherwise}>
+              <TextAction {...otherwise} />
+            </View>
+          )}
         </View>
       )}
     </Panel>
@@ -147,4 +156,5 @@ const styles = StyleSheet.create({
   reached: { flexDirection: 'row', alignItems: 'center', gap: space[1], marginTop: space[1] },
   cause: { marginTop: space[3], paddingTop: space[3], borderTopWidth: 1 },
   action: { marginTop: space[3] },
+  otherwise: { marginTop: space[2] },
 });

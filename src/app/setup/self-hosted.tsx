@@ -15,6 +15,7 @@ import { useCoveredHeight } from '../covered-height';
 import { NothingYet } from '../launch-screen';
 import { PinnedButton } from '../toasts';
 import { type Final, useAddressCheck } from './address-check';
+import { BeforeSignIn } from './before-sign-in';
 import { checksOf } from './checks';
 import { useChooseServer } from './choose-server';
 import { useKeptAddress } from './kept-address';
@@ -188,15 +189,21 @@ const ServerForm = ({
   );
 };
 
+const KeptServerForm = () => {
+  const kept = useKeptAddress();
+  return kept === undefined ? <NothingYet /> : <ServerForm initialText={kept} />;
+};
+
 /**
  * The server step of connecting to a self-hosted server (prd-007, "Connect and sign in"): one page to type the
  * address, watch its three checks, correct it and continue. The address is checked before anything else is sent to it
  * and remembered only on Continue.
  */
-export const SelfHostedScreen = () => {
-  const kept = useKeptAddress();
-  return kept === undefined ? <NothingYet /> : <ServerForm initialText={kept} />;
-};
+export const SelfHostedScreen = () => (
+  <BeforeSignIn>
+    <KeptServerForm />
+  </BeforeSignIn>
+);
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

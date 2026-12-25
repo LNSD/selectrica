@@ -86,7 +86,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    line of small text under the app bar. The active step is bold, a finished one has a tick before it, and one to
    come has neither. It is an indicator, not navigation: nothing in it can be tapped. A flow's first question, asked
    before the steps are known, has no step line. A status card says one verdict in a symbol and words, with why and the
-   one next step under it. Its leading edge and symbol take the state's colour, its text never does, and a screen
+   one next step under it, and at most one quieter action below that, for when the next step does not help. Its leading edge and symbol take the state's colour, its text never does, and a screen
    reader reads the verdict as one element. A stepper says of each step in order whether it ran and what it found, with
    a solid line to a step that ran and a dotted one to a step that did not. A fact tile holds one fact. Tiles stand side
    by side while each has room for its words, and one under another where it has not. An outcome strip draws one block

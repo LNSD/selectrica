@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Layer } from 'effect';
 import { Socket } from 'effect/socket';
-import { AccessibilityInfo, Alert } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { imageReply } from '../../src/client/test-images';
 import { FakeSocket } from '../../src/client/test-socket';
@@ -15,7 +15,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { press, record } from './helpers';
+import { press, record, signOut } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -478,9 +478,6 @@ describe('a list saved by the build before details', () => {
 });
 
 test('signing out leaves neither instructions nor a picture on the phone', async () => {
-  vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
-    buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
-  );
   await start();
   await row(/^Builder/);
   await settle();
@@ -490,8 +487,8 @@ test('signing out leaves neither instructions nor a picture on the phone', async
 
   await act(() => navigation.goBack());
   await press('Account');
-  await press('Sign out');
-  await screen.findByText(`Sign in to ${testServerUrl}`);
+  await signOut();
+  await screen.findByText('Multica Cloud');
   expect(await storedText()).not.toContain('Heron');
   expect(heldImages()).toEqual([]);
 });

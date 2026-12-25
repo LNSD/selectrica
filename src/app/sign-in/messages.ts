@@ -164,7 +164,9 @@ export const promptIntro =
 
 export const confirmSignOutTitle = 'Sign out?';
 export const confirmSignOutBody =
-  'This removes your account and its data from this phone. The server stays remembered.';
+  'This removes your account, the server and what was loaded from this phone. Nothing changes on the server.';
+/** For a pasted token, the one thing that sign-out asks of the server. */
+export const confirmSignOutTokenBody = `${confirmSignOutBody} The app also asks the server to withdraw your access token.`;
 export const cancelLabel = 'Cancel';
 
 /** The phone could not record the sign-out, so nothing was removed. */
@@ -187,10 +189,11 @@ export const startOverLabel = 'Start sign-in over';
 export const savingSignInText = 'Saving your sign-in…';
 
 export const signedOutDone = 'You are signed out.';
-export const tokenMayWork: FailureMessage = {
+/** It names the server at `url`, which is no longer on the phone. */
+export const tokenMayWork = (url: string): FailureMessage => ({
   what: 'Signed out on this phone, but the token may still work.',
-  next: 'The server could not confirm it was withdrawn. Withdraw it in your Multica account settings, under personal access tokens.',
-};
+  next: `${serverName(url)} could not confirm it was withdrawn. Withdraw it in your Multica account settings there, under personal access tokens.`,
+});
 
 /** The notice on arriving at the workspace. */
 export const signedInAs = (email: string) => `Signed in as ${email}`;

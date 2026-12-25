@@ -29,6 +29,7 @@ const rememberFirstServer = (url: string) =>
   Effect.gen(function* () {
     const environments = yield* Environments;
     yield* environments.stage(url);
+    yield* (yield* Session).forgetTokenWarning;
     yield* environments.commit;
     // The address would only be filled in again.
     yield* orLog('typed address not cleared', clearTypedAddress);

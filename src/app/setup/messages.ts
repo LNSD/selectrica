@@ -2,6 +2,9 @@ import { Option } from 'effect';
 import type { Checked, Problem, StepId } from '../../client/server-check';
 import type { AddressProblem } from './address';
 
+/** The heading of Welcome, over the servers to choose from. */
+export const welcomeQuestion = 'Connect to Multica';
+
 /** The steps of connecting to a self-hosted server, as the step line names them. */
 export const selfHostedSteps = ['Server', 'Email', 'Code'] as const;
 

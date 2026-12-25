@@ -36,6 +36,7 @@ import * as Environments from './environment/environments';
 import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
 import { EnvironmentKey } from './environment/record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
+import { chooseServer } from './server-choice';
 import { Session, type SessionView, type Stored, layer as sessionLayer, viewOf } from './session';
 import { signInHere } from './test-sign-in';
 
@@ -93,6 +94,12 @@ const signedIn = (
     expect(yield* signInHere(app.services, secret, kind, account)).toBe('signed-in');
     return app;
   });
+
+/** The view with no server; `mayWork` is the address of the one whose token may still work. */
+const gone = (mayWork?: string): SessionView => ({
+  status: 'none',
+  tokenMayWork: Option.fromUndefinedOr(mayWork),
+});
 
 const view = (app: App) => Effect.map(Stream.runHead(app.session.view), Option.getOrThrow);
 
@@ -166,6 +173,19 @@ const copyOf = (app: App, account: AccountId) =>
       Schema.String,
     );
   });
+
+/** The keys in app storage that belong to the server. */
+const holdingOf = (environment: EnvironmentKey) =>
+  Effect.flatMap(KeyValueStore.KeyValueStore, (store) =>
+    Effect.map(store.keys, (keys) => keys.filter((key) => key.includes(environment))),
+  );
+
+/** Waits until a sign-out has left the phone with no server. */
+const settled = (app: App) =>
+  Stream.runHead(Stream.filter(app.session.view, ({ status }) => status === 'none')).pipe(
+    // The view shows it at the write that removes the server, just before what was stored under it goes.
+    Effect.andThen(TestClock.adjust('1 second')),
+  );
 
 const promptOpen = (app: App) => Effect.map(Stream.runHead(app.session.prompt), Option.getOrThrow);
 
@@ -248,7 +268,6 @@ describe('what the screens show', () => {
     account: Option.none(),
     signIn: Option.none(),
     connected: false,
-    tokenMayWork: false,
     ...over,
   });
   const signedOut = {
@@ -256,11 +275,19 @@ describe('what the screens show', () => {
     ...at,
     account: Option.none(),
     connected: false,
-    tokenMayWork: false,
   } as const;
 
-  it.each<[string, Stored | undefined, SessionView]>([
-    ['nothing with no server', undefined, { status: 'none' }],
+  it.each<[string, Stored, SessionView]>([
+    [
+      'nothing with no server',
+      { server: undefined, tokenMayWork: Option.none() },
+      { status: 'none', tokenMayWork: Option.none() },
+    ],
+    [
+      'a token that may still work once its server is gone',
+      { server: undefined, tokenMayWork: Option.some(testServerUrl) },
+      { status: 'none', tokenMayWork: Option.some(testServerUrl) },
+    ],
     [
       'a running sign-out',
       { server, signingOut: true, stopped: false },
@@ -307,14 +334,9 @@ describe('what the screens show', () => {
       stored({ account: kept, connected: true }),
       { ...signedOut, account: kept, connected: true },
     ],
-    [
-      'signed out with a token that may still work',
-      stored({ tokenMayWork: true }),
-      { ...signedOut, tokenMayWork: true },
-    ],
-  ])('is %s', (_name, active, shown) => {
+  ])('is %s', (_name, held, shown) => {
     //* When
-    const view = viewOf(Option.fromUndefinedOr(active));
+    const view = viewOf(held);
 
     //* Then
     expect(view).toEqual(shown);
@@ -387,14 +409,14 @@ describe('a sign-in', () => {
 });
 
 describe('a sign-in when a flag of a signed-out view cannot be read', () => {
-  it.effect.each(['first-connection', '/token-may-work'])('is still shown: %s', (flag) =>
+  it.effect('is still shown', () =>
     run(
       Effect.gen(function* () {
         //* Given
         const server = serverWith({});
         const phone = yield* faultyPhone;
         yield* signedIn(server.answer, 'token').pipe(Effect.provide(phone.layer));
-        phone.faults.unreadable = flag;
+        phone.faults.unreadable = 'first-connection';
 
         //* When
         const restarted = yield* start(server.answer).pipe(Effect.provide(phone.layer));
@@ -567,17 +589,18 @@ describe('a change of server', () => {
           afterRead = () => Effect.void;
           return Effect.andThen(Deferred.succeed(reading, undefined), Deferred.await(resume));
         };
+        const { key } = Option.getOrThrow(yield* app.environments.active);
         const signingOut = yield* Effect.forkChild(app.session.signOut);
         yield* Deferred.await(reading);
 
         //* When
-        yield* app.environments.forget;
+        yield* app.environments.forget(key);
         yield* Deferred.succeed(resume, undefined);
         const exit = yield* Fiber.await(signingOut);
 
         //* Then
         expect(exit).toStrictEqual(Exit.void);
-        expect(yield* view(app)).toEqual({ status: 'none' });
+        expect(yield* view(app)).toEqual(gone());
         expect(yield* currentSecret(app)).toEqual(Option.none());
         expect(carrying(server.sent, pasted)).toEqual([]);
       }),
@@ -1142,12 +1165,7 @@ describe('a start with a sign-out left unfinished', () => {
         expect(yield* secrets.ids).toHaveLength(1);
         yield* TestClock.adjust(parameters.waitLimit);
         expect(yield* secrets.ids).toEqual([]);
-        expect(yield* view(restarted)).toMatchObject({
-          status: 'signed-out',
-          account: Option.none(),
-          connected: true,
-          tokenMayWork: true,
-        });
+        expect(yield* view(restarted)).toEqual(gone(testServerUrl));
         const store = yield* KeyValueStore.KeyValueStore;
         expect((yield* store.keys).filter((key) => key.endsWith('/sign-out'))).toEqual([]);
       }),
@@ -1246,7 +1264,7 @@ describe('a start with a sign-out left unfinished', () => {
     ),
   );
 
-  it.effect('keeps a sign-in made before it finishes', () =>
+  it.effect('saves no sign-in made before it finishes, as its server goes', () =>
     run(
       Effect.gen(function* () {
         //* Given
@@ -1262,8 +1280,9 @@ describe('a start with a sign-out left unfinished', () => {
         yield* TestClock.adjust(parameters.waitLimit);
 
         //* Then
-        expect(yield* Fiber.join(completing)).toBe('signed-in');
-        expect(yield* currentSecret(restarted)).toEqual(Option.some('mul_newsignin00'));
+        expect(yield* Fiber.join(completing)).toBe('stale');
+        expect(yield* view(restarted)).toEqual(gone(testServerUrl));
+        expect(yield* (yield* SecretStore).ids).toEqual([]);
       }),
     ),
   );
@@ -1294,7 +1313,7 @@ describe('signing out', () => {
         yield* app.session.signOut;
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
       }),
     ),
   );
@@ -1316,12 +1335,12 @@ describe('signing out', () => {
 
         //* Then
         expect(server.sent.filter(({ method }) => method === 'DELETE')).toEqual([]);
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
       }),
     ),
   );
 
-  it.effect('withdraws a pasted token, removes the account data and keeps the server', () =>
+  it.effect('withdraws a pasted token, removes the account data and the server', () =>
     run(
       Effect.gen(function* () {
         //* Given
@@ -1336,59 +1355,86 @@ describe('signing out', () => {
         });
         const app = yield* signedIn(server.answer, 'token');
         yield* (yield* copyOf(app, alice.id)).set('agents', 'agents of Alice');
+        yield* app.session.saveDraft('active', {
+          email: alice.email,
+          requestedAt: yield* DateTime.now,
+        });
+        const { key } = Option.getOrThrow(yield* app.environments.active);
+        const before = yield* holdingOf(key);
 
         //* When
         yield* app.session.signOut;
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: false });
+        expect(yield* view(app)).toEqual(gone());
         expect(yield* currentSecret(app)).toEqual(Option.none());
-        expect(yield* (yield* copyOf(app, alice.id)).get('agents')).toEqual(Option.none());
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', account: Option.none() });
-        expect(Option.map(yield* app.environments.active, ({ url }) => url)).toEqual(
-          Option.some(testServerUrl),
-        );
+        expect(yield* app.environments.active).toEqual(Option.none());
+        expect(before).not.toEqual([]);
+        expect(yield* holdingOf(key)).toEqual([]);
+        expect(yield* (yield* SecretStore).ids).toEqual([]);
       }),
     ),
   );
 
-  it.effect('asks the server to withdraw the token before removing its secret', () =>
-    run(
-      Effect.gen(function* () {
-        //* Given
-        const secrets = yield* SecretStore;
-        const order: Array<string> = [];
-        const server = serverWith({
-          'GET /api/tokens': tokenList([pasted.slice(0, 12)]),
-          'DELETE /api/tokens/token-0': () => {
-            order.push('withdrawal');
-            return new Response(null, { status: 204 });
-          },
-          'GET /api/me': () => {
-            order.push('check');
-            return refused();
-          },
-        });
-        const recording = Layer.succeed(SecretStore, {
-          ...secrets,
-          remove: (id) =>
-            Effect.andThen(
-              Effect.sync(() => order.push('secret removed')),
-              secrets.remove(id),
-            ),
-        });
-        const app = yield* signedIn(server.answer, 'token').pipe(Effect.provide(recording));
+  it.effect(
+    'asks the server to withdraw the token before removing its secret, then the server',
+    () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const secrets = yield* SecretStore;
+          const store = yield* KeyValueStore.KeyValueStore;
+          const order: Array<string> = [];
+          const server = serverWith({
+            'GET /api/tokens': tokenList([pasted.slice(0, 12)]),
+            'DELETE /api/tokens/token-0': () => {
+              order.push('withdrawal');
+              return new Response(null, { status: 204 });
+            },
+            'GET /api/me': () => {
+              order.push('check');
+              return refused();
+            },
+          });
+          const recording = Layer.succeed(SecretStore, {
+            ...secrets,
+            remove: (id) =>
+              Effect.andThen(
+                Effect.sync(() => order.push('secret removed')),
+                secrets.remove(id),
+              ),
+          });
+          const app = yield* signedIn(server.answer, 'token').pipe(
+            Effect.provide(recording),
+            Effect.provideService(KeyValueStore.KeyValueStore, {
+              ...store,
+              // The one write that leaves the phone with no server.
+              set: (key, value) =>
+                Effect.andThen(
+                  Effect.sync(() => {
+                    if (key === 'environments' && !String(value).includes(testServerUrl))
+                      order.push('server removed');
+                  }),
+                  store.set(key, value),
+                ),
+            }),
+          );
 
-        //* When
-        yield* app.session.signOut;
+          //* When
+          yield* app.session.signOut;
 
-        //* Then
-        expect(order).toEqual(['withdrawal', 'check', 'secret removed']);
-      }),
-    ),
+          //* Then
+          expect([...new Set(order)]).toEqual([
+            'withdrawal',
+            'check',
+            'secret removed',
+            'server removed',
+          ]);
+        }),
+      ),
   );
 
-  it.effect('keeps the record of what the client did, which forgetting the server empties', () =>
+  it.effect('empties the record of what the client did', () =>
     run(
       Effect.gen(function* () {
         //* Given
@@ -1398,19 +1444,18 @@ describe('signing out', () => {
           ({ activity }) => activity.entries,
         );
         const signingOut = yield* Effect.forkChild(app.session.signOut);
-        // The first step lets the withdrawal send its request, the second ends its wait.
+        // The first request of the withdrawal has failed by then.
         yield* TestClock.adjust(1);
+        yield* TestClock.adjust('2 seconds');
+        const during = yield* entries;
+
+        //* When
         yield* TestClock.adjust(parameters.waitLimit);
         yield* Fiber.join(signingOut);
 
-        //* When
-        const afterSignOut = yield* entries;
-        yield* app.environments.forget;
-        const afterForget = yield* entries;
-
         //* Then
-        expect(afterSignOut.length).toBeGreaterThan(0);
-        expect(afterForget).toEqual([]);
+        expect(during.length).toBeGreaterThan(0);
+        expect(yield* entries).toEqual([]);
       }),
     ),
   );
@@ -1429,7 +1474,7 @@ describe('signing out', () => {
         yield* app.session.signOut;
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
         expect(server.sent.map(({ method }) => method)).not.toContain('DELETE');
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
@@ -1451,7 +1496,7 @@ describe('signing out', () => {
         yield* app.session.signOut;
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),
@@ -1473,7 +1518,7 @@ describe('signing out', () => {
         yield* Fiber.join(fiber);
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),
@@ -1507,7 +1552,7 @@ describe('signing out', () => {
           'DELETE',
           'GET',
         ]);
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),
@@ -1526,9 +1571,8 @@ describe('signing out', () => {
         yield* Fiber.join(fiber);
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
         expect(yield* currentSecret(app)).toEqual(Option.none());
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', connected: true });
       }),
     ),
   );
@@ -1547,7 +1591,7 @@ describe('signing out', () => {
         yield* app.session.signOut;
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: false });
+        expect(yield* view(app)).toEqual(gone());
         expect(server.sent).toHaveLength(sentBefore);
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
@@ -1565,7 +1609,7 @@ describe('signing out', () => {
 
         //* Then
         expect(exit).toStrictEqual(Exit.void);
-        expect(yield* view(app)).toEqual({ status: 'none' });
+        expect(yield* view(app)).toEqual(gone());
       }),
     ),
   );
@@ -1583,7 +1627,7 @@ describe('signing out', () => {
 
         //* Then
         expect(exit).toStrictEqual(Exit.void);
-        expect(signedOut).toMatchObject({ status: 'signed-out' });
+        expect(signedOut).toEqual(gone());
         expect(yield* view(app)).toEqual(signedOut);
       }),
     ),
@@ -1607,7 +1651,148 @@ describe('signing out', () => {
 
         //* Then
         expect(yield* currentSecret(restarted)).toEqual(Option.none());
-        expect(yield* (yield* copyOf(restarted, alice.id)).get('agents')).toEqual(Option.none());
+        yield* settled(restarted);
+        expect(yield* view(restarted)).toEqual(gone());
+        expect(yield* holdingOf(environment)).toEqual([]);
+      }),
+    ),
+  );
+});
+
+describe('signing out when the app is closed part-way', () => {
+  /** The phone's stores once armed: they take `last` changes and nothing after, as when the system ends the app. */
+  const closingAfter = (last: number) =>
+    Effect.gen(function* () {
+      const secrets = yield* SecretStore;
+      const store = yield* KeyValueStore.KeyValueStore;
+      const app = { armed: false, changes: 0, closed: false };
+      const alive = <A, E>(work: Effect.Effect<A, E>) =>
+        Effect.suspend(() => {
+          if (app.armed && app.changes === last) app.closed = true;
+          return app.closed ? Effect.die('the app is closed') : work;
+        });
+      const change = <A, E>(work: Effect.Effect<A, E>) =>
+        Effect.tap(alive(work), () =>
+          Effect.sync(() => {
+            if (app.armed) app.changes += 1;
+          }),
+        );
+      const layer = Layer.merge(
+        Layer.succeed(SecretStore, {
+          get: (id) => alive(secrets.get(id)),
+          set: (id, secret) => change(secrets.set(id, secret)),
+          remove: (id) => change(secrets.remove(id)),
+          ids: alive(secrets.ids),
+        }),
+        Layer.succeed(KeyValueStore.KeyValueStore, {
+          ...store,
+          get: (key) => alive(store.get(key)),
+          set: (key, value) => change(store.set(key, value)),
+          remove: (key) => change(store.remove(key)),
+          clearPrefix: (prefix) => change(store.clearPrefix(prefix)),
+        }),
+      );
+      return { app, layer };
+    });
+
+  it.effect('ends on the next start with no server, after whichever change it was closed', () =>
+    run(
+      Effect.gen(function* () {
+        const server = serverWith({
+          'GET /api/tokens': () => json(403, { error: 'forbidden' }),
+          'GET /api/me': () => json(200, alice),
+        });
+        const secrets = yield* SecretStore;
+        let closed = true;
+        let changes = 0;
+        while (closed) {
+          //* Given
+          changes += 1;
+          const phone = yield* closingAfter(changes);
+          const key = yield* Effect.gen(function* () {
+            const app = yield* signedIn(server.answer, 'token');
+            yield* (yield* copyOf(app, alice.id)).set('agents', 'agents of Alice');
+            const environment = Option.getOrThrow(yield* app.environments.active).key;
+            phone.app.armed = true;
+            yield* Effect.exit(app.session.signOut);
+            return environment;
+          }).pipe(Effect.scoped, Effect.provide(phone.layer));
+          closed = phone.app.closed;
+
+          //* When
+          const left = yield* Effect.gen(function* () {
+            const restarted = yield* start(server.answer);
+            yield* settled(restarted);
+            return {
+              view: yield* view(restarted),
+              keys: yield* holdingOf(key),
+              secrets: yield* secrets.ids,
+            };
+          }).pipe(Effect.scoped);
+
+          //* Then
+          expect(left, `closed after change ${changes}`).toEqual({
+            view: gone(testServerUrl),
+            keys: [],
+            secrets: [],
+          });
+        }
+        // The marker, the account, the warning, the secret and the server at least.
+        expect(changes).toBeGreaterThan(5);
+      }),
+    ),
+  );
+});
+
+describe('what a sign-out leaves for the next server', () => {
+  const signedOutUnconfirmed = Effect.gen(function* () {
+    const server = serverWith({
+      'GET /api/tokens': () => json(403, { error: 'forbidden' }),
+      'GET /api/me': () => json(200, alice),
+    });
+    const app = yield* signedIn(server.answer, 'token');
+    yield* app.session.signOut;
+    return { app, server };
+  });
+
+  it.effect('is its warning, which a restart keeps until it is dismissed', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { server } = yield* signedOutUnconfirmed;
+        const restarted = yield* start(server.answer);
+        const kept = yield* view(restarted);
+
+        //* When
+        yield* restarted.session.forgetTokenWarning;
+
+        //* Then
+        expect(kept).toEqual(gone(testServerUrl));
+        expect(yield* view(restarted)).toEqual(gone());
+        expect(yield* view(yield* start(server.answer))).toEqual(gone());
+      }),
+    ),
+  );
+
+  it.effect('is nothing once a server is chosen, which is then a first connection', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { app } = yield* signedOutUnconfirmed;
+
+        //* When
+        yield* chooseServer(testServerUrl).pipe(Effect.provide(app.services));
+
+        //* Then
+        const chosen = yield* Stream.runHead(
+          Stream.filter(app.session.view, ({ status }) => status === 'signed-out'),
+        );
+        expect(Option.getOrThrow(chosen)).toMatchObject({
+          account: Option.none(),
+          connected: false,
+        });
+        const store = yield* KeyValueStore.KeyValueStore;
+        expect((yield* store.keys).filter((key) => key.endsWith('token-may-work'))).toEqual([]);
       }),
     ),
   );
@@ -1739,7 +1924,7 @@ describe('signing out on a phone that fails', () => {
         const restarted = yield* Fiber.join(starting);
 
         //* Then
-        expect(yield* view(restarted)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(restarted)).toEqual(gone(testServerUrl));
         expect(yield* phone.secrets.ids).toEqual([]);
       }),
     ),
@@ -1769,7 +1954,7 @@ describe('signing out on a phone that fails', () => {
         yield* TestClock.adjust(parameters.waitLimit);
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out' });
+        expect(yield* view(app)).toEqual(gone());
         expect(yield* phone.secrets.ids).toEqual([]);
       }),
     ),
@@ -1795,7 +1980,7 @@ describe('signing out on a phone that fails', () => {
 
         //* Then
         expect(stillLocked._tag).toBe('SignOutUnfinished');
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', tokenMayWork: true });
+        expect(yield* view(app)).toEqual(gone(testServerUrl));
         expect(yield* phone.secrets.ids).toEqual([]);
       }),
     ),
@@ -1842,7 +2027,7 @@ describe('a read of the sign-in that ends after signing out', () => {
         yield* TestClock.adjust(parameters.waitLimit);
 
         //* Then
-        expect(yield* view(app)).toMatchObject({ status: 'signed-out', account: Option.none() });
+        expect(yield* view(app)).toEqual(gone());
         expect(yield* currentSecret(app)).toEqual(Option.none());
       }),
     ),

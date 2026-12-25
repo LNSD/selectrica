@@ -7,13 +7,13 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { cloudUrl } from '../../src/client/server';
-import { json, testServerUrl } from '../../src/client/test-transport';
+import { json } from '../../src/client/test-transport';
 import { loadPolicy } from '../../src/services/load-policy';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, pullToRefresh } from './helpers';
-import { navigation, openUrl } from './render-app';
+import { press, pullToRefresh, signOut } from './helpers';
+import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -434,35 +434,23 @@ describe('two workspaces through an outage', () => {
   });
 });
 
-describe('a workspace list the old server sends late', () => {
-  const cloud = 'Multica Cloud, multica.ai';
-  const oldToken = 'mul_test';
-  const newToken = 'mul_new0123456';
-
-  /** A phone whose check for a workspace on its server is unanswered when the person chooses Cloud instead. */
-  const choosingCloud = async () => {
+describe('a workspace list the server sends after signing out of it', () => {
+  test('changes nothing once another server is signed in to', async () => {
+    //* Given
+    const oldToken = 'mul_test';
+    const newToken = 'mul_new0123456';
     await signedIn({ secret: oldToken });
     phone.answer(workspaces, () => json(200, []));
     phone.answer(agents, () => agentReply());
+    phone.answer('/api/tokens', () => json(401, {}));
     await phone.start();
     // The first load is answered before the next one is held.
     await screen.findByRole('button', { name: 'Check again' });
     const late = phone.hold(workspaces);
     await press('Check again');
     await act(() => late.asked);
-    await act(async () => openUrl('/setup'));
-    await press(cloud);
-    await screen.findByText('Sign in to Multica Cloud');
-    return late;
-  };
-
-  const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
-  const activeServer = async () =>
-    JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null').value.active.url;
-
-  test('changes nothing once another server replaced it', async () => {
-    //* Given
-    const late = await choosingCloud();
+    await signOut();
+    await press('Multica Cloud, multica.ai');
     phone.answer(workspaces, () => json(200, [other]));
     phone.answer('/api/me', () => json(200, testAccount));
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
@@ -473,8 +461,8 @@ describe('a workspace list the old server sends late', () => {
     await row('Other agent');
 
     //* When
-    // The change of server normally ends this request, so nothing is delivered here. The reply arrives only if that
-    // stops working, and this case fails only when the app then accepts it too.
+    // Signing out normally ends this request, so nothing is delivered here. The reply arrives only if that stops
+    // working, and this case fails only when the app then accepts it too.
     await late.release(() => json(200, [home]));
     await phone.pass('1 second');
 
@@ -484,32 +472,15 @@ describe('a workspace list the old server sends late', () => {
     ).toBeOnTheScreen();
     expect(screen.getByTestId('agent Other agent')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Home', 'Agents']);
-    expect(await activeServer()).toBe(cloudUrl);
+    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
+      'Home',
+      'Agents',
+    ]);
+    expect(
+      JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null').value.active.url,
+    ).toBe(cloudUrl);
     expect([...secureStore.values()]).toContain(newToken);
     expect([...secureStore.values()]).not.toContain(oldToken);
-  });
-
-  test('is shown on that server once the person gave the other one up', async () => {
-    //* Given
-    const late = await choosingCloud();
-    await act(async () => navigation.goBack());
-    await act(async () => navigation.goBack());
-    expect(phone.waiting()).toBe(1);
-
-    //* When
-    await late.release(() => json(200, [home]));
-
-    //* Then
-    expect(
-      await screen.findByRole('button', { name: `Workspace: ${home.name}. Switch workspace` }),
-    ).toBeOnTheScreen();
-    expect(
-      await screen.findByRole('button', { name: 'Agents, 1 agent · 1 idle' }),
-    ).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
-    expect(await activeServer()).toBe(testServerUrl);
-    expect([...secureStore.values()]).toContain(oldToken);
   });
 });
 

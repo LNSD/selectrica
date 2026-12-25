@@ -67,25 +67,28 @@ export type Draft = typeof Draft.Type;
 
 const accountKey = 'account';
 const signOutKey = 'sign-out';
-/** Set when a sign-out could not confirm that its token was withdrawn; kept across restarts until the next sign-in. */
-const tokenMayWorkKey = 'token-may-work';
 const draftKey = 'sign-in/draft';
-/** App settings: set once the phone has signed in to a server, so a later start opens sign-in, not setup. */
+/** App settings: set once the phone has signed in to its server, so a later start opens sign-in, not setup. */
 const connectedKey = 'first-connection';
+/**
+ * App settings: the address of the server whose sign-out could not confirm that its token was withdrawn. It outlives
+ * that server, which is gone from the phone, until the person dismisses the warning or chooses a server.
+ */
+const tokenMayWorkKey = 'token-may-work';
 
 /**
  * What the screens show of the session on the active server. A view may be read after a change of server, so
  * `environment` says which server its account belongs to:
- * - `none`: no server is remembered yet;
+ * - `none`: no server is remembered, before the first one or after signing out; `tokenMayWork` is the address of the
+ *   server that could not confirm that the last sign-out's token was withdrawn;
  * - `signing-out`: a sign-out has started and its sign-in may still be on the phone; it is no longer used. `stopped`
  *   when the phone refused a step, until a later try finishes it; otherwise it is still running;
- * - `signed-out`: nothing is signed in; `account` is the account whose copy stays readable after a refusal, and
- *   `tokenMayWork` says that the last sign-out could not confirm its token was withdrawn;
+ * - `signed-out`: nothing is signed in; `account` is the account whose copy stays readable after a refusal;
  * - `signed-in`: a sign-in is saved; `unreadable` when the protected store could not be read, which keeps it. `kind` is
  *   how it was made, none while it is unreadable.
  */
 export type SessionView =
-  | { readonly status: 'none' }
+  | { readonly status: 'none'; readonly tokenMayWork: Option.Option<string> }
   | { readonly status: 'signing-out'; readonly url: string; readonly stopped: boolean }
   | {
       readonly status: 'signed-out';
@@ -93,7 +96,6 @@ export type SessionView =
       readonly url: string;
       readonly account: Option.Option<AccountRecord>;
       readonly connected: boolean;
-      readonly tokenMayWork: boolean;
     }
   | {
       readonly status: 'signed-in';
@@ -105,10 +107,12 @@ export type SessionView =
     };
 
 /**
- * What the phone stores of the session on the active server, as `viewOf` needs it. A started sign-out hides the rest, so
- * nothing else is read then. `signIn` is `unreadable` when the phone failed to read it; a flag it failed to read is unset.
+ * What the phone stores of the session, as `viewOf` needs it: with no server, only what the last sign-out left. A
+ * started sign-out hides the rest, so nothing else is read then. `signIn` is `unreadable` when the phone failed to read
+ * it; a flag it failed to read is unset.
  */
 export type Stored =
+  | { readonly server: undefined; readonly tokenMayWork: Option.Option<string> }
   | { readonly server: Environment; readonly signingOut: true; readonly stopped: boolean }
   | {
       readonly server: Environment;
@@ -116,7 +120,6 @@ export type Stored =
       readonly account: Option.Option<AccountRecord>;
       readonly signIn: 'unreadable' | Option.Option<Pick<SignIn, 'account' | 'kind'>>;
       readonly connected: boolean;
-      readonly tokenMayWork: boolean;
     };
 
 /** A sign-in counts only with the account it was saved for: requests and screens both go by this. */
@@ -125,13 +128,12 @@ const signInOf = <S extends Pick<SignIn, 'account'>>(
   signIn: Option.Option<S>,
 ) => Option.filter(signIn, (saved) => Option.exists(account, ({ id }) => id === saved.account));
 
-/** What the screens show for what is stored on the active server: none when no server is remembered. */
-export const viewOf = (active: Option.Option<Stored>): SessionView => {
-  if (Option.isNone(active)) return { status: 'none' };
-  const stored = active.value;
+/** What the screens show for what is stored. */
+export const viewOf = (stored: Stored): SessionView => {
+  if (stored.server === undefined) return { status: 'none', tokenMayWork: stored.tokenMayWork };
   const { key: environment, url } = stored.server;
   if (stored.signingOut) return { status: 'signing-out', url, stopped: stored.stopped };
-  const { account, signIn, connected, tokenMayWork } = stored;
+  const { account, signIn, connected } = stored;
   // The protected store failed: the sign-in is kept and authenticated requests wait (adr-014 decision 1).
   const unreadable = signIn === 'unreadable';
   const usable = unreadable ? Option.none() : signInOf(account, signIn);
@@ -139,7 +141,7 @@ export const viewOf = (active: Option.Option<Stored>): SessionView => {
     const kind = Option.map(usable, (saved) => saved.kind);
     return { status: 'signed-in', environment, url, account: account.value, kind, unreadable };
   }
-  return { status: 'signed-out', environment, url, account, connected, tokenMayWork };
+  return { status: 'signed-out', environment, url, account, connected };
 };
 
 /** The server a sign-in form signs in to: the active one, or the staged replacement it was opened for. */
@@ -181,9 +183,9 @@ export class Session extends Context.Service<
     readonly saveDraft: (on: SignInServer, draft: Draft) => Effect.Effect<void>;
     /**
      * Saves a sign-in on the server session `issuer`, where the credential was accepted, for the account the server
-     * named, after finishing any interrupted sign-out there. Data of a different account stored on this server is
-     * removed first (adr-014 decisions 1, 11 and 13). Once the server has changed the reply is stale, even when the
-     * new server has the same address.
+     * named. An interrupted sign-out there is finished first, which removes the server, so the reply is then stale.
+     * Data of a different account stored on this server is removed first (adr-014 decisions 1, 11 and 13). Once the
+     * server has changed the reply is stale, even when the new server has the same address.
      *
      * Accepted on the staged replacement's session, the sign-in is saved in one step with the change of server: until
      * then the active server, its sign-in and its data are as they were (adr-014 decision 8).
@@ -195,11 +197,13 @@ export class Session extends Context.Service<
       issuer: ServerSession,
     ) => Effect.Effect<Completion, SignInNotSaved>;
     /**
-     * Signs out on the active server and keeps the server, or finishes a sign-out that could not end (adr-014
-     * decision 11). Success means that no sign-in is left on the phone; the view then says whether its token may still
-     * work. It goes on when the caller leaves.
+     * Signs out and removes the server with everything loaded from it, or finishes a sign-out that could not end
+     * (adr-014 decision 11). Success means that neither is on the phone any more, at most a record that a next start
+     * removes; the view then says whether the token may still work. It goes on when the caller leaves.
      */
     readonly signOut: Effect.Effect<void, SignOutNotStarted | SignOutUnfinished>;
+    /** Forgets the warning of the last sign-out, that its token may still work. */
+    readonly forgetTokenWarning: Effect.Effect<void, StorageFailure>;
     /** Asks the server to renew a code session; on start and on a return to the app (adr-014 decision 3). */
     readonly renew: Effect.Effect<void>;
     /** Whether a sign-in prompt is open; the app's layout shows it (adr-004 decision 13). */
@@ -238,11 +242,15 @@ export const layer = Layer.effectContext(
     const client = yield* Effect.context<HttpClient.HttpClient | Server>();
     const scope = yield* Effect.scope;
     const settings = records(store, Schema.Boolean);
+    const addresses = records(store, Schema.String);
     const lock = Semaphore.makeUnsafe(1);
 
     // The sign-in last read from the protected store, for the server it belongs to; read again after each change.
     const loaded = yield* Ref.make<Loaded>({ generation: 0, read: Option.none() });
-    const view = yield* SubscriptionRef.make<SessionView>({ status: 'none' });
+    const view = yield* SubscriptionRef.make<SessionView>({
+      status: 'none',
+      tokenMayWork: Option.none(),
+    });
     const prompt = yield* SubscriptionRef.make(false);
     // The sign-in whose refusal already offered the prompt: it is offered once (prd-007, "Refresh and recover").
     const offered = yield* Ref.make(Option.none<SignInId>());
@@ -251,8 +259,6 @@ export const layer = Layer.effectContext(
       environments.records({ environment }, AccountRecord);
     const markerOf = (environment: EnvironmentKey) =>
       environments.records({ environment }, SignOutMarker);
-    const tokenMayWorkOf = (environment: EnvironmentKey) =>
-      environments.records({ environment }, Schema.Boolean);
     const draftOf = (environment: EnvironmentKey) => environments.records({ environment }, Draft);
 
     // The server whose sign-out the phone stopped, until a later try finishes it.
@@ -313,31 +319,34 @@ export const layer = Layer.effectContext(
      * Reads what `viewOf` decides on; a failed read never fails it. The sign-out marker comes first: once a sign-out has
      * started, the protected store is not read.
      */
-    const readStored: Effect.Effect<Option.Option<Stored>> = Effect.gen(function* () {
+    const readStored: Effect.Effect<Stored> = Effect.gen(function* () {
       const active = yield* activeServer;
-      if (Option.isNone(active)) return Option.none();
+      if (Option.isNone(active)) {
+        const tokenMayWork = yield* addresses
+          .get(tokenMayWorkKey)
+          .pipe(Effect.orElseSucceed(() => Option.none<string>()));
+        return { server: undefined, tokenMayWork };
+      }
       const server = active.value;
       const marker = yield* Effect.option(markerOf(server.key).get(signOutKey));
       if (Option.isSome(Option.flatten(marker)))
-        return Option.some({ server, signingOut: true, stopped: yield* isStopped(server.key) });
+        return { server, signingOut: true, stopped: yield* isStopped(server.key) };
       const account = yield* accountOf(server.key)
         .get(accountKey)
         .pipe(Effect.orElseSucceed(() => Option.none<AccountRecord>()));
       const read = yield* Effect.result(readSignIn);
-      const isSet = (flag: Effect.Effect<Option.Option<boolean>, StorageFailure>) =>
-        flag.pipe(
-          Effect.map(Option.getOrElse(() => false)),
-          Effect.orElseSucceed(() => false),
-        );
-      return Option.some({
+      const connected = yield* settings.get(connectedKey).pipe(
+        Effect.map(Option.getOrElse(() => false)),
+        Effect.orElseSucceed(() => false),
+      );
+      return {
         server,
         signingOut: false,
         account,
         signIn:
           read._tag === 'Failure' ? 'unreadable' : Option.map(read.success, ({ signIn }) => signIn),
-        connected: yield* isSet(settings.get(connectedKey)),
-        tokenMayWork: yield* isSet(tokenMayWorkOf(server.key).get(tokenMayWorkKey)),
-      });
+        connected,
+      };
     });
 
     /** Shows what storage says. If the session changed while it was read, it is read again and never shown. */
@@ -408,8 +417,9 @@ export const layer = Layer.effectContext(
 
     /**
      * Finishes a started sign-out on the given server, if there is one (adr-014 decision 11). It waits for the server
-     * to withdraw a pasted token. The marker goes last, so a failure of any step leaves the rest to a later try. An
-     * unconfirmed withdrawal is recorded before the token is removed, so a restart in between still warns.
+     * to withdraw a pasted token. The server goes last, and the marker with it, so a failure of any step leaves the rest
+     * to a later try. An unconfirmed withdrawal is recorded before the token is removed, so a restart in between still
+     * warns.
      */
     const finishSignOut = ({ environment, server }: ActiveSession) =>
       Effect.gen(function* () {
@@ -420,16 +430,17 @@ export const layer = Layer.effectContext(
             const withdrawal = yield* withdraw({ secret: signIn.value.secret, server }).pipe(
               Effect.provide(client),
             );
-            const mayWork = tokenMayWorkOf(environment);
-            if (withdrawal === 'unconfirmed') yield* mayWork.set(tokenMayWorkKey, true);
-            else yield* mayWork.remove(tokenMayWorkKey);
+            if (withdrawal === 'unconfirmed') yield* addresses.set(tokenMayWorkKey, server.url);
+            else yield* addresses.remove(tokenMayWorkKey);
           }
           // By its own ID first: that removes the secret even when the protected store's list of IDs cannot be read, which
           // `removeSignIn` needs. That one then takes what this could not name.
           yield* environments.endSignIn(environment, signIn.value.id);
         }
         yield* environments.removeSignIn(environment);
-        yield* markerOf(environment).remove(signOutKey);
+        // What follows is a first connection. Before the server goes, while the marker still covers a restart.
+        yield* settings.remove(connectedKey);
+        yield* environments.forget(environment);
         yield* Ref.set(stopped, Option.none());
       }).pipe(stopOnFailure(environment));
 
@@ -446,24 +457,21 @@ export const layer = Layer.effectContext(
 
     /**
      * Resumes a sign-out an earlier run or try left, on a start and on a return to the app. What is on the phone is
-     * removed at once; the rest waits for the server, so it runs behind the first screen, holding the lock a new
-     * sign-in then waits for, and stops when the server changes. What fails is recorded and shown, and the marker
-     * leaves it to the next try.
+     * removed at once; the rest waits for the server, so it runs behind the first screen. It is not in the server's
+     * scope, which it ends itself. What fails is recorded and shown, and the marker leaves it to the next try.
      */
     const resumeSignOut = Effect.gen(function* () {
       const active = yield* environments.activeSession;
       if (Option.isNone(active)) return;
-      const { environment, server } = active.value;
+      const { environment } = active.value;
       const cleared = clearSignedOut(environment).pipe(stopOnFailure(environment));
       if (!(yield* lock.withPermits(1)(cleared))) return;
       const finish = Effect.gen(function* () {
-        // A sign-in that came first has finished the sign-out: this then finds none, and leaves the new sign-in.
         yield* finishSignOut(active.value).pipe(Effect.catch(signOutPostponed));
-        // Not when interrupted: a change of server waits for this to stop, and shows the new server itself.
         yield* forget;
         yield* refreshView;
       });
-      yield* lock.withPermits(1)(finish).pipe(Effect.forkIn(server.scope));
+      yield* lock.withPermits(1)(finish).pipe(Effect.forkIn(scope));
     }).pipe(Effect.catch(signOutPostponed));
 
     /** Records a sign-out on the phone, unless one is already recorded. Returns whether there is one to finish. */
@@ -497,7 +505,7 @@ export const layer = Layer.effectContext(
             signingOut: true,
             stopped: yield* isStopped(environment),
           };
-          yield* SubscriptionRef.set(view, viewOf(Option.some(started)));
+          yield* SubscriptionRef.set(view, viewOf(started));
           yield* finishSignOut(active.value).pipe(
             Effect.mapError((cause) => new SignOutUnfinished({ cause })),
             Effect.ensuring(Effect.andThen(forget, refreshView)),
@@ -516,8 +524,12 @@ export const layer = Layer.effectContext(
     const settle = (environment: EnvironmentKey) =>
       Effect.gen(function* () {
         yield* afterSaving(draftOf(environment).remove(draftKey));
-        yield* afterSaving(tokenMayWorkOf(environment).remove(tokenMayWorkKey));
+        yield* afterSaving(addresses.remove(tokenMayWorkKey));
         yield* afterSaving(settings.set(connectedKey, true));
+        // An address typed and left on the way here would be filled in again after signing out.
+        yield* afterSaving(
+          clearTypedAddress.pipe(Effect.provideService(KeyValueStore.KeyValueStore, store)),
+        );
         yield* Ref.set(offered, Option.none());
       });
 
@@ -535,6 +547,7 @@ export const layer = Layer.effectContext(
           const active = yield* environments.activeSession;
           if (Option.isNone(active) || active.value.server !== issuer) return 'stale' as const;
           const { environment } = active.value;
+          // One left unfinished here ends first, and removes this server: nothing below is then saved.
           yield* finishSignOut(active.value);
           const previous = yield* accountOf(environment).get(accountKey);
           // A different account sees nothing of the previous one (adr-014 decision 13).
@@ -582,9 +595,6 @@ export const layer = Layer.effectContext(
           if (!(yield* environments.commitSignedIn(issuer, secret, details)))
             return 'stale' as const;
           yield* settle(key);
-          yield* afterSaving(
-            clearTypedAddress.pipe(Effect.provideService(KeyValueStore.KeyValueStore, store)),
-          );
           yield* Effect.andThen(forget, refreshView);
           return 'signed-in' as const;
         }),
@@ -668,6 +678,10 @@ export const layer = Layer.effectContext(
       complete,
       // In the service's scope, so leaving the screen never stops a sign-out halfway.
       signOut: Effect.flatMap(Effect.forkIn(signOut, scope), Fiber.join),
+      forgetTokenWarning: Effect.gen(function* () {
+        yield* addresses.remove(tokenMayWorkKey);
+        yield* refreshView;
+      }),
       renew,
       prompt: SubscriptionRef.changes(prompt),
       openPrompt: SubscriptionRef.set(prompt, true),

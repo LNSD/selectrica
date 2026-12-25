@@ -125,8 +125,6 @@ describe('a link to home once a server is chosen', () => {
       const errors = unhandled();
       await openAt('/');
       await screen.findByRole('button', { name: 'Choose another server' });
-      // What the sign-in was opened with, such as the notice that a sign-out ended, stays too.
-      await act(async () => navigation.setParams({ signedOut: true }));
       await userEvent.press(screen.getByRole('radio', { name: 'Access token' }));
       await userEvent.type(screen.getByLabelText('Personal access token'), 'mul_typed');
       const before = stack();
@@ -134,7 +132,6 @@ describe('a link to home once a server is chosen', () => {
       await act(async () => openUrl(path));
       expect(stack()).toEqual(before);
       expect(screen.getByDisplayValue('mul_typed')).toBeOnTheScreen();
-      expect(navigation.getCurrentRoute()?.params).toEqual({ signedOut: true });
       expect(errors).not.toHaveBeenCalled();
     },
   );

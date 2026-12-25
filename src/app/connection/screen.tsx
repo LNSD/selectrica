@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FactTile, FactTiles } from '../../design/fact-tile';
+import { Message } from '../../design/message';
 import { Panel } from '../../design/panel';
 import { PersonPanel } from '../../design/person';
 import { space } from '../../design/space';
@@ -15,6 +16,7 @@ import { DiagnosticsCard } from '../diagnostics/card';
 import { CopyDiagnostics } from '../diagnostics/copy';
 import { NothingYet } from '../launch-screen';
 import { openPrompt } from '../session';
+import { signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import { SignedIn, type SignedInShown } from '../signed-in';
 import {
   checkConnectionLabel,
@@ -56,6 +58,7 @@ const useAnnounceEnd = (lastCheck: Status['lastCheck'], words: string) => {
 const Details = ({
   session,
   account,
+  signOut,
   status,
 }: SignedInShown & {
   readonly status: Status;
@@ -71,7 +74,7 @@ const Details = ({
   }, [retrying]);
 
   const known = { status, session, name: account.name, now: Date.now() };
-  const { action, ...card } = cardOf(known);
+  const { action, offersSignOut, ...card } = cardOf(known);
   let button: StatusCardProps['action'];
   if (action?.does === 'check')
     button = {
@@ -113,12 +116,16 @@ const Details = ({
       <StatusCard
         {...card}
         action={button}
+        otherwise={offersSignOut ? { label: signOutLabel, onPress: signOut.onSignOut } : undefined}
         refresh={
           card.state === 'connected'
             ? { name: checkConnectionLabel, onPress: () => check(), busy: retrying }
             : undefined
         }
       />
+      {signOut.notStarted ? (
+        <Message kind="error" title={signOutNotStarted.what} body={signOutNotStarted.next} />
+      ) : null}
       <Checks title="Checks" ran={ranAt(known)} steps={stepsOf(known)} />
       <PersonPanel
         title={signedIn ? signedInAsTitle : lastSignedInAsTitle}

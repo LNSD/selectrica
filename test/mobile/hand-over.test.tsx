@@ -1,13 +1,12 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, userEvent } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { act, screen } from '@testing-library/react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, record } from './helpers';
+import { press, record, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -48,12 +47,6 @@ const states = {
 };
 
 const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
-const confirmSignOut = () =>
-  vi
-    .spyOn(Alert, 'alert')
-    .mockImplementation((_title, _body, buttons) =>
-      buttons?.find(({ style }) => style === 'destructive')?.onPress?.(),
-    );
 
 beforeEach(() => phone.disconnect());
 afterEach(async () => {
@@ -75,6 +68,12 @@ describe('a screen opened by its link', () => {
     ['/sign-in', 'no server', 'Setup', welcome],
     ['/sign-in/code', 'no server', 'Setup', welcome],
     ['/setup', 'a server and no sign-in', 'Setup', welcome],
+    ['/setup/self-hosted', 'a server and no sign-in', 'SelfHosted', 'Server address'],
+    ['/setup', 'signed in', 'Home', agentsOf],
+    ['/setup/self-hosted', 'signed in', 'Home', agentsOf],
+    ['/setup', 'a sign-in that ended, its copy kept', 'Home', agentsOf],
+    ['/setup/self-hosted', 'a sign-in that ended, its copy kept', 'Home', agentsOf],
+    ['/setup', 'a sign-in that ended, with no list saved', 'Home', nothingSaved],
     ['/workspace', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
@@ -103,6 +102,24 @@ describe('a screen opened by its link', () => {
     expect(routes()).toEqual(route === 'Agents' ? ['Home', route] : [route]);
     const found = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(found).not.toHaveLength(0);
+  });
+
+  test.each<[keyof typeof states, number]>([
+    ['a server and no sign-in', 1],
+    ['signed in', 0],
+    ['a sign-in that ended, its copy kept', 0],
+    ['a sign-in that ended, with no list saved', 0],
+  ])('/sign-in with %s offers another server %i times', async (state, times) => {
+    //* Given
+    await states[state]();
+
+    //* When
+    await phone.start('/sign-in');
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(screen.getByText(signInForm)).toBeOnTheScreen();
+    expect(screen.queryAllByRole('button', { name: 'Choose another server' })).toHaveLength(times);
   });
 
   // A defect, marked until it is fixed: the prompt opens and says that a sign-in ended, where there was none to end.
@@ -238,60 +255,101 @@ describe('a sign-out still running', () => {
     phone.answer('/api/workspaces', () => json(200, [workspace]));
     phone.answer('/api/agents', () => json(200, []));
     const withdrawal = phone.hold('/api/tokens');
-    confirmSignOut();
     await phone.start('/');
     await press(/^Account/);
-    await press('Sign out');
+    await signOut();
     await act(() => withdrawal.asked);
     // The words follow the indicator after a short delay.
     await phone.pass('1 second');
     return withdrawal;
   };
 
-  test('shows on the account, never sign-in, until it ends there', async () => {
+  /** Welcome alone, as on a new phone, with a server to choose. */
+  const expectWelcomeAlone = () => {
+    expect(routes()).toEqual(['Home']);
+    expect(navigation.canGoBack()).toBe(false);
+    expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
+    expect(screen.queryByText('Signing out…')).not.toBeOnTheScreen();
+  };
+
+  test('shows on Welcome, with no signed-in screen left, and ends there with a toast', async () => {
     const withdrawal = await signingOut();
-    expect(routes()).toEqual(['Home', 'Account']);
+    expect(routes()).toEqual(['Home']);
     expect(screen.getByText('Signing out…')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeDisabled();
+    // The withdrawal is being sent.
+    expect(screen.queryByText(/^Nothing is sent/)).not.toBeOnTheScreen();
+    expect(screen.queryByText('You are signed out.')).not.toBeOnTheScreen();
 
     await withdrawal.release(() => json(401, {}));
     await phone.pass('1 second');
-    expect(routes()).toEqual(['SignIn']);
-    expect(screen.getByText(signInForm)).toBeOnTheScreen();
+    expectWelcomeAlone();
+    expect(screen.getByText('You are signed out.')).toBeOnTheScreen();
+    // Its way in, its four seconds and its way out each begin when the one before has ended.
+    for (const time of ['1 second', '4 seconds', '1 second'] as const) await phone.pass(time);
+    expect(screen.queryByText('You are signed out.')).not.toBeOnTheScreen();
   });
 
-  test('hands the picker over to sign-in, with no signed-in screen left under it', async () => {
+  test.each(['/sign-in', '/sign-in/code'])(
+    'offers no sign-in to the server it is removing, through %s',
+    async (path) => {
+      //* Given
+      const withdrawal = await signingOut();
+
+      //* When
+      await act(async () => openUrl(path));
+
+      //* Then
+      expect(routes()).toEqual(['Home']);
+      expect(screen.queryByLabelText('Email')).not.toBeOnTheScreen();
+      expect(screen.getByText('Signing out…')).toBeOnTheScreen();
+      await withdrawal.release(() => json(401, {}));
+    },
+  );
+
+  test('hands a signed-in screen opened by link over to Welcome', async () => {
     const withdrawal = await signingOut();
     await act(async () => openUrl('/workspace/switch'));
-    expect(routes()).toEqual(['SignIn']);
+    expect(routes()).toEqual(['Home']);
 
     await withdrawal.release(() => json(401, {}));
     await phone.pass('1 second');
-    expect(routes()).toEqual(['SignIn']);
-    expect(screen.getByText(signInForm)).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Choose another server' })).toBeOnTheScreen();
+    expectWelcomeAlone();
     // It ended although the screen that asked for it is gone.
     expect([...secureStore.values()]).not.toContain('mul_test');
+  });
+
+  test('is finished by the next start when the app was closed, on Welcome', async () => {
+    await signingOut();
+    phone.answer('/api/tokens', () => json(401, {}));
+
+    await phone.restart();
+    await phone.pass('1 second');
+
+    expectWelcomeAlone();
+    expect([...secureStore.values()]).not.toContain('mul_test');
+    expect((await AsyncStorage.getAllKeys()).filter((key) => key.includes('e0'))).toEqual([]);
   });
 });
 
 describe('a sign-out from Home', () => {
-  test('shows there, never sign-in, until it ends', async () => {
+  test('ends on Welcome in place, and a server can be chosen at once', async () => {
     await signedIn();
     phone.reconnect();
     phone.answer('/api/workspaces', () => json(200, []));
-    const withdrawal = phone.hold('/api/tokens');
-    confirmSignOut();
-    await phone.start('/workspace');
-    await press('Sign out');
-    await act(() => withdrawal.asked);
-    // The words follow the indicator after a short delay.
-    await phone.pass('1 second');
-    expect(routes()).toEqual(['Home']);
-    expect(screen.getByText('Signing out…')).toBeOnTheScreen();
+    phone.answer('/api/tokens', () => json(401, {}));
+    await phone.start('/');
+    const home = navigation.getRootState()?.routes.map(({ key }) => key);
 
-    await withdrawal.release(() => json(401, {}));
+    await signOut();
     await phone.pass('1 second');
-    expect(routes()).toEqual(['SignIn']);
+
+    expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(home);
+    await press(/^Multica Cloud/);
+    await phone.pass('1 second');
+    expect(routes()).toEqual(['Home', 'SignIn']);
+    expect(screen.getByText('Sign in to Multica Cloud')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Choose another server' })).toBeNull();
   });
 });
 
@@ -344,29 +402,6 @@ describe('a first server chosen on a phone slow to read its session', () => {
     expect(reached).toHaveBeenCalled();
     await act(async () => released.resolve());
     await phone.pass('1 second');
-
-    //* Then
-    expect(routes()).toEqual(['Setup', 'SignIn']);
-    expect(screen.getByText('Sign in to Multica Cloud')).toBeOnTheScreen();
-  });
-
-  test('opens sign-in when chosen while the app still starts', async () => {
-    //* Given
-    vi.useFakeTimers();
-    let reading = 0;
-    vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (name) => {
-      reading += 1;
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      reading -= 1;
-      return (await AsyncStorage.multiGet([name]))[0]?.[1] ?? null;
-    });
-    await phone.start('/setup');
-    const cloud = await screen.findByRole('button', { name: /^Multica Cloud/ });
-    expect(reading).toBeGreaterThan(0);
-
-    //* When
-    await userEvent.press(cloud);
-    await phone.pass('10 seconds');
 
     //* Then
     expect(routes()).toEqual(['Setup', 'SignIn']);

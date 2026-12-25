@@ -53,6 +53,24 @@ describe('the catalogue', () => {
     expect(screen.getByRole('button', { name: 'Send again in 0:42' })).toBeDisabled();
   });
 
+  test('asks with a heading, its words and both answers as buttons, and closes on either', async () => {
+    //* Given
+    await renderCatalogue();
+    const heading = () => screen.queryByRole('heading', { name: 'Sign out?' });
+    expect(heading()).not.toBeOnTheScreen();
+
+    for (const answer of ['Sign out of the catalogue', 'Cancel']) {
+      //* When
+      await userEvent.press(screen.getByRole('button', { name: 'Ask to sign out' }));
+      expect(heading()).toBeOnTheScreen();
+      expect(screen.getByText('This removes your account from this phone.')).toBeOnTheScreen();
+      await userEvent.press(screen.getByRole('button', { name: answer }));
+
+      //* Then
+      expect(heading()).not.toBeOnTheScreen();
+    }
+  });
+
   test('shows every text style and every member with a contrast target', async () => {
     await renderCatalogue();
 

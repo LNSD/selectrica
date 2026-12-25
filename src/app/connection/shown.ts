@@ -56,6 +56,8 @@ const serverCause = ({ status, session }: Known): CauseText | undefined => {
 type Card = Pick<StatusCardProps, 'state' | 'host' | 'who' | 'reached' | 'cause'> & {
   /** What the card's button does, if it has one. */
   readonly action?: { readonly does: 'check' | 'sign-in-again'; readonly label: string };
+  /** Whether it offers to sign out too: on a problem, which may be a server that is gone for good. */
+  readonly offersSignOut: boolean;
 };
 
 const hostOf = (url: string) => {
@@ -91,8 +93,11 @@ export const stateOf = (
 export const cardOf = (known: Known): Card => {
   const { status, session, name, now } = known;
   const state = stateOf(status, session);
+  const settled = settledState(status, session);
   const card = {
     state,
+    // A check that runs again keeps it, so nothing moves under the finger.
+    offersSignOut: settled !== 'connected' && settled !== 'not-checked',
     host: hostOf(session.url),
     who: session.status === 'signed-in' ? `as ${name}` : undefined,
     reached: Option.match(millis(status.lastReached), {
@@ -100,8 +105,8 @@ export const cardOf = (known: Known): Card => {
       onSome: (at) => `Last reached ${dayAtTime(at, now)}`,
     }),
   };
-  const first = settledState(status, session) === 'not-checked';
-  const action = { does: 'check', label: first ? checkNowLabel : checkAgainLabel } as const;
+  const label = settled === 'not-checked' ? checkNowLabel : checkAgainLabel;
+  const action = { does: 'check', label } as const;
   switch (state) {
     case 'connected':
       return card;

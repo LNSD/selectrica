@@ -7,7 +7,7 @@ import { type Answer, appClientLayer, json } from '../../src/client/test-transpo
 import { record } from './helpers';
 import { renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
-import { signedIn, testAccount } from './signed-in';
+import { leftSignedOut, signedIn, testAccount } from './signed-in';
 
 // A server that never answers unless a test says otherwise: nothing a start shows may wait for it.
 const silent: Answer = () => Effect.never;
@@ -68,19 +68,22 @@ describe('a start', () => {
     expect(secureStore.get('secret.e0.s0')).toBe('mul_test');
   });
 
-  test('opens sign-in at once while the withdrawal of an earlier sign-out is stalled', async () => {
+  test('opens Welcome at once while the withdrawal of an earlier sign-out is stalled', async () => {
     await signedIn({ url: 'https://multica.test' });
     await AsyncStorage.setItem('environment/e0/sign-out', record({ account: testAccount.id }));
 
     await open();
 
-    expect(await screen.findByText('Sign in to https://multica.test')).toBeOnTheScreen();
+    expect(await screen.findByText('Signing out…')).toBeOnTheScreen();
+    // A server chosen now would be taken for the one still being removed.
+    expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeDisabled();
   });
 });
 
 describe('a change of server whose cleanup fails', () => {
   test('opens the new server, with no failure, and so does every restart', async () => {
-    await signedIn();
+    await leftSignedOut();
+    await AsyncStorage.setItem('environment/e0/sign-in/draft', record({ email: 'old@x.test' }));
     answer = (request) => json(200, new URL(request.url).pathname === '/api/me' ? testAccount : []);
     await open('/setup');
     const cloud = await screen.findByRole('button', { name: 'Multica Cloud, multica.ai' });

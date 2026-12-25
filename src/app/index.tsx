@@ -1,13 +1,13 @@
 import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
+import { Effect } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { cloudUrl } from '../client/server';
 import { appRuntime } from '../runtime/runtime';
 import { type LeftOff, leftOff } from '../services/server-choice';
-import { holdsWelcome, homeOf } from './home';
+import { holdsWelcome } from './home';
 import { NothingYet } from './launch-screen';
-import { Replace } from './replace';
 import { WelcomeScreen, welcomeTitle } from './setup/welcome';
 import { pagesOf } from './sign-in/pages';
 import { SignedIn } from './signed-in';
@@ -18,19 +18,15 @@ export const homeTitle = 'Home';
 
 /**
  * Home, where a start opens: the launcher with an account to show (prd-007, "Choose a workspace and read its agents").
- * It hands over to nothing then, so there is only ever one. With no account and no sign-out running, a start opens the
- * page left before a restart, over the ones that lead to it; Welcome when there is none.
+ * It hands over to nothing then, so there is only ever one. With no account, a start opens the page left before a
+ * restart, over the ones that lead to it; Welcome when there is none. A sign-out runs behind Welcome.
  */
 export default function Home() {
   return (
     <SignedIn
-      otherwise={(session) =>
-        session.status === 'signing-out' ? (
-          <Replace to={homeOf(session)} />
-        ) : (
-          <Resume connected={!holdsWelcome(session)} />
-        )
-      }
+      otherwise={(session) => (
+        <Resume connected={!holdsWelcome(session)} signingOut={session.status === 'signing-out'} />
+      )}
     >
       {(shown) => <Launcher {...shown} />}
     </SignedIn>
@@ -58,11 +54,20 @@ const pagesLeft = (left: LeftOff, connected: boolean) => {
   }
 };
 
+/** During a sign-out nothing is taken up: what is left on the phone is being removed. */
+const nothingLeft: Effect.Effect<LeftOff> = Effect.succeed({ at: 'welcome' });
+
 /**
  * Welcome, in place; or the page left before a restart, over the ones that lead to it. Read once: a server chosen from
- * Welcome leaves this under the pages it opens.
+ * Welcome leaves this under the pages it opens, and Welcome stays as it is when a sign-out ends.
  */
-const Resume = ({ connected }: { readonly connected: boolean }) => {
+const Resume = ({
+  connected,
+  signingOut,
+}: {
+  readonly connected: boolean;
+  readonly signingOut: boolean;
+}) => {
   const navigation = useNavigation();
   const focused = useIsFocused();
   // The app bar names Home only for the launcher: Welcome, drawn here in place, has its own page's title.
@@ -73,12 +78,12 @@ const Resume = ({ connected }: { readonly connected: boolean }) => {
   }, [navigation]);
   const [atOpening] = useState(() => ({
     connected,
-    left: appRuntime.atom(leftOff(connected)),
+    left: appRuntime.atom(signingOut ? nothingLeft : leftOff(connected)),
   }));
   const result = useAtomValue(atOpening.left);
   const left = AsyncResult.isSuccess(result) ? result.value : undefined;
   useEffect(() => {
-    // Under another screen, as while an account signs out there, it leaves that screen alone.
+    // Under another screen, it leaves that screen alone.
     if (left === undefined || !focused) return;
     const pages = pagesLeft(left, atOpening.connected);
     if (pages.length > 0)

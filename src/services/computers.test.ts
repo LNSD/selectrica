@@ -327,7 +327,13 @@ describe('the stored copy of the computers', () => {
       (app: App) => Effect.andThen(app.session.signOut, app.signIn(bob)),
     ],
     ['the workspace is no longer listed', (app: App) => app.choice.refresh],
-    ['the server is forgotten', (app: App) => app.environments.forget],
+    [
+      'the server is forgotten',
+      (app: App) =>
+        Effect.flatMap(app.environments.active, (active) =>
+          app.environments.forget(Option.getOrThrow(active).key),
+        ),
+    ],
   ] as const)('leaves no runtime on the phone once %s', ([, end]) =>
     run(
       Effect.gen(function* () {

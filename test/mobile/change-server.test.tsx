@@ -11,14 +11,14 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { press } from './helpers';
-import { navigation, openUrl, renderApp } from './render-app';
+import { press, record } from './helpers';
+import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
-import { signedIn, testAccount } from './signed-in';
+import { leftSignedOut, signedIn, testAccount } from './signed-in';
 
-// Two servers behind one stub, told apart by address: the one in use, and Multica Cloud, chosen to replace it.
+// Two servers behind one stub, told apart by address: the one the phone was left signed out on, and Multica Cloud, chosen
+// to replace it. Signed in, no screen leads to another server.
 const cloudServer = 'https://api.multica.ai';
-const oldToken = 'mul_test';
 const newToken = 'mul_new0123456';
 
 const stub = {
@@ -44,13 +44,10 @@ const cloud = 'Multica Cloud, multica.ai';
 const selfHosted = 'Self-hosted, A server you or your team run';
 const noWorkspace = 'No workspace on this server';
 
-/** Everything the phone holds for the server in use: its app storage and its secret. */
+/** Everything the phone holds in app storage for the server it was left on. */
 const heldForOldServer = async () => {
   const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith('environment/e0/'));
-  return {
-    stored: Object.fromEntries(await AsyncStorage.multiGet(keys.sort())),
-    secret: secureStore.get('secret.e0.s0'),
-  };
+  return Object.fromEntries(await AsyncStorage.multiGet(keys.sort()));
 };
 
 /** What the phone holds for any other server. */
@@ -63,25 +60,30 @@ const heldForOthers = async () => [
   ),
 ];
 
-/** The app on the "no workspace" state of the server in use, its list saved, and what the phone then holds for it. */
+const oldEmail = 'old@example.test';
+
+/** The app on the sign-in of the server it was left on, with an email typed there, and what the phone holds for it. */
 const inUse = async () => {
-  await signedIn();
+  await leftSignedOut();
+  await AsyncStorage.setItem('environment/e0/sign-in/draft', record({ email: oldEmail }));
   await open();
-  await screen.findByText(noWorkspace);
-  await pause(1_000);
+  await screen.findByText(`Sign in to ${testServerUrl}`);
   const held = await heldForOldServer();
-  expect(held.secret).toBe(oldToken);
-  expect(Object.keys(held.stored).join()).toContain('/account/');
+  expect(held).not.toEqual({});
   return held;
 };
 
-/** Setup over the server in use, which only a link opens: no screen offers it. */
-const openSetup = () => act(async () => openUrl('/setup'));
+const openSetup = () => press('Choose another server');
 
 const chooseCloud = async () => {
   await openSetup();
   await press(cloud);
   await screen.findByText('Sign in to Multica Cloud');
+};
+
+const expectOldSignIn = async () => {
+  expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+  expect(routes()).toEqual(['SignIn']);
 };
 
 const signInWithToken = async () => {
@@ -113,8 +115,8 @@ beforeEach(() => {
   stub.sent = [];
 });
 
-describe('choosing another server while one is in use', () => {
-  test('removes nothing of it, and Back returns to its workspace, still signed in', async () => {
+describe('choosing another server on a phone left signed out', () => {
+  test('removes nothing of the old one, and Back returns to its sign-in', async () => {
     const held = await inUse();
 
     await chooseCloud();
@@ -125,18 +127,10 @@ describe('choosing another server while one is in use', () => {
     await back();
     await back();
     await pause(1_000);
-    expect(routes()).toEqual(['Home']);
+    await expectOldSignIn();
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue(oldEmail);
     expect(await heldForOldServer()).toEqual(held);
     expect(await heldForOthers()).toEqual([]);
-
-    stub.sent = [];
-    await press('Check again');
-    expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
-    expect(stub.sent).toContainEqual({
-      origin: testServerUrl,
-      path: '/api/workspaces',
-      authorization: `Bearer ${oldToken}`,
-    });
   });
 
   test('keeps it when the new server refuses the sign-in, which can be tried again', async () => {
@@ -151,7 +145,7 @@ describe('choosing another server while one is in use', () => {
     await back();
     await back();
     await pause(1_000);
-    expect(routes()).toEqual(['Home']);
+    await expectOldSignIn();
     expect(await heldForOldServer()).toEqual(held);
     expect(await heldForOthers()).toEqual([]);
   });
@@ -174,7 +168,7 @@ describe('choosing another server while one is in use', () => {
     expect(await heldForOthers()).toEqual([]);
     await back();
     await back();
-    expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
+    await expectOldSignIn();
   });
 
   test('keeps a new self-hosted server apart from its Continue on', async () => {
@@ -210,12 +204,12 @@ describe('choosing another server while one is in use', () => {
     await act(async () => held.resolve());
     await pause(1_000);
 
-    expect(routes()).toEqual(['Home']);
+    await expectOldSignIn();
     const index = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
     expect(index.value).toMatchObject({ active: { key: 'e0' }, pending: null, retiring: [] });
   });
 
-  test('opens on the server in use after a restart, and goes on with the new one when chosen again', async () => {
+  test('opens on the old one after a restart, and goes on with the new one when chosen again', async () => {
     const held = await inUse();
     await chooseCloud();
     await type('Email', 'new@example.test');
@@ -223,11 +217,8 @@ describe('choosing another server while one is in use', () => {
     await cleanup();
     await open();
 
-    expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
-    // The start loads the list again, so only its date differs.
-    const after = await heldForOldServer();
-    expect(Object.keys(after.stored)).toEqual(Object.keys(held.stored));
-    expect(after.secret).toBe(held.secret);
+    await expectOldSignIn();
+    expect(await heldForOldServer()).toEqual(held);
     await chooseCloud();
     expect(await screen.findByLabelText('Email')).toHaveDisplayValue('new@example.test');
   });
@@ -239,7 +230,7 @@ describe('choosing another server while one is in use', () => {
 
     await cleanup();
     await open();
-    await screen.findByText(noWorkspace);
+    await expectOldSignIn();
     stub.sent = [];
     await openSetup();
     await press(cloud);
@@ -282,7 +273,7 @@ describe('choosing another server while one is in use', () => {
     expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
     await pause(1_000);
     expect(routes()).toEqual(['Home']);
-    expect(await heldForOldServer()).toEqual({ stored: {}, secret: undefined });
+    expect(await heldForOldServer()).toEqual({});
     const index = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
     expect(index.value).toMatchObject({ active: { url: cloudServer }, pending: null });
     const tokensSentTo = (server: string) =>
@@ -291,103 +282,8 @@ describe('choosing another server while one is in use', () => {
           .filter(({ origin, authorization }) => origin === server && authorization !== undefined)
           .map(({ authorization }) => authorization),
       );
-    expect(tokensSentTo(testServerUrl)).toEqual(new Set([`Bearer ${oldToken}`]));
+    expect(tokensSentTo(testServerUrl)).toEqual(new Set());
     expect(tokensSentTo(cloudServer)).toEqual(new Set([`Bearer ${newToken}`]));
-  });
-
-  test('never covers the new sign-in with the prompt of the server in use', async () => {
-    await inUse();
-    const refusal = Promise.withResolvers<Response>();
-    stub.answers.set(`${testServerUrl}/api/workspaces`, () =>
-      Effect.promise(() => refusal.promise),
-    );
-    await press('Check again');
-    await chooseCloud();
-
-    await act(async () => refusal.resolve(json(401, { error: 'invalid token' })));
-    await pause(1_000);
-    expect(navigation.getCurrentRoute()?.name).toBe('SignInToReplacement');
-
-    await back();
-    await back();
-    // Both the sign-in notice and the failed list offer it.
-    const [signInAgain] = await screen.findAllByRole('button', { name: 'Sign in again' });
-    if (signInAgain === undefined) throw new Error('no way to sign in again');
-    await userEvent.press(signInAgain);
-    expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
-  });
-
-  test('never covers the code of the new sign-in with that prompt either', async () => {
-    //* Given
-    await inUse();
-    const refusal = Promise.withResolvers<Response>();
-    stub.answers.set(`${testServerUrl}/api/workspaces`, () =>
-      Effect.promise(() => refusal.promise),
-    );
-    await press('Check again');
-    await chooseCloud();
-    await askForCode();
-    await type(codeField, '123');
-
-    //* When
-    await act(async () => refusal.resolve(json(401, { error: 'invalid token' })));
-    await pause(1_000);
-
-    //* Then
-    // Over the code page, a code or token for one server could be typed for the other.
-    expect(navigation.getCurrentRoute()?.name).toBe('SignInToReplacementCode');
-    expect(screen.getByLabelText(codeField)).toHaveDisplayValue('123');
-  });
-});
-
-describe('choosing the server already in use', () => {
-  test('returns to its workspace, with no sign-in form', async () => {
-    await signedIn({ url: cloudServer });
-    await open();
-    await screen.findByText(noWorkspace);
-    await openSetup();
-
-    await press(cloud);
-
-    expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
-  });
-});
-
-describe('choosing another server after signing out', () => {
-  test('keeps the old one to sign in to until the new sign-in succeeds', async () => {
-    await signedIn();
-    await AsyncStorage.multiRemove(['environment/e0/sign-in', 'environment/e0/account']);
-    await open();
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
-
-    await press('Choose another server');
-    await press(cloud);
-    expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
-    await back();
-    await back();
-
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
-    expect(routes()).toEqual(['SignIn']);
-  });
-
-  test('opens on the old one after a restart, with the way to choose another', async () => {
-    //* Given
-    await signedIn();
-    await AsyncStorage.multiRemove(['environment/e0/sign-in', 'environment/e0/account']);
-    await open();
-    await press('Choose another server');
-    await press(cloud);
-    await type('Email', 'new@example.test');
-    await pause(1_000);
-
-    //* When
-    await cleanup();
-    await open();
-
-    //* Then
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Choose another server' })).toBeOnTheScreen();
   });
 });
 

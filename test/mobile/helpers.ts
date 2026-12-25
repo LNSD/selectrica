@@ -1,4 +1,4 @@
-import { screen, userEvent } from '@testing-library/react-native';
+import { fireEvent, screen, userEvent } from '@testing-library/react-native';
 
 /** A stored record, in the format the app writes (adr-014 decision 17). */
 export const record = (value: unknown) => JSON.stringify({ version: 1, value });
@@ -6,6 +6,24 @@ export const record = (value: unknown) => JSON.stringify({ version: 1, value });
 /** Presses the button named `name`, once it shows. */
 export const press = async (name: string | RegExp) =>
   userEvent.press(await screen.findByRole('button', { name }));
+
+/** Presses "Sign out" on the open confirmation prompt, which is over a screen with a button of that name too. */
+export const confirmSignOut = async () => {
+  await screen.findByRole('heading', { name: 'Sign out?' });
+  const [last] = screen.getAllByRole('button', { name: 'Sign out' }).slice(-1);
+  await userEvent.press(last);
+};
+
+/** Presses Back with the confirmation prompt open: the phone tells the prompt's own window, not the app's. */
+export const closePromptWithBack = async () => {
+  await fireEvent(screen.getByTestId('scrim'), 'requestClose');
+};
+
+/** Signs out from the open screen as the person who goes ahead. */
+export const signOut = async () => {
+  await press('Sign out');
+  await confirmSignOut();
+};
 
 type Shown = ReturnType<typeof screen.getByText>;
 
