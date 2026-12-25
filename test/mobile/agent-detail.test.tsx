@@ -134,6 +134,18 @@ const detail = () => within(screen.getByTestId('agent-detail'));
 type Part = Awaited<ReturnType<typeof row>>;
 const imagesIn = (part: Part) => part.queryAll(({ type }) => /image/i.test(type));
 const drawingsIn = (part: Part) => part.queryAll(({ type }) => /svg/i.test(type)).length;
+/** Every text drawn in a part, in order. */
+const textsIn = (part: Part) =>
+  part
+    .queryAll(({ type }) => type === 'RCTText')
+    .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
+/** How many lines a row has beside its avatar, an empty one included. */
+const linesIn = (shown: Part) => {
+  const name = shown
+    .queryAll(({ type }) => type === 'RCTText')
+    .find(({ children }) => children.includes(shown.props.testID.replace('agent ', '')));
+  return name?.parent?.parent?.children.length;
+};
 const heldImages = () => [...phoneFiles.keys()].filter((uri) => uri.endsWith('/image'));
 const storedText = async () => {
   const keys = await AsyncStorage.getAllKeys();
@@ -158,10 +170,30 @@ afterEach(async () => {
 });
 
 describe('an agent’s row', () => {
-  test('is one button that says its name, status and description', async () => {
+  test('shows its name, status, model and effort, and not its description', async () => {
     await start();
-    expect(await row(/^Builder, Working\. Writes the code and ships it$/)).toBeOnTheScreen();
-    expect(await row(/^Critic, Idle$/)).toBeOnTheScreen();
+    const shown = await row(/^Builder, Working\. opus, High effort$/);
+    expect(textsIn(shown)).toEqual(['Builder', 'Working', 'opus', '·', 'High']);
+  });
+
+  test.each([
+    ['no effort', { thinking_level: '' }, ['Builder', 'Working', 'opus']],
+    ['no model', { model: '' }, ['Builder', 'Working', 'High effort']],
+    ['neither', { model: '', thinking_level: '' }, ['Builder', 'Working']],
+  ])('with %s leaves it out, with nothing in its place', async (_, fields, texts) => {
+    stub.agents = [{ ...builder, ...fields }];
+    await start();
+    const shown = await row(/^Builder/);
+    expect(textsIn(shown)).toEqual(texts);
+    expect(linesIn(shown)).toBe(texts.length > 2 ? 2 : 1);
+  });
+
+  test('of a guest’s reduced entry has one line', async () => {
+    stub.agents = [guestEntry];
+    await start();
+    const shown = await row(/^Lens, Unknown$/);
+    expect(textsIn(shown)).toEqual(['🐧', 'Lens', 'Unknown']);
+    expect(linesIn(shown)).toBe(1);
   });
 
   test('shows the placeholder until its picture is drawn in the same circle', async () => {
@@ -195,16 +227,13 @@ describe('an agent’s row', () => {
     expect(screen.queryByText(/^Loading/)).not.toBeOnTheScreen();
   });
 
-  test('keeps a long name and a long description to one line each', async () => {
-    const [name, description] = [
-      'Builder '.repeat(20).trim(),
-      'Writes the code. '.repeat(20).trim(),
-    ];
-    stub.agents = [{ ...builder, name, description }];
+  test('keeps a long name and a long model to one line each', async () => {
+    const [name, model] = ['Builder '.repeat(20).trim(), 'model-'.repeat(20)];
+    stub.agents = [{ ...builder, name, model }];
     await start();
     const shown = within(await row(/^Builder/));
     expect(shown.getByText(name).props.numberOfLines).toBe(1);
-    expect(shown.getByText(description).props.numberOfLines).toBe(1);
+    expect(shown.getByText(model).props.numberOfLines).toBe(1);
   });
 
   test('keeps its picture offline after the logo of the workspace has changed', async () => {
@@ -255,10 +284,13 @@ describe('an agent’s detail', () => {
   const expectWhole = () => {
     expect(detail().getByRole('heading', { name: 'Builder, Working' })).toBeOnTheScreen();
     expect(detail().getByText('Writes the code\nand ships it')).toBeOnTheScreen();
-    for (const property of ['Model, opus', 'Thinking, High', 'Access, Everyone in the workspace'])
-      expect(detail().getByLabelText(property)).toBeOnTheScreen();
+    expect(detail().getByText('opus')).toBeOnTheScreen();
+    expect(detail().getByText('High effort')).toBeOnTheScreen();
+    expect(detail().getByRole('heading', { name: 'About' })).toBeOnTheScreen();
+    expect(detail().getByLabelText('Access, Everyone in the workspace')).toBeOnTheScreen();
     expect(detail().getByLabelText(/^Created, .*2026/)).toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Skills' })).toBeOnTheScreen();
+    expect(detail().getByText('1')).toBeOnTheScreen();
     expect(detail().getByText('Review')).toBeOnTheScreen();
     expect(detail().queryByText('Retired')).not.toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
@@ -317,16 +349,58 @@ describe('an agent’s detail', () => {
     await open(/^Lens/);
     expect(detail().getByRole('heading', { name: 'Lens' })).toBeOnTheScreen();
     expect(detail().getByText('🐧', { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(
-      detail().queryByText(/Model|Access|Created|Skills|Instructions|Not set|Unknown/),
-    ).not.toBeOnTheScreen();
+    expect(textsIn(screen.getByTestId('agent-detail'))).toEqual(['🐧', 'Lens']);
   });
 
-  test('says which values are empty', async () => {
-    stub.agents = [{ ...builder, model: '', skills: [], instructions: '' }];
+  test.each([
+    ['no effort', { thinking_level: '' }, ['opus']],
+    ['no model', { model: '' }, ['High effort']],
+    ['neither', { model: '', thinking_level: '' }, []],
+  ])('with %s shows no chip for it', async (_, fields, chips) => {
+    stub.agents = [{ ...builder, ...fields }];
     await start();
     await open(/^Builder/);
-    expect(detail().getByLabelText('Model, Not set')).toBeOnTheScreen();
+    const texts = textsIn(screen.getByTestId('agent-detail'));
+    expect(texts.slice(0, texts.indexOf('About'))).toEqual([
+      'Builder',
+      'Working',
+      ...chips,
+      'Writes the code\nand ships it',
+    ]);
+  });
+
+  test('shows a long name, a long model and a long skill whole', async () => {
+    const [name, model, skill] = [
+      'Builder '.repeat(20).trim(),
+      'model-'.repeat(20),
+      'skill-'.repeat(20),
+    ];
+    stub.agents = [{ ...builder, name, model, skills: [{ name: skill, enabled: true }] }];
+    await start();
+    await open(/^Builder/);
+    for (const text of [name, model, skill])
+      expect(detail().getByText(text).props.numberOfLines).toBeUndefined();
+  });
+
+  test('shows every skill under the setup, with their count', async () => {
+    const skills = ['Review', 'Deploy', 'Triage'].map((name) => ({ name, enabled: true }));
+    stub.agents = [{ ...builder, skills }];
+    await start();
+    await open(/^Builder/);
+    const texts = textsIn(screen.getByTestId('agent-detail'));
+    expect(texts.slice(texts.indexOf('Skills'), texts.indexOf('Instructions'))).toEqual([
+      'Skills',
+      '3',
+      'Review',
+      'Deploy',
+      'Triage',
+    ]);
+  });
+
+  test('says that there are no skills and no instructions', async () => {
+    stub.agents = [{ ...builder, skills: [], instructions: '' }];
+    await start();
+    await open(/^Builder/);
     expect(detail().getByText('No skills')).toBeOnTheScreen();
     expect(detail().getByText('No instructions')).toBeOnTheScreen();
   });
@@ -457,7 +531,7 @@ describe('a list saved by the build before details', () => {
     await open(/^Old hand/);
     expect(detail().getByRole('heading', { name: 'Old hand, Working' })).toBeOnTheScreen();
     expect(
-      detail().queryByText(/Model|Access|Created|Skills|Instructions|Not set/),
+      detail().queryByText(/effort|About|Access|Created|Skills|Instructions|Not set/),
     ).not.toBeOnTheScreen();
   });
 

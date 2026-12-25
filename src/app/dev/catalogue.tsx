@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AgentAvatar, Avatar } from '../../design/avatar';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
+import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
 import { ConfirmationPrompt } from '../../design/confirmation-prompt';
@@ -10,6 +11,7 @@ import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
+import { FactCard } from '../../design/fact-card';
 import { FactTile, FactTiles } from '../../design/fact-tile';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link, TextAction } from '../../design/link';
@@ -633,6 +635,18 @@ const Catalogue = () => {
           <AgentAvatar size="detail" emoji="🦊" />
         </View>
         <DetailRow label="Server version" value="v0.4.2" />
+        <FactCard
+          facts={[
+            { label: 'Access', value: 'Everyone in the workspace' },
+            { label: 'Created', value: 'Dec 24, 2026' },
+          ]}
+        />
+        <Chips>
+          <Chip kind="filled" label="opus" />
+          <Chip kind="filled" label="High effort" />
+          <Chip kind="outlined" label="Code review" />
+          <Chip kind="outlined" label="A name too long for one line, which wraps inside its chip" />
+        </Chips>
         <ChoiceCard symbol="cloud" title="Multica Cloud" line="multica.ai" onPress={() => {}} />
         <ChoiceCard
           symbol="server"
