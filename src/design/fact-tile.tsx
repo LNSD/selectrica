@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from './icon';
-import { CircleAlert, Lock, LockOpen, Server } from './icons';
+import { CircleAlert, Lock, LockOpen, Server, Smartphone, Wifi } from './icons';
 import { Panel } from './panel';
 import { space } from './space';
 import { Text } from './text';
@@ -13,6 +13,8 @@ const tileIcon = {
   'not-encrypted': LockOpen,
   server: Server,
   failure: CircleAlert,
+  network: Wifi,
+  app: Smartphone,
 } as const satisfies { readonly [subject: string]: LucideIcon };
 
 /** One fact: what it is about, the fact in a word or two, and one line more. A screen reader reads it as one. */

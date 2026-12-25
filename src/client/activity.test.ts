@@ -88,6 +88,7 @@ describe('the record of a request', () => {
         name: 'load workspaces',
         ...run,
         tries: [{ ...run, status: Option.some(200), requestId: sent[0] }],
+        phone: { network: Option.none(), app: 'foreground' },
       });
     }),
   );
@@ -412,5 +413,54 @@ describe('the phone’s events', () => {
       //* Then
       expect(kept).toMatchObject([{ _tag: 'AppMoved' }, { _tag: 'NetworkChanged' }]);
     }),
+  );
+
+  it.effect(
+    'mark each request with the phone as it was when the request ended, on a new server too',
+    () =>
+      Effect.gen(function* () {
+        //* Given
+        const signals = yield* fakeSignals;
+        const wifi = { type: 'wifi', online: Option.some(true) } as const;
+
+        //* When
+        const { first, since, second } = yield* Effect.gen(function* () {
+          yield* settle;
+          const running = yield* Effect.forkChild(getThing);
+          yield* settle;
+          yield* signals.network(wifi);
+          yield* signals.app('background');
+          yield* settle;
+          yield* TestClock.adjust('1 second');
+          yield* Fiber.join(running);
+          const first = yield* entries;
+          yield* (yield* Server).change('https://other.test');
+          yield* settle;
+          const again = yield* Effect.forkChild(getThing);
+          yield* TestClock.adjust('1 second');
+          yield* Fiber.join(again);
+          return { first, since: (yield* activity).since, second: yield* entries };
+        }).pipe(
+          Effect.provide(
+            PhoneEvents.layer.pipe(
+              Layer.provideMerge(
+                Layer.merge(
+                  clientLayer(() =>
+                    Effect.as(Effect.sleep('1 second'), json(200, { name: 'Ada' })),
+                  ),
+                  signals.layer,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        //* Then
+        const phone = { network: Option.some(wifi), app: 'background' };
+        expect(first[0]).toMatchObject({ _tag: 'Request', phone });
+        // What the phone said before the change is no event of the new record.
+        expect(second).toMatchObject([{ _tag: 'Request', phone }]);
+        expect(since).toEqual(DateTime.makeUnsafe(1000));
+      }),
   );
 });

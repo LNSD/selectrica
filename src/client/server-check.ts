@@ -22,7 +22,7 @@ import {
   redirectStatuses,
   rootText,
 } from './api-root';
-import { capabilityNames, ServerConfig } from './capabilities';
+import { capabilityNames, ServerConfig, type Support, supportOf } from './capabilities';
 import { recordRejection } from './evidence';
 import { NoRedirectClient } from './no-redirect';
 import { recordRequest } from './record-request';
@@ -69,10 +69,11 @@ export const stoppedAt = (place: Place, reason: 'timed-out' | 'app-error'): Prob
     ? { step: place.step, root: place.root, reason }
     : { step: place.step, reason };
 
-/** A server that passed: the final address after redirects and the version it reports. */
+/** A server that passed: the final address after redirects, the version it reports and what it declares. */
 export interface Checked {
   readonly root: ApiRoot;
   readonly version: Option.Option<string>;
+  readonly supports: Support;
 }
 
 /** What a running check has reached: the step under way, then the server checked or the step that failed. */
@@ -196,7 +197,7 @@ const decodeReadiness = Schema.decodeUnknownEffect(ReadinessReply);
 
 /**
  * Whether the server is Multica: `GET /api/config` answers `200` with a reply the client's `ServerConfig` decodes,
- * carrying at least one of the declared `*_supported` flags. The version it reports, when it reports one.
+ * carrying at least one of the declared `*_supported` flags. Gives those flags, and the version when it reports one.
  *
  * Checked against Multica v0.15.0 and v0.17.0: both send all seven flags on every reply (recorded as OUT-001 at
  * both). `server_version` is not required, since Multica Cloud and unstamped builds omit it, and `/healthz` or
@@ -205,7 +206,7 @@ const decodeReadiness = Schema.decodeUnknownEffect(ReadinessReply);
 const identify = (
   root: ApiRoot,
   response: HttpClientResponse.HttpClientResponse,
-): Effect.Effect<Option.Option<string>, SetupFailed> =>
+): Effect.Effect<Omit<Checked, 'root'>, SetupFailed> =>
   Effect.gen(function* () {
     const notMultica = new SetupFailed({
       problem: { step: 'identify', root, reason: 'not-multica' },
@@ -216,10 +217,13 @@ const identify = (
       Effect.mapError(() => notMultica),
     );
     if (!capabilityNames.some((name) => config[name] !== undefined)) return yield* notMultica;
-    return Option.filter(
-      Option.fromUndefinedOr(config.server_version),
-      (version) => version !== '',
-    );
+    return {
+      version: Option.filter(
+        Option.fromUndefinedOr(config.server_version),
+        (version) => version !== '',
+      ),
+      supports: supportOf(config),
+    };
   });
 
 /** A readiness answer: only an explicit `503` that is not `ok` counts as unready (adr-004 decision 1). */
@@ -268,7 +272,7 @@ export const check = (
         yield* enter({ step: 'reach' });
         const { root: final, response } = yield* follow(root, enter({ step: 'secure' }));
         yield* enter({ step: 'identify', root: final });
-        return { root: final, version: yield* identify(final, response) };
+        return { root: final, ...(yield* identify(final, response)) };
       }).pipe(
         Effect.timeoutOrElse({
           duration: setupLimit,

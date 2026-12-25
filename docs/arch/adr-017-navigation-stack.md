@@ -70,7 +70,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 3. **Links keep their paths.** A linking configuration for the `selectrica://` scheme states each path
    explicitly, rather than generating it. The paths today, from the files under `src/app/` at `6bbd4ad`, are
    `/`, which opens home, and the development paths `/dev/server`, `/dev/workspaces` and `/dev/catalogue`. The first two
-   are gone since, with their screens. `/connection` opens the connection to the server in use.
+   are gone since, with their screens. `/connection` opens the connection to the server in use,
+   `/connection/diagnostics` the record of what the app did there, and `/connection/diagnostics/<entry>` one entry of it.
    `selectrica://` with no path opens home. A path that matches no screen opens home. The router's own screen
    for an unmatched route is not kept. Today expo-router answers an unknown path with that screen; this is
    reported in review and has not been observed on a device.

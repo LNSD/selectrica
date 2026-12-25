@@ -32,6 +32,9 @@ import Agents from './agents/screen';
 import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
+import DiagnosticsEntry from './diagnostics/entry';
+import { diagnosticsTitle } from './diagnostics/messages';
+import Diagnostics from './diagnostics/screen';
 import Home, { homeTitle } from './index';
 import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
@@ -135,6 +138,17 @@ const screens = {
   },
   Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
   Connection: { screen: Connection, options: { title: 'Connection' }, linking: 'connection' },
+  Diagnostics: {
+    screen: Diagnostics,
+    options: { title: diagnosticsTitle },
+    linking: 'connection/diagnostics',
+  },
+  // It puts what the entry is in the title bar.
+  DiagnosticsEntry: {
+    screen: DiagnosticsEntry,
+    options: { title: diagnosticsTitle },
+    linking: 'connection/diagnostics/:entry',
+  },
   About: { screen: About, options: { title: 'About' }, linking: 'about' },
   Catalogue: {
     screen: Catalogue,

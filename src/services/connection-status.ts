@@ -10,6 +10,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import type { FailedOutcome, Outcome, Reached } from '../client/activity';
+import type { Support } from '../client/capabilities';
 import type { Failure } from '../client/failure';
 import { parameters } from '../client/parameters';
 import { Server, type ServerSession } from '../client/server';
@@ -51,10 +52,12 @@ export interface ProblemCause {
   readonly check: Option.Option<Exclude<CheckEnd, { readonly _tag: 'Passed' }>>;
 }
 
-/** What a server that passed a check reported as its version, none when it reports none, and when. For show only. */
-export interface ReportedVersion {
+/** What a server that passed a check said of itself, and when. */
+export interface Reported {
   readonly at: DateTime.Utc;
+  /** None when it reports none. For show only. */
   readonly version: Option.Option<string>;
+  readonly supports: Support;
 }
 
 export interface Status {
@@ -74,7 +77,7 @@ export interface Status {
   readonly checking: Option.Option<CheckProgress>;
   /** The last check that ran to its end for this account on this server. One that was stopped leaves the earlier one. */
   readonly lastCheck: Option.Option<FinishedCheck>;
-  readonly version: Option.Option<ReportedVersion>;
+  readonly reported: Option.Option<Reported>;
 }
 
 export class ConnectionStatus extends Context.Service<
@@ -278,8 +281,10 @@ const checkEnded =
       ...known,
       checkRun: Option.none(),
       lastCheck: Option.some(finished),
-      version:
-        end._tag === 'Failed' ? known.version : Option.some({ at, version: end.checked.version }),
+      reported:
+        end._tag === 'Failed'
+          ? known.reported
+          : Option.some({ at, version: end.checked.version, supports: end.checked.supports }),
       server:
         end._tag === 'Passed' || known.network !== 'there'
           ? known.server
@@ -295,7 +300,7 @@ const forgetChecks: Change = (known) => ({
   ...known,
   checkRun: Option.none(),
   lastCheck: Option.none(),
-  version: Option.none(),
+  reported: Option.none(),
   server: withCheck(known.server, Option.none()),
 });
 
@@ -384,7 +389,7 @@ export const layer = Layer.effect(
       saved: { workspaces: Option.none(), agents: Option.none() },
       checkRun: Option.none(),
       lastCheck: Option.none(),
-      version: Option.none(),
+      reported: Option.none(),
       taken: 0,
       lastSuccess: Option.none(),
       lastFailure: Option.none(),
@@ -472,7 +477,7 @@ export const layer = Layer.effect(
             retrying: now.retrying,
             checking: Option.map(now.checkRun, ({ progress }) => progress),
             lastCheck: now.lastCheck,
-            version: now.version,
+            reported: now.reported,
           }),
         ),
         Stream.changesWith(
@@ -484,7 +489,7 @@ export const layer = Layer.effect(
             Option.getOrUndefined(a.cause) === Option.getOrUndefined(b.cause) &&
             Option.getOrUndefined(a.checking) === Option.getOrUndefined(b.checking) &&
             a.lastCheck === b.lastCheck &&
-            a.version === b.version,
+            a.reported === b.reported,
         ),
       ),
       tryAgain: (work) =>

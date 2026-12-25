@@ -19,7 +19,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { Socket } from 'effect/socket';
-import type { Activity, Entry } from './activity';
+import type { Activity, NewEntry } from './activity';
 import { CallRecord } from './call';
 import { Credential, RefusedCredential } from './credential';
 import {
@@ -368,7 +368,7 @@ export const layer = Layer.effect(
     // live updates: then it is what the person needs to see, and has its own.
     const classifyingRequest = (session: ServerSession) =>
       Effect.gen(function* () {
-        const asked = yield* Ref.make(Option.none<Entry>());
+        const asked = yield* Ref.make(Option.none<NewEntry>());
         return yield* readWorkspaces.pipe(
           Effect.provideService(CallRecord, () => ({
             add: (entry) => Ref.set(asked, Option.some(entry)),

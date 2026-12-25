@@ -310,12 +310,13 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       its input in place while the user signs in.
 14. **A short record of what the client did is kept for diagnostics**. It is one list per server, the entry that
     ended last first, of at most 50 entries, in memory only. It starts empty when the app starts and when the
-    server is changed or forgotten, and sign-out keeps it.
+    server is changed or forgotten, and sign-out keeps it. It holds when it started.
     - **A request**, successes included: its name, start, duration, how it ended, and each try in order. A try
       holds when it was sent, how long it took, how it ended, the status the server answered or none when no reply
       came, and its request ID. An end is success, a kind of decision 11, or stopped by the app. A try that was
       answered lasts until its body is read, except in a server check. The number of tries is the length of the list,
-      and the wait between two is read from their times.
+      and the wait between two is read from their times. It also holds the phone's network and whether the app was in
+      front when the request ended, or that the phone had not told its network yet.
     - **A server check** (decision 1): the step it ended at, its duration, and that it passed, was cancelled or why
       it failed. Its own requests are entries too, each ending when the reply's headers arrive: what the body said,
       or that it never came, is told by the check's entry.
@@ -345,8 +346,13 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     carries neither (decision 11), and they are shown only in the diagnostics detail and its copied text.
 
     The diagnostics view also shows the server's address and one of three values for its version: the
-    `server_version` it reports, that it reports none, or that its declarations could not be read (decision 15). The
-    diagnostics view is reached from settings; that screen belongs to the app's settings.
+    `server_version` it reports, that it reports none, or that its declarations could not be read (decision 15). It
+    lists the capabilities as the last check of the connection read them, and sends no request for them. The view is
+    reached from the connection to the server in use. It reads the record when it opens and when it is pulled down,
+    so nothing moves while it is read; the copied text takes the record as it is when copied.
+
+    The copied text names the server by scheme, host and port alone. What it is built from has no place for an
+    account, a credential or a workspace, and the check's sign-in step, which names the account, is left out of it.
 
 ### Capabilities
 

@@ -15,8 +15,9 @@ const sections = [
   '6-statuses',
   '7-steps',
   '8-messages',
-  '9-toasts',
-  '10-waiting-and-dates',
+  '9-request-record',
+  '10-toasts',
+  '11-waiting-and-dates',
 ];
 
 // The word before the colon is the ID that `--scenario` selects by, so each title is a literal.

@@ -49,6 +49,10 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   screen that fails to render, its way to the Connection screen and back, its absence before the first
   sign-in, and what is announced. Its place, its wrap at large text and what a screen reader
   speaks are device checks.
+- [Diagnostics](diagnostics.test.tsx): the record of what the app did, opened from Connection: the copied text after
+  requests sent with a token, failed ones too, without any private value; the notice after copying on each system; rows
+  that stay put until pulled down; the filter; the features; and a failed request's tries. The clipboard is a stand-in
+  ([`clipboard.setup.ts`](clipboard.setup.ts)), so the real one and the system's own notice are device checks.
 - [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
   the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
   "Not loaded yet" mark and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch

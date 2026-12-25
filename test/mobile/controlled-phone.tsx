@@ -3,7 +3,7 @@ import { act, cleanup } from '@testing-library/react-native';
 import { Duration, Effect, Layer, Option } from 'effect';
 import { Socket } from 'effect/socket';
 import { vi } from 'vitest';
-import type { NetworkType } from '../../src/client/signals';
+import type { AppPhase, NetworkType } from '../../src/client/signals';
 import { fakeSignals } from '../../src/client/test-signals';
 import { AnsweringSocket, type FakeSocket } from '../../src/client/test-socket';
 import {
@@ -146,6 +146,8 @@ export const controlledPhone = (now: Date) => {
     /** The phone reports this network, `none` in flight mode. It changes nothing of what a request meets. */
     network: (type: NetworkType) =>
       act(() => Effect.runPromise(signals.network({ type, online: Option.none() }))),
+    /** The phone reports that the app went to the background or came back. */
+    app: (phase: AppPhase) => act(() => Effect.runPromise(signals.app(phase))),
     /** The path of every request sent since the phone was made or reset, in order. */
     sent: (): ReadonlyArray<string> => sent,
     /** How many requests wait for an answer. */

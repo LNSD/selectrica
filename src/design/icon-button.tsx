@@ -3,7 +3,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { BusyIndicator } from './busy';
 import { Control } from './control';
 import { Icon } from './icon';
-import { ArrowLeft, ChevronLeft, RefreshCw, X } from './icons';
+import { ArrowLeft, ChevronLeft, Copy, RefreshCw, X } from './icons';
 import { minimumTarget, space } from './space';
 
 /** A control drawn as one 24 icon with `space-3` round it, at least 48 square (adr-016 decisions 5, 6). */
@@ -61,6 +61,15 @@ export const RefreshButton = ({
   readonly onPress: () => void;
   readonly busy?: boolean;
 }) => <IconButton icon={RefreshCw} name={name} onPress={onPress} busy={busy} />;
+
+/** Copies one value, named after what it copies. */
+export const CopyButton = ({
+  name,
+  onPress,
+}: {
+  readonly name: string;
+  readonly onPress: () => void;
+}) => <IconButton icon={Copy} name={name} onPress={onPress} />;
 
 const styles = StyleSheet.create({
   box: { padding: space[3], alignItems: 'center', alignSelf: 'flex-start' },

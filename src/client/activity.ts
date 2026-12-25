@@ -12,7 +12,7 @@ import type { Failure } from './failure';
 import type { LiveEndReason } from './live-end';
 import type { LogoProblem } from './logo';
 import type { Problem, StepId } from './server-check';
-import type { NetworkType } from './signals';
+import type { NetworkState, NetworkType } from './signals';
 
 /**
  * What each request is called in the record, in the app's words. A name comes from this list and never from the
@@ -53,6 +53,16 @@ export interface Try {
   readonly requestId: string;
 }
 
+/** What the phone last told of itself. */
+export interface PhoneState {
+  /** None until the phone first reports its network. */
+  readonly network: Option.Option<NetworkState>;
+  readonly app: 'background' | 'foreground';
+}
+
+/** What the phone is taken to be until it tells: the app opens in front. */
+export const phoneUntold: PhoneState = { network: Option.none(), app: 'foreground' };
+
 /** A call to the server with every try it took, in order: none when it was stopped before anything was sent. */
 export interface RequestEntry {
   readonly _tag: 'Request';
@@ -61,6 +71,8 @@ export interface RequestEntry {
   readonly duration: Duration.Duration;
   readonly end: RequestEnd;
   readonly tries: ReadonlyArray<Try>;
+  /** The phone when the request ended. */
+  readonly phone: PhoneState;
 }
 
 /** How a server check ended: passed, stopped by the person, or why it failed. */
@@ -115,6 +127,9 @@ export type Entry =
   /** The agent pictures one agent list loaded (adr-020 decision 13). */
   | ({ readonly _tag: 'PicturesLoaded' } & ImagesLoaded);
 
+/** An entry as it is added: the record itself knows the phone when a request ends. */
+export type NewEntry = Omit<RequestEntry, 'phone'> | Exclude<Entry, RequestEntry>;
+
 /** How a request to this server ended, and when; one the app stopped says nothing of the server, so it is not one. */
 export interface Outcome {
   readonly at: DateTime.Utc;
@@ -146,17 +161,23 @@ export const activityLimit = 50;
  * entry has a field for a credential, an address, an identifier or anything the server wrote.
  */
 export interface Activity {
+  /** When this record started empty. */
+  readonly since: DateTime.Utc;
   /** The last entries, the one that ended last first. */
   readonly entries: Effect.Effect<ReadonlyArray<Entry>>;
+  /** The entries now, then each time one is added or counted on. */
+  readonly changes: Stream.Stream<ReadonlyArray<Entry>>;
   /** When a request to this server last succeeded, kept after its entry has left the list. */
   readonly lastSuccess: Effect.Effect<Option.Option<DateTime.Utc>>;
   /** What the requests to this server say of it: now, then each time one ends, counted or with its own entry. */
   readonly reached: Stream.Stream<Reached>;
-  readonly add: (entry: Entry) => Effect.Effect<void>;
+  readonly add: (entry: NewEntry) => Effect.Effect<void>;
+  /** Tells a record that starts later than the phone's last report what that report was, which is no event of its own. */
+  readonly tellPhone: (phone: PhoneState) => Effect.Effect<void>;
   /** Counts a failed redial on the last live connection that ended, which adds no entry. */
   readonly countRedial: Effect.Effect<void>;
   /** Counts a request that asked why on that same entry. It can still be the last success. */
-  readonly countCheck: (request: Entry) => Effect.Effect<void>;
+  readonly countCheck: (request: NewEntry) => Effect.Effect<void>;
   /**
    * Counts what a check of this server found, as a request's end counts. The check adds its own entry, which alone says
    * nothing of this server, since setup checks another address.
@@ -166,6 +187,7 @@ export interface Activity {
 
 interface Kept {
   readonly entries: ReadonlyArray<Entry>;
+  readonly phone: PhoneState;
   readonly reached: Reached;
 }
 
@@ -179,13 +201,20 @@ const reachedWith = (reached: Reached, outcome: Outcome): Reached => {
 };
 
 /** What the requests say of the server, now that `entry` ended. */
-const reachedAfter = ({ reached }: Kept, entry: Entry): Reached => {
+const reachedAfter = ({ reached }: Kept, entry: NewEntry): Reached => {
   if (entry._tag !== 'Request' || entry.end === 'stopped' || setupRequests.has(entry.name))
     return reached;
   return reachedWith(reached, {
     at: DateTime.addDuration(entry.at, entry.duration),
     end: entry.end,
   });
+};
+
+/** The phone, now that `entry` was added. */
+export const phoneAfter = (phone: PhoneState, entry: NewEntry): PhoneState => {
+  if (entry._tag === 'NetworkChanged')
+    return { ...phone, network: Option.some({ type: entry.type, online: entry.online }) };
+  return entry._tag === 'AppMoved' ? { ...phone, app: entry.to } : phone;
 };
 
 /** Adds one to a count of the newest live connection's end; nothing when it has left the list. */
@@ -198,18 +227,25 @@ const counted = (entries: ReadonlyArray<Entry>, count: 'redials' | 'checks') => 
   );
 };
 
-export const makeActivity: Effect.Effect<Activity> = Effect.map(
-  SubscriptionRef.make<Kept>({
+export const makeActivity: Effect.Effect<Activity> = Effect.gen(function* () {
+  const since = yield* DateTime.now;
+  const ref = yield* SubscriptionRef.make<Kept>({
     entries: [],
+    phone: phoneUntold,
     reached: {
       ended: 0,
       last: Option.none(),
       lastSuccess: Option.none(),
       lastFailure: Option.none(),
     },
-  }),
-  (ref) => ({
+  });
+  return {
+    since,
     entries: Effect.map(SubscriptionRef.get(ref), ({ entries }) => entries),
+    changes: SubscriptionRef.changes(ref).pipe(
+      Stream.map(({ entries }) => entries),
+      Stream.changesWith((a, b) => a === b),
+    ),
     lastSuccess: Effect.map(SubscriptionRef.get(ref), ({ reached }) => reached.lastSuccess),
     reached: SubscriptionRef.changes(ref).pipe(
       Stream.map(({ reached }) => reached),
@@ -218,15 +254,21 @@ export const makeActivity: Effect.Effect<Activity> = Effect.map(
     ),
     add: (entry) =>
       SubscriptionRef.update(ref, (kept) => ({
-        entries: [entry, ...kept.entries].slice(0, activityLimit),
+        entries: [
+          entry._tag === 'Request' ? { ...entry, phone: kept.phone } : entry,
+          ...kept.entries,
+        ].slice(0, activityLimit),
+        phone: phoneAfter(kept.phone, entry),
         reached: reachedAfter(kept, entry),
       })),
+    tellPhone: (phone) => SubscriptionRef.update(ref, (kept) => ({ ...kept, phone })),
     countRedial: SubscriptionRef.update(ref, (kept) => ({
       ...kept,
       entries: counted(kept.entries, 'redials'),
     })),
     countCheck: (request) =>
       SubscriptionRef.update(ref, (kept) => ({
+        ...kept,
         entries: counted(kept.entries, 'checks'),
         reached: reachedAfter(kept, request),
       })),
@@ -237,8 +279,8 @@ export const makeActivity: Effect.Effect<Activity> = Effect.map(
           reached: reachedWith(kept.reached, { at, end }),
         })),
       ),
-  }),
-);
+  };
+});
 
 /** The whole milliseconds since a reading of the monotonic clock. */
 export const elapsedSince = (started: bigint) =>

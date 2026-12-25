@@ -20,6 +20,7 @@ import {
 import type { Member } from './palette';
 import { Panel } from './panel';
 import { space } from './space';
+import { stepWord } from './state-words';
 import { Text, textStyles } from './text';
 import { useTheme } from './theme';
 
@@ -43,24 +44,19 @@ export const agentStatus: {
   unknown: { icon: CircleQuestionMark, color: 'offline', word: 'Unknown' },
 };
 
-export type StepState =
-  'waiting' | 'running' | 'passed' | 'failed' | 'not-run' | 'not-encrypted' | 'accepted' | 'ended';
+export type StepState = keyof typeof stepWord;
 
 export const stepState: {
-  readonly [S in StepState]: {
-    readonly icon: LucideIcon;
-    readonly color: Member;
-    readonly word: string;
-  };
+  readonly [S in StepState]: { readonly icon: LucideIcon; readonly color: Member };
 } = {
-  waiting: { icon: Hourglass, color: 'offline', word: 'Waiting' },
-  running: { icon: Circle, color: 'working', word: 'Running' },
-  passed: { icon: CircleCheck, color: 'idle', word: 'Passed' },
-  failed: { icon: OctagonX, color: 'failed', word: 'Failed' },
-  'not-run': { icon: CircleMinus, color: 'offline', word: 'Not run' },
-  'not-encrypted': { icon: LockOpen, color: 'warning', word: 'Not encrypted' },
-  accepted: { icon: CircleCheck, color: 'idle', word: 'Accepted' },
-  ended: { icon: CircleAlert, color: 'warning', word: 'Ended' },
+  waiting: { icon: Hourglass, color: 'offline' },
+  running: { icon: Circle, color: 'working' },
+  passed: { icon: CircleCheck, color: 'idle' },
+  failed: { icon: OctagonX, color: 'failed' },
+  'not-run': { icon: CircleMinus, color: 'offline' },
+  'not-encrypted': { icon: LockOpen, color: 'warning' },
+  accepted: { icon: CircleCheck, color: 'idle' },
+  ended: { icon: CircleAlert, color: 'warning' },
 };
 
 export type MessageKind = 'error' | 'warning' | 'success' | 'notice';
@@ -145,7 +141,7 @@ export const Checks = ({
             <View style={[styles.word, next === undefined ? undefined : styles.above]}>
               <Text variant="headline">{name}</Text>
               <Text variant="subhead" color="textSecondary">
-                {fact === undefined ? stepState[state].word : `${stepState[state].word}. ${fact}`}
+                {fact === undefined ? stepWord[state] : `${stepWord[state]}. ${fact}`}
               </Text>
             </View>
           </View>
