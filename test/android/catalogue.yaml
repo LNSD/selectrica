@@ -51,11 +51,22 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - takeScreenshot: ${PASS}-8-day-bars
+# Each of the two stops is centred to show as much of the histories as fits.
+- scrollUntilVisible:
+    element: "One entry"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-9-history
+- scrollUntilVisible:
+    element: "Long words"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-10-history-long-words
 - scrollUntilVisible:
     element: "Messages"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-9-messages
+- takeScreenshot: ${PASS}-11-messages
 # Between two sections with a screenshot, so neither scroll is long on a slow host.
 - scrollUntilVisible:
     element: "Connection bar"
@@ -64,13 +75,13 @@ appId: ${APP_ID}
     element: "Request record"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-10-request-record
+- takeScreenshot: ${PASS}-12-request-record
 - scrollUntilVisible:
     element: "Toasts"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-11-toasts
+- takeScreenshot: ${PASS}-13-toasts
 - scrollUntilVisible:
     element: "Waiting and dates"
     timeout: 120000
-- takeScreenshot: ${PASS}-12-waiting-and-dates
+- takeScreenshot: ${PASS}-14-waiting-and-dates
