@@ -9,6 +9,7 @@ import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { AgentsButton } from '../agents/button';
+import { RuntimesButton } from '../computers/button';
 import {
   FailureNotice,
   HeldNotice,
@@ -56,6 +57,7 @@ export const Launcher = (shown: SignedInShown) => {
             now={shown.now}
             onPress={() => navigation.navigate('Agents')}
           />
+          <RuntimesButton onPress={() => navigation.navigate('Runtimes')} />
           <AccountRow />
         </>
       )}

@@ -213,15 +213,16 @@ describe('grouping runtimes into computers', () => {
     expect(only(old, kept('b', now)).owner).toEqual(Option.none());
   });
 
-  it('keeps computers in name order when one goes offline', () => {
+  it('keeps computers in name order whichever goes offline', () => {
     const at = (name: string, status: string) =>
       kept(name, { daemon: name, name: `Tool (${name})`, status });
     const all = ['delta', 'Bravo', 'alpha', 'Charlie'];
     const inOrder = ['alpha', 'Bravo', 'Charlie', 'delta'];
     expect(names(all.map((name) => at(name, 'online')))).toEqual(inOrder);
-    expect(names(all.map((name) => at(name, name === 'alpha' ? 'offline' : 'online')))).toEqual(
-      inOrder,
-    );
+    for (const down of all)
+      expect(names(all.map((name) => at(name, name === down ? 'offline' : 'online')))).toEqual(
+        inOrder,
+      );
   });
 
   it.prop(

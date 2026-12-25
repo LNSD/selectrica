@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type ComputerState, computerState } from './computer-card';
 import { Icon } from './icon';
 import { CircleAlert, Lock, LockOpen, Server, Smartphone, Wifi } from './icons';
 import { Panel } from './panel';
@@ -51,6 +52,31 @@ export const FactTile = ({
   );
 };
 
+/** How many computers are in one state: its mark and word, then the number, as one element. */
+export const CountTile = ({
+  state,
+  count,
+}: {
+  readonly state: ComputerState;
+  readonly count: number;
+}) => {
+  const { fontScale } = useWindowDimensions();
+  const { icon, color, word } = computerState[state];
+  return (
+    <Panel style={[styles.tile, { flexBasis: leastWidth * fontScale }]}>
+      <View accessible accessibilityLabel={`${word}, ${count}`}>
+        <View style={styles.state}>
+          <Icon icon={icon} size={20} color={color} />
+          <Text variant="subhead" color="textSecondary">
+            {word}
+          </Text>
+        </View>
+        <Text variant="heading">{count}</Text>
+      </View>
+    </Panel>
+  );
+};
+
 /** Tiles side by side while each has room for its words, and one under another where it has not. */
 export const FactTiles = ({ children }: { readonly children: ReactNode }) => (
   <View style={styles.tiles}>{children}</View>
@@ -63,4 +89,5 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   tile: { flexGrow: 1, flexShrink: 1 },
   label: { marginTop: space[1] },
+  state: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
 });

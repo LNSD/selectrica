@@ -79,6 +79,11 @@ describe('a screen opened by its link', () => {
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
     ['/sign-in', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace', 'signed in', 'Agents', agentsOf],
+    ['/workspace/runtimes', 'no server', 'Setup', welcome],
+    ['/workspace/runtimes', 'a server and no sign-in', 'SignIn', signInForm],
+    ['/workspace/runtimes', 'signed in', 'Runtimes', agentsOf],
+    ['/workspace/runtimes', 'signed in, with no list saved', 'Home', 'Try again'],
+    ['/workspace/runtimes', 'a sign-in that ended, its copy kept', 'Runtimes', agentsOf],
     ['/workspace', 'signed in, with no list saved', 'Home', 'Try again'],
     ['/workspace/switch', 'signed in', 'SwitchWorkspace', workspace.name],
     ['/account', 'signed in', 'Account', testAccount.email],
@@ -98,8 +103,9 @@ describe('a screen opened by its link', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    // Agents has Home under it; any other screen a link opens has nothing.
-    expect(routes()).toEqual(route === 'Agents' ? ['Home', route] : [route]);
+    // A view Home opens has Home under it; any other screen a link opens has nothing.
+    const isView = route === 'Agents' || route === 'Runtimes';
+    expect(routes()).toEqual(isView ? ['Home', route] : [route]);
     const found = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(found).not.toHaveLength(0);
   });
@@ -259,17 +265,20 @@ describe('a link to a signed-in screen during a first sign-in', () => {
   });
 });
 
-describe('a link with the agents open', () => {
-  test('to them or to Home returns to the one already open', async () => {
+describe.each([
+  ['Agents', /^Agents/, '/workspace'],
+  ['Runtimes', 'Runtimes', '/workspace/runtimes'],
+] as const)('a link with %s open', (route, button, path) => {
+  test('to it or to Home returns to the one already open', async () => {
     await states['signed in']();
     await phone.start('/');
-    await press(/^Agents/);
+    await press(button);
     const keys = () => navigation.getRootState()?.routes.map(({ key }) => key);
     const open = keys();
     await act(async () => navigation.navigate('About'));
-    await act(async () => openUrl('/workspace'));
+    await act(async () => openUrl(path));
     expect(keys()).toEqual(open);
-    expect(routes()).toEqual(['Home', 'Agents']);
+    expect(routes()).toEqual(['Home', route]);
     await act(async () => openUrl(''));
     expect(keys()).toEqual(open?.slice(0, 1));
     expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
@@ -399,6 +408,7 @@ describe('a sign-in refused under an open screen', () => {
     ['SwitchWorkspace', workspace.name],
     ['Account', testAccount.email],
     ['Agents', agentsOf],
+    ['Runtimes', agentsOf],
     ['Home', agentsOf],
   ] as const)('keeps %s and what it shows', async (route, shown) => {
     //* Given

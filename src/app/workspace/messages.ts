@@ -1,15 +1,10 @@
-import { dayAndTime } from '../when';
+import { timeOrDayAndTime } from '../when';
 
 // Every text of workspace selection, in one place so a later change can revise the wording at once.
 
-/** When something loaded, after its label: "09:10", "yesterday, 18:02" or "14 Dec, 18:02". */
-const loadedWhen = (loadedAt: number, now: number) => {
-  const { day, time } = dayAndTime(loadedAt, now);
-  return day === 'today' ? time : `${day}, ${time}`;
-};
-
 /** When the shown list loaded: "Updated 09:10", "Updated yesterday, 18:02" or "Updated 14 Dec, 18:02". */
-export const loadedText = (loadedAt: number, now: number) => `Updated ${loadedWhen(loadedAt, now)}`;
+export const loadedText = (loadedAt: number, now: number) =>
+  `Updated ${timeOrDayAndTime(loadedAt, now)}`;
 
 export const loadingWorkspacesText = 'Loading your workspaces…';
 

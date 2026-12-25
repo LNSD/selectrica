@@ -16,6 +16,12 @@ export const dayAndTime = (at: number, now: number) => {
   return { day: then.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), time };
 };
 
+/** The time alone when it was today, else after its day: "09:10", "yesterday, 18:02" or "14 Dec, 18:02". */
+export const timeOrDayAndTime = (at: number, now: number) => {
+  const { day, time } = dayAndTime(at, now);
+  return day === 'today' ? time : `${day}, ${time}`;
+};
+
 /** "today at 09:41", "yesterday at 18:02" or "14 Dec at 18:02". */
 export const dayAtTime = (at: number, now: number) => {
   const { day, time } = dayAndTime(at, now);

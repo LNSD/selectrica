@@ -6,13 +6,14 @@ import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
+import { ComputerCard } from '../../design/computer-card';
 import { ConfirmationPrompt } from '../../design/confirmation-prompt';
 import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
 import { FactCard } from '../../design/fact-card';
-import { FactTile, FactTiles } from '../../design/fact-tile';
+import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link, TextAction } from '../../design/link';
@@ -741,6 +742,32 @@ const Catalogue = () => {
         />
         <ChoiceCard symbol="agents" title="Agents" line="5 agents · 2 working" onPress={() => {}} />
         <ChoiceCard symbol="agents" title="Agents" line={undefined} onPress={() => {}} />
+        <ChoiceCard symbol="runtimes" title="Runtimes" line={null} onPress={() => {}} />
+      </Section>
+
+      <Section title="Computers">
+        <FactTiles>
+          <CountTile state="online" count={1} />
+          <CountTile state="offline" count={1} />
+        </FactTiles>
+        <ComputerCard
+          name="build-box"
+          owner="You"
+          state="offline"
+          seen="last seen yesterday, 06:02 PM"
+          tools={[
+            { id: 'antigravity', name: 'Antigravity', version: '1.6.4' },
+            { id: 'claude', name: 'Claude', version: '2.1.340' },
+            { id: 'codex', name: 'Codex' },
+          ]}
+          agents="2 agents cannot start"
+        />
+        <ComputerCard
+          name="studio-mac-with-a-long-name.example.org"
+          state="online"
+          tools={[{ id: 'claude', name: 'Claude', version: '2.1.358' }]}
+          agents="2 working · 3 agents"
+        />
       </Section>
 
       <Section title="Statuses">

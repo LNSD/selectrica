@@ -41,8 +41,8 @@ explain how to get access and offer a check again and sign-out.
 Remember the choice on this phone.
 
 The app opens on Home, at once and offline too: it names the workspace and offers one button per view,
-each with a line of state that helps decide whether to open it. The agents are one tap further, and Back
-returns to Home. Name the workspace above both and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
+Agents and Runtimes, each with a line of state that helps decide whether to open it. Each view is one tap further, and
+Back returns to Home. Name the workspace above them all and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
 List every agent once. Show working, idle, blocked, failed
 (the agent error state) or offline in words. Label unfamiliar states as unknown. Beside the name each row shows the
 state, and under it the model and the effort. A row opens the agent's own page, to read only: its state, model and effort,

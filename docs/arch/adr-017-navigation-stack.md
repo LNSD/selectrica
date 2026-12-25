@@ -87,9 +87,10 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Code | Email, with the address kept |
    | Home, after signing in | Out of the app |
    | Agents | Home |
+   | Runtimes | Home |
 
-   Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace` opens the agents with Home
-   under them.
+   Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace` opens the agents and
+   `/workspace/runtimes` the runtimes, each with Home under it.
 
    Signing in has two pages. `/sign-in` takes an email or a personal access token, which are two sides of one
    page, and `/sign-in/code` takes the emailed code. Signing in to a server chosen while another is in use has
