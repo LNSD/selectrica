@@ -7,6 +7,7 @@ import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
 import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
+import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
 import { FactTile, FactTiles } from '../../design/fact-tile';
 import { BackButton, RefreshButton } from '../../design/icon-button';
@@ -14,6 +15,7 @@ import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
+import { Panel } from '../../design/panel';
 import { PersonPanel } from '../../design/person';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { Segmented } from '../../design/segmented';
@@ -331,6 +333,85 @@ const ConnectionBars = () => {
   );
 };
 
+// The day bars (adr-016 decision 21), each on the card surface they are measured on.
+const usualWeek: ReadonlyArray<DayCount> = [
+  { total: 5, failed: 0 },
+  { total: 8, failed: 0 },
+  { total: 7, failed: 1 },
+  { total: 9, failed: 0 },
+  { total: 4, failed: 0 },
+  { total: 2, failed: 0 },
+  { total: 7, failed: 2 },
+];
+
+const dayBars: ReadonlyArray<{
+  readonly shows: string;
+  readonly days: ReadonlyArray<DayCount>;
+  readonly spoken: string;
+}> = [
+  { shows: 'Usual week', days: usualWeek, spoken: '42 runs in 7 days, 3 failed on 2 days' },
+  {
+    shows: 'All zero',
+    days: usualWeek.map(() => ({ total: 0, failed: 0 })),
+    spoken: 'No runs in 7 days',
+  },
+  {
+    shows: 'One very high day',
+    days: [
+      { total: 1, failed: 0 },
+      { total: 0, failed: 0 },
+      { total: 1, failed: 1 },
+      { total: 100, failed: 0 },
+      { total: 2, failed: 1 },
+      { total: 1, failed: 0 },
+      { total: 0, failed: 0 },
+    ],
+    spoken: '105 runs in 7 days, 100 of them on one day, 2 failed',
+  },
+  {
+    shows: 'One failed run',
+    days: usualWeek.map((_, day) =>
+      day === 4 ? { total: 1, failed: 1 } : { total: 0, failed: 0 },
+    ),
+    spoken: '1 run in 7 days, and it failed',
+  },
+];
+
+const month: ReadonlyArray<DayCount> = Array.from({ length: 30 }, (_, day) => ({
+  total: (day * 7) % 12,
+  failed: day % 9 === 4 ? 2 : 0,
+}));
+
+const DayBarCharts = () => {
+  const [loading, setLoading] = useState(true);
+  return (
+    <Section title="Day bars">
+      <View style={styles.wrap}>
+        {dayBars.map(({ shows, days, spoken }) => (
+          <Panel key={shows} title={shows} style={styles.chart}>
+            <DayBars days={days} caption="last 7 days" spoken={spoken} />
+          </Panel>
+        ))}
+      </View>
+      <Panel title="Loading, then its numbers">
+        {loading ? (
+          <DayBarsLoading count={7} caption="last 7 days" taskText="Loading days" />
+        ) : (
+          <DayBars days={usualWeek} caption="last 7 days" spoken="42 runs in 7 days, 3 failed" />
+        )}
+      </Panel>
+      <Button
+        kind="secondary"
+        label={loading ? 'Show the numbers' : 'Show the loading form'}
+        onPress={() => setLoading(!loading)}
+      />
+      <Panel title="30 days">
+        <DayBars days={month} caption="last 30 days" spoken="Runs on each of the last 30 days" />
+      </Panel>
+    </Section>
+  );
+};
+
 // The parts of a record of requests (adr-016 decision 8b): its strip, its numbers, its rows and the tries of one.
 const requestId = '0f8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d';
 
@@ -580,6 +661,8 @@ const Catalogue = () => {
         />
       </Section>
 
+      <DayBarCharts />
+
       <Section title="Messages">
         <Message
           kind="error"
@@ -632,6 +715,7 @@ const styles = StyleSheet.create({
   section: { gap: space[3] },
   row: { flexDirection: 'row', gap: space[2] },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  chart: { flexGrow: 1 },
   fullWidth: { width: '100%' },
   swatches: { gap: space[1] },
   swatch: {

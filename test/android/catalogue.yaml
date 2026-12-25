@@ -47,10 +47,15 @@ appId: ${APP_ID}
     timeout: 120000
 - takeScreenshot: ${PASS}-7-steps
 - scrollUntilVisible:
+    element: "Loading, then its numbers"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-8-day-bars
+- scrollUntilVisible:
     element: "Messages"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-8-messages
+- takeScreenshot: ${PASS}-9-messages
 # Between two sections with a screenshot, so neither scroll is long on a slow host.
 - scrollUntilVisible:
     element: "Connection bar"
@@ -59,13 +64,13 @@ appId: ${APP_ID}
     element: "Request record"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-9-request-record
+- takeScreenshot: ${PASS}-10-request-record
 - scrollUntilVisible:
     element: "Toasts"
     centerElement: true
     timeout: 120000
-- takeScreenshot: ${PASS}-10-toasts
+- takeScreenshot: ${PASS}-11-toasts
 - scrollUntilVisible:
     element: "Waiting and dates"
     timeout: 120000
-- takeScreenshot: ${PASS}-11-waiting-and-dates
+- takeScreenshot: ${PASS}-12-waiting-and-dates
