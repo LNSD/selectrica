@@ -6,7 +6,7 @@ import { radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-/** A link that opens outside the app: underlined Label and a trailing `external-link`. */
+/** A link that opens outside the app: underlined Label and a trailing `external-link`, which its name says in words. */
 export const Link = ({
   label,
   onPress,
@@ -14,9 +14,15 @@ export const Link = ({
   readonly label: string;
   readonly onPress: () => void;
 }) => (
-  <Control role="link" name={label} onPress={onPress} radius={radius.control} style={styles.box}>
+  <Control
+    role="link"
+    name={`${label}, opens outside the app`}
+    onPress={onPress}
+    radius={radius.control}
+    style={styles.box}
+  >
     <View style={styles.line}>
-      <Text variant="label" style={styles.underline}>
+      <Text variant="label" style={[styles.underline, styles.label]}>
         {label}
       </Text>
       <Icon icon={ExternalLink} size={16} color="textPrimary" />
@@ -70,8 +76,10 @@ export const TextAction = ({
 };
 
 const styles = StyleSheet.create({
-  box: { alignSelf: 'flex-start', paddingHorizontal: space[1] },
+  // Never wider than the screen's column, so a long label wraps and leaves room for the icon after it.
+  box: { alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: space[1] },
   line: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
+  label: { flexShrink: 1 },
   // Digits of one width, so a label that counts down keeps its place.
   digits: { fontVariant: ['tabular-nums'] },
   disabled: { borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.control },

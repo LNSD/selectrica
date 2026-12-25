@@ -6,14 +6,17 @@ import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
 import { ConnectionStrip } from '../../design/connection-bar';
+import { ConnectionCard } from '../../design/connection-card';
 import { DatedLine } from '../../design/dated-line';
 import { FactTile, FactTiles } from '../../design/fact-tile';
+import { Group } from '../../design/group';
 import { BackButton, RefreshButton } from '../../design/icon-button';
+import { Info } from '../../design/icons';
 import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { shownOn } from '../../design/palette';
 import { PersonPanel } from '../../design/person';
-import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
+import { DetailRow, ExitRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { Checks, StatusLabel } from '../../design/status';
@@ -258,6 +261,18 @@ const Connections = () => {
           }
         />
       ))}
+      {statusCards.map(({ state }) => (
+        <Group key={state} title="Connection">
+          <ConnectionCard
+            label="Connection"
+            name="Ada Moreno"
+            email="ada@example.org"
+            host="multica.example.org"
+            state={state}
+            onPress={() => {}}
+          />
+        </Group>
+      ))}
       <PersonPanel
         title="Signed in as"
         name="Ada Moreno"
@@ -436,6 +451,20 @@ const Catalogue = () => {
         />
         <ChoiceCard symbol="agents" title="Agents" line="5 agents · 2 working" onPress={() => {}} />
         <ChoiceCard symbol="agents" title="Agents" line={undefined} onPress={() => {}} />
+        <ChoiceCard symbol="settings" title="Settings" line="Connected" onPress={() => {}} />
+        <Group title="This app">
+          <NavigationRow
+            icon={Info}
+            title="About this app"
+            below="Version 0.0.1"
+            onPress={() => {}}
+          />
+          <NavigationRow icon={Info} title="A row with no line below" onPress={() => {}} />
+        </Group>
+        <Group>
+          <ExitRow label="Sign out" taskText="Signing out…" onPress={() => {}} />
+          <ExitRow label="Leaving" taskText="Signing out…" onPress={() => {}} busy />
+        </Group>
       </Section>
 
       <Section title="Statuses">

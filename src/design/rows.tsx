@@ -1,8 +1,10 @@
+import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { BusyIndicator, useBusyPhase } from './busy';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Check, ChevronRight } from './icons';
+import { Check, ChevronRight, LogOut } from './icons';
 import { space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -58,11 +60,14 @@ export const SelectableRow = ({
 
 /** A row that opens another screen, with a trailing `chevron-right`. `below` may be a status label. */
 export const NavigationRow = ({
+  icon,
   title,
   below,
   name,
   onPress,
 }: {
+  /** A leading outline icon that repeats the title. */
+  readonly icon?: LucideIcon;
   readonly title: string;
   readonly below?: ReactNode;
   /** The control's name, when the row's lines are more than its title and a string. */
@@ -77,11 +82,44 @@ export const NavigationRow = ({
     style={styles.row}
   >
     <View style={styles.line}>
+      {icon === undefined ? null : <Icon icon={icon} size={24} color="textPrimary" />}
       <RowText title={title} below={below} />
       <Icon icon={ChevronRight} size={20} color="textSecondary" />
     </View>
   </Control>
 );
+
+/**
+ * The row that leaves, such as "Sign out": its icon, its words and their colour say so together. Busy, an indicator takes
+ * the icon's place, then after the short delay the task text takes the label's.
+ */
+export const ExitRow = ({
+  label,
+  onPress,
+  busy = false,
+  taskText,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly busy?: boolean;
+  readonly taskText: string;
+}) => {
+  const shown = useBusyPhase(busy) === 'late' ? taskText : label;
+  return (
+    <Control role="button" name={shown} onPress={onPress} busy={busy} radius={0} style={styles.row}>
+      <View style={styles.line}>
+        {busy ? (
+          <BusyIndicator size={24} color="exit" />
+        ) : (
+          <Icon icon={LogOut} size={24} color="exit" />
+        )}
+        <Text variant="headline" color="exit" style={styles.text}>
+          {shown}
+        </Text>
+      </View>
+    </Control>
+  );
+};
 
 /** A label above its value, read as one; a separator follows it. */
 export const DetailRow = ({ label, value }: { readonly label: string; readonly value: string }) => {

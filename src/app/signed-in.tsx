@@ -6,11 +6,11 @@ import { AppState } from 'react-native';
 import { Waiting } from '../design/busy';
 import { Message } from '../design/message';
 import type { AccountRecord, SessionView } from '../services/session';
-import { useSignOut } from './account/sign-out';
 import { homeOf } from './home';
 import { NothingYet } from './launch-screen';
 import { Replace } from './replace';
 import { sessionView } from './session';
+import { useSignOut } from './settings/sign-out';
 import { signingOutText, unreadableNotice } from './sign-in/messages';
 
 /** A session that can show an account: signed in, or ended with the account's copy kept. */

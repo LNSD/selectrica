@@ -87,7 +87,8 @@ the diagnostics detail and its copied text, so the person who runs the server ca
 
 ### Settings and updates
 
-After first connection keep Settings available, even after forgetting a server. Show the server,
+After first connection keep Settings available from Home. With no server only About this app stays
+reachable, from Welcome. Show the server,
 reported version or its absence and last failure in diagnostics. About identifies the installed release
 and selectrica's independence from Multica. Use declared capabilities for feature availability. A version
 alone never blocks a server.

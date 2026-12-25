@@ -7,7 +7,7 @@ import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, record } from './helpers';
+import { inBar, press, record } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -71,23 +71,26 @@ describe('a screen opened by its link', () => {
     ['/setup', 'no server', 'Setup', welcome],
     ['/workspace', 'no server', 'Setup', welcome],
     ['/workspace/switch', 'no server', 'Setup', welcome],
+    ['/settings', 'no server', 'Setup', welcome],
     ['/account', 'no server', 'Setup', welcome],
     ['/sign-in', 'no server', 'Setup', welcome],
     ['/sign-in/code', 'no server', 'Setup', welcome],
     ['/setup', 'a server and no sign-in', 'Setup', welcome],
     ['/workspace', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
-    ['/account', 'a server and no sign-in', 'SignIn', signInForm],
+    ['/settings', 'a server and no sign-in', 'SignIn', signInForm],
     ['/sign-in', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace', 'signed in', 'Agents', agentsOf],
     ['/workspace', 'signed in, with no list saved', 'Home', 'Try again'],
     ['/workspace/switch', 'signed in', 'SwitchWorkspace', workspace.name],
-    ['/account', 'signed in', 'Account', testAccount.email],
+    ['/settings', 'signed in', 'Settings', testAccount.email],
+    // Where the account had a screen of its own before.
+    ['/account', 'signed in', 'Settings', testAccount.email],
     ['/sign-in', 'signed in', 'SignIn', signInForm],
     ['/workspace/switch', 'signed in, with no list saved', 'Home', 'Try again'],
     ['/workspace', 'a sign-in that ended, its copy kept', 'Agents', agentsOf],
     ['/workspace/switch', 'a sign-in that ended, its copy kept', 'SwitchWorkspace', workspace.name],
-    ['/account', 'a sign-in that ended, its copy kept', 'Account', testAccount.email],
+    ['/settings', 'a sign-in that ended, its copy kept', 'Settings', testAccount.email],
     ['/sign-in', 'a sign-in that ended, its copy kept', 'SignIn', signInForm],
     ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Home', nothingSaved],
   ])('%s with %s shows %s', async (path, state, route, shown) => {
@@ -122,8 +125,8 @@ describe('a screen opened by its link', () => {
   });
 
   test.each([
-    ['/account', 'says that the sign-in cannot be read when the protected store fails', 1],
-    ['/account', 'says nothing of a sign-in it can read', 0],
+    ['/settings', 'says that the sign-in cannot be read when the protected store fails', 1],
+    ['/settings', 'says nothing of a sign-in it can read', 0],
     // Told of the session, then of the agents, which were never loaded.
     ['/workspace', 'says that the sign-in cannot be read when the protected store fails', 2],
     ['/workspace', 'says nothing of a sign-in it can read', 0],
@@ -140,10 +143,12 @@ describe('a screen opened by its link', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    const shown = path === '/account' ? testAccount.email : agentsOf;
+    const shown = path === '/settings' ? testAccount.email : agentsOf;
     const content = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(content).not.toHaveLength(0);
-    expect(screen.queryAllByText(unreadableNotice.what)).toHaveLength(times);
+    // Settings says so in its card's status alone.
+    const said = path === '/settings' ? 'Sign-in not checked' : unreadableNotice.what;
+    expect(screen.queryAllByText(said)).toHaveLength(times);
   });
 
   test('Home offers to sign in again when the sign-in ended with no list saved', async () => {
@@ -151,7 +156,7 @@ describe('a screen opened by its link', () => {
     await ended();
     await phone.start('/workspace');
     expect(await screen.findByText(nothingSaved)).toBeOnTheScreen();
-    expect(screen.getByText('Signed out')).toBeOnTheScreen();
+    expect(inBar('Signed out')).toBeOnTheScreen();
 
     //* When
     await press('Sign in again');
@@ -183,8 +188,8 @@ describe('a screen opened by its link', () => {
 describe('a hand-over', () => {
   test('from a link over an open screen keeps that screen under the home', async () => {
     await phone.start('/about');
-    await screen.findByRole('heading', { name: 'About' });
-    await act(async () => openUrl('/account'));
+    await screen.findByRole('heading', { name: 'About this app' });
+    await act(async () => openUrl('/settings'));
     expect(routes()).toEqual(['About', 'Setup']);
   });
 });
@@ -196,7 +201,7 @@ describe('a link to a signed-in screen during a first sign-in', () => {
     await phone.pass('1 second');
     const before = navigation.getRootState()?.routes.map(({ key }) => key);
     expect(routes()).toEqual(['Home', 'SignIn']);
-    await act(async () => openUrl('/account'));
+    await act(async () => openUrl('/settings'));
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(before);
   });
 });
@@ -222,7 +227,7 @@ describe('a link to the agents over a screen with no Home', () => {
   test('puts Home under them', async () => {
     await states['signed in']();
     await phone.start('/about');
-    await screen.findByRole('heading', { name: 'About' });
+    await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/workspace'));
     expect(routes()).toEqual(['About', 'Home', 'Agents']);
     await act(async () => navigation.goBack());
@@ -231,7 +236,7 @@ describe('a link to the agents over a screen with no Home', () => {
 });
 
 describe('a sign-out still running', () => {
-  /** On the account, asked to sign out, while the server holds the token's withdrawal. */
+  /** On Settings, asked to sign out, while the server holds the token's withdrawal. */
   const signingOut = async () => {
     await states['signed in']();
     phone.reconnect();
@@ -240,7 +245,7 @@ describe('a sign-out still running', () => {
     const withdrawal = phone.hold('/api/tokens');
     confirmSignOut();
     await phone.start('/');
-    await press(/^Account/);
+    await press(/^Settings/);
     await press('Sign out');
     await act(() => withdrawal.asked);
     // The words follow the indicator after a short delay.
@@ -248,9 +253,9 @@ describe('a sign-out still running', () => {
     return withdrawal;
   };
 
-  test('shows on the account, never sign-in, until it ends there', async () => {
+  test('shows on Settings, never sign-in, until it ends there', async () => {
     const withdrawal = await signingOut();
-    expect(routes()).toEqual(['Home', 'Account']);
+    expect(routes()).toEqual(['Home', 'Settings']);
     expect(screen.getByText('Signing out…')).toBeOnTheScreen();
 
     await withdrawal.release(() => json(401, {}));
@@ -298,7 +303,7 @@ describe('a sign-out from Home', () => {
 describe('a sign-in refused under an open screen', () => {
   test.each([
     ['SwitchWorkspace', workspace.name],
-    ['Account', testAccount.email],
+    ['Settings', testAccount.email],
     ['Agents', agentsOf],
     ['Home', agentsOf],
   ] as const)('keeps %s and what it shows', async (route, shown) => {

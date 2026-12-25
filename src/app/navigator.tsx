@@ -24,8 +24,7 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
-import About from './about';
-import Account from './account/screen';
+import About, { aboutTitle } from './about';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
@@ -36,6 +35,8 @@ import Home, { homeTitle } from './index';
 import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
+import { settingsTitle } from './settings/messages';
+import Settings from './settings/screen';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
 import { WelcomeScreen as Setup, welcomeTitle } from './setup/welcome';
 import SignInAgain from './sign-in/again';
@@ -133,9 +134,14 @@ const screens = {
     },
     linking: 'workspace/switch',
   },
-  Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
+  // The account had a screen of its own before; a link to it opens the one that names the account now.
+  Settings: {
+    screen: Settings,
+    options: { title: settingsTitle },
+    linking: { path: 'settings', alias: ['account'] },
+  },
   Connection: { screen: Connection, options: { title: 'Connection' }, linking: 'connection' },
-  About: { screen: About, options: { title: 'About' }, linking: 'about' },
+  About: { screen: About, options: { title: aboutTitle }, linking: 'about' },
   Catalogue: {
     screen: Catalogue,
     options: { title: 'Catalogue' },

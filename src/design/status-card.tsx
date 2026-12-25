@@ -60,15 +60,19 @@ export interface StatusCardProps {
   };
 }
 
+/** A state's title as it is spoken after something else: "server unreachable". */
+export const spokenState = (state: CardState) => {
+  const words = cardState[state].title.replace('…', '');
+  return words.charAt(0).toLowerCase() + words.slice(1);
+};
+
 /** The status in one line, as it is spoken: "multica.example.org, server unreachable, last reached today at 09:41". */
 export const spokenStatus = ({
   state,
   host,
   reached,
 }: Pick<StatusCardProps, 'state' | 'host' | 'reached'>) =>
-  [host, cardState[state].title.replace('…', ''), reached]
-    .map((part, index) => (index === 0 ? part : part.charAt(0).toLowerCase() + part.slice(1)))
-    .join(', ');
+  [host, spokenState(state), reached.charAt(0).toLowerCase() + reached.slice(1)].join(', ');
 
 export const StatusCard = ({
   state,

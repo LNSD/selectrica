@@ -27,7 +27,7 @@ describe('a selectrica:// link', () => {
   test.each([
     ['/', 'Home', 'Selectrica'],
     ['/setup/self-hosted', 'SelfHosted', 'Self-hosted'],
-    ['/about', 'About', 'About'],
+    ['/about', 'About', 'About this app'],
     ['/dev/catalogue', 'Catalogue', 'Catalogue'],
   ])('to %s opens %s', async (path, route, title) => {
     await openAt(path);
@@ -43,12 +43,12 @@ describe('a selectrica:// link', () => {
 
   test('to a screen leaves nothing under it, as before', async () => {
     await openAt('/about');
-    await screen.findByRole('heading', { name: 'About' });
+    await screen.findByRole('heading', { name: 'About this app' });
     expect(navigation.canGoBack()).toBe(false);
     await act(async () => navigation.navigate('Catalogue'));
     expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
-    expect(await screen.findByRole('heading', { name: 'About' })).toBeOnTheScreen();
+    expect(await screen.findByRole('heading', { name: 'About this app' })).toBeOnTheScreen();
   });
 });
 
@@ -104,10 +104,10 @@ describe('a link to home once a server is chosen', () => {
     await openAt('/');
     await screen.findByRole('heading', { name: 'Home' });
     const before = stack();
-    await userEvent.press(await screen.findByRole('button', { name: /^Account/ }));
-    await screen.findByRole('heading', { name: 'Account' });
+    await userEvent.press(await screen.findByRole('button', { name: /^Settings/ }));
+    await screen.findByRole('heading', { name: 'Settings' });
     await act(async () => navigation.navigate('About'));
-    expect(routes()).toEqual(['Home', 'Account', 'About']);
+    expect(routes()).toEqual(['Home', 'Settings', 'About']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     await act(async () => openUrl(path));
@@ -152,7 +152,7 @@ describe('a link to home once a server is chosen', () => {
   test('opens Home over a screen that a link opened first', async () => {
     await signedIn();
     await openAt('/about');
-    await screen.findByRole('heading', { name: 'About' });
+    await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/'));
     expect(routes()).toEqual(['About', 'Home']);
     const before = stack();
@@ -184,7 +184,7 @@ describe('a link to a development screen in a release build', () => {
   test('About offers no catalogue', async () => {
     vi.stubGlobal('__DEV__', false);
     await openAt('/about');
-    await screen.findByRole('heading', { name: 'About' });
+    await screen.findByRole('heading', { name: 'About this app' });
     expect(screen.queryByRole('button', { name: /Design system catalogue/ })).toBeNull();
   });
 });

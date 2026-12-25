@@ -22,6 +22,7 @@ import { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView } from './agents';
 import type { CheckEnd } from './connection-check';
 import {
+  type ConnectionState,
   ConnectionStatus,
   layer,
   offlineDelay,
@@ -463,6 +464,34 @@ describe('when the server was last reached', () => {
   );
 });
 
+describe('the state to tell', () => {
+  it.effect('never says connected of a sign-in the phone cannot read, until it can', () =>
+    Effect.gen(function* () {
+      const app = yield* start({ ...signedIn, unreadable: true });
+      yield* app.ends('unreachable');
+      yield* app.ends('succeeded');
+      expect(app.status()).toMatchObject({ verdict: 'reached', state: 'sign-in-not-checked' });
+
+      yield* app.session(signedIn);
+      expect(app.status()?.state).toBe('connected');
+    }),
+  );
+
+  it.effect.each<{ readonly end: RequestEnd; readonly state: ConnectionState }>([
+    { end: 'server-problem', state: 'checking' },
+    { end: 'succeeded', state: 'connected' },
+  ])('is $state while a check runs after a request that ended as $end', ({ end, state }) =>
+    Effect.gen(function* () {
+      const app = yield* start();
+      yield* app.ends(end);
+      const before = app.status()?.settled;
+      yield* Effect.forkScoped(app.connection.check(() => Effect.never));
+      yield* settle;
+      expect(app.status()).toMatchObject({ state, settled: before });
+    }),
+  );
+});
+
 describe('another server', () => {
   it.effect('starts unchecked, with nothing of the one before it', () =>
     Effect.gen(function* () {
@@ -472,6 +501,8 @@ describe('another server', () => {
       yield* app.changeServer;
       expect(app.status()).toEqual({
         verdict: 'not-checked',
+        state: 'not-checked',
+        settled: 'not-checked',
         cause: Option.none(),
         lastReached: Option.none(),
         lastFailure: Option.none(),

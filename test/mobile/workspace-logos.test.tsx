@@ -114,12 +114,12 @@ afterEach(async () => {
   await AsyncStorage.clear();
 });
 
-/** Signs out from the account screen, and waits for the sign-in screen. */
+/** Signs out from Settings, and waits for the sign-in screen. */
 const signOut = async () => {
   vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
     buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
   );
-  await press('Account');
+  await press(/^Settings/);
   await press('Sign out');
   await screen.findByText(`Sign in to ${testServerUrl}`);
 };

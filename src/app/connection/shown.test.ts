@@ -8,16 +8,7 @@ import { cloudUrl } from '../../client/server';
 import type { CheckEnd } from '../../services/connection-check';
 import type { Status } from '../../services/connection-status';
 import type { EnvironmentKey } from '../../services/environment/record';
-import {
-  cardOf,
-  type Known,
-  lastFailureOf,
-  ranAt,
-  securityOf,
-  stateOf,
-  stepsOf,
-  versionOf,
-} from './shown';
+import { cardOf, type Known, lastFailureOf, ranAt, securityOf, stepsOf, versionOf } from './shown';
 
 const now = new Date(2026, 11, 22, 10, 0).getTime();
 const minute = 60_000;
@@ -25,6 +16,8 @@ const at = (ago: number) => DateTime.makeUnsafe(now - ago);
 
 const idle: Status = {
   verdict: 'not-checked',
+  state: 'not-checked',
+  settled: 'not-checked',
   cause: Option.none(),
   lastReached: Option.none(),
   lastFailure: Option.none(),
@@ -73,7 +66,7 @@ describe('the status card', () => {
       problem: { step: 'reach', reason: 'unreachable' },
     } as const);
     const shown = known(
-      { verdict: 'server-unreachable', cause: Option.some({ end: 'unreachable', check }) },
+      { state: 'server-unreachable', cause: Option.some({ end: 'unreachable', check }) },
       { session: { ...session, url: address } },
     );
     expect(cardOf(shown).cause?.body.includes('tailnet')).toBe(named);
@@ -85,17 +78,6 @@ describe('the status card', () => {
       reached: 'Not reached since the app opened',
       action: { label: 'Check now' },
     });
-  });
-
-  it('hides an old problem while a check runs, but not that all is well', () => {
-    const checking = Option.some({ _tag: 'At', step: 'reach' } as const);
-    const state = (verdict: Status['verdict']) => stateOf({ ...idle, verdict, checking }, session);
-    expect([state('server-problem'), state('reached')]).toEqual(['checking', 'connected']);
-  });
-
-  it('never says connected of a sign-in the phone cannot read', () => {
-    const state = stateOf({ ...idle, verdict: 'reached' }, { ...session, unreadable: true });
-    expect(state).toBe('sign-in-not-checked');
   });
 });
 

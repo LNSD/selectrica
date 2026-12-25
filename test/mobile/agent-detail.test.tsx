@@ -489,7 +489,7 @@ test('signing out leaves neither instructions nor a picture on the phone', async
   expect(heldImages()).toHaveLength(1);
 
   await act(() => navigation.goBack());
-  await press('Account');
+  await press(/^Settings/);
   await press('Sign out');
   await screen.findByText(`Sign in to ${testServerUrl}`);
   expect(await storedText()).not.toContain('Heron');

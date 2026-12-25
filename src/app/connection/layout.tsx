@@ -7,12 +7,13 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionBar, type ConnectionNotice, spokenNotice } from '../../design/connection-bar';
 import { isProblem } from '../../services/connection-status';
+import { useConnectionStatus } from '../connection-status';
 import { needsAccount } from '../replace';
 import { signInAgainLabel, tryAgainLabel } from '../request-state/messages';
 import { openPrompt, sessionView } from '../session';
 import { useReportBar } from '../toasts';
 import { problemDetail, tryingText } from './messages';
-import { ToldProblemContext, toldConnected, tryAgain, useConnectionStatus } from './view';
+import { ToldProblemContext, toldConnected, tryAgain } from './view';
 
 /**
  * Every signed-in screen but the one that tells the same status itself. By any name, as the screen tests add screens of

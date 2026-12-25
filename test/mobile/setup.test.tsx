@@ -842,7 +842,7 @@ test('About is reachable before the first connection', async () => {
 
   expect(
     await screen.findByText(
-      'selectrica is an independent client built on Multica. It is not affiliated with or endorsed by Index Labs.',
+      'This app is an independent client for Multica. It is not affiliated with or endorsed by Index Labs.',
     ),
   ).toBeOnTheScreen();
 });
@@ -853,7 +853,9 @@ test('About opens Multica on GitHub outside the app', async () => {
   await openWelcome();
   await userEvent.press(await screen.findByRole('button', { name: 'About this app' }));
 
-  await userEvent.press(await screen.findByRole('link', { name: 'Multica on GitHub' }));
+  await userEvent.press(
+    await screen.findByRole('link', { name: 'Multica on GitHub, opens outside the app' }),
+  );
 
   expect(opened.mock.calls).toEqual([['https://github.com/multica-ai/multica']]);
 });

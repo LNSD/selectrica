@@ -56,9 +56,9 @@ const showingHome = async (url?: string) => {
   await phone.start();
   await screen.findByRole('button', agentsButton);
 };
-const openedFromAccount = async () => {
-  await press('Account');
-  await press(/^Server, /);
+const openedFromSettings = async () => {
+  await press(/^Settings, /);
+  await press(/^Connection, /);
   await screen.findByTestId('connection-status');
 };
 /** The server away and a load that found it so, then the screen. */
@@ -68,7 +68,7 @@ const openedUnreachable = async () => {
   await press(/^Workspace: /);
   await repeatsPass();
   await press('Close');
-  await openedFromAccount();
+  await openedFromSettings();
 };
 const back = () => act(() => navigation.goBack());
 
@@ -135,7 +135,7 @@ describe('a check that runs', () => {
   test('changes nothing of the lists or the card, and is the only one, until it ends', async () => {
     //* Given
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
     const asked = phone.hold(config);
     const loads = sentTo(agents);
 
@@ -159,7 +159,7 @@ describe('a check that runs', () => {
 
   test('starts from pulling the screen down too', async () => {
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
 
     await pullToRefresh(screen.getByText('Checks'));
 
@@ -170,7 +170,7 @@ describe('a check that runs', () => {
   test('is stopped by leaving the screen, which keeps the earlier result and loads nothing', async () => {
     //* Given
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
     await press('Check connection');
     await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
     await phone.pass('1 second');
@@ -191,7 +191,7 @@ describe('a check that runs', () => {
     //* Then
     expect(phone.waiting()).toBe(0);
     expect([sentTo(workspaces), sentTo(agents)]).toEqual(loads);
-    await press(/^Server, /);
+    await press(/^Connection, /);
     await stepSays('Multica identity', 'Passed. Multica v0.17.0');
     expect(status()).toMatch(/connected/);
     expect(screen.getByRole('button', { name: 'Check connection' })).toBeOnTheScreen();
@@ -200,7 +200,7 @@ describe('a check that runs', () => {
   test('ends within the limit when the server never says whether it is ready', async () => {
     //* Given
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
     phone.hold('/readyz');
 
     //* When
@@ -216,7 +216,7 @@ describe('the sign-in step', () => {
   test('tells a refused sign-in as ended, and only then signs the person out', async () => {
     //* Given
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
     phone.answer(me, () => json(401, { error: 'invalid token' }));
 
     //* When
@@ -242,7 +242,7 @@ describe('the sign-in step', () => {
   ])('on %s neither accepts nor ends the sign-in', async (_, code, what) => {
     //* Given
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
     phone.answer(me, () => json(code, { error: 'server wording' }));
 
     //* When
@@ -265,7 +265,7 @@ describe('the sign-in step', () => {
     });
     await phone.start();
     await screen.findByRole('button', agentsButton);
-    await openedFromAccount();
+    await openedFromSettings();
 
     //* When
     await press('Check again');
@@ -286,7 +286,7 @@ describe('the phone with no network', () => {
   test('is told so on the card and the first step, with no word of the server or a VPN', async () => {
     //* Given
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
 
     //* When
     await phone.disconnect();
@@ -317,7 +317,7 @@ describe('the Connection screen', () => {
   test('says that plain HTTP is not encrypted when a later step fails', async () => {
     await showingHome('http://192.168.1.4:8080');
     phone.answer(config, () => json(500, {}));
-    await openedFromAccount();
+    await openedFromSettings();
 
     await press('Check connection');
 
@@ -329,7 +329,7 @@ describe('the Connection screen', () => {
     const insets = { top: 0, right: 48, bottom: 0, left: 24 };
     vi.spyOn(safeArea, 'useSafeAreaInsets').mockReturnValue(insets);
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
 
     const clear = { left: 0, right: 0 };
     for (
@@ -347,7 +347,7 @@ describe('the Connection screen', () => {
 
   test('shows who is signed in, the facts and the whole address', async () => {
     await showingHome();
-    await openedFromAccount();
+    await openedFromSettings();
 
     expect(screen.getByText(testAccount.email)).toBeOnTheScreen();
     expect(screen.getByText('With a personal access token')).toBeOnTheScreen();
@@ -377,7 +377,7 @@ describe('the Connection screen', () => {
     //* When
     await phone.start();
     await screen.findByRole('button', agentsButton);
-    await openedFromAccount();
+    await openedFromSettings();
 
     //* Then
     expect(status()).toMatch(/last reached yesterday at 09:30/);

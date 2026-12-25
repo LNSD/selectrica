@@ -13,20 +13,20 @@ import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, touchEvent } from './helpers';
+import { inBar, press, touchEvent } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
 // The connection bar over the app's own services: what it says, for how long, and what the screen then leaves to it.
 // The renderer lays nothing out, so where the bar sits and what a screen reader speaks aloud are device checks.
 
-const account = vi.hoisted(() => ({ failing: false }));
-vi.mock('../../src/app/account/screen', async (original) => {
-  const { default: Account } = await original<typeof import('../../src/app/account/screen')>();
+const settings = vi.hoisted(() => ({ failing: false }));
+vi.mock('../../src/app/settings/screen', async (original) => {
+  const { default: Settings } = await original<typeof import('../../src/app/settings/screen')>();
   return {
     default: () => {
-      if (account.failing) throw new TypeError('fails to render');
-      return <Account />;
+      if (settings.failing) throw new TypeError('fails to render');
+      return <Settings />;
     },
   };
 });
@@ -99,7 +99,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await phone.reset();
-  account.failing = false;
+  settings.failing = false;
   vi.restoreAllMocks();
 });
 
@@ -150,7 +150,7 @@ describe('the connection bar with the server away', () => {
     ]);
   });
 
-  test('stays up through an agent, the workspace picker and the account, with nothing said twice', async () => {
+  test('stays up through an agent, the workspace picker and Settings, with one way to try again', async () => {
     await losingServer();
     await userEvent.press(screen.getByTestId(agentRow));
     const detail = within(await screen.findByTestId('agent-detail'));
@@ -163,8 +163,9 @@ describe('the connection bar with the server away', () => {
     expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
     expect(tryAgainControls()).toHaveLength(1);
     await act(async () => navigation.goBack());
-    await act(async () => navigation.navigate('Account'));
-    expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
+    await act(async () => navigation.navigate('Settings'));
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
+    expect(tryAgainControls()).toHaveLength(1);
     expect(announced()).toEqual(['Server unreachable. Check VPN or server.']);
   });
 });
@@ -280,7 +281,7 @@ describe('the connection bar telling a problem', () => {
     await repeatsPass();
 
     //* Then
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
 
@@ -297,7 +298,7 @@ describe('the connection bar telling a problem', () => {
     await phone.pass(offlineDelay);
 
     //* Then
-    expect(screen.getByText('Phone offline')).toBeOnTheScreen();
+    expect(inBar('Phone offline')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
 });
@@ -308,10 +309,10 @@ describe('a screen that fails to render with the server away', () => {
     await losingServer();
     // React reports a caught error on the console as well.
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    account.failing = true;
+    settings.failing = true;
 
     //* When
-    await act(async () => navigation.navigate('Account'));
+    await act(async () => navigation.navigate('Settings'));
 
     //* Then
     expect(screen.getByText("Couldn't show this screen")).toBeOnTheScreen();
@@ -373,7 +374,7 @@ describe('the connection bar with the phone offline', () => {
 
     //* Then
     const dated = () => {
-      expect(screen.getAllByText('Phone offline')).toHaveLength(1);
+      expect(inBar('Phone offline')).toBeOnTheScreen();
       expect(screen.getAllByText(/^Updated /)).toHaveLength(1);
       expect(tryAgainControls()).toHaveLength(1);
     };
@@ -414,13 +415,13 @@ describe('the connection bar with the phone offline', () => {
     await phone.start();
     // By now the app listens to the phone's network, whose fake tells a change only once.
     await repeatsPass();
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     await phone.network('none');
     await phone.pass(offlineDelay);
     await repeatsPass();
 
     expect(screen.getByText('Nothing saved for this screen')).toBeOnTheScreen();
-    expect(screen.getByText('Phone offline')).toBeOnTheScreen();
+    expect(inBar('Phone offline')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
 });
@@ -433,7 +434,7 @@ describe('a network that returns', () => {
     await phone.start();
     // By now the app listens to the phone's network, whose fake tells a change only once.
     await repeatsPass();
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     await phone.network('none');
     await repeatsPass();
     expect(screen.getByText('Nothing saved for this screen')).toBeOnTheScreen();

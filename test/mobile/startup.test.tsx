@@ -37,7 +37,7 @@ describe('a start', () => {
     vi.spyOn(AsyncStorage, 'getItem')
       .mockRejectedValueOnce(new Error('storage unavailable'))
       .mockRejectedValueOnce(new Error('storage unavailable'));
-    await open('/account');
+    await open('/settings');
     expect(await screen.findByText("Couldn't open what's saved on this phone")).toBeOnTheScreen();
 
     await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -97,13 +97,13 @@ describe('a change of server whose cleanup fails', () => {
 
     // Removals are still refused: the start leaves the old data for later and opens all the same.
     await cleanup();
-    await open('/account');
-    expect(await screen.findByText('https://api.multica.ai')).toBeOnTheScreen();
+    await open('/settings');
+    expect(await screen.findByText('api.multica.ai')).toBeOnTheScreen();
 
     await cleanup();
     allowRemovals();
-    await open('/account');
-    expect(await screen.findByText('https://api.multica.ai')).toBeOnTheScreen();
+    await open('/settings');
+    expect(await screen.findByText('api.multica.ai')).toBeOnTheScreen();
     const left = (await AsyncStorage.getAllKeys()).filter((key) =>
       key.startsWith('environment/e0/'),
     );

@@ -73,7 +73,7 @@ describe('a screen that throws while rendering', () => {
     //* Then
     expect(navigation.getCurrentRoute()?.name).toBe('About');
     expect(screen.queryByText(title)).toBeNull();
-    expect(screen.getByRole('heading', { name: 'About' })).toBeOnTheScreen();
+    expect(screen.getByRole('heading', { name: 'About this app' })).toBeOnTheScreen();
   });
 
   test('renders on Try again once it stops throwing, and says so again until then', async () => {

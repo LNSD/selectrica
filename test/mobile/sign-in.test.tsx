@@ -1668,7 +1668,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
     await goBack();
-    await act(async () => navigation.navigate('Account'));
+    await act(async () => navigation.navigate('Connection'));
     await pause(1_000);
     await press('Sign in again');
     await press('Use a personal access token instead');
@@ -1681,7 +1681,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     stub.answers.set('GET /api/workspaces', () => json(200, []));
     await checking.give(json(200, testAccount));
     await pause(1_000);
-    expect(navigation.getCurrentRoute()?.name).toBe('Account');
+    expect(navigation.getCurrentRoute()?.name).toBe('Connection');
     expect([...secureStore.values()]).toContain('mul_pasted0123');
   });
 });
@@ -1833,7 +1833,7 @@ const Asked = () => (
 );
 
 describe('a dismissed sign-in prompt', () => {
-  test('leaves "Sign in again" on the account, which opens the prompt again', async () => {
+  test('leaves "Sign in again" on the Connection screen, which opens the prompt again', async () => {
     await signedIn();
     stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
     await open('/');
@@ -1841,8 +1841,8 @@ describe('a dismissed sign-in prompt', () => {
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
 
     await act(async () => navigation.goBack());
-    await act(async () => navigation.navigate('Account'));
-    expect(await screen.findByText('Signed out')).toBeOnTheScreen();
+    await act(async () => navigation.navigate('Connection'));
+    expect(await screen.findByText('Your sign-in has ended')).toBeOnTheScreen();
     await press('Sign in again');
 
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
@@ -1870,7 +1870,7 @@ describe('signing out', () => {
   test('confirms, works offline and says how to withdraw a token it could not', async () => {
     await signedIn({ kind: 'token' });
     confirmSignOut();
-    await open('/account');
+    await open('/settings');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
 
     await press('Sign out');
@@ -1896,7 +1896,7 @@ describe('signing out', () => {
     confirmSignOut();
     await open('/workspace');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    await act(async () => navigation.navigate('Account'));
+    await act(async () => navigation.navigate('Settings'));
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
 
     await press('Sign out');
@@ -1911,7 +1911,7 @@ describe('signing out', () => {
     confirmSignOut();
     await open('/workspace');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    await act(async () => navigation.navigate('Account'));
+    await act(async () => navigation.navigate('Settings'));
     await press('Sign out');
 
     await act(async () => navigation.goBack());
@@ -1928,7 +1928,7 @@ describe('signing out', () => {
   test('does nothing when the person cancels', async () => {
     await signedIn();
     vi.spyOn(Alert, 'alert').mockImplementation(() => {});
-    await open('/account');
+    await open('/settings');
 
     await press('Sign out');
 
@@ -1940,7 +1940,7 @@ describe('signing out', () => {
     await signedIn({ kind: 'token' });
     confirmSignOut();
     const allowWrites = refuseWrites('environment/e0/sign-out');
-    await open('/account');
+    await open('/settings');
 
     await press('Sign out');
 
@@ -1948,7 +1948,7 @@ describe('signing out', () => {
       await screen.findByText('This phone could not start signing out. Nothing changed.'),
     ).toBeOnTheScreen();
     expect(screen.getByText(testAccount.name)).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Account');
+    expect(navigation.getCurrentRoute()?.name).toBe('Settings');
 
     allowWrites();
     await press('Sign out');
@@ -1975,7 +1975,7 @@ describe('signing out', () => {
   test('that the locked phone cannot end says so, and ends on the next start with its warning', async () => {
     await signedIn({ kind: 'token' });
     confirmSignOut();
-    await open('/account');
+    await open('/settings');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
     protectedStore.locked = true;
 
@@ -2000,7 +2000,7 @@ describe('signing out', () => {
   test('that the locked phone cannot end is finished by trying again', async () => {
     await signedIn({ kind: 'session' });
     confirmSignOut();
-    await open('/account');
+    await open('/settings');
     expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
     protectedStore.locked = true;
     await press('Sign out');

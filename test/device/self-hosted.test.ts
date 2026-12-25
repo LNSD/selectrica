@@ -20,9 +20,9 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { noAgents } from '../../src/app/agents/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
+import { settingsTitle } from '../../src/app/settings/messages';
 import { notAToken, promptIntro, signOutLabel } from '../../src/app/sign-in/messages';
 import {
-  accountLabel,
   barName,
   closeLabel,
   fullName,
@@ -230,10 +230,10 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await placeOf(bar);
       await openAgents();
       back();
-      await placeOf(accountLabel);
+      await waitForText(settingsTitle);
       await openAgents();
       openLink('selectrica://');
-      await placeOf(accountLabel);
+      await waitForText(settingsTitle);
       keep('home-by-link');
       back();
       await expect.poll(inFront, { timeout: 20_000 }).toBe(false);
@@ -289,7 +289,12 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       });
       // The bar leaves once the app has loaded over the returned network, after its "Connected".
       await waitForNoText(phoneOffline);
-      await waitForNoText('Connected');
+      // Home's way to Settings keeps the word as text, so the bar is known by its name alone.
+      await expect
+        .poll(async () => (await readTree()).includes('content-desc="Connected"'), {
+          timeout: 60_000,
+        })
+        .toBe(false);
       await waitForDate(false);
     }),
     setupTimeout,
@@ -417,7 +422,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       const address = shell(`run-as ${appId} cat ${image.replace(/image$/, 'address')}`).trim();
       const digest = digests().get(image);
       expect(digest).toBeDefined();
-      await tap(accountLabel);
+      await tap(settingsTitle);
       await tap(signOutLabel);
       // Android writes the buttons of the dialog that asks to confirm in capitals.
       await tap(signOutLabel.toUpperCase());

@@ -15,7 +15,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import { press } from './helpers';
+import { inBar, press } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -186,7 +186,7 @@ describe('a start, signed in', () => {
     await start();
     await repeatsPass();
     expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     expect(screen.queryByText('No workspace on this server')).not.toBeOnTheScreen();
 
     listing(acme);
@@ -520,7 +520,7 @@ describe('a refresh that ends late', () => {
     await act(() => saving.held);
     offline();
 
-    await press('Account');
+    await press(/^Settings/);
     await press('Sign out');
     await saving.release();
 

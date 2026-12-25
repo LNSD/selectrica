@@ -39,7 +39,7 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Workspaces](workspaces.test.tsx): the workspace a start opens over a stub transport: none, one and several, the
   first readable one until the person switches, names told apart by slug, the choice kept across a restart and
   offline, and a lost workspace named once, with an incomplete or failed list establishing nothing.
-- [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Account: a check that
+- [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Settings: a check that
   passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
   step fails, a system bar at the side, when the server was last reached from what the phone holds, and what the lists
   underneath then show.
@@ -49,6 +49,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   screen that fails to render, its way to the Connection screen and back, its absence before the first
   sign-in, and what is announced. Its place, its wrap at large text and what a screen reader
   speaks are device checks.
+- [Settings](settings.test.tsx): the connection's word on Home and on Settings through a drop, a return and a sign-in
+  that ended, About opened from Settings, and the codename in no text. What stacks at a large text size is a device check.
 - [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
   the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
   "Not loaded yet" mark and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch

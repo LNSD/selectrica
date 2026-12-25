@@ -1,6 +1,4 @@
-import { useAtomValue } from '@effect/atom-react';
-import { Effect, Option, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import { Effect, Option } from 'effect';
 import { createContext, useContext } from 'react';
 import type { Failure } from '../../client/failure';
 import { appRuntime } from '../../runtime/runtime';
@@ -15,16 +13,6 @@ import { Recovery } from '../../services/recovery';
 const connection = Effect.gen(function* () {
   return yield* ConnectionStatus;
 });
-
-const connectionStatus = appRuntime.atom(
-  Stream.unwrap(Effect.map(connection, ({ status }) => status)),
-);
-
-/** The app's connection to the current server, as every screen reads it. */
-export const useConnectionStatus = () => {
-  const result = useAtomValue(connectionStatus);
-  return AsyncResult.isSuccess(result) ? result.value : undefined;
-};
 
 /**
  * The Connection screen's check, which leaving the screen stops. Only one that passes whole brings the rest of the app

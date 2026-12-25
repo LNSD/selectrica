@@ -168,8 +168,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       is dropped when the app goes to the background, so none comes back after its time.
 
 20. **Connection bar.** One strip at the bottom edge says that the connection is down, why, and holds the one action.
-    It is a display element of decision 8b, and beside the Connection screen the only place that tells of a lost connection: a screen that shows
-    it neither repeats the problem nor offers to try again.
+    It is a display element of decision 8b, and beside the Connection screen the only place that announces a lost
+    connection and offers to try again: a screen that shows it adds neither a message about the problem nor an action of
+    its own. A standing label of the connection, Home's Settings line and the Connection card on Settings, still names
+    the current state. It uses the bar's words, reads the same shared status and holds no action.
     - **Forms.** Phone offline, server unreachable, server problem and signed out stay until the state ends and
       cannot be closed. "Connected" follows a problem that was told, once, and leaves by itself after about four
       seconds or by a slide past half the bar's height.

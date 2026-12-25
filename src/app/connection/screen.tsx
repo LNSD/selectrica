@@ -11,6 +11,7 @@ import { Checks } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenStatus } from '../../design/status-card';
 import { Text } from '../../design/text';
 import type { Status } from '../../services/connection-status';
+import { useConnectionStatus } from '../connection-status';
 import { NothingYet } from '../launch-screen';
 import { openPrompt } from '../session';
 import { SignedIn, type SignedInShown } from '../signed-in';
@@ -22,7 +23,7 @@ import {
   signInKindText,
 } from './messages';
 import { cardOf, lastFailureOf, ranAt, securityOf, stepsOf, versionOf } from './shown';
-import { checkNow, useConnectionStatus } from './view';
+import { checkNow } from './view';
 
 /**
  * The connection to the server: whether it works, why not and what to do next, then what a check found, who is signed
