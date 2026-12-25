@@ -9,7 +9,13 @@ import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { AgentsButton } from '../agents/button';
-import { FailureNotice, HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
+import {
+  FailureNotice,
+  HeldNotice,
+  heldTap,
+  NotLoaded,
+  ScreenRetry,
+} from '../request-state/request-view';
 import { ScreenScroll } from '../screen-scroll';
 import { openPrompt } from '../session';
 import { signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
@@ -102,7 +108,7 @@ const NoWorkspace = ({
         <>
           <Text variant="heading">{title}</Text>
           <Text>{body}</Text>
-          {saved ? <DatedRow copy={copy} now={now} refreshing={view.refreshing} /> : null}
+          <DatedRow stale={saved} copy={copy} now={now} refreshing={view.refreshing} />
           {Option.match(view.failure, {
             onNone: () => null,
             onSome: (failure) => (
@@ -120,7 +126,7 @@ const NoWorkspace = ({
             <Message kind="error" title={signOutNotStarted.what} body={signOutNotStarted.next} />
           ) : null}
           <View style={styles.actions}>
-            <Button
+            <ScreenRetry
               kind="primary"
               label={noWorkspace.checkAgain}
               onPress={onRefresh}

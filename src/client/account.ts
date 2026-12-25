@@ -1,6 +1,6 @@
 import { Cause, Effect, Option, Redacted, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
-import { readUnder } from './call';
+import { readSignedIn, readUnder } from './call';
 import type { IssuedCredential } from './credential';
 import { recordRejection } from './evidence';
 import { ClientFailure, classify, tookTooLong } from './failure';
@@ -41,6 +41,18 @@ const accountPath = '/api/me';
  */
 export const readAccountWith = (credential: IssuedCredential) =>
   readUnder(credential, 'check account', HttpClientRequest.get(accountPath), Account);
+
+/**
+ * The account the current credential signs in, asked to learn whether the server still accepts it. It changes nothing on
+ * the phone when it does; a refusal ends the sign-in, as any request's does (adr-004 decision 13).
+ *
+ * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
+ */
+export const readAccount = readSignedIn(
+  'check account',
+  HttpClientRequest.get(accountPath),
+  Account,
+);
 
 /**
  * The session cookie renewal reads and sends (adr-014 decision 3).

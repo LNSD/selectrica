@@ -328,7 +328,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       a move to or from the background.
 
     The time of the last success is kept beside the list, so newer entries do not push it out. A server check's
-    requests do not count for it, since they may go to another server.
+    requests do not count for it, since they may go to another server. A check of the server in use counts once it has
+    ended, by what it found, as the end of one request does; one that was stopped counts for nothing.
+
+    The record can also be watched: how the last request ended and when one last succeeded, told each time one ends.
+    The app's one word on its connection (decision 26) is read from there, so it needs no request of its own. A
+    request the app stopped and a check of an address being set up say nothing of the server.
 
     **Every try carries a fresh random `X-Request-ID`.** The server takes it as the request's ID and writes it to its
     request log as `request_id`, so whoever runs the server can find a try there. It is random and says nothing about
@@ -481,6 +486,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
         pong limit (PAR-007) counts as a drop (decision 22);
       - on a connection that is down, the client dials at once, unless a dial is already in flight;
       - on a return to the foreground, decision 23 sets the state shown while it does so.
+    - When the phone has a network again after reporting none, the workspace list and the open agents are also loaded
+      once, so what the person is told changes without a tap.
     - A signal does not reset the back-off. Several signals in a burst, common during a network switch, start at
       most one dial.
     - The signals are hints. `expo-network` documents that its listener fires when the network state changes and
@@ -573,7 +580,19 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     says what failed, the next step and, where the user entered something, whether it was kept; a failure
     with no next step says that none applies. Each try again and sign in again is one tap on a control no
     smaller than the platform's minimum touch target. A failure shows within the screen and leaves its
-    ordinary way back working. A loading state or a user's refresh shows its text once it has lasted the
+    ordinary way back working.
+    - **One word for the whole app.** A shared service combines the phone's network, how requests to the current
+      server ended (decision 14) and a refused sign-in. No network comes first, then a refused sign-in, then the
+      server. Any reply the client can read, a refusal included, ends a problem with the server.
+    - **It does not flicker.** The phone must report no network for a second before it counts. Once told, a problem
+      stays until a request ends, and during a try the person asked for, until all of its requests have ended.
+    - **When it was last reached.** The same service gives the time a request last succeeded. Until one has since the
+      app opened, it gives the newest load time of the lists the phone holds for that account on that server. With
+      neither, or with no account, it gives none.
+    - **One way to recover.** One action of a shared service dials again and loads the workspace list and the open
+      agents. Whatever finds that the connection is back asks for it, a check of the server that passed included.
+
+    A loading state or a user's refresh shows its text once it has lasted the
     loading text delay (PAR-009).
 
 ### Testing and proof

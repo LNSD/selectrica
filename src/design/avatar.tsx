@@ -10,7 +10,7 @@ import { useTheme } from './theme';
 const side = 32;
 
 /** The first letter of a name, upper case; the first character when the name starts with no letter. */
-const initialOf = (name: string) =>
+export const initialOf = (name: string) =>
   [...([...name.trim().normalize()][0] ?? '').toLocaleUpperCase()][0] ?? '';
 
 /**

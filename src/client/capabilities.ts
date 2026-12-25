@@ -60,8 +60,8 @@ const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
 });
 
 /**
- * One read of `GET /api/config`, needing no credential. Only for the development proof screen, which needs a refresh
- * that can fail beside content; screens learn capabilities from `ServerCapabilities` (decision 15).
+ * One read of `GET /api/config`, needing no credential. Screens learn capabilities from `ServerCapabilities`
+ * (decision 15).
  *
  * @server since Multica v0.2.0
  */

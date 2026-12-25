@@ -16,12 +16,17 @@ const phone = vi.hoisted(() => ({
   network: new Set<(state: { type?: string; isInternetReachable?: boolean }) => void>(),
 }));
 vi.mock('expo-network', () => ({
+  // Never answered: what the listeners are told is all there is.
+  getNetworkStateAsync: () => new Promise(() => {}),
   addNetworkStateListener: (listener: (state: NetworkState) => void) => {
     const added = listener as Parameters<typeof phone.network.add>[0];
     phone.network.add(added);
     return { remove: () => phone.network.delete(added) };
   },
 }));
+
+/** The record, live updates, the workspace list, the agents and the connection status each listen to the network. */
+const networkReaders = 5;
 
 describe('the app’s record', () => {
   test('holds what the phone reported of its network and the app’s moves', async () => {
@@ -35,7 +40,9 @@ describe('the app’s record', () => {
         const services = yield* Layer.build(
           appServices(client, KeyValueStore.layerMemory, secretsInMemory, logosInMemory),
         );
-        yield* Effect.promise(() => vi.waitFor(() => expect(phone.network.size).toBe(2)));
+        yield* Effect.promise(() =>
+          vi.waitFor(() => expect(phone.network.size).toBe(networkReaders)),
+        );
 
         for (const tell of phone.network) {
           tell({ type: 'WIFI', isInternetReachable: true });

@@ -59,3 +59,4 @@ Before committing, verify:
 
 - [module-client-boundary](module-client-boundary.md) - Related: the client's own import boundary
 - [module-design](module-design.md) - Related: the design system's boundary
+- [modules-ownership](modules-ownership.md) - Related: who owns what more than one feature needs

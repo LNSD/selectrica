@@ -16,6 +16,7 @@ import { sharedNames } from '../../services/workspace';
 import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 import { HeldNotice, heldTap } from '../request-state/request-view';
+import { useMayBeStale } from '../request-state/saved-data';
 import { openPrompt } from '../session';
 import { SignedIn } from '../signed-in';
 import {
@@ -91,7 +92,10 @@ const Picker = ({ now }: { readonly now: number }) => {
     AsyncResult.isSuccess(result) && result.value.status === 'ready' ? result.value : undefined;
   const snapshot = view === undefined ? undefined : Option.getOrUndefined(view.snapshot);
   const copy = snapshot?.copy;
-  const dated = useSavedList(view);
+  const saved = useSavedList(view);
+  const dated = useMayBeStale(saved);
+  // Only told while a load may not be possible; online with a fresh list, choosing the workspace loads it.
+  const mayNotLoad = useMayBeStale(view !== undefined && Option.isSome(view.failure));
   const target = copy?.workspaces.find(({ id }) => id === picked);
   // A refresh took the selected row away: the selection returns to the workspace shown now, for good.
   const gone = picked !== undefined && copy !== undefined && target === undefined;
@@ -123,9 +127,8 @@ const Picker = ({ now }: { readonly now: number }) => {
   };
 
   const kept = AsyncResult.isSuccess(keptResult) ? keptResult.value : undefined;
-  // Only told while a load may not be possible; online with a fresh list, choosing the workspace loads it.
   const notLoaded = new Set(
-    kept === undefined || Option.isNone(view.failure)
+    kept === undefined || !mayNotLoad
       ? []
       : copy.workspaces.map(({ id }) => id).filter((id) => !kept.has(id)),
   );
@@ -141,7 +144,7 @@ const Picker = ({ now }: { readonly now: number }) => {
               onNone: () => null,
               onSome: (name) => <LostNotice name={name} />,
             })}
-            {dated ? <DatedRow copy={copy} now={now} refreshing={view.refreshing} /> : null}
+            <DatedRow stale={saved} copy={copy} now={now} refreshing={view.refreshing} />
             {Option.match(view.failure, {
               onNone: () => null,
               onSome: (failure) => (

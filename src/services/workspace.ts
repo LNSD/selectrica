@@ -18,7 +18,7 @@ import type { Failure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
-import { DeviceSignals, returnsAfter } from '../client/signals';
+import { DeviceSignals, networkReturns, returnsAfter } from '../client/signals';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { readWorkspaces, type Workspace, WorkspaceId } from '../client/workspaces';
 import { type AccountOwner, Environments } from './environment/environments';
@@ -208,8 +208,9 @@ export const decide = (
  * The view is the one place that says whose they are and what is chosen: every change is one step from what it shows
  * then, and the phone's copy follows it.
  * Only a complete list removes a choice; the first workspace left is then chosen at once.
- * The list loads on a start, on a return after the away limit, when live updates resume and again after a failure while
- * they run. It does not follow live events: whether those of another workspace arrive is not known.
+ * The list loads on a start, on a return after the away limit, when live updates resume, once the phone has a network
+ * again, and again after a failure while live updates run. It does not follow live events: whether those of another
+ * workspace arrive is not known.
  */
 export const layer = Layer.effect(
   WorkspaceChoice,
@@ -462,6 +463,9 @@ export const layer = Layer.effect(
     });
     yield* Effect.forkScoped(
       live.resumed.pipe(
+        // Live updates may be stopped, or none run with no workspace open, so a network that is back loads it too. That
+        // also tells whether the server can be reached over it.
+        Stream.merge(networkReturns(signals.networkChanges)),
         // At most one waits, so a connection that keeps dropping costs one more load, not one for each drop.
         Stream.buffer({ capacity: 1, strategy: 'sliding' }),
         // Counted here too: a drop shorter than the pause delay never shows as paused.

@@ -1,7 +1,11 @@
 import { Effect, Equal, Layer, Option, Queue, Stream } from 'effect';
 import { fetch as expoFetch } from 'expo/fetch';
 import Constants from 'expo-constants';
-import { addNetworkStateListener, type NetworkState as ExpoNetworkState } from 'expo-network';
+import {
+  addNetworkStateListener,
+  type NetworkState as ExpoNetworkState,
+  getNetworkStateAsync,
+} from 'expo-network';
 import { AppState, Platform } from 'react-native';
 import * as Logo from '../client/logo';
 import { overFetch } from '../client/no-redirect';
@@ -25,11 +29,21 @@ const networkState = ({ type, isInternetReachable }: ExpoNetworkState): NetworkS
 /** The device's signals: `expo-network`'s listener and React Native's `AppState` (adr-004 decision 21). */
 export const signalsLayer = Layer.succeed(DeviceSignals, {
   networkChanges: Stream.callback<NetworkState>((queue) => {
-    const listen = Effect.sync(() =>
-      addNetworkStateListener((state) => {
+    const listen = Effect.sync(() => {
+      let told = false;
+      const subscription = addNetworkStateListener((state) => {
+        told = true;
         Queue.offerUnsafe(queue, networkState(state));
-      }),
-    );
+      });
+      // Android tells a listener nothing when the app starts with no network, so the state is asked for once. A change
+      // told meanwhile is newer than the answer. Without an answer that can be read, the first change tells.
+      getNetworkStateAsync()
+        .then((state) => {
+          if (!told) Queue.offerUnsafe(queue, networkState(state));
+        })
+        .catch(() => {});
+      return subscription;
+    });
     return Effect.acquireRelease(listen, (subscription) =>
       Effect.sync(() => subscription.remove()),
     );

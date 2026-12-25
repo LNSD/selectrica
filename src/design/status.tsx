@@ -5,6 +5,7 @@ import { Icon } from './icon';
 import {
   Activity,
   Circle,
+  CircleAlert,
   CircleCheck,
   CircleMinus,
   CirclePause,
@@ -17,7 +18,8 @@ import {
   OctagonX,
 } from './icons';
 import type { Member } from './palette';
-import { radius, space } from './space';
+import { Panel } from './panel';
+import { space } from './space';
 import { Text, textStyles } from './text';
 import { useTheme } from './theme';
 
@@ -41,7 +43,8 @@ export const agentStatus: {
   unknown: { icon: CircleQuestionMark, color: 'offline', word: 'Unknown' },
 };
 
-export type StepState = 'waiting' | 'running' | 'passed' | 'failed' | 'not-run' | 'not-encrypted';
+export type StepState =
+  'waiting' | 'running' | 'passed' | 'failed' | 'not-run' | 'not-encrypted' | 'accepted' | 'ended';
 
 export const stepState: {
   readonly [S in StepState]: {
@@ -56,6 +59,8 @@ export const stepState: {
   failed: { icon: OctagonX, color: 'failed', word: 'Failed' },
   'not-run': { icon: CircleMinus, color: 'offline', word: 'Not run' },
   'not-encrypted': { icon: LockOpen, color: 'warning', word: 'Not encrypted' },
+  accepted: { icon: CircleCheck, color: 'idle', word: 'Accepted' },
+  ended: { icon: CircleAlert, color: 'warning', word: 'Ended' },
 };
 
 export type MessageKind = 'error' | 'warning' | 'success' | 'notice';
@@ -92,23 +97,26 @@ const reached = (state: StepState) => state !== 'waiting' && state !== 'not-run'
 
 /**
  * The steps of a check in order, on a raised surface under their title (adr-016 decision 8b): each step's symbol, name
- * and state in words. A solid line leads to a step that ran and a dotted one to a step that did not.
+ * and state in words. A solid line leads to a step that ran and a dotted one to a step that did not. `ran` says when
+ * they ran, where something newer is told beside them.
  */
 export const Checks = ({
   title,
+  ran,
   steps,
 }: {
   readonly title: string;
+  readonly ran?: string;
   readonly steps: ReadonlyArray<CheckStep>;
 }) => {
   const { colors } = useTheme();
   return (
-    <View
-      style={[styles.checks, { backgroundColor: colors.raised, borderColor: colors.separator }]}
-    >
-      <Text variant="subhead" color="textSecondary" style={styles.title}>
-        {title}
-      </Text>
+    <Panel title={title}>
+      {ran === undefined ? null : (
+        <Text variant="footnote" color="textSecondary" style={styles.ran}>
+          {ran}
+        </Text>
+      )}
       {steps.map(({ name, state, fact }, index) => {
         const next = steps[index + 1];
         return (
@@ -143,7 +151,7 @@ export const Checks = ({
           </View>
         );
       })}
-    </View>
+    </Panel>
   );
 };
 
@@ -151,8 +159,7 @@ const dots = ['first', 'second', 'third', 'fourth'] as const;
 
 const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: space[1], marginTop: space[1] },
-  checks: { padding: space[3], borderRadius: radius.control, borderWidth: 1 },
-  title: { marginBottom: space[2] },
+  ran: { marginBottom: space[2] },
   step: { flexDirection: 'row', gap: space[3] },
   // The symbol is centred on the name's line; the line to the next symbol fills the height the words take.
   mark: { alignItems: 'center' },

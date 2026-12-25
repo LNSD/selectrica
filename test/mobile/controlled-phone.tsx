@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup } from '@testing-library/react-native';
-import { Duration, Effect, Layer } from 'effect';
+import { Duration, Effect, Layer, Option } from 'effect';
 import { Socket } from 'effect/socket';
 import { vi } from 'vitest';
+import type { NetworkType } from '../../src/client/signals';
+import { fakeSignals } from '../../src/client/test-signals';
 import { AnsweringSocket, type FakeSocket } from '../../src/client/test-socket';
 import { type Answer, appClientLayer, transportFailure } from '../../src/client/test-transport';
 import { renderApp } from './render-app';
@@ -28,14 +30,16 @@ export const controlledPhone = (now: Date) => {
   const answers = new Map<string, Answer>();
   const sent: Array<string> = [];
   let connected = true;
+  let liveAllowed = true;
   let waiting = 0;
   let sockets: Array<FakeSocket> = [];
 
+  const signals = Effect.runSync(fakeSignals);
   const dialled = Layer.succeed(Socket.WebSocketConstructor, (url: string) => {
     const socket = new AnsweringSocket(url);
     sockets.push(socket);
     setTimeout(() => {
-      if (!connected) return socket.drop();
+      if (!connected || !liveAllowed) return socket.drop();
       socket.open();
       socket.receive({ type: 'auth_ack' });
     });
@@ -50,7 +54,7 @@ export const controlledPhone = (now: Date) => {
       ? Effect.die(new Error(`The test gave no answer for ${pathname}`))
       : answer(request);
   };
-  const services = appClientLayer(answered, { sockets: dialled });
+  const services = Layer.merge(appClientLayer(answered, { sockets: dialled }), signals.layer);
 
   const pass = (duration: Duration.Input) =>
     act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
@@ -116,12 +120,16 @@ export const controlledPhone = (now: Date) => {
         connected = false;
         sockets.at(-1)?.drop();
       }),
-    /** Later requests and dials reach the server again; the app finds out when it next tries. */
-    reconnect: () => {
+    /** Later requests reach the server again, and dials too unless `live` is false; the app finds out when it next tries. */
+    reconnect: ({ live = true }: { live?: boolean } = {}) => {
       connected = true;
+      liveAllowed = live;
     },
     /** The server sends a live event of `type`. */
     event: (type: string) => act(async () => sockets.at(-1)?.receive({ type })),
+    /** The phone reports this network, `none` in flight mode. It changes nothing of what a request meets. */
+    network: (type: NetworkType) =>
+      act(() => Effect.runPromise(signals.network({ type, online: Option.none() }))),
     /** The path of every request sent since the phone was made or reset, in order. */
     sent: (): ReadonlyArray<string> => sent,
     /** How many requests wait for an answer. */
@@ -155,6 +163,7 @@ export const controlledPhone = (now: Date) => {
         sent.length = 0;
         sockets = [];
         connected = true;
+        liveAllowed = true;
         vi.useRealTimers();
       }
     },

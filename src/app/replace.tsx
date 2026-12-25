@@ -20,8 +20,8 @@ const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean
   Agent: true,
   SwitchWorkspace: true,
   Account: true,
+  Connection: true,
   About: false,
-  ServerCheck: false,
   Catalogue: false,
 };
 

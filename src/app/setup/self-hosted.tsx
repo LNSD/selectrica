@@ -2,11 +2,10 @@ import { useAtomSet } from '@effect/atom-react';
 import { useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { rootText } from '../../client/api-root';
-import { type Progress, stepIds } from '../../client/server-check';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
-import { type CheckStep, Checks } from '../../design/status';
+import { Checks } from '../../design/status';
 import { StepLine } from '../../design/step-line';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
@@ -16,43 +15,19 @@ import { useCoveredHeight } from '../covered-height';
 import { NothingYet } from '../launch-screen';
 import { PinnedButton } from '../toasts';
 import { type Final, useAddressCheck } from './address-check';
+import { checksOf } from './checks';
 import { useChooseServer } from './choose-server';
 import { useKeptAddress } from './kept-address';
 import {
   addressProblemText,
-  failedFact,
   notEncryptedText,
   notSaved,
-  passedFacts,
   problemText,
   selfHostedSteps,
-  stepNames,
   versionText,
 } from './messages';
 
 const keepAddress = appRuntime.fn(saveTypedAddress);
-
-const checksOf = (progress: Progress): ReadonlyArray<CheckStep> => {
-  if (progress._tag === 'Passed') {
-    const facts = passedFacts(progress.checked);
-    const encrypted = progress.checked.root.scheme === 'https';
-    return stepIds.map((step) => ({
-      name: stepNames[step],
-      state: step === 'secure' && !encrypted ? 'not-encrypted' : 'passed',
-      fact: facts[step],
-    }));
-  }
-  const failed = progress._tag === 'Failed';
-  const reached = stepIds.indexOf(failed ? progress.problem.step : progress.step);
-  return stepIds.map((step, index) => {
-    const name = stepNames[step];
-    if (index < reached) return { name, state: 'passed' };
-    if (index > reached) return { name, state: failed ? 'not-run' : 'waiting' };
-    return failed
-      ? { name, state: 'failed', fact: failedFact(progress.problem) }
-      : { name, state: 'running' };
-  });
-};
 
 /** What a finished check means for the person: the server found, or what failed, how to fix it and the retry. */
 const Verdict = ({ final, onRetry }: { readonly final: Final; readonly onRetry: () => void }) => {

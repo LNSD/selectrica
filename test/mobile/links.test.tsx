@@ -28,7 +28,6 @@ describe('a selectrica:// link', () => {
     ['/', 'Home', 'Selectrica'],
     ['/setup/self-hosted', 'SelfHosted', 'Self-hosted'],
     ['/about', 'About', 'About'],
-    ['/dev/server', 'ServerCheck', 'Server check'],
     ['/dev/catalogue', 'Catalogue', 'Catalogue'],
   ])('to %s opens %s', async (path, route, title) => {
     await openAt(path);
@@ -46,8 +45,8 @@ describe('a selectrica:// link', () => {
     await openAt('/about');
     await screen.findByRole('heading', { name: 'About' });
     expect(navigation.canGoBack()).toBe(false);
-    await act(async () => navigation.navigate('ServerCheck'));
-    expect(await screen.findByRole('heading', { name: 'Server check' })).toBeOnTheScreen();
+    await act(async () => navigation.navigate('Catalogue'));
+    expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
     expect(await screen.findByRole('heading', { name: 'About' })).toBeOnTheScreen();
   });
@@ -164,7 +163,7 @@ describe('a link to home once a server is chosen', () => {
 
 // A release build registers no development screen, so neither a link nor a tap reaches one (adr-017 decision 6).
 describe('a link to a development screen in a release build', () => {
-  const dev = ['/dev/server', '/dev/catalogue'];
+  const dev = ['/dev/catalogue'];
 
   test.each(dev)('to %s opens home', async (path) => {
     vi.stubGlobal('__DEV__', false);

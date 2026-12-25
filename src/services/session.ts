@@ -81,7 +81,8 @@ const connectedKey = 'first-connection';
  *   when the phone refused a step, until a later try finishes it; otherwise it is still running;
  * - `signed-out`: nothing is signed in; `account` is the account whose copy stays readable after a refusal, and
  *   `tokenMayWork` says that the last sign-out could not confirm its token was withdrawn;
- * - `signed-in`: a sign-in is saved; `unreadable` when the protected store could not be read, which keeps it.
+ * - `signed-in`: a sign-in is saved; `unreadable` when the protected store could not be read, which keeps it. `kind` is
+ *   how it was made, none while it is unreadable.
  */
 export type SessionView =
   | { readonly status: 'none' }
@@ -99,6 +100,7 @@ export type SessionView =
       readonly environment: EnvironmentKey;
       readonly url: string;
       readonly account: AccountRecord;
+      readonly kind: Option.Option<SignInKind>;
       readonly unreadable: boolean;
     };
 
@@ -112,7 +114,7 @@ export type Stored =
       readonly server: Environment;
       readonly signingOut: false;
       readonly account: Option.Option<AccountRecord>;
-      readonly signIn: 'unreadable' | Option.Option<Pick<SignIn, 'account'>>;
+      readonly signIn: 'unreadable' | Option.Option<Pick<SignIn, 'account' | 'kind'>>;
       readonly connected: boolean;
       readonly tokenMayWork: boolean;
     };
@@ -132,8 +134,11 @@ export const viewOf = (active: Option.Option<Stored>): SessionView => {
   const { account, signIn, connected, tokenMayWork } = stored;
   // The protected store failed: the sign-in is kept and authenticated requests wait (adr-014 decision 1).
   const unreadable = signIn === 'unreadable';
-  if (Option.isSome(account) && (unreadable || Option.isSome(signInOf(account, signIn))))
-    return { status: 'signed-in', environment, url, account: account.value, unreadable };
+  const usable = unreadable ? Option.none() : signInOf(account, signIn);
+  if (Option.isSome(account) && (unreadable || Option.isSome(usable))) {
+    const kind = Option.map(usable, (saved) => saved.kind);
+    return { status: 'signed-in', environment, url, account: account.value, kind, unreadable };
+  }
   return { status: 'signed-out', environment, url, account, connected, tokenMayWork };
 };
 
@@ -355,6 +360,9 @@ export const layer = Layer.effectContext(
 
     const current = Effect.gen(function* () {
       const read = yield* readSignIn.pipe(Effect.mapError(() => new CredentialUnavailable()));
+      // The protected store answers again: the screens stop saying that the sign-in cannot be read.
+      const shown = yield* SubscriptionRef.get(view);
+      if (shown.status === 'signed-in' && shown.unreadable) yield* refreshView;
       return Option.map(read, ({ server, signIn }) => ({ secret: signIn.secret, server }));
     });
 

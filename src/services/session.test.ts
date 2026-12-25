@@ -273,13 +273,13 @@ describe('what the screens show', () => {
     ],
     [
       'the account as signed in with its sign-in',
-      stored({ account: kept, signIn: Option.some({ account: alice.id }) }),
-      { status: 'signed-in', ...at, account: alice, unreadable: false },
+      stored({ account: kept, signIn: Option.some({ account: alice.id, kind: 'token' }) }),
+      { status: 'signed-in', ...at, account: alice, kind: Option.some('token'), unreadable: false },
     ],
     [
       'the account as signed in when its sign-in cannot be read',
       stored({ account: kept, signIn: 'unreadable' }),
-      { status: 'signed-in', ...at, account: alice, unreadable: true },
+      { status: 'signed-in', ...at, account: alice, kind: Option.none(), unreadable: true },
     ],
     [
       'signed out when the sign-in cannot be read and no account is kept',
@@ -288,12 +288,12 @@ describe('what the screens show', () => {
     ],
     [
       'signed out when the sign-in is of another account',
-      stored({ account: kept, signIn: Option.some({ account: bob.id }) }),
+      stored({ account: kept, signIn: Option.some({ account: bob.id, kind: 'token' }) }),
       { ...signedOut, account: kept },
     ],
     [
       'signed out when a sign-in has no account',
-      stored({ signIn: Option.some({ account: alice.id }) }),
+      stored({ signIn: Option.some({ account: alice.id, kind: 'token' }) }),
       signedOut,
     ],
     ['signed out before a first connection', stored(), signedOut],

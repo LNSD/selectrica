@@ -27,6 +27,7 @@ const signedIn = (unreadable: boolean): SessionView => ({
   environment,
   url,
   account,
+  kind: unreadable ? Option.none() : Option.some('token'),
   unreadable,
 });
 

@@ -6,14 +6,17 @@ import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
 import { DatedLine } from '../../design/dated-line';
+import { FactTile, FactTiles } from '../../design/fact-tile';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { shownOn } from '../../design/palette';
+import { PersonPanel } from '../../design/person';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { Checks, StatusLabel } from '../../design/status';
+import { StatusCard, type StatusCardProps } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
@@ -190,6 +193,96 @@ const Toasts = () => {
   );
 };
 
+// The status card in each state (adr-016 decision 8b), then the panels that stand under it.
+const statusCards: ReadonlyArray<
+  Pick<StatusCardProps, 'state' | 'who' | 'cause'> & { readonly next?: string }
+> = [
+  { state: 'connected', who: 'as Ada Moreno' },
+  { state: 'not-checked', who: 'as Ada Moreno', next: 'Check now' },
+  { state: 'checking', who: 'as Ada Moreno', next: 'Check again' },
+  {
+    state: 'phone-offline',
+    who: 'as Ada Moreno',
+    cause: { title: 'This phone has no network', body: 'Turn on Wi-Fi or mobile data.' },
+    next: 'Check again',
+  },
+  {
+    state: 'server-unreachable',
+    who: 'as Ada Moreno',
+    cause: { title: "Couldn't reach the server", body: 'Check that this phone is online.' },
+    next: 'Check again',
+  },
+  {
+    state: 'server-problem',
+    who: 'as Ada Moreno',
+    cause: { title: 'The server had a problem.', body: 'Try again.' },
+    next: 'Check again',
+  },
+  {
+    state: 'sign-in-not-checked',
+    who: 'as Ada Moreno',
+    cause: { title: 'Your sign-in could not be read.', body: 'You are still signed in.' },
+    next: 'Check again',
+  },
+  {
+    state: 'signed-out',
+    cause: { title: 'Your sign-in has ended', body: 'What was loaded stays readable.' },
+    next: 'Sign in again',
+  },
+];
+
+const Connections = () => {
+  const [busy, setBusy] = useState(false);
+  const check = () => {
+    setBusy(true);
+    setTimeout(() => setBusy(false), 3000);
+  };
+  return (
+    <Section title="Connection">
+      {statusCards.map(({ next, ...card }) => (
+        <StatusCard
+          key={card.state}
+          {...card}
+          host="multica.example.org"
+          reached="Last reached today at 09:41"
+          action={
+            next === undefined
+              ? undefined
+              : { label: next, onPress: () => {}, busy: card.state === 'checking' }
+          }
+          refresh={
+            card.state === 'connected'
+              ? { name: 'Check the status card', onPress: check, busy }
+              : undefined
+          }
+        />
+      ))}
+      <PersonPanel
+        title="Signed in as"
+        name="Ada Moreno"
+        email="ada@example.org"
+        detail="With a personal access token"
+      />
+      <FactTiles>
+        <FactTile about="encrypted" label="Security" value="Encrypted" detail="HTTPS" />
+        <FactTile
+          about="not-encrypted"
+          label="Security"
+          value="Not encrypted"
+          detail="Plain HTTP"
+        />
+        <FactTile
+          about="server"
+          label="Server version"
+          value="v0.16.0"
+          detail="Reported today at 09:41"
+        />
+        <FactTile about="failure" label="Last failure" value="None" detail="Since the app opened" />
+      </FactTiles>
+    </Section>
+  );
+};
+
 const Catalogue = () => {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -332,6 +425,15 @@ const Catalogue = () => {
             { name: 'Workspaces', state: 'not-run' },
           ]}
         />
+        <Checks
+          title="Checks with a sign-in"
+          ran="Ran today at 09:41"
+          steps={[
+            { name: 'Multica identity', state: 'passed', fact: 'Multica v0.16.0' },
+            { name: 'Accepted sign-in', state: 'accepted', fact: 'Ada Moreno' },
+            { name: 'Ended sign-in', state: 'ended', fact: 'The server refused it' },
+          ]}
+        />
       </Section>
 
       <Section title="Messages">
@@ -357,6 +459,8 @@ const Catalogue = () => {
           onDismiss={() => {}}
         />
       </Section>
+
+      <Connections />
 
       <Toasts />
 

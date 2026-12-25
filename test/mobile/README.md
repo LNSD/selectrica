@@ -33,12 +33,16 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   the page ending above it and scrolling to the line about a refused code or a rejected paste. The test supplies the
   measurements, so the real height of the pad is a device check.
 - [Inbox fixture](inbox.test.tsx): a test-only route showing a stub service, a press and a `vi.mock`.
-- [Server check](server-check.test.tsx): the development proof screen over a stub transport: loading, content,
+- [Server check](server-check.test.tsx): a test-only route that reads the server over a stub transport: loading, content,
   each failure kind in place of loading, failure beside content, refreshing, the stated wait of a 429, leaving
   while the read runs, and a missing declaration.
 - [Workspaces](workspaces.test.tsx): the workspace a start opens over a stub transport: none, one and several, the
   first readable one until the person switches, names told apart by slug, the choice kept across a restart and
   offline, and a lost workspace named once, with an incomplete or failed list establishing nothing.
+- [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Account: a check that
+  passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
+  step fails, a system bar at the side, when the server was last reached from what the phone holds, and what the lists
+  underneath then show.
 - [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
   the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
   offline line and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch

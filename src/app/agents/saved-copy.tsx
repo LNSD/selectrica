@@ -1,6 +1,5 @@
-import { DatedLine } from '../../design/dated-line';
 import type { AgentsView, Copy } from '../../services/agents';
-import { refreshingText } from '../request-state/messages';
+import { SavedDate } from '../request-state/saved-data';
 import { loadedText } from '../workspace/messages';
 import { useAgentsOf } from './view';
 
@@ -13,11 +12,10 @@ export const SavedCopyLine = ({
   readonly ready: Extract<AgentsView, { status: 'ready' }>;
   readonly copy: Copy;
   readonly now: number;
-}) =>
-  useAgentsOf(ready.workspace).savedCopy ? (
-    <DatedLine
-      loadTime={loadedText(copy.loadedAt, now)}
-      refreshing={ready.refreshing}
-      taskText={refreshingText}
-    />
-  ) : null;
+}) => (
+  <SavedDate
+    stale={useAgentsOf(ready.workspace).savedCopy}
+    loadTime={loadedText(copy.loadedAt, now)}
+    refreshing={ready.refreshing}
+  />
+);

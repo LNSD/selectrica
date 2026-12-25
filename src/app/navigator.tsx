@@ -29,8 +29,8 @@ import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
+import Connection from './connection/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
-import ServerCheck from './dev/server';
 import Home, { homeTitle } from './index';
 import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
@@ -81,8 +81,6 @@ const screenOptions = ({
   // A start hands over to its screen under the launch screen, which would fade out over the end of the push.
   animation: covered ? 'none' : 'default',
 });
-
-const inDevelopment = () => __DEV__;
 
 /**
  * Every screen. Home is where a start opens: the launcher once signed in, else it hands over to setup or sign-in
@@ -135,13 +133,8 @@ const screens = {
     linking: 'workspace/switch',
   },
   Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
+  Connection: { screen: Connection, options: { title: 'Connection' }, linking: 'connection' },
   About: { screen: About, options: { title: 'About' }, linking: 'about' },
-  ServerCheck: {
-    screen: ServerCheck,
-    options: { title: 'Server check' },
-    linking: 'dev/server',
-    if: inDevelopment,
-  },
   Catalogue: {
     screen: Catalogue,
     options: { title: 'Catalogue' },

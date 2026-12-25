@@ -9,6 +9,7 @@ import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
+import * as ConnectionStatus from '../services/connection-status';
 import * as Environments from '../services/environment/environments';
 import type { LogoFiles } from '../services/environment/logo-files';
 import type { StorageFailure } from '../services/environment/record';
@@ -18,6 +19,7 @@ import * as LiveEvents from '../services/live-events';
 import * as LiveWorkspace from '../services/live-workspace';
 import type * as WorkspaceLogos from '../services/logos';
 import type * as AgentPictures from '../services/pictures';
+import * as Recovery from '../services/recovery';
 import * as Session from '../services/session';
 import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
@@ -38,7 +40,9 @@ export type AppServices =
   | AgentPictures.AgentPictures
   | LiveConnection
   | LiveEvents.LiveEvents
-  | AgentList.AgentList;
+  | AgentList.AgentList
+  | ConnectionStatus.ConnectionStatus
+  | Recovery.Recovery;
 
 /** The client's services over `fetch`, as the app runs them. */
 export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
@@ -55,7 +59,8 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 /**
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the phone, the
  * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * logos of its list, the live connection held open for it, and its agents with their pictures.
+ * logos of its list, the live connection held open for it, its agents with their pictures, what all of them say of
+ * the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -66,7 +71,11 @@ export const appServices = (
   // The type names the failures a start can have, which `StartupGate` tells the person: another must not join them
   // unseen.
   const services: Layer.Layer<AppServices, StorageFailure | Environments.UnreadableServerList> =
-    Layer.mergeAll(AgentList.layer, LiveWorkspace.layer, PhoneEvents.layer).pipe(
+    Recovery.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(LiveWorkspace.layer, PhoneEvents.layer, ConnectionStatus.layer),
+      ),
+      Layer.provideMerge(AgentList.layer),
       Layer.provideMerge(WorkspaceChoice.layer),
       Layer.provideMerge(LiveEvents.layer),
       Layer.provideMerge(Images.layer),
