@@ -92,6 +92,15 @@ export const sendFailure = (failure: Failure): FailureMessage => {
         what: 'The code could not be sent to this email.',
         next: 'Check the email, then try again.',
       };
+    case 'not-allowed':
+      // The reply does not say why, so neither does this: sign-up may be closed, the email not on the server's list or
+      // the account disabled (adr-014 decision 2).
+      return failure.reason === 'role'
+        ? {
+            what: 'The code could not be sent to this email.',
+            next: 'Check the email, or try another one.',
+          }
+        : failureMessage(failure);
     case 'server-problem':
     case 'unreadable':
       return {
