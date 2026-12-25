@@ -194,6 +194,22 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       focus.
     - **Toasts.** A toast at the bottom sits just above the bar. A timed one is dropped when a problem appears.
 
+21. **Day bars.** A display element of decision 8b that shows, at a glance, how busy each of the last days was and on
+    which of them something failed. It is drawn with plain views, so the app carries no charting library.
+    - **What it takes.** The days in order, oldest first, each with a total and a failed count, a caption, and one
+      sentence that stands for the whole chart. The number of days is the list's.
+    - **What it refuses.** A colour, a date, a label or an action for one bar, and any knowledge of what is counted. It
+      has no axis and no motion.
+    - **Heights.** A bar's height is in proportion to the highest total of the list. A part that counts something is
+      never drawn below a least height, so a day with one run shows beside a day with a hundred; there the least height
+      wins over the proportion. A day with nothing is a stub lower than that, and keeps its place.
+    - **Failure.** The failed part is at the top of its bar in the failure colour, over a gap. A day on which everything
+      failed keeps the gap by standing on a stub, so shape and position tell a failure without the colour.
+    - **Colour.** The bars, the stubs and the failed part are palette members measured as non-text on every surface, so
+      any card can hold the chart.
+    - **Loading and empty.** The loading form is as large as the chart it stands for, so nothing moves when the numbers
+      arrive, and its task text takes the caption's line. An empty list draws nothing and takes no room.
+
 ## Consequences
 
 - Every citation of this record in `src/` and `test/` names adr-016. The citations that pointed at a deleted
