@@ -579,8 +579,11 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     client's values, so each screen shows them the same way. Every state is told in text. The failure
     says what failed, the next step and, where the user entered something, whether it was kept; a failure
     with no next step says that none applies. Each try again and sign in again is one tap on a control no
-    smaller than the platform's minimum touch target. A failure shows within the screen and leaves its
-    ordinary way back working.
+    smaller than the platform's minimum touch target. A failure of what was asked, such as a refusal, shows within
+    the screen and leaves its ordinary way back working. A failure of the connection does not: on the signed-in
+    screens the connection bar of [adr-016](adr-016-design-system.md) decision 20 tells it, once for all of them, and
+    a screen with nothing saved says only that. Setup and sign-in have no bar and tell such a failure where it
+    happened.
     - **One word for the whole app.** A shared service combines the phone's network, how requests to the current
       server ended (decision 14) and a refused sign-in. No network comes first, then a refused sign-in, then the
       server. Any reply the client can read, a refusal included, ends a problem with the server.

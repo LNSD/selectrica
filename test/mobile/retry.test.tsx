@@ -30,16 +30,10 @@ describe.each([
   {
     name: 'the workspace list',
     failing: workspaces,
-    loading: 'Loading your workspaces…',
     openAgents: () => press(/^Agents/),
   },
-  {
-    name: 'the agents',
-    failing: agents,
-    loading: 'Loading agents…',
-    openAgents: async () => {},
-  },
-])('$name, never loaded and tried again', ({ failing, loading, openAgents }) => {
+  { name: 'the agents', failing: agents, openAgents: async () => {} },
+])('$name, never loaded and tried again', ({ failing, openAgents }) => {
   test('takes a second press as the same try, and opens the workspace once answered', async () => {
     //* Given
     await signedIn();
@@ -60,8 +54,8 @@ describe.each([
     await phone.pass(shortDelay);
 
     //* Then
-    expect(await screen.findByRole('button', { name: loading })).toBeOnTheScreen();
-    expect(screen.getByText('The server had a problem.')).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Trying…' })).toBeOnTheScreen();
+    expect(screen.getByText('Server problem')).toBeOnTheScreen();
     expect(phone.waiting()).toBe(1);
     await retry.release(failing.reply);
     // Without a workspace list, Home had taken the place of the agents.

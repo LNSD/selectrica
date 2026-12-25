@@ -20,7 +20,8 @@ acceptance check "Use one hand" by fixing how the shared components meet it.
 
 Accessibility is out of scope for 0.0.1, as prd-007 states. The design system makes no promise for a screen
 reader, reduced motion, the phone's contrast setting or text sizes beyond the default. Decisions 10, 11 and 16
-held those promises and are withdrawn; their numbers are not reused.
+held those promises and are withdrawn; their numbers are not reused. The connection bar of decision 20 is the one
+exception: it can appear at any time on every signed-in screen, so it keeps its own promises for them.
 
 Surveyed React Native and Expo apps converge on the same shape: a private palette under semantic roles,
 the same keys in every mode, one pressable primitive that requires a name and a 48 target, one text
@@ -165,6 +166,30 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - **Leaving.** The time counts from the end of the entrance and stops while a finger holds the toast. A tap
       dismisses a timed toast, the close mark any that has one, and a slide toward its edge any toast. A timed toast
       is dropped when the app goes to the background, so none comes back after its time.
+
+20. **Connection bar.** One strip at the bottom edge says that the connection is down, why, and holds the one action.
+    It is a display element of decision 8b, and beside the Connection screen the only place that tells of a lost connection: a screen that shows
+    it neither repeats the problem nor offers to try again.
+    - **Forms.** Phone offline, server unreachable, server problem and signed out stay until the state ends and
+      cannot be closed. "Connected" follows a problem that was told, once, and leaves by itself after about four
+      seconds or by a slide past half the bar's height.
+    - **The way to more.** While the problem is one a check can look into, the symbol, the title and the detail are one
+      control, with a chevron after the title, that opens the Connection screen. It is separate from the action. The
+      Connection screen tells the same status itself and has no bar.
+    - **Its own space.** The screen ends where the bar begins, so a list still scrolls to its last row. The bar
+      covers the bottom inset.
+    - **Colour.** The primary fill, with the symbol and the words in the primary label, in both modes. That pairing is measured
+      as normal text, the stricter target of decision 3. The symbol's shape and the words tell the form, never a
+      colour, and the action is a secondary button, whose own surface sets it off from the fill.
+    - **Large text and narrow screens.** The words are never cut. When they and the action do not fit on one line, the
+      action moves under them and takes the whole width.
+    - **Motion.** It slides in and out in about 200 ms, and at once when the phone asks for reduced motion. From one
+      form to another only the words change.
+    - **Screen reader and keyboard.** Each form is announced once, and again when a try the person asked for ends in
+      the same one. Focus never moves to the bar. "Connected" offers a dismiss action in place of the slide, and the
+      action and the words, when they are a control, show a ring in the primary label while they have the keyboard's
+      focus.
+    - **Toasts.** A toast at the bottom sits just above the bar. A timed one is dropped when a problem appears.
 
 ## Consequences
 

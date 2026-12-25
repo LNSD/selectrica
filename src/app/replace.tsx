@@ -6,8 +6,11 @@ import { holdsWelcome, type SessionHome } from './home';
 import { NothingYet } from './launch-screen';
 import { sessionView } from './session';
 
-/** Whether each screen shows an account, so that with none it cannot be filled. Home does unless it holds Welcome. */
-const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean>> = {
+/**
+ * Whether each screen shows an account, so that with none it cannot be filled. Home does unless it holds Welcome. All but
+ * Connection have the connection bar too, as they show saved data; the others tell a failure where it happened.
+ */
+export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean>> = {
   Home: true,
   Setup: false,
   SelfHosted: false,

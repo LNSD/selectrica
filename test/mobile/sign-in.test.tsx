@@ -1842,7 +1842,7 @@ describe('a dismissed sign-in prompt', () => {
 
     await act(async () => navigation.goBack());
     await act(async () => navigation.navigate('Account'));
-    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect(await screen.findByText('Signed out')).toBeOnTheScreen();
     await press('Sign in again');
 
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');

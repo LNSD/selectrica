@@ -43,9 +43,15 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
   step fails, a system bar at the side, when the server was last reached from what the phone holds, and what the lists
   underneath then show.
+- [Connection bar](connection-bar.test.tsx): the bar on the signed-in screens over a controlled phone: each form with
+  its words and action, one try from any screen, the network lost and back without a tap, which reloads both lists,
+  the slide that takes only "Connected" away, "Connected" told once, the screens repeating nothing, the bar under a
+  screen that fails to render, its way to the Connection screen and back, its absence before the first
+  sign-in, and what is announced. Its place, its wrap at large text and what a screen reader
+  speaks are device checks.
 - [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
   the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
-  offline line and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch
+  "Not loaded yet" mark and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch
   with the list.
 - [Workspace logos](workspace-logos.test.tsx): a logo in the bar and in its picker row in place of the initial, the
   initial until it is drawn and after each failed load, a restart offline, a changed logo, what its requests carry, a

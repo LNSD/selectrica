@@ -133,7 +133,8 @@ describe('the agents of the chosen workspace', () => {
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
     await repeatsPass();
     expect(date()).toBeOnTheScreen();
-    expect(controls()).toHaveLength(0);
+    // The connection bar's, the only one.
+    expect(controls()).toHaveLength(1);
   });
 
   test('are replaced on the next start', async () => {
@@ -169,14 +170,14 @@ describe('without a copy', () => {
     expect(await screen.findByText('Loading agents…')).toBeOnTheScreen();
   });
 
-  test('signed out before any load, the list says none has loaded yet', async () => {
+  test('signed out before any load, the list says nothing is saved', async () => {
     stub.agents = () => json(401, {});
     await start();
     // The sign-in prompt opens over the screen, which hides what the screen says from a query by role.
-    await screen.findAllByText('You are signed out.', { includeHiddenElements: true });
+    await screen.findAllByText('Signed out', { includeHiddenElements: true });
 
     await restart();
-    expect(await screen.findByText(/^Agents have not been loaded yet/)).toBeOnTheScreen();
+    expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
     expect(screen.queryByText('Loading agents…')).not.toBeOnTheScreen();
   });
 
@@ -187,12 +188,12 @@ describe('without a copy', () => {
     expect(screen.queryByText(/ agents? · |^0 agents/)).not.toBeOnTheScreen();
   });
 
-  test('a failed load tells the failure, never that there are no agents', async () => {
+  test('a failed load says nothing is saved, never that there are no agents', async () => {
     agents(agent('Builder'));
     stub.agents = (request) => transportFailure(request);
     await start();
     await repeatsPass();
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
     expect(screen.queryByText('No agents in this workspace')).not.toBeOnTheScreen();
 
     agents(agent('Builder'));
@@ -357,7 +358,8 @@ describe('a failed reload', () => {
     await repeatsPass();
     expect(date()).toBeOnTheScreen();
     expect(screen.queryByText(/The server cannot be reached\./)).not.toBeOnTheScreen();
-    expect(controls()).toHaveLength(0);
+    // The connection bar's, the only one.
+    expect(controls()).toHaveLength(1);
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
 
     agents(agent('Builder', { status: 'working' }));
@@ -375,6 +377,7 @@ describe('a failed reload', () => {
     await event('agent:status');
     await pass(parameters.waitLimit);
     expect(date()).toBeOnTheScreen();
+    expect(controls()).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
   });

@@ -1,8 +1,9 @@
 /** @module-tag integration */
 import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
+import { useState } from 'react';
 import { AppState, DeviceEventEmitter, StyleSheet } from 'react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { type ToastOptions, useToast } from '../../src/design/toast';
+import { ToastHost, type ToastOptions, useToast } from '../../src/design/toast';
 import { navigation, renderApp } from './render-app';
 
 // The toast of adr-016 decision 19: when it leaves, what replaces it, what lifts it and what cannot be written. Where
@@ -13,6 +14,19 @@ let raise: ReturnType<typeof useToast>;
 const Raiser = () => {
   raise = useToast();
   return null;
+};
+
+let tellProblem: () => void;
+
+/** A host of its own, over an edge that a problem can take. */
+const HostWithProblem = () => {
+  const [told, setTold] = useState(false);
+  tellProblem = () => setTold(true);
+  return (
+    <ToastHost topEdge={0} bottomEdge={0} outranked={told}>
+      <Raiser />
+    </ToastHost>
+  );
 };
 
 const renderRaiser = () =>
@@ -229,6 +243,23 @@ describe('a toast', () => {
     //* Then
     expect(screen.queryByText('Signed in')).toBeNull();
     expect(screen.getByText("Couldn't copy")).toBeOnTheScreen();
+  });
+
+  test('gives way to a problem told at the bottom edge when it is timed, not when it stays', async () => {
+    //* Given
+    await renderApp({
+      initialUrl: '/fixtures/toast',
+      routes: { 'fixtures/toast': HostWithProblem },
+    });
+    await show('Signed in');
+    await show('Not saved', { kind: 'error', stays: 'until-closed', closeMark: true });
+
+    //* When
+    await act(() => tellProblem());
+
+    //* Then
+    expect(screen.queryByText('Signed in')).toBeNull();
+    expect(screen.queryByText('Not saved')).not.toBeNull();
   });
 });
 

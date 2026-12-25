@@ -1,5 +1,4 @@
 import { useAtomSet } from '@effect/atom-react';
-import { useIsFocused } from '@react-navigation/native';
 import { Option } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, RefreshControl, ScrollView, StyleSheet } from 'react-native';
@@ -23,7 +22,7 @@ import {
   signInKindText,
 } from './messages';
 import { cardOf, lastFailureOf, ranAt, securityOf, stepsOf, versionOf } from './shown';
-import { checkNow, toldConnected, useConnectionStatus } from './view';
+import { checkNow, useConnectionStatus } from './view';
 
 /**
  * The connection to the server: whether it works, why not and what to do next, then what a check found, who is signed
@@ -59,17 +58,10 @@ const Details = ({
 }: SignedInShown & {
   readonly status: Status;
 }) => {
-  const inFront = useIsFocused();
   const { bottom, left, right } = useSafeAreaInsets();
   const check = useAtomSet(checkNow);
-  const told = useAtomSet(toldConnected);
   const signInAgain = useAtomSet(openPrompt);
   const { verdict, retrying } = status;
-
-  // The card says "Connected" itself, so nothing has to tell it on the screen the person goes back to.
-  useEffect(() => {
-    if (inFront && verdict === 'connected') told();
-  }, [inFront, verdict, told]);
 
   const [pulled, setPulled] = useState(false);
   useEffect(() => {

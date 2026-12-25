@@ -1,9 +1,9 @@
 /** @module-tag integration */
-import { screen, userEvent } from '@testing-library/react-native';
+import { screen, userEvent, within } from '@testing-library/react-native';
 import { DateTime } from 'effect';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { notSentYet } from '../../src/app/request-state/messages';
-import { json } from '../../src/client/test-transport';
+import { json, transportFailure } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
 import { press } from './helpers';
 import { signedIn } from './signed-in';
@@ -23,7 +23,11 @@ const now = new Date(2026, 11, 21, 9, 0);
 const phone = controlledPhone(now);
 afterEach(() => phone.reset());
 
-const refusal = () => json(429, {}, { 'retry-after': '900' });
+let refusedAt = now.getTime();
+const refusal = () => {
+  refusedAt = Date.now();
+  return json(429, {}, { 'retry-after': '900' });
+};
 const statedTime = DateTime.makeUnsafe(now.getTime() + 900_000);
 const notSent = () => screen.queryByText(notSentYet(statedTime));
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
@@ -195,3 +199,92 @@ test('what an early try again said in the picker is gone once it opens after the
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
   expect(notSent()).not.toBeOnTheScreen();
 });
+
+/** The server away, seen by a load of the agents while a refusal holds the workspace list. */
+const barOverHeldWorkspaces = async () => {
+  await refusedPicker();
+  await press('Close');
+  phone.answer(agents, transportFailure);
+  await phone.event('agent:status');
+  await phone.pass('5 seconds');
+};
+
+/** The server away, seen by the picker's load of the workspaces while a refusal holds the agents. */
+const barOverHeldAgents = async () => {
+  await refusedAgents();
+  phone.answer(workspaces, transportFailure);
+  await press('Workspace: Acme. Switch workspace');
+  await phone.pass('5 seconds');
+  await press('Close');
+};
+
+/** The bar's own try again: the refusal under it keeps one too. */
+const pressBar = () =>
+  userEvent.press(
+    within(screen.getByTestId('connection-bar')).getByRole('button', { name: 'Try again' }),
+  );
+
+test('a refusal keeps its message and its own try again while the connection bar tells a problem', async () => {
+  //* Given
+  await barOverHeldAgents();
+  const before = sentTo(agents);
+  expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+  expect(screen.getByText('The server refused: too many requests.')).toBeOnTheScreen();
+  const [own, bar] = screen.getAllByRole('button', { name: 'Try again' });
+
+  //* When
+  await userEvent.press(own);
+
+  //* Then
+  expect(bar).toBeOnTheScreen();
+  expect(await screen.findByText(notSentYet(statedTime))).toBeOnTheScreen();
+  expect(sentTo(agents)).toBe(before);
+});
+
+test.each([
+  ['the workspace list', workspaces, agents, barOverHeldWorkspaces],
+  ['the agents', agents, workspaces, barOverHeldAgents],
+])(
+  "the connection bar's try again leaves %s out until the stated time",
+  async (_, held, other, showBar) => {
+    //* Given
+    await showBar();
+    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    const before = { held: sentTo(held), other: sentTo(other) };
+
+    //* When
+    await pressBar();
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(sentTo(held)).toBe(before.held);
+    expect(sentTo(other)).toBeGreaterThan(before.other);
+    // The refusal's own notice names the time, so the bar adds no word of the list it left out.
+    expect(notSent()).not.toBeOnTheScreen();
+  },
+);
+
+test.each([
+  ['the workspace list', 'at', workspaces, barOverHeldWorkspaces, 0],
+  ['the workspace list', 'a minute after', workspaces, barOverHeldWorkspaces, 60_000],
+  ['the agents', 'at', agents, barOverHeldAgents, 0],
+  ['the agents', 'a minute after', agents, barOverHeldAgents, 60_000],
+])(
+  "the connection bar's try again loads %s once %s the stated time",
+  async (_, _when, held, showBar, late) => {
+    //* Given
+    await showBar();
+    const before = sentTo(held);
+    phone.answer(workspaces, () => json(200, [acme]));
+    phone.answer(agents, () => json(200, [builder]));
+    // Only the clock moves: over these minutes the app would try the failed lists again by itself.
+    vi.setSystemTime(refusedAt + 900_000 + late);
+
+    //* When
+    await pressBar();
+
+    //* Then
+    expect(await screen.findByText('Connected')).toBeOnTheScreen();
+    expect(sentTo(held)).toBe(before + 1);
+  },
+);

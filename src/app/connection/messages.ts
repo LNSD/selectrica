@@ -2,12 +2,21 @@ import { Option } from 'effect';
 import type { Failure } from '../../client/failure';
 import { cloudUrl } from '../../client/server';
 import type { Problem as CheckProblem } from '../../client/server-check';
+import type { Problem } from '../../services/connection-status';
 import type { SignInKind } from '../../services/environment/environments';
 import { type FailureMessage, failureMessage } from '../request-state/messages';
 import { problemText } from '../setup/messages';
 
-// The words of the Connection screen beside its card's titles, which the design system holds, and of a screen with nothing
-// saved, in one place so a later change can revise them at once.
+// The words of the connection bar and the Connection screen beside their titles, which the design system holds, and of a
+// screen with nothing saved, in one place so a later change can revise them at once.
+
+const savedCopiesOnly = 'Saved copies only';
+
+/** The bar's line of detail. Only a self-hosted server can need a VPN. */
+export const problemDetail = (problem: Problem, url: string) =>
+  problem === 'server-unreachable' && url !== cloudUrl ? 'Check VPN or server.' : savedCopiesOnly;
+
+export const tryingText = 'Trying…';
 
 /** A screen that never loaded, while the reason is told over it. */
 export const nothingSaved = {

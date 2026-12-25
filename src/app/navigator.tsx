@@ -29,6 +29,7 @@ import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
+import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
 import Home, { homeTitle } from './index';
@@ -152,7 +153,10 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
     screenOptions,
     screenLayout: ({ children, route }) => (
       <ScreenEdgesReport>
-        <ScreenBoundary screen={route.name}>{children}</ScreenBoundary>
+        {/* Outside the boundary, so the bar stays when the screen fails. */}
+        <ConnectionLayout screen={route.name}>
+          <ScreenBoundary screen={route.name}>{children}</ScreenBoundary>
+        </ConnectionLayout>
       </ScreenEdgesReport>
     ),
     screens: { ...screens, ...extra },

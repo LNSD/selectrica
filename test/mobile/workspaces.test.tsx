@@ -156,14 +156,15 @@ describe('a start, signed in', () => {
     expect(await bar('Gamma')).toBeOnTheScreen();
   });
 
-  test('refused before any list loaded says, on the next start, that none has loaded yet', async () => {
+  test('refused before any list loaded says, on the next start, that nothing is saved', async () => {
     stub.answer = () => json(401, {});
     await start();
     // The sign-in prompt opens over the screen, which hides what the screen says from a query by role.
-    await screen.findAllByText('You are signed out.', { includeHiddenElements: true });
+    await screen.findAllByText('Signed out', { includeHiddenElements: true });
 
     await restart();
-    expect(await screen.findByText(/^Your workspaces have not been loaded yet/)).toBeOnTheScreen();
+    expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
     expect(screen.queryByText('Loading your workspaces…')).not.toBeOnTheScreen();
   });
 
@@ -180,11 +181,12 @@ describe('a start, signed in', () => {
     expect(await bar('Acme')).toBeOnTheScreen();
   });
 
-  test('whose first load fails tells the failure, never that there is no workspace', async () => {
+  test('whose first load fails says that nothing is saved, never that there is no workspace', async () => {
     offline();
     await start();
     await repeatsPass();
-    expect(await screen.findByText('The server cannot be reached.')).toBeOnTheScreen();
+    expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
+    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
     expect(screen.queryByText('No workspace on this server')).not.toBeOnTheScreen();
 
     listing(acme);
@@ -329,23 +331,23 @@ describe('a switch', () => {
 });
 
 describe('signed out, with a saved list', () => {
-  test('the picker shows its date and sends nothing, and the screen under it offers to sign in again', async () => {
+  test('the picker shows its date, sends nothing and offers to sign in again in one place, which opens the prompt', async () => {
     listing(acme, beta);
     await start();
     await bar('Acme');
     stub.answer = () => json(401, {});
     await restart();
-    await screen.findAllByText('You are signed out.', { includeHiddenElements: true });
+    await screen.findAllByText('Signed out', { includeHiddenElements: true });
     await restart();
     await press('Workspace: Acme. Switch workspace');
-    await screen.findByRole('radio', { name: 'Beta' });
-    expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();
+    await screen.findByRole('radio', { name: 'Beta, Not loaded yet' });
+    expect(screen.getByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
     expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
     const before = stub.asked;
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(stub.asked).toBe(before);
 
-    await press('Close');
     await press('Sign in again');
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
   });
@@ -469,9 +471,8 @@ describe('a lost workspace', () => {
     await restart();
     await repeatsPass();
     expect(await bar('Beta')).toBeOnTheScreen();
-    // The list's failure is told on the switcher, beside the list it concerns.
     await press('Workspace: Beta. Switch workspace');
-    expect(await screen.findByText(/^You’re offline/)).toBeOnTheScreen();
+    expect(await screen.findByText('Server unreachable')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
   });
 });
