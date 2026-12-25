@@ -4,7 +4,7 @@ import { Platform, StyleSheet, TextInput, View } from 'react-native';
 import { enter } from './code-entry';
 import { Icon } from './icon';
 import { OctagonX } from './icons';
-import { KeepInViewContext } from './keep-in-view';
+import { KeepInViewContext, KeepWholeContext } from './keep-in-view';
 import { radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -78,6 +78,14 @@ export const CodeField = ({
     return () => keepInView(null);
   }, [message, keepInView]);
 
+  const boxes = useRef<ComponentRef<typeof View>>(null);
+  const keepWhole = useContext(KeepWholeContext);
+  useEffect(() => {
+    if (!editing || boxes.current === null) return;
+    keepWhole({ view: boxes.current, height: boxHeight });
+    return () => keepWhole(null);
+  }, [editing, keepWhole]);
+
   const change = (text: string) => {
     const entry = enter({
       code: code.current,
@@ -113,7 +121,7 @@ export const CodeField = ({
         {label}
       </Text>
       <View ref={boxesAndProblem} style={styles.boxesAndProblem}>
-        <View style={styles.row}>
+        <View ref={boxes} style={styles.row}>
           <TextInput
             ref={input}
             accessibilityLabel={label}
@@ -242,6 +250,8 @@ const Box = ({
 /** Between the two groups of three, wider than the step between boxes so the number reads as two halves. */
 const betweenGroups = 18;
 
+const boxHeight = 56;
+
 const styles = StyleSheet.create({
   field: { gap: space[1] },
   // The line about a problem is under the boxes, or beside them where there is room, as in landscape, where the keyboard
@@ -273,7 +283,7 @@ const styles = StyleSheet.create({
   // On a phone too narrow for the full row the boxes narrow together, and never wrap.
   box: {
     width: 50,
-    height: 56,
+    height: boxHeight,
     flexShrink: 1,
     borderRadius: radius.control,
     alignItems: 'center',

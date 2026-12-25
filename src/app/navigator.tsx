@@ -20,6 +20,7 @@ import {
 import { AsyncResult } from 'effect/reactivity';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, type ComponentType, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
@@ -178,6 +179,18 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
   createNativeStackNavigator({
     initialRouteName: 'Home',
     screenOptions,
+    // The stack is one pixel taller, past the top of the screen, while a screen's title bar is away. When the phone changes
+    // between light and dark meanwhile, Android leaves every view of the stack waiting for a layout, and a bar put back
+    // then stays without a height until the stack's own size changes.
+    layout: ({ children, state, descriptors }) => {
+      const shown = state.routes[state.index]?.key ?? '';
+      const titleBarAway = descriptors[shown]?.options.headerShown === false;
+      return (
+        <View style={{ flex: 1, marginTop: titleBarAway ? -StyleSheet.hairlineWidth : 0 }}>
+          {children}
+        </View>
+      );
+    },
     screenLayout: ({ children, route }) => (
       <ScreenEdgesReport>
         {/* Outside the boundary, so the bar stays when the screen fails. */}
