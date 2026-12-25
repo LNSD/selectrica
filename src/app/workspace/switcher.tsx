@@ -1,5 +1,4 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
-import { StackActions, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useRef, useState } from 'react';
@@ -13,6 +12,7 @@ import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import { sharedNames } from '../../services/workspace';
+import { useClose } from '../close';
 import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 import { FailureNotice, HeldNotice, heldTap } from '../request-state/request-view';
@@ -37,15 +37,6 @@ import {
   useSavedList,
   workspaceView,
 } from './view';
-
-/** Closes the switcher onto the screen under it, or onto Home when a cold link opened it over nothing. */
-const useClose = () => {
-  const navigation = useNavigation();
-  return () => {
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.dispatch(StackActions.replace('Home'));
-  };
-};
 
 /** "Close" in the app bar, in words, so leaving the list never depends on Back or a swipe. */
 export const CloseButton = () => {
