@@ -15,19 +15,29 @@ import { isSwipe, neighbour, type Step, stepOnRelease, stepUnder } from './swipe
 /** How long the name takes to settle once the finger lifts, in milliseconds. */
 const settleDuration = 200;
 
-/** A workspace as the bar shows it: its avatar and its name in full, with the slug when its name is shared. */
+/** A line with nothing to see, as tall as any other. */
+const blank = '\u00a0';
+
+/** A name, with the slug below it when there is one, each cut short to one line. */
+const Lines = ({ name, slug }: { readonly name: string; readonly slug?: string | undefined }) => (
+  <>
+    <Text variant="heading" role="none" numberOfLines={1}>
+      {name}
+    </Text>
+    {slug === undefined ? null : (
+      <Text variant="subhead" color="textSecondary" numberOfLines={1}>
+        {slug}
+      </Text>
+    )}
+  </>
+);
+
+/** A workspace as the bar shows it: its avatar and its name, with the slug when its name is shared. */
 const Label = ({ workspace, shared }: { readonly workspace: Listed; readonly shared: boolean }) => (
   <View style={styles.label}>
     <WorkspaceAvatar workspace={workspace} />
     <View style={styles.name}>
-      <Text variant="heading" role="none">
-        {workspace.name}
-      </Text>
-      {shared ? (
-        <Text variant="subhead" color="textSecondary">
-          {workspace.slug}
-        </Text>
-      ) : null}
+      <Lines name={workspace.name} slug={shared ? workspace.slug : undefined} />
     </View>
   </View>
 );
@@ -122,7 +132,7 @@ const useSwipe = (
 };
 
 /**
- * The chosen workspace, named in full above its agents, and the two ways to another (prd-007): a tap opens the
+ * The chosen workspace, named above its agents, and the two ways to another (prd-007): a tap opens the
  * picker, and a swipe left or right shows the next or the previous one in the picker's order. The name follows the
  * finger and settles.
  */
@@ -160,6 +170,12 @@ export const WorkspaceBar = ({
         style={[styles.bar, { borderBottomColor: colors.separator }]}
       >
         <View style={styles.line}>
+          {shared.size > 0 ? (
+            // Holds the height of a name with its slug, so the bar is as tall for the workspaces that show none.
+            <View testID="workspace-bar-height" style={styles.height}>
+              <Lines name={blank} slug={blank} />
+            </View>
+          ) : null}
           <View
             testID="workspace-names"
             style={styles.names}
@@ -200,7 +216,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center' },
   // Clipped, so a name slides out at the screen's edge and in from beside "Switch".
   // Each name moves by itself: Android counts a name as hidden when the view that holds it has moved out of the clip.
-  names: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
+  names: { flex: 1, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
+  height: { width: 0 },
   unmeasured: { flex: 1 },
   label: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingHorizontal: space[4] },
   name: { flex: 1 },

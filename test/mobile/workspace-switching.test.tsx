@@ -203,6 +203,34 @@ describe('the workspace bar', () => {
   });
 });
 
+describe('the workspace bar’s height', () => {
+  const longName = 'a-workspace-name-too-long-for-the-line-it-has-beside-switch';
+  const names = () => within(screen.getByTestId('workspace-names'));
+
+  test('is one line of name for every workspace, also in the middle of a swipe', async () => {
+    stub.list = [acme, named('long', longName), gamma];
+    await onAcme();
+    await drag(-60, 4, 'held');
+    for (const name of ['Acme', longName, 'Gamma'])
+      expect(names().getByText(name).props.numberOfLines).toBe(1);
+    expect(screen.queryByTestId('workspace-bar-height')).not.toBeOnTheScreen();
+  });
+
+  test('has room for a slug on every workspace of a list that shows one', async () => {
+    stub.list = [acme, named('beta', 'Twin'), named('gamma', 'Twin')];
+    await onAcme();
+    expect(names().queryByText('acme')).not.toBeOnTheScreen();
+    // A blank name and a blank slug. The query trims text unless told not to.
+    const height = within(screen.getByTestId('workspace-bar-height'));
+    expect(height.getAllByText(/^\s$/, { normalizer: (text) => text })).toHaveLength(2);
+    expect(screen.getByTestId('workspace-names')).toHaveStyle({ alignItems: 'center' });
+    await swipeLeft();
+    await settle();
+    expect(names().getByText('beta').props.numberOfLines).toBe(1);
+    expect(screen.getByTestId('workspace-bar-height')).toBeOnTheScreen();
+  });
+});
+
 describe('a swipe on the workspace bar', () => {
   test('shows the next or the previous workspace and wraps at the ends', async () => {
     await onAcme();
