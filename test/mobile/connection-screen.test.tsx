@@ -176,15 +176,13 @@ describe('a check that runs', () => {
     await press('Check connection');
     await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
     await phone.pass('1 second');
-    // The lists the check brought up to date are saved before it ends.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Check connection' })).not.toBeBusy(),
-    );
+    phone.hold(config);
+    // A press is ignored until the lists the first check brought up to date are saved, which takes real time.
+    await waitFor(async () => {
+      await press('Check connection');
+      expect(phone.waiting()).toBe(1);
+    });
     const loads = [sentTo(workspaces), sentTo(agents)];
-    const asked = phone.hold(config);
-    await press('Check connection');
-    await asked.asked;
-    expect(phone.waiting()).toBe(1);
 
     //* When
     await back();

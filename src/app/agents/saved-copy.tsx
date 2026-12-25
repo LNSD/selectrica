@@ -1,21 +1,32 @@
-import type { AgentsView, Copy } from '../../services/agents';
-import { SavedDate } from '../request-state/saved-data';
+import type { ReadyList } from '../../services/workspace-list';
+import { SavedDate, useMayBeStale } from '../request-state/saved-data';
 import { loadedText } from '../workspace/messages';
-import { useAgentsOf } from './view';
 
-/** When the shown agents were loaded, only while they are a saved copy rather than the current list. */
+/** A list a screen shows, as its hook reads it, and when what is shown of it was loaded. */
+export interface ShownList {
+  readonly ready: ReadyList<unknown>;
+  readonly savedCopy: boolean;
+  readonly loadedAt: number;
+}
+
+/**
+ * When the shown lists were loaded, only while one of them is a saved copy rather than the current list: the oldest of
+ * those, so the date holds for all that is shown.
+ */
 export const SavedCopyLine = ({
-  ready,
-  copy,
+  lists,
   now,
 }: {
-  readonly ready: Extract<AgentsView, { status: 'ready' }>;
-  readonly copy: Copy;
+  readonly lists: ReadonlyArray<ShownList>;
   readonly now: number;
-}) => (
-  <SavedDate
-    stale={useAgentsOf(ready.workspace).savedCopy}
-    loadTime={loadedText(copy.loadedAt, now)}
-    refreshing={ready.refreshing}
-  />
-);
+}) => {
+  const allStale = useMayBeStale(false);
+  const stale = lists.filter(({ savedCopy }) => allStale || savedCopy);
+  return (
+    <SavedDate
+      stale={stale.length > 0}
+      loadTime={loadedText(Math.min(...stale.map(({ loadedAt }) => loadedAt)), now)}
+      refreshing={stale.some(({ ready }) => ready.refreshing)}
+    />
+  );
+};

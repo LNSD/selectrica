@@ -12,7 +12,7 @@ status: "proposed"
 [prd-007](prd-007-first-release-agents.md) needs the same reliable behaviour on Cloud and self-hosted
 servers. Use one Effect client with hand-written schemas, a bounded wait, safe retries and one failure
 mapping. Screens show progress, preserve data and input on failure, and offer a useful next step.
-In the first release the agents and the runtimes use the live connection below, to know when to reload their lists.
+In the first release the agents, their tasks and the runtimes use the live connection below, to know when to reload their lists.
 The workspace list reloads when that connection returns after a gap. Every other screen uses refresh.
 
 For ordinary changes start at [Transport](#transport-and-server-address), [Failures](#failures-in-the-users-terms)
@@ -748,7 +748,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
     bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28), `GET /readyz` (decision 1) and
-    `GET /api/agents` (decision 31), for `GET /api/runtimes`, whose rows are in decision 32, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
+    `GET /api/agents` (decision 31), for `GET /api/runtimes` and `GET /api/agent-task-snapshot`, whose rows are in decisions 32 and 33, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
     (decision 11), that document is this record, and the list is this decision.
     Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
     it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
@@ -964,7 +964,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | HDR-001 | `X-Client-Platform` | Yes | `mobile` | Decision 3 |
     | HDR-002 | `X-Client-OS` | Yes | The value stored with the exchange, `ios` or `android` | Decision 3 |
     | HDR-003 | `X-Client-Capabilities` | Yes | Absent while the list is empty, which it is today. Once a feature adds a token, the value the client builds from its list, matched in full | Decision 4 |
-    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents` and `GET /api/runtimes`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5, 31 and 32, and the rule below |
+    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, `GET /api/runtimes` and `GET /api/agent-task-snapshot`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5, 31, 32 and 33, and the rule below |
     | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
     | HDR-006 | `Idempotency-Key` | Yes | Absent: every route of this list only reads | Decisions 8 and 9 |
     | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
@@ -1204,6 +1204,60 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       | OUT-046 | `200` to a plain member | The member of OUT-038, after OUT-045 | The shared tool and no other entry |
       | OUT-047 | `200` with an empty array to a guest | The guest of OUT-004, after OUT-045 | An empty array |
 
+### The task snapshot
+
+33. **What each agent is working on is one read of `GET /api/agent-task-snapshot`, whole, for the workspace named by
+    `X-Workspace-ID`.** The grades are those of decision 32: **Reported**, read in `multica-ai/multica` under `server/` at
+    `2e230d5` (v0.15.0) and `1d0a818` (v0.17.0), in `cmd/server/router.go`, `internal/handler/agent.go`,
+    `internal/middleware/guest.go` and `pkg/db/queries/agent.sql`; and **Observed**, seen on 2026-12-25 on the disposable
+    server of adr-006 decision 22 at both bounds.
+    - **The request.** `GET /api/agent-task-snapshot` with the headers of decisions 3 to 5, no query and no body. The reply
+      is a bare JSON array with no paging. The app asks the platform to keep no copy of it, as for the agent list.
+    - **What it holds.** Every task of the workspace that waits or runs, and each agent's latest finished one (Observed). The
+      app drops a finished task: no screen shows it yet.
+    - **Who sees which entries.** Only tasks of agents the reader may see (Reported). A plain member gets the same shape as
+      an owner (Observed). A guest always gets `200` with `[]` (Observed), never a refusal, so an empty reply tells a guest nothing: the app
+      never says of a guest's reduced entry that nothing is running. An account that is not a member gets the `404` of
+      OUT-039 (Reported).
+    - **The entry the app reads.** Every other property is dropped when the reply is decoded: results, errors, comment
+      text, trigger text, chat content and working directories among them.
+
+      | Field | Type | Present by, unconfirmed (decision 29) |
+      |---|---|---|
+      | `id`, `agent_id` | string | Multica v0.1.8 |
+      | `status` | string, open: `queued`, `dispatched`, `running`, `waiting_local_directory`, `deferred`, `completed`, `failed`, `cancelled` | Multica v0.1.8 |
+      | `created_at` | string | Multica v0.1.8 |
+      | `started_at` | string or null | Multica v0.1.8 |
+      | `issue_id` | string, empty without an issue | Multica v0.1.8 |
+      | `issue_identifier`, `issue_title` | string, may be absent | Multica v0.15.0 in this reply |
+      | `kind` | string, open: `comment`, `direct`, `chat`, `autopilot`, `doc_comment`, `quick_create` | Multica v0.2.20 |
+      | `restricted` | boolean, absent when false | Multica v0.8.2 |
+
+      The route is present by Multica v0.2.20, and the guest's empty reply by v0.12.0. Only the first three fields are
+      needed: without any other, the entry is still read. An unknown `status` is kept as unknown, and an unreadable entry
+      never hides the others (decision 16).
+    - **A task the reader may not see into** comes `restricted`, with its state, times and kind, and no issue (Observed).
+      The app names it by its kind, in its own words, and never by an ID.
+    - **Waiting and running.** `queued`, `deferred` and `waiting_local_directory` wait. `running` runs, and so does
+      `dispatched`, a task its computer has taken and is preparing: the server calls the agent `working` for these two
+      states and no other (Observed), so the agent's word and its tasks agree.
+    - **The live messages.** A message of kind `task` says that a task was queued, taken, started or ended, and one of kind
+      `agent` that who sees an agent may have changed. Either asks for the list again, and none ever edits it.
+      `task:message`, `task:progress` and `task:usage` tell what a running task says or costs. They change no state and
+      come many times a minute, so they ask for nothing. An owner and a plain member both receive `task:queued`, then
+      `task:dispatch` with an `agent:status`, then `task:running`, then `task:completed` or `task:failed` with another
+      `agent:status` (Observed). A guest's connection is refused (decision 31), so its screens do not depend on them.
+    - **A failed task does not make its agent failed.** The agent is `idle` again as soon as the task ends (Observed), so
+      the words Failed and Blocked come from the agent's own state alone.
+    - **Feature-off replies and capability tokens.** None was found for this route (Reported).
+    - **Its outcomes**, which join the list of decision 30, each owed at both bounds:
+
+      | ID | Outcome | How it is produced | Criterion before storing |
+      |---|---|---|---|
+      | OUT-048 | `200` to an owner, a running and a waiting task | After OUT-047, the owner assigns the agent of OUT-035 an issue of a private project, and the agent's runtime takes and starts the task of OUT-037's issue | One `running` task with a `started_at` and one `queued`, each with its issue's identifier and title |
+      | OUT-049 | `200` to a plain member | The member of OUT-038, who is not in that private project, after OUT-048 | The same tasks, the one of the private project `restricted` and with no issue |
+      | OUT-050 | `200` with an empty array to a guest | The guest of OUT-004, after OUT-048 | An empty array |
+
 ### Parameters
 
 Every number of this design is a named parameter, set in one place. None has a source beyond its rationale; each
@@ -1327,6 +1381,8 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
   of decision 31's table stays open for them. On Cloud the person is usually the owner, so this is the common case. A
   plain member gets the signal inline on agents whose runtime is private to someone else. Decision 32 now gives the
   runtime route and the join that showing offline to an owner or admin needs; LNSD schedules that change.
+- **The task snapshot is one more read on every start and switch, and on each `task` or `agent` event that can change it**
+  (decision 33). Its size grows with the tasks that wait, not with the workspace's history.
 - **The runtime list is one more read on every start, switch and `daemon` event** (decision 32), beside the agent list.
   An event of that kind asks for both. The replies are small, with no instructions in them.
 - **prd-007's blocked and failed have no server basis** (decision 31). The agent list cannot tell either state from
@@ -1537,6 +1593,13 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
 - **A runtime shared with a named member** (`shared_with`) is Reported, not observed.
 - **First releases.** Each entry is "present by" until the release before it is run.
 
+## Open Points of Decision 33
+
+- **A real computer at work.** The tasks observed were taken and started by request, not by a running daemon, and Multica
+  Cloud was not seen.
+- **States not seen.** `waiting_local_directory` and `deferred` are Reported only.
+- **First releases.** Each entry is "present by" until the release before it is run.
+
 ## Hypotheses to Confirm
 
 Each is a design point that rests on an inference. A review may challenge any of them; each names what settles it.
@@ -1613,6 +1676,8 @@ Each is a design point that rests on an inference. A review may challenge any of
 - [ ] The runtime list sends `GET /api/runtimes` with `X-Workspace-ID` only and no query, and a missing or oddly shaped
   `metadata` leaves out only the versions
 - [ ] Runtimes are grouped by `runtime_mode` and `daemon_id`, never by name
+- [ ] The task snapshot sends `GET /api/agent-task-snapshot` with `X-Workspace-ID` only and no query, and nothing of a task
+  beyond the table of decision 33 is decoded
 
 ## References
 

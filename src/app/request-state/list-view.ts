@@ -24,8 +24,8 @@ const isWaiting = (ready: ReadyList<unknown>, live: Live) =>
   ready.behind || !Option.exists(live, ({ state }) => state === 'running');
 
 /**
- * Makes the hook that reads one list of a workspace: that of the workspace a screen names, none while a switch to it
- * lands, so another's never shows under its name. `savedCopy` is whether it is a saved copy rather than the current
+ * Makes the hook that reads one list of a workspace: that of the workspace a screen names, none while it names none or a
+ * switch to it lands, so another's never shows under its name. `savedCopy` is whether it is a saved copy rather than the current
  * list, which its date then says. A failed load, or live updates that will not come back by themselves, say so at once;
  * a drop or a reload still running only once it has lasted `dateDelay`.
  */
@@ -51,7 +51,7 @@ export const makeListHook = <C, E>(
     return undefined;
   });
 
-  return (workspace: WorkspaceId) => {
+  return (workspace: WorkspaceId | undefined) => {
     const result = useAtomValue(listView);
     const liveResult = useAtomValue(liveState);
     const late = useAtomValue(lateWorkspace);

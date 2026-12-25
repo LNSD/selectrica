@@ -11,6 +11,7 @@ import { layer as statusLayer } from './connection-status';
 import type { EnvironmentKey } from './environment/record';
 import { layer, Recovery } from './recovery';
 import { Session, type SessionView } from './session';
+import { TaskList } from './tasks';
 import { WorkspaceChoice } from './workspace';
 
 const signedIn: Extract<SessionView, { status: 'signed-in' }> = {
@@ -59,6 +60,10 @@ const start = Effect.gen(function* () {
             view: Stream.never,
             refresh: Effect.as(note('computers'), Option.none()),
           }),
+          Layer.succeed(TaskList, {
+            view: Stream.never,
+            refresh: Effect.as(note('tasks'), Option.none()),
+          }),
         ),
       ),
     ),
@@ -66,7 +71,7 @@ const start = Effect.gen(function* () {
   return { recover: Context.get(services, Recovery).recover, loaded, asked };
 });
 
-const everything = ['agents', 'computers', 'live updates', 'workspaces'];
+const everything = ['agents', 'computers', 'live updates', 'tasks', 'workspaces'];
 
 describe('a recovery', () => {
   it.effect('reconnects and loads every list once, however often it is asked while it runs', () =>

@@ -30,7 +30,8 @@ export type RequestName =
   | 'withdraw access token'
   | 'load workspaces'
   | 'load agents'
-  | 'load runtimes';
+  | 'load runtimes'
+  | 'load tasks';
 
 // Sent to an address the person is trying, so an answer says nothing about the current server.
 const setupRequests: ReadonlySet<RequestName> = new Set([

@@ -8,14 +8,18 @@ import type { AgentId } from '../../client/agents';
 import type { WorkspaceId } from '../../client/workspaces';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import type { Kept } from '../../services/agents';
+import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { wordCounts } from './counts';
-import { loadingAgentsText, noAgents, notLoadedText, summaryText } from './messages';
+import { loadingAgentsText, noAgents, notLoadedText } from './messages';
 import { AgentRow } from './row';
 import { SavedCopyLine } from './saved-copy';
+import { inGroups } from './standing';
 import { refreshAgents, useAgentsOf } from './view';
+import { groupTitle } from './work-messages';
+import { useWork, type WorkView } from './work-view';
 
 /** The stack this section's screen is in: only a native stack says when its transition has ended. */
 type Navigation = NativeStackNavigationProp<Pick<ReactNavigation.RootParamList, 'Agent'>>;
@@ -53,7 +57,7 @@ const useOpenAgent = () => {
 
 /**
  * The chosen workspace's agents (prd-007, "Choose a workspace and read its agents" and "Refresh and recover"): the
- * saved copy at once, then the list as live updates keep it, a change arriving in its row with nothing else moving.
+ * saved copy at once, in the groups of `standingOf`, then the list as live updates keep it, a change arriving in its row.
  * The date shows only once the list has stopped being current, with nothing to press: the list catches up by itself.
  * Without a copy, loading, nothing loaded yet, a failed load and an empty list each look different.
  */
@@ -70,10 +74,11 @@ export const AgentsSection = ({
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
 }) => {
-  const { ready } = useAgentsOf(workspace);
+  const { ready, savedCopy } = useAgentsOf(workspace);
+  const view = useWork(workspace);
   const { open, rowRef } = useOpenAgent();
   const lastTry = useAtomValue(refreshAgents);
-  if (ready === undefined) return <NothingYet />;
+  if (ready === undefined || !view.isRead) return <NothingYet />;
 
   const body = Option.match(ready.copy, {
     onNone: () => (
@@ -91,10 +96,10 @@ export const AgentsSection = ({
     ),
     onSome: (copy) => (
       <>
-        {copy.agents.length === 0 ? null : (
-          <Text variant="subhead">{summaryText(copy.agents.length, wordCounts(copy.agents))}</Text>
-        )}
-        <SavedCopyLine ready={ready} copy={copy} now={now} />
+        <SavedCopyLine
+          lists={[{ ready, savedCopy, loadedAt: copy.loadedAt }, ...shownTasks(view.tasks)]}
+          now={now}
+        />
         {copy.agents.length === 0 && copy.unreadable === 0 ? (
           <View style={styles.empty}>
             <Text variant="headline">{noAgents.title}</Text>
@@ -102,14 +107,7 @@ export const AgentsSection = ({
           </View>
         ) : (
           <View testID="agent-rows">
-            {copy.agents.map((agent) => (
-              <AgentRow
-                key={agent.id}
-                ref={rowRef(agent.id)}
-                agent={agent}
-                onPress={() => open(agent.id)}
-              />
-            ))}
+            <Groups agents={copy.agents} view={view} open={open} rowRef={rowRef} />
             {Array.from({ length: copy.unreadable }, (_, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
               <Text key={index} style={styles.unreadable}>
@@ -125,8 +123,54 @@ export const AgentsSection = ({
   return <View style={styles.section}>{body}</View>;
 };
 
+/** The tasks as one more list the date speaks for, while the rows show any of it. */
+const shownTasks = ({ ready, savedCopy, copy }: WorkView['tasks']) =>
+  ready === undefined || copy === undefined ? [] : [{ ready, savedCopy, loadedAt: copy.loadedAt }];
+
+/** The agents under a heading for each group that has any, with how many it has. */
+const Groups = ({
+  agents,
+  view,
+  open,
+  rowRef,
+}: { readonly agents: ReadonlyArray<Kept>; readonly view: WorkView } & ReturnType<
+  typeof useOpenAgent
+>) => {
+  const now = useClock();
+  return inGroups(agents.map(view.of)).map(({ group, items }, place) => (
+    <View key={group} testID={`group ${group}`} style={place === 0 ? undefined : styles.group}>
+      <View
+        accessible
+        role="heading"
+        accessibilityLabel={`${groupTitle[group]}, ${items.length}`}
+        style={styles.heading}
+      >
+        <Text variant="footnoteStrong" color="textSecondary" style={styles.title}>
+          {groupTitle[group]}
+        </Text>
+        <Text variant="footnoteStrong" color="textSecondary">
+          {items.length}
+        </Text>
+      </View>
+      {items.map((shown, index) => (
+        <AgentRow
+          key={shown.agent.id}
+          ref={rowRef(shown.agent.id)}
+          shown={shown}
+          now={now}
+          last={index === items.length - 1}
+          onPress={() => open(shown.agent.id)}
+        />
+      ))}
+    </View>
+  ));
+};
+
 const styles = StyleSheet.create({
   section: { gap: space[3] },
   empty: { gap: space[1] },
+  group: { marginTop: space[4] },
+  heading: { flexDirection: 'row', gap: space[3], paddingVertical: space[2] },
+  title: { flex: 1 },
   unreadable: { paddingVertical: space[3] },
 });

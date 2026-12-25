@@ -115,6 +115,10 @@ interface ListSource<C, L, I> {
   readonly forms?: (copy: C) => readonly [C, ...ReadonlyArray<C>];
   /** The kinds of live event after which the list may differ. */
   readonly reloadKinds: ReadonlyArray<string>;
+  /** The types of those kinds that never change the list. */
+  readonly quietTypes?: ReadonlyArray<string>;
+  /** Whether a first load that failed is tried again too: for a list some screen rests on without telling it is missing. */
+  readonly retriesFirstLoad?: boolean;
   readonly follows?: Follows<C, L>;
 }
 
@@ -134,6 +138,8 @@ export const makeWorkspaceList = <C, L, I>({
   toCopy,
   forms = (copy) => [copy],
   reloadKinds,
+  quietTypes = [],
+  retriesFirstLoad = false,
   follows = nothingFollows,
 }: ListSource<C, L, I>) =>
   Effect.gen(function* () {
@@ -409,7 +415,7 @@ export const makeWorkspaceList = <C, L, I>({
     yield* Effect.forkScoped(
       Stream.runForEach(
         Stream.merge(
-          live.events(...reloadKinds),
+          Stream.filter(live.events(...reloadKinds), ({ type }) => !quietTypes.includes(type)),
           Stream.tap(live.resumed, () => follows.mayWorkAgain),
         ).pipe(
           // Live updates may be stopped, so a network that is back asks too.
@@ -419,7 +425,7 @@ export const makeWorkspaceList = <C, L, I>({
       ),
     );
 
-    // Without live updates a new connection asks. With no copy the screen offers to try again instead.
+    // Without live updates a new connection asks. With no copy the list's own screen offers to try again instead.
     yield* Effect.forkScoped(
       retryWhile(
         Stream.zipLatestWith(
@@ -428,7 +434,7 @@ export const makeWorkspaceList = <C, L, I>({
           (shown, state) =>
             shown.status === 'ready' &&
             shown.owner.signedIn &&
-            Option.isSome(shown.copy) &&
+            (retriesFirstLoad || Option.isSome(shown.copy)) &&
             Option.exists(shown.failure, canTryAgain) &&
             Option.exists(state, ({ state }) => state === 'running'),
         ),
