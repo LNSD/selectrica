@@ -29,6 +29,8 @@ import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
+import { runtimesTitle } from './computers/messages';
+import Runtimes from './computers/screen';
 import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
 import Catalogue, { catalogueIncluded } from './dev/catalogue';
@@ -125,6 +127,7 @@ const screens = {
     options: { title: agentsTitle },
     linking: 'workspace/agent/:agent',
   },
+  Runtimes: { screen: Runtimes, options: { title: runtimesTitle }, linking: 'workspace/runtimes' },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
   // Home in its place.
@@ -187,11 +190,11 @@ export const linking = {
   prefixes: ['selectrica://'],
   getStateFromPath: (path, options) =>
     getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
-  // A link to Home or to Agents while the app is open returns to the one under the current screen rather than adding a
+  // A link to Home or to a view it opens while the app is open returns to the one under the current screen rather than adding a
   // second. With no account, the Home it opens hands over to the screen already open (`Replace`).
   getActionFromState: (state, options) => {
     const name = state.routes.at(-1)?.name;
-    return name === 'Home' || name === 'Agents'
+    return name === 'Home' || name === 'Agents' || name === 'Runtimes'
       ? CommonActions.navigate({ name, pop: true })
       : getActionFromState(state, options);
   },
