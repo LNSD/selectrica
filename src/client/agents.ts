@@ -1,7 +1,8 @@
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { readSignedIn } from './call';
-import { openLiterals, tolerantArray } from './tolerant';
+import { RuntimeId } from './computers';
+import { openLiterals, tolerantArray, tolerantOptional } from './tolerant';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
@@ -29,15 +30,6 @@ export type AgentState = typeof AgentState.Type;
  */
 export const MachineAvailability = openLiterals(['online', 'unstable', 'offline']);
 export type MachineAvailability = typeof MachineAvailability.Type;
-
-/**
- * A detail the list can do without: null when the server gave none or one of another form, so it never costs the agent
- * (adr-018 decision 3).
- */
-const detail = <A, I>(schema: Schema.Codec<A, I>) =>
-  Schema.optionalKey(
-    Schema.NullOr(schema).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
-  );
 
 /** @server since Multica v0.1.8 */
 const Skill = Schema.Struct({
@@ -67,23 +59,25 @@ export const Agent = Schema.Struct({
   runtime_bound: Schema.Boolean,
   /** @server present by Multica v0.4.40, unconfirmed (adr-004 decision 31) */
   runtime_availability: Schema.optionalKey(MachineAvailability),
-  description: detail(Schema.String),
+  /** The runtime it is on, as `GET /api/runtimes` lists it; empty for a guest or with none (adr-004 decision 32). */
+  runtime_id: tolerantOptional(RuntimeId),
+  description: tolerantOptional(Schema.String),
   /** The agent's picture, in any form `emojiOf` or `pictureLoad` tells apart (adr-020 decision 2). */
-  avatar_url: detail(Schema.String),
+  avatar_url: tolerantOptional(Schema.String),
   /** Empty in the reduced entry a guest gets. */
-  created_at: detail(Schema.String),
+  created_at: tolerantOptional(Schema.String),
   /** @server present by Multica v0.2.8, unconfirmed (adr-018 decision 8) */
-  model: detail(Schema.String),
+  model: tolerantOptional(Schema.String),
   /** @server present by Multica v0.3.4, unconfirmed (adr-018 decision 8) */
-  thinking_level: detail(Schema.String),
+  thinking_level: tolerantOptional(Schema.String),
   /** @server present by Multica v0.3.36, unconfirmed (adr-018 decision 8) */
-  permission_mode: detail(Schema.String),
+  permission_mode: tolerantOptional(Schema.String),
   /** @server present by Multica v0.3.36, unconfirmed (adr-018 decision 8) */
-  invocation_targets: detail(tolerantArray(InvocationTarget)),
+  invocation_targets: tolerantOptional(tolerantArray(InvocationTarget)),
   /** @server present by Multica v0.1.8, unconfirmed (adr-018 decision 8) */
-  skills: detail(tolerantArray(Skill)),
+  skills: tolerantOptional(tolerantArray(Skill)),
   /** @server present by Multica v0.1.9, unconfirmed (adr-018 decision 8) */
-  instructions: detail(Schema.String),
+  instructions: tolerantOptional(Schema.String),
 });
 export type Agent = typeof Agent.Type;
 

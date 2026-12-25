@@ -5,7 +5,7 @@ import { appRuntime } from '../../runtime/runtime';
 import { AgentList } from '../../services/agents';
 import { WorkspaceLogos } from '../../services/logos';
 import { WorkspaceChoice, type WorkspaceView } from '../../services/workspace';
-import { dateDelay } from '../agents/view';
+import { dateDelay } from '../request-state/list-view';
 
 const choice = Effect.gen(function* () {
   return yield* WorkspaceChoice;

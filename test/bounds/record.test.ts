@@ -8,6 +8,7 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readAgents } from '../../src/client/agents';
+import { readRuntimes } from '../../src/client/computers';
 import { type LogoClient, overFetch } from '../../src/client/logo';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import type { ClientServices } from '../../src/client/services';
@@ -155,6 +156,50 @@ const makeAgent = async (server: BoundServer, workspace: string, ownerToken: str
     { 'x-workspace-id': workspace },
   );
   return String(agent.id);
+};
+
+/**
+ * The setup of OUT-045 in adr-004 decision 32: the owner registers a computer with two tools, which are private to the
+ * owner, and shares the first with the workspace. Returns the runtimes' IDs, the shared one first.
+ */
+const makeComputer = async (server: BoundServer, workspace: string, ownerToken: string) => {
+  const registered = await post(
+    server.url,
+    '/api/daemon/register',
+    {
+      workspace_id: workspace,
+      daemon_id: `recording-${fresh()}`,
+      device_name: 'recording-host',
+      cli_version: '0.17.3',
+      runtimes: [
+        {
+          name: 'Claude (recording-host)',
+          type: 'claude',
+          version: '2.1.340 (Claude Code)',
+          status: 'online',
+        },
+        {
+          name: 'Codex (recording-host)',
+          type: 'codex',
+          version: 'codex-cli 0.180.0',
+          status: 'online',
+        },
+      ],
+    },
+    ownerToken,
+  );
+  const ids = (registered.runtimes as Array<{ id: string }>).map(({ id }) => id);
+  const shared = await fetch(`${server.url}/api/runtimes/${ids[0]}`, {
+    method: 'PATCH',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      'x-workspace-id': workspace,
+    },
+    body: JSON.stringify({ visibility: 'public' }),
+  });
+  if (!shared.ok) throw new Error(`share a runtime: ${shared.status} ${await shared.text()}`);
+  return ids;
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -562,8 +607,51 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             "the guest of OUT-004, after an agent was assigned to an issue in the guest's project",
             first,
           );
+
+          // The runtime list (adr-004 decision 32).
+          const [open, hidden] = await makeComputer(server, first, signIn);
+          const all = await sendCall(server.url, readRuntimes(first), signIn);
+          const entries = JSON.parse(all.body) as Array<{
+            id: string;
+            daemon_id: string;
+            metadata: Record<string, unknown>;
+          }>;
+          const tools = entries.filter(({ id }) => id === open || id === hidden);
+          await record(
+            'OUT-045',
+            all,
+            'sign-in token',
+            all.decoded &&
+              tools.length === 2 &&
+              new Set(tools.map(({ daemon_id }) => daemon_id)).size === 1 &&
+              tools.every(
+                ({ metadata }) =>
+                  typeof metadata.version === 'string' && typeof metadata.cli_version === 'string',
+              ) &&
+              ids(all).includes(String(agentEntry(owned, agent)?.runtime_id)),
+            'a computer with two tools, one shared with the workspace, beside the runtime of the agent of OUT-035',
+            first,
+          );
+          const visible = await sendCall(server.url, readRuntimes(first), outsider);
+          await record(
+            'OUT-046',
+            visible,
+            'sign-in token',
+            visible.decoded && ids(visible).length === 1 && ids(visible)[0] === open,
+            'the member of OUT-038, to whom the owner shows one tool of three',
+            first,
+          );
+          const none = await sendCall(server.url, readRuntimes(first), guest.token);
+          await record(
+            'OUT-047',
+            none,
+            'sign-in token',
+            none.response.status === 200 && none.decoded && ids(none).length === 0,
+            'the guest of OUT-004, while the workspace has the runtimes of OUT-045',
+            first,
+          );
         } catch (error) {
-          for (const outcome of ['OUT-035', 'OUT-037', 'OUT-038'])
+          for (const outcome of ['OUT-035', 'OUT-037', 'OUT-038', 'OUT-045', 'OUT-046', 'OUT-047'])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);
         }

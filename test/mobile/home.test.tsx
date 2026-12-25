@@ -2,7 +2,7 @@
 import { act, screen, within } from '@testing-library/react-native';
 import { Duration } from 'effect';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { dateDelay } from '../../src/app/agents/view';
+import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';

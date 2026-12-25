@@ -63,7 +63,7 @@ export interface Status {
   readonly cause: Option.Option<ProblemCause>;
   /**
    * When the server was last reached for the account shown: when a request last succeeded or, until one has since the app
-   * opened, when the newest of the lists the phone holds for it loaded.
+   * opened, when the newer of its saved workspace and agent lists loaded.
    */
   readonly lastReached: Option.Option<DateTime.Utc>;
   /** How the last request that did not succeed ended, and when; kept after a later one succeeds. */

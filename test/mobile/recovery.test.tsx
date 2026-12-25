@@ -4,7 +4,7 @@ import { act, screen, userEvent, within } from '@testing-library/react-native';
 import { Duration } from 'effect';
 import { AppState } from 'react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { dateDelay } from '../../src/app/agents/view';
+import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { cloudUrl } from '../../src/client/server';
 import { json, testServerUrl } from '../../src/client/test-transport';

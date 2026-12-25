@@ -1,16 +1,16 @@
 import { Duration, Effect, Stream } from 'effect';
 
-/** When the lists the phone keeps, the workspaces and the agents, load again on their own (prd-007). */
+/** When the lists the phone keeps, the workspaces, the agents and the computers, load again on their own (prd-007). */
 export const loadPolicy = {
   /** How long the app is away before a return loads a list again. */
   awayLimit: Duration.minutes(5),
   /**
-   * The least time between the starts of two reloads of the agents asked for by live events, so a burst costs two
-   * requests: one at its first event and one for the rest.
+   * The least time between the starts of two reloads of a workspace's list asked for by live events, so a burst costs
+   * two requests: one at its first event and one for the rest.
    */
   reloadSpacing: Duration.seconds(1),
   /**
-   * How long a workspace stays chosen after a switch before its agents load, so passing through several loads only the
+   * How long a workspace stays chosen after a switch before its lists load, so passing through several loads only the
    * one the person stops on. Its kept copy shows at once.
    */
   settleDelay: Duration.millis(400),

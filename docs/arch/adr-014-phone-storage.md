@@ -106,6 +106,22 @@ The implementation and server evidence remain open.
 14. Stamp reads and writes with server, sign-in and applicable workspace IDs. Discard late replies
     outside that scope before display or storage. Renewal preserves the sign-in ID.
 15. Keep one dated agents copy per workspace without age expiry. Show its last successful load time.
+
+    Keep one dated runtimes copy per workspace beside it, by the same rules, in a record of its own. The two load apart, so
+    each has its own date, and a failed save of one never costs the other.
+
+    - It holds, for each tool on each computer: its ID, its daemon's ID, its name and the name a person gave it, its mode
+      and kind of tool, its state as sent, when it was last seen, its owner's user ID, and the tool's and Multica's
+      versions. The computers are worked out from it when it is read, so a better grouping never needs a stored copy to
+      change.
+    - The owner's user ID is kept so that the app can say "You" offline. It names another member only by an ID, and is
+      never shown.
+    - Whatever removes the agents copy removes it: sign-out, another account, a workspace no longer listed, and a server
+      forgotten or replaced (decisions 9, 10, 11 and 13). A copy set aside as unreadable goes with them, and with the next
+      save. A reply that arrives after that removal is not saved (decision 14).
+    - The agents copy also keeps the ID of each agent's runtime, to match agents with computers. The field is optional and
+      the format stays at version 1: a copy from an earlier build opens, and its agents belong to no computer until the
+      next load.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
     server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.

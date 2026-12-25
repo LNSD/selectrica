@@ -1,4 +1,4 @@
-import { Schema, SchemaTransformation } from 'effect';
+import { Effect, Schema, SchemaTransformation } from 'effect';
 
 // Decision 16 for a newer server, written once and shared by every resource. HYP-002: `effect@4.2.1`'s
 // `Schema.Array` fails whole on one bad item, and `Schema.catchDecoding` can only recover to the item's own
@@ -46,3 +46,12 @@ const unreadableItem = Schema.Unknown.pipe(
 /** A list decoded item by item: an item that fails becomes an `UnreadableItem` in its place (FR-035). */
 export const tolerantArray = <S extends Schema.Top>(item: S) =>
   Schema.Array(Schema.Union([item, unreadableItem]));
+
+/**
+ * A property an item can do without: null when the server gave none or one of another form, so it never costs the item
+ * (adr-018 decision 3).
+ */
+export const tolerantOptional = <A, I>(schema: Schema.Codec<A, I>) =>
+  Schema.optionalKey(
+    Schema.NullOr(schema).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
+  );

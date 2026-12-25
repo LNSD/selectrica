@@ -174,6 +174,10 @@ describe('a check that runs', () => {
     await press('Check connection');
     await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
     await phone.pass('1 second');
+    // The lists the check brought up to date are saved before it ends.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Check connection' })).not.toBeBusy(),
+    );
     const loads = [sentTo(workspaces), sentTo(agents)];
     const asked = phone.hold(config);
     await press('Check connection');

@@ -6,12 +6,20 @@ import { vi } from 'vitest';
 import type { NetworkType } from '../../src/client/signals';
 import { fakeSignals } from '../../src/client/test-signals';
 import { AnsweringSocket, type FakeSocket } from '../../src/client/test-socket';
-import { type Answer, appClientLayer, transportFailure } from '../../src/client/test-transport';
+import {
+  type Answer,
+  appClientLayer,
+  json,
+  transportFailure,
+} from '../../src/client/test-transport';
 import { renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 
 /** How long the app's atom registry outlives its unmount, as `RegistryProvider` sets it. */
 const closeDelay = Duration.millis(500);
+
+// Taken before the timers are faked, so waiting on it takes real time.
+const realTimeout = setTimeout;
 
 /** A request the server has received and not answered. */
 interface Held {
@@ -27,7 +35,9 @@ interface Held {
  * `pass`. Call `reset` after each test.
  */
 export const controlledPhone = (now: Date) => {
-  const answers = new Map<string, Answer>();
+  // Read on every start, whatever a test is about: a workspace with no computers unless the test answers otherwise.
+  const quiet: ReadonlyArray<[string, Answer]> = [['/api/runtimes', () => json(200, [])]];
+  const answers = new Map(quiet);
   const sent: Array<string> = [];
   let connected = true;
   let liveAllowed = true;
@@ -75,6 +85,12 @@ export const controlledPhone = (now: Date) => {
     await cleanup();
     if (!vi.isFakeTimers()) return;
     await pass(closeDelay);
+    // A reply's body and a save end in real time, which a busy machine stretches past the fake close. The fake clock
+    // stands still meanwhile, so a timer that nothing clears is still found.
+    for (let n = 0; n < 100 && (waiting > 0 || vi.getTimerCount() > 0); n++) {
+      await new Promise((resolve) => realTimeout(resolve, 10));
+      await pass(0);
+    }
     const timers = vi.getTimerCount();
     if (waiting > 0 || timers > 0)
       throw new Error(`The stopped app left ${waiting} requests and ${timers} timers`);
@@ -160,6 +176,7 @@ export const controlledPhone = (now: Date) => {
       } finally {
         await forget(() => false);
         answers.clear();
+        for (const [path, answer] of quiet) answers.set(path, answer);
         sent.length = 0;
         sockets = [];
         connected = true;

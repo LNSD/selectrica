@@ -6,6 +6,7 @@ import { LiveConnection } from '../client/live';
 import { layer as serverLayer } from '../client/server';
 import { fakeSignals } from '../client/test-signals';
 import { AgentList } from './agents';
+import { ComputerList } from './computers';
 import { layer as statusLayer } from './connection-status';
 import type { EnvironmentKey } from './environment/record';
 import { layer, Recovery } from './recovery';
@@ -54,6 +55,10 @@ const start = Effect.gen(function* () {
               Effect.as(Option.none()),
             ),
           } as unknown as AgentList['Service']),
+          Layer.succeed(ComputerList, {
+            view: Stream.never,
+            refresh: Effect.as(note('computers'), Option.none()),
+          }),
         ),
       ),
     ),
@@ -61,10 +66,10 @@ const start = Effect.gen(function* () {
   return { recover: Context.get(services, Recovery).recover, loaded, asked };
 });
 
-const everything = ['agents', 'live updates', 'workspaces'];
+const everything = ['agents', 'computers', 'live updates', 'workspaces'];
 
 describe('a recovery', () => {
-  it.effect('reconnects and loads both lists once, however often it is asked while it runs', () =>
+  it.effect('reconnects and loads every list once, however often it is asked while it runs', () =>
     Effect.gen(function* () {
       //* Given
       const { recover, loaded, asked } = yield* start;
