@@ -1,5 +1,5 @@
 // The outcomes and compared headers of adr-004 decision 30, for `GET /api/config`, `GET /api/workspaces`, `GET /readyz`, `GET /api/agents`,
-// the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
+// `GET /api/runtimes` (decision 32), the sign-in routes and the shared failure mapping. This file restates that list for the check; the record is the source, and a change here
 // follows a change there.
 
 import type { Failure } from '../../src/client/failure';
@@ -16,6 +16,7 @@ export type RouteId =
   | 'tokens'
   | 'delete-token'
   | 'agents'
+  | 'runtimes'
   | 'avatar'
   | 'agent-picture';
 
@@ -31,6 +32,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     tokens: { method: 'GET', path: '/api/tokens' },
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
     agents: { method: 'GET', path: '/api/agents' },
+    runtimes: { method: 'GET', path: '/api/runtimes' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -210,6 +212,10 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-038', route: 'agents', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-039', route: 'agents', expected: { kind: 'not-found' }, lower: owed, upper: owed },
   { id: 'OUT-040', route: 'agents', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
+  // The runtime list (decision 32), to an owner, a plain member and a guest.
+  { id: 'OUT-045', route: 'runtimes', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-046', route: 'runtimes', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-047', route: 'runtimes', expected: { decodes: true }, lower: owed, upper: owed },
   {
     // Never owed; stored at a bound only if OUT-008's run there gets this 500 instead.
     id: 'OUT-022',
@@ -263,8 +269,8 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
   { name: 'x-client-os', expect: 'stored' },
   // HDR-003: absent while the client's list of reply forms is empty, then the value built from it, in full.
   { name: 'x-client-capabilities', expect: 'stored' },
-  // HDR-004: the stored workspace on `GET /api/agents`, absent on every other route.
-  { name: 'x-workspace-id', expect: 'storedOn', routes: ['agents'] },
+  // HDR-004: the stored workspace on `GET /api/agents` and `GET /api/runtimes`, absent on every other route.
+  { name: 'x-workspace-id', expect: 'storedOn', routes: ['agents', 'runtimes'] },
   { name: 'x-workspace-slug', expect: 'absent' },
   { name: 'idempotency-key', expect: 'absent' },
   { name: 'traceparent', expect: 'absent' },

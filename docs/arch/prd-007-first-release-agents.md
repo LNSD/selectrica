@@ -46,15 +46,25 @@ returns to Home. Name the workspace above both and put the switcher one tap away
 List every agent once. Show working, idle, blocked, failed
 (the agent error state) or offline in words. Label unfamiliar states as unknown.
 
+### See which computers are up
+
+When an agent does not start, the first question is whether its computer is up. Runtimes answers it: the computers that
+run the workspace's agents, one entry each, with whether it is online, when it was last seen, its tools with their
+versions, its Multica version, whether it is the person's own, and the agents on it. A computer is online when any of its
+tools is. It shows what the person may see, and an account that may see none gets the empty state, not an error.
+
+It is read-only and live, and it opens offline from its own dated copy, by the rules below. A computer that loses power or
+its connection shows offline a few minutes later, when the server notices.
+
 ### Refresh and recover
 
-Show the last successful workspace list and each workspace's agents immediately, and refresh them in the
+Show the last successful workspace list and each workspace's agents and runtimes immediately, and refresh them in the
 background on start, after an extended absence and each time a dropped connection returns. Offer no
-refresh control: both lists catch up by themselves, in place.
+refresh control: every list catches up by itself, in place.
 
 The open Agents screen, and the line about the agents on Home, update live: a run that starts or ends, an agent added or archived and a machine
-that goes offline or returns show within seconds, in place, with no date. When the
-list stops being current, because live updates dropped or are not available or a reload failed, show when
+that goes offline or returns show within seconds of the server knowing, in place, with no date. Runtimes updates live
+the same way. When a list stops being current, because live updates dropped or are not available or a reload failed, show when
 it loaded. The connection bar is the place to try again. A drop that recovers within a few seconds shows nothing.
 
 The workspace list also loads each time the switcher opens, and shows its load time only while it is not
@@ -62,7 +72,7 @@ current, as Agents does. On failure mark it stale, explain what happened and off
 Keep both lists readable while loading.
 Without a copy, distinguish loading, nothing loaded yet, a failed load and a genuinely empty result.
 
-Switch offline from the saved list. Never flash the previous workspace's agents. Recheck membership
+Switch offline from the saved list. Never flash the previous workspace's agents or runtimes. Recheck membership
 after an access error. Only a complete successful list can establish loss of access. Remove copies
 for missing workspaces, name a lost selection once and apply the same zero, one or many choices again.
 
@@ -99,8 +109,9 @@ with a stated reason.
 
 ### What can wait
 
-This release is read-only. Only the agents update live, on their screen and in their line on Home. Leave live updates elsewhere,
-live indicators, editing agents and managing multiple active servers for later.
+This release is read-only. The agents and the runtimes update live, on their screens and on Home. Leave live updates
+elsewhere, live indicators, editing agents and managing multiple active servers for later. For runtimes, leave starting,
+renaming, sharing or removing one, usage limits, cost and queued work.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the
 notice that a new build is needed, publishing from a version tag and uploading to the store. Until then

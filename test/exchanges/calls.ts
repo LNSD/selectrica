@@ -3,6 +3,7 @@ import { readAccountWith } from '../../src/client/account';
 import { readAgents } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
 import { readCapabilities } from '../../src/client/capabilities';
+import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
 import { type ImageLoad, type LogoFailed, logoLoad, pictureLoad } from '../../src/client/logo';
 import { Server } from '../../src/client/server';
@@ -53,6 +54,7 @@ export const calls: RouteCalls = {
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
   // The workspace the exchange was recorded in, as the app names the chosen one.
   agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  runtimes: (exchange) => readRuntimes(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

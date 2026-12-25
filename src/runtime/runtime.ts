@@ -9,6 +9,7 @@ import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
+import * as ComputerList from '../services/computers';
 import * as ConnectionStatus from '../services/connection-status';
 import * as Environments from '../services/environment/environments';
 import type { LogoFiles } from '../services/environment/logo-files';
@@ -41,6 +42,7 @@ export type AppServices =
   | LiveConnection
   | LiveEvents.LiveEvents
   | AgentList.AgentList
+  | ComputerList.ComputerList
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
 
@@ -57,10 +59,10 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 );
 
 /**
- * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the phone, the
- * session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * logos of its list, the live connection held open for it, its agents with their pictures, what all of them say of
- * the connection, and what runs again once it may be back.
+ * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the
+ * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
+ * logos of its list, the live connection held open for it, its agents with their pictures and its computers, what all
+ * of them say of the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -75,7 +77,7 @@ export const appServices = (
       Layer.provideMerge(
         Layer.mergeAll(LiveWorkspace.layer, PhoneEvents.layer, ConnectionStatus.layer),
       ),
-      Layer.provideMerge(AgentList.layer),
+      Layer.provideMerge(Layer.mergeAll(AgentList.layer, ComputerList.layer)),
       Layer.provideMerge(WorkspaceChoice.layer),
       Layer.provideMerge(LiveEvents.layer),
       Layer.provideMerge(Images.layer),

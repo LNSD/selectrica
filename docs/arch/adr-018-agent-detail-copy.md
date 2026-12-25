@@ -37,7 +37,8 @@ screen belong to its build.
    an interrupted or failed second save would leave them older than the list, or leave behind those of an agent that
    is gone. Decision 4 protects the list instead.
 
-2. **Only what the detail shows is kept.** Everything else in the entry is dropped before storage.
+2. **Only what the detail shows is kept.** Everything else in the entry is dropped before storage, except the ID of the
+   agent's runtime, which adr-014 decision 15 keeps.
 
    | Detail | Read from the entry | Kept on the phone |
    |---|---|---|

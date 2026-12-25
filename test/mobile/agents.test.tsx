@@ -5,7 +5,7 @@ import { Duration, Effect, Layer } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import { Socket } from 'effect/socket';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { dateDelay } from '../../src/app/agents/view';
+import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { AnsweringSocket, type FakeSocket } from '../../src/client/test-socket';
 import {

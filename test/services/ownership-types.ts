@@ -1,6 +1,7 @@
 import type { Redacted } from 'effect';
 import type { AccountId } from '../../src/client/account';
 import { readAgents } from '../../src/client/agents';
+import { readRuntimes } from '../../src/client/computers';
 import type { IssuedCredential } from '../../src/client/credential';
 import type { LiveConnection } from '../../src/client/live';
 import { deleteToken, type TokenId } from '../../src/client/tokens';
@@ -87,6 +88,10 @@ export const wrongIds = (
   readAgents(workspace);
   // @ts-expect-error: an account is not a workspace.
   readAgents(account);
+
+  readRuntimes(workspace);
+  // @ts-expect-error: an account is not a workspace.
+  readRuntimes(account);
 
   inWorkspace(workspace);
   // @ts-expect-error: an account is not a workspace.

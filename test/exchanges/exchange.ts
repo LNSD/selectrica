@@ -21,7 +21,7 @@ export const Exchange = Schema.Struct({
     credential: CredentialKind,
     /** The triggering action, for an outcome that needs one. */
     action: Schema.optionalKey(Schema.String),
-    /** The workspace a request inside one names, as `GET /api/agents` does by `X-Workspace-ID`. */
+    /** The workspace a request inside one names, as `GET /api/agents` and `GET /api/runtimes` do by `X-Workspace-ID`. */
     workspace: Schema.optionalKey(Schema.String),
   }),
   request: Schema.Struct({

@@ -1,6 +1,6 @@
 ---
 name: "adr-004-multica-client"
-description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections, the agent list or recorded exchanges."
+description: "Shared Multica request handling and contract evidence. Load when changing transport, failures, capabilities, paging, live connections, the agent list, the runtime list or recorded exchanges."
 type: "adr"
 status: "proposed"
 ---
@@ -12,7 +12,7 @@ status: "proposed"
 [prd-007](prd-007-first-release-agents.md) needs the same reliable behaviour on Cloud and self-hosted
 servers. Use one Effect client with hand-written schemas, a bounded wait, safe retries and one failure
 mapping. Screens show progress, preserve data and input on failure, and offer a useful next step.
-In the first release the open Agents screen uses the live connection below, to know when to reload its list.
+In the first release the agents and the runtimes use the live connection below, to know when to reload their lists.
 The workspace list reloads when that connection returns after a gap. Every other screen uses refresh.
 
 For ordinary changes start at [Transport](#transport-and-server-address), [Failures](#failures-in-the-users-terms)
@@ -739,7 +739,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
     bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28), `GET /readyz` (decision 1) and
-    `GET /api/agents` (decision 31), for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
+    `GET /api/agents` (decision 31), for `GET /api/runtimes`, whose rows are in decision 32, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
     (decision 11), that document is this record, and the list is this decision.
     Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
     it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
@@ -955,7 +955,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | HDR-001 | `X-Client-Platform` | Yes | `mobile` | Decision 3 |
     | HDR-002 | `X-Client-OS` | Yes | The value stored with the exchange, `ios` or `android` | Decision 3 |
     | HDR-003 | `X-Client-Capabilities` | Yes | Absent while the list is empty, which it is today. Once a feature adds a token, the value the client builds from its list, matched in full | Decision 4 |
-    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5 and 31, and the rule below |
+    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents` and `GET /api/runtimes`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5, 31 and 32, and the rule below |
     | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
     | HDR-006 | `Idempotency-Key` | Yes | Absent: every route of this list only reads | Decisions 8 and 9 |
     | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
@@ -1081,9 +1081,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
         any other value, the empty string included, decodes and is kept as unknown. An owner or admin never gets it (Observed, agent list), so **for an
         owner or admin this route carries no machine liveness at all**, and an agent's `idle` cannot be read as its
         machine being online. `GET /api/runtimes` gives each runtime's `status`, `online` or `offline`, and
-        `last_seen_at` (Observed, agent list), but this record does not specify that route, and that an agent's
-        `runtime_id` names a runtime's `id` in its list is confirmed by neither source. Specifying the runtime route
-        and that join is a prerequisite for showing offline to an owner or admin, left to LNSD to schedule. That a
+        `last_seen_at` (Observed, agent list). Decision 32 specifies that route and how an agent's `runtime_id` joins it.
+        Whether the agent list then shows offline to an owner or admin is left to LNSD to schedule. That a
         member whose runtime is visible to them gets no `runtime_availability` either, and that `runtime_bound` `false` means no machine at all, are Reported,
         upstream bounds, and were not observed.
     - **What each word of prd-007 rests on.** *Proposed, except where the row says open.* The rows apply in order,
@@ -1136,6 +1135,65 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       feature-off replies, so the answer is open and the feature-off list stays empty.
     - **No capability token.** The evidence names no `X-Client-Capabilities` token this route reads, so decision 4's
       list stays empty.
+
+### The runtime list
+
+32. **The runtime list is one read of `GET /api/runtimes`, whole, for the workspace named by `X-Workspace-ID`, and the
+    app groups its entries into computers.** The server lists one entry per tool on a computer; the person thinks of the
+    computer. The facts carry two grades: **Reported**, read in `multica-ai/multica` under `server/` at `2e230d5`
+    (v0.15.0) and `1d0a818` (v0.17.0); and **Observed**, seen on 2026-12-25 on the disposable server of adr-006
+    decision 22 at both bounds, with the app's own live connection. A fact that could not be observed is under
+    [Open Points of Decision 32](#open-points-of-decision-32).
+    - **The request.** `GET /api/runtimes` with the headers of decisions 3 to 5, no query and no body. The reply is a bare
+      JSON array with no paging. The app never sends `owner=me`, which would narrow the list to the caller's own. It asks
+      the platform to keep no copy of the reply, as for the agent list, since sign-out does not reach that cache.
+    - **Who sees which entries.** An owner or admin sees every runtime of the workspace. A plain member sees their own and
+      those shared with them or with the workspace: `[]` while the owner's two were private, one entry once one of them
+      was shared (Observed). A guest always gets `200` with `[]`, never a refusal (Observed), so a guest needs no case of
+      their own: the list is empty. An account that is not a member gets the `404` of OUT-039 (Reported).
+    - **The entry the app reads.** Every other property is dropped, `device_info`, `visibility` and `shared_with`
+      included.
+
+      | Field | Type | Present by, unconfirmed (decision 29) |
+      |---|---|---|
+      | `id`, `name`, `runtime_mode` | string | Multica v0.1.8 |
+      | `status` | string, open: `online`, `offline` | Multica v0.1.8 |
+      | `provider` | string, the tool | Multica v0.1.8 |
+      | `daemon_id` | string or null | Multica v0.1.8 |
+      | `last_seen_at` | string or null | Multica v0.1.8 |
+      | `owner_id` | string or null, a user ID | Multica v0.1.21 |
+      | `custom_name` | string or null, the name a person gave it | Multica v0.3.41 |
+      | `metadata.version` | string, the tool's own text | Multica v0.1.8 |
+      | `metadata.cli_version` | string, the Multica version on the computer | Multica v0.1.14 |
+
+      Each release is the first tag whose reply type, or for the two versions whose registration code, holds the literal.
+      `GET /api/runtimes` and `daemon:register` are present by Multica v0.1.8, and the guest's empty reply by v0.12.0.
+      Every entry is below the lower bound. `metadata` is untyped, so a missing or oddly shaped one, or a version that is
+      not text, leaves that value out. So does any other field below the first two rows. An unknown `status` is kept as
+      unknown, and an unreadable entry never hides the others (decision 16).
+    - **What makes a computer.** Entries that share `runtime_mode` and `daemon_id` are one computer. An entry with no
+      `daemon_id` is a computer of its own. The name is never part of the key: two computers may share a host name, and a
+      renamed one is still the same. A computer is online when any of its tools is.
+    - **Agents join by `runtime_id`.** An agent's `runtime_id` is the `id` of an entry of this list (Observed, and
+      recorded by OUT-045). The agents on a computer therefore come from the agent list with no further request.
+    - **The live message.** `daemon:register` says to read the list again and carries no runtime. It reached the app's
+      live connection, as an owner and as a plain member, within 60 ms of each of these (Observed):
+      a computer connects, the server marks a silent one offline, one comes back by a heartbeat alone, one stops cleanly,
+      and a runtime is renamed, shared or removed. An entry is never edited from a message.
+    - **Offline is late.** The server marks a computer offline only after it has been silent for a while: 170 s after its
+      last sign of life at v0.17.0 and 200 s at v0.15.0 (Observed, one run each). The tools of one computer can go offline
+      in separate sweeps 30 s apart, and the computer reads online until the last. The app adds no guess of its own.
+      A computer that stops cleanly reads offline at once.
+    - **A guest has no live connection** (Observed: it stops as not available in the workspace). Their list is empty
+      either way, and it loads on start, on a return and when the network comes back.
+    - **Feature-off replies and capability tokens.** None was found for this route (Reported).
+    - **Its outcomes**, which join the list of decision 30, each owed at both bounds:
+
+      | ID | Outcome | How it is produced | Criterion before storing |
+      |---|---|---|---|
+      | OUT-045 | `200` to an owner, one entry per tool | After OUT-035, the owner registers a computer with two tools, their versions and a Multica version, then shares one of the two with the workspace by `PATCH /api/runtimes/{id}` `{"visibility": "public"}` | Both tools, with one `daemon_id`, a `metadata.version` and a `metadata.cli_version` each, and the runtime the agent of OUT-035 names |
+      | OUT-046 | `200` to a plain member | The member of OUT-038, after OUT-045 | The shared tool and no other entry |
+      | OUT-047 | `200` with an empty array to a guest | The guest of OUT-004, after OUT-045 | An empty array |
 
 ### Parameters
 
@@ -1258,9 +1316,10 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
 - **An owner or admin gets no machine liveness from the agent list** (decision 31). Their entries carry no
   `runtime_availability`, so neither idle as online nor offline can be claimed for them from this route, and row 7
   of decision 31's table stays open for them. On Cloud the person is usually the owner, so this is the common case. A
-  plain member gets the signal inline on agents whose runtime is private to someone else. Showing offline to an
-  owner or admin needs the runtime route and the agent-to-runtime join specified first, a prerequisite LNSD
-  schedules.
+  plain member gets the signal inline on agents whose runtime is private to someone else. Decision 32 now gives the
+  runtime route and the join that showing offline to an owner or admin needs; LNSD schedules that change.
+- **The runtime list is one more read on every start, switch and `daemon` event** (decision 32), beside the agent list.
+  An event of that kind asks for both. The replies are small, with no instructions in them.
 - **prd-007's blocked and failed have no server basis** (decision 31). The agent list cannot tell either state from
   what the server sends today. Keeping the promise, narrowing it or deriving the states another way is LNSD's
   decision, and the checks of prd-007 that name these words change with it.
@@ -1446,9 +1505,8 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
 - **`unstable`**. A runtime lost under 5 minutes ago reads `unstable`. prd-007 has no word for it; whether the list
   shows it as offline or as a word of its own is not decided.
 - **Liveness for an owner or admin** (for LNSD to schedule). This route gives them none, so table row 7, an idle
-  agent with no `runtime_availability`, has no answer. The prerequisite is specifying `GET /api/runtimes`: its
-  outcomes, headers and first releases under decisions 29 and 30, and the join from an agent's `runtime_id` to a
-  runtime's `id`, which neither source confirms. This record does not specify it.
+  agent with no `runtime_availability`, has no answer. Decision 32 specifies `GET /api/runtimes` and the join it needs.
+  What the agent list shows from them is not decided.
 - **`status` `blocked`, `error` or `offline` with the machine online or unknown** (table row 8). Covered by the
   points on blocked and failed and on stale `offline`.
 - **Absolute `avatar_url` on another host**. Decision 1 sends every ordinary request to one server address. Whether the
@@ -1460,6 +1518,15 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
 - **First releases**. Each entry of decision 31 is "present by". Reading or running the release before each one,
   v0.1.15 first for archived agents, makes it "since" or moves it.
 - **The release of `404` `workspace not found`**, which decision 29 owes.
+
+## Open Points of Decision 32
+
+- **Cloud and cloud runtimes.** Every observation is on a self-hosted server with computers registered by request, not by
+  a running daemon. An entry with no `daemon_id` was not seen.
+- **A computer shared by two accounts.** Entries of one `daemon_id` with different owners were not seen. The computer then
+  has no single owner, and the app names none.
+- **A runtime shared with a named member** (`shared_with`) is Reported, not observed.
+- **First releases.** Each entry is "present by" until the release before it is run.
 
 ## Hypotheses to Confirm
 
@@ -1533,7 +1600,10 @@ Each is a design point that rests on an inference. A review may challenge any of
   array with no paging adapter
 - [ ] One agent schema decodes a member's and a guest's entry: an empty `status`, an empty `created_at` or
   `updated_at`, a null `owner_id`, and each `avatar_url` form
-- [ ] Offline is never taken from `status` alone
+- [ ] Offline is never taken from an agent's `status` alone
+- [ ] The runtime list sends `GET /api/runtimes` with `X-Workspace-ID` only and no query, and a missing or oddly shaped
+  `metadata` leaves out only the versions
+- [ ] Runtimes are grouped by `runtime_mode` and `daemon_id`, never by name
 
 ## References
 
