@@ -12,6 +12,9 @@ filters by test name.
 
 ## Prerequisite
 
+Apply the Accessibility Scope in `AGENTS.md` before selecting checks or recording evidence.
+Exclude TalkBack and other accessibility checks from the coverage plan and handoff.
+
 **`/code-format` and `/code-check` must be green first.** If dirty, return to `/code-check` — type and lint errors are faster and cheaper to surface there than through a test run.
 
 Keep the logic and mobile Vitest reports separate under `.android-target/run/`. For a required

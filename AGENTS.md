@@ -76,6 +76,19 @@ What this asks of a change:
   one, and keep Android-specific code behind a platform check or a `.android.ts(x)` file, so that adding iOS
   later is an addition and not a rewrite.
 
+## Accessibility Scope
+
+**Accessibility (a11y) is out of scope for all agents.** Do not plan or implement accessibility work,
+raise accessibility findings in review, or add or run dedicated accessibility checks. This includes
+TalkBack speech and focus, large-text checks and accessibility audits.
+
+Leave these checks out of acceptance criteria, QA reports and handoffs, even when older issues or test
+notes mention them. They leave no coverage gap, require no waiver and never block approval. For a mixed
+criterion, verify the in-scope behavior only. For example, check that copying shows a notice without
+checking whether TalkBack announces it.
+
+Keep running the standard suites unchanged. Functional tests may still locate controls by role or label.
+
 ## Upstream Sources
 
 Selectrica reimplements a Multica client. [adr-006](docs/arch/adr-006-multica-compatibility.md) is the record, and
