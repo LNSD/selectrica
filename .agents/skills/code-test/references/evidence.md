@@ -36,7 +36,7 @@ recipe, then describe what it proves in an entries file under `.android-target/r
     "criterion": "AC-3",
     "owner": "Tester",
     "level": "L3",
-    "justification": "TalkBack speaks only on a device",
+    "justification": "only a device shows whether the Android number pad opens for the sign-in code",
     "dependencies": ["src/app/sign-in"],
     "scenario": { "path": "test/device/self-hosted.test.ts" },
     "result": "unrun",
