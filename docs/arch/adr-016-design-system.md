@@ -210,6 +210,23 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - **Loading and empty.** The loading form is as large as the chart it stands for, so nothing moves when the numbers
       arrive, and its task text takes the caption's line. An empty list draws nothing and takes no room.
 
+22. **History.** A few things that are over, read from top to bottom: a column of entries, each with a mark for how it
+    ended, and a line that joins the marks. It is a display element of decision 8b. The stepper there tells how far a
+    check got, and the timeline row there is a button that opens a detail. A history is only read.
+    - **What it takes.** An ordered list of entries, each with a kind, a short line and a title, and optionally a few
+      words at the right of the short line and a detail under the title. One optional action stands under the last
+      entry. Its loading form takes a number of rows.
+    - **What it refuses.** A colour or a symbol from the screen, and any knowledge of what an entry is about. An entry is
+      not a control and opens nothing. An empty list draws nothing, the action included, because the screen says what
+      an empty history means. The words of a wait (decision 13) are the screen's too.
+    - **Kinds.** Done, notice, warning and error, with the symbols and colours they have in a message and a toast, and
+      neutral for an entry that is neither good nor bad. The symbol's shape tells the kind without its colour.
+    - **The line.** It takes the control outline, which is measured on every surface, and not the separator, which has
+      no contrast target and fades in dark mode. It runs from each mark to the next whatever the height of the
+      row. Nothing hangs above the first mark or below the last.
+    - **Long words.** A title wraps and is never cut. When the short line and the words at its right do not both fit, the
+      short line is cut.
+
 ## Consequences
 
 - Every citation of this record in `src/` and `test/` names adr-016. The citations that pointed at a deleted

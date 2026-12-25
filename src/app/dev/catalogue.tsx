@@ -13,6 +13,7 @@ import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
 import { FactCard } from '../../design/fact-card';
 import { FactTile, FactTiles } from '../../design/fact-tile';
+import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
@@ -203,6 +204,89 @@ const Toasts = () => {
     </Section>
   );
 };
+
+// The history (adr-016 decision 22), each list under what it shows.
+const histories: ReadonlyArray<{
+  readonly shows: string;
+  readonly entries: ReadonlyArray<HistoryEntry>;
+  readonly action?: string;
+}> = [
+  {
+    shows: 'Three entries and an action',
+    entries: [
+      {
+        id: 'sign-out',
+        kind: 'done',
+        short: 'APP-31 · Completed',
+        aside: '2 h ago · 6 min',
+        title: 'Add a sign out row',
+      },
+      {
+        id: 'unsent',
+        kind: 'done',
+        short: 'APP-28 · Completed',
+        aside: '5 h ago · 11 min',
+        title: 'Keep unsent text',
+      },
+      {
+        id: 'rows',
+        kind: 'error',
+        short: 'APP-26 · Failed',
+        aside: 'Yesterday · 3 min',
+        title: 'Draw the agent rows',
+        detail: 'The runtime went offline',
+      },
+    ],
+    action: 'Show more',
+  },
+  {
+    shows: 'One entry',
+    entries: [{ id: 'only', kind: 'done', short: 'APP-31 · Completed', title: 'The only entry' }],
+  },
+  {
+    shows: 'Each kind once',
+    entries: [
+      { id: 'done', kind: 'done', short: 'Done', title: 'It went well' },
+      { id: 'notice', kind: 'notice', short: 'Notice', title: 'Something to know' },
+      { id: 'warning', kind: 'warning', short: 'Warning', title: 'It may need a look' },
+      { id: 'error', kind: 'error', short: 'Error', title: 'It went wrong' },
+      { id: 'neutral', kind: 'neutral', short: 'Neutral', title: 'Neither good nor bad' },
+    ],
+  },
+  {
+    shows: 'Long words',
+    entries: [
+      {
+        id: 'long',
+        kind: 'error',
+        short: 'APP-1024 · Stopped before it could finish',
+        aside: 'Yesterday · 1 h 12 min',
+        title:
+          'Keep the text a person typed when the connection drops, the app goes to the background or the server refuses the message',
+        detail: 'The runtime went offline',
+      },
+      { id: 'after', kind: 'done', short: 'APP-1023 · Completed', title: 'The entry after it' },
+    ],
+  },
+];
+
+const Histories = () => (
+  <Section title="History">
+    {histories.map(({ shows, entries, action }) => (
+      <View key={shows} style={styles.swatches}>
+        <Text variant="footnote">{shows}</Text>
+        <History
+          entries={entries}
+          action={action === undefined ? undefined : { label: action, onPress: () => {} }}
+        />
+      </View>
+    ))}
+    <View style={styles.swatches}>
+      <Text variant="footnote">Entries loading</Text>
+      <HistoryLoading rows={3} />
+    </View>
+  </Section>
+);
 
 // The status card in each state (adr-016 decision 8b), then the panels that stand under it.
 const statusCards: ReadonlyArray<
@@ -699,6 +783,8 @@ const Catalogue = () => {
       </Section>
 
       <DayBarCharts />
+
+      <Histories />
 
       <Section title="Messages">
         <Message

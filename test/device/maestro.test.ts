@@ -5,7 +5,7 @@
 import { describe, expect } from 'vitest';
 import { it, journeyTimeout } from './maestro';
 
-/** The screenshots the catalogue flow takes, one per section, after the name of its appearance. */
+/** The screenshots the catalogue flow takes, in order, after the name of its appearance. */
 const sections = [
   '1-foundations',
   '2-buttons',
@@ -15,10 +15,12 @@ const sections = [
   '6-statuses',
   '7-steps',
   '8-day-bars',
-  '9-messages',
-  '10-request-record',
-  '11-toasts',
-  '12-waiting-and-dates',
+  '9-history',
+  '10-history-long-words',
+  '11-messages',
+  '12-request-record',
+  '13-toasts',
+  '14-waiting-and-dates',
 ];
 
 // The word before the colon is the ID that `--scenario` selects by, so each title is a literal.
