@@ -4,6 +4,7 @@ import { Option } from 'effect';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
+import { MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
@@ -18,7 +19,7 @@ import {
 } from '../request-state/request-view';
 import { ScreenScroll } from '../screen-scroll';
 import { openPrompt } from '../session';
-import { SettingsButton } from '../settings/button';
+import { SettingsButton, SettingsTile } from '../settings/button';
 import { signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import type { SignedInShown } from '../signed-in';
 import {
@@ -27,24 +28,25 @@ import {
   noWorkspace,
   unreadableWorkspaces,
 } from './messages';
-import { type NoneChosen, WorkspacePage } from './page';
+import { type NoneChosen, useContentWidth, WorkspacePage } from './page';
 import { DatedRow } from './parts';
 import { tryWorkspacesAgain, useSavedList } from './view';
 
 /**
  * What Home shows a signed-in person (prd-007, "Choose a workspace and read its agents"): the chosen workspace, and one
- * button per view with the state that helps decide whether to open it, Settings last. It draws what the phone holds at
+ * tile per view with the state that helps decide whether to open it, Settings last. It draws what the phone holds at
  * once, online or offline, and never waits for the network.
  */
 export const Launcher = (shown: SignedInShown) => {
   const navigation = useNavigation();
+  const width = useContentWidth();
   return (
     <WorkspacePage
       notice={shown.notice}
       without={(view, lost) => <NoWorkspace {...shown} view={view} lost={lost} />}
     >
       {({ id }) => (
-        <>
+        <MenuTiles width={width}>
           <AgentsButton
             workspace={id}
             now={shown.now}
@@ -55,15 +57,15 @@ export const Launcher = (shown: SignedInShown) => {
             now={shown.now}
             onPress={() => navigation.navigate('Runtimes')}
           />
-          <SettingsButton />
-        </>
+          <SettingsTile />
+        </MenuTiles>
       )}
     </WorkspacePage>
   );
 };
 
 /**
- * In place of the buttons when no workspace can be shown: none kept on the phone yet, none on the server, or none this
+ * In place of the tiles when no workspace can be shown: none kept on the phone yet, none on the server, or none this
  * app could read. The last two say how to go on, with a check again and signing out.
  */
 const NoWorkspace = ({

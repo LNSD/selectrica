@@ -1,12 +1,15 @@
 /** @module-tag integration */
 import { act, screen, within } from '@testing-library/react-native';
 import { Duration } from 'effect';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { StyleSheet } from 'react-native';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { resetAllMocks, setDimensions } from 'vitest-native/helpers';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
 import { press } from './helpers';
+import { phoneInsets } from './phone-insets';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -133,7 +136,99 @@ describe('the Agents button', () => {
     await phone.start();
     await phone.pass('1 second');
     const button = await agentsButton();
-    expect(within(button).getByText('5 agents · 2 working')).toBeOnTheScreen();
+    expect(within(button).getByText('5 agents ·')).toBeOnTheScreen();
+    expect(within(button).getByText('2 working')).toBeOnTheScreen();
     expect(within(button).queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+describe('the tiles', () => {
+  const half = '40%';
+  const row = '100%';
+  const tiles = async () => {
+    await agentsButton();
+    return ['Agents', 'Runtimes', 'Settings'].map((name) =>
+      screen.getByRole('button', { name: new RegExp(`^${name}`) }),
+    );
+  };
+  const styles = async () => (await tiles()).map(({ props }) => StyleSheet.flatten(props.style));
+  /** How much of its row each tile takes, in order. */
+  const shares = async () => (await styles()).map(({ width }) => width);
+  /** The room kept for the state of the agents, as lines of text. */
+  const lines = async () => {
+    const [first] = within(await agentsButton())
+      .getAllByText(/./)
+      .slice(1);
+    const state = first?.parent?.parent;
+    return StyleSheet.flatten(state?.props.style).minHeight / 20;
+  };
+  /** Gives the phone's window this width, also while the app is open. */
+  const phoneOf = (width: number, fontScale = 1) =>
+    act(async () => setDimensions({ width, height: 800, scale: 2, fontScale }));
+  afterEach(() => resetAllMocks());
+
+  test.each([
+    ['two columns at the default text size', 360, 1, [half, half, row]],
+    ['two columns with text at 115%', 360, 1.15, [half, half, row]],
+    ['one column with text at 130%', 360, 1.3, [row, row, row]],
+    ['one column with text at 200%', 360, 2, [row, row, row]],
+    ['two columns, never three, on a phone on its side', 800, 1, [half, half, row]],
+  ])('stand in %s', async (_name, width, fontScale, expected) => {
+    await phoneOf(width, fontScale);
+    await phone.start();
+    await phone.pass('1 second');
+    expect(await shares()).toEqual(expected);
+  });
+
+  test.each(['left', 'right'])('count what the camera takes at the %s', async (side) => {
+    await phoneOf(320);
+    phoneInsets({ [side]: 24 });
+    await phone.start();
+    await phone.pass('1 second');
+    expect(await shares()).toEqual([row, row, row]);
+  });
+
+  test('keep room for two lines of state side by side, from before the first list to a longer state', async () => {
+    await phoneOf(360);
+    const list = phone.hold(agents);
+    await phone.start();
+    await act(() => list.asked);
+    expect(await line()).toBe('Agents, Loading agents…');
+    expect(await lines()).toBe(2);
+    await list.release(() => json(200, five));
+    await phone.pass('1 second');
+    expect(await line()).toBe('Agents, 5 agents · 2 working');
+    expect(await lines()).toBe(2);
+  });
+
+  test.each([
+    ['upright', 800, 360, [16, 16, 16], [12, 12, 16]],
+    ['to its side', 360, 800, [12, 12, 16], [16, 16, 16]],
+  ])(
+    'take the form of their new width when the phone is turned %s',
+    async (_to, from, to, before, after) => {
+      /** The padding of each tile: 12 with its icon above its words, 16 with it beside them. */
+      const paddings = async () => (await styles()).map(({ padding }) => padding);
+      await phoneOf(from);
+      await phone.start();
+      await phone.pass('1 second');
+      expect(await paddings()).toEqual(before);
+      await phoneOf(to);
+      expect(await paddings()).toEqual(after);
+    },
+  );
+
+  test('never limit their words to a number of lines, as with a saved date from yesterday', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 21, 23, 50));
+    await phoneOf(360);
+    await phone.start();
+    await phone.pass('1 second');
+    await phone.disconnect();
+    await phone.pass('20 minutes');
+    expect(await line()).toMatch(/^Agents, Updated yesterday, /);
+    for (const tile of await tiles())
+      for (const words of within(tile).getAllByText(/./))
+        expect(words.props.numberOfLines).toBeUndefined();
   });
 });

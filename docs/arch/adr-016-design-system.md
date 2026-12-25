@@ -93,7 +93,13 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    one next step under it, and at most one quieter action below that, for when the next step does not help. Its leading edge and symbol take the state's colour, its text never does, and a screen
    reader reads the verdict as one element. A stepper says of each step in order whether it ran and what it found, with
    a solid line to a step that ran and a dotted one to a step that did not. A fact tile holds one fact. Tiles stand side
-   by side while each has room for its words, and one under another where it has not. An outcome strip draws one block
+   by side while each has room for its words, and one under another where it has not. A menu tile is one button that opens a
+   view: its icon, its name and a line of its state, with no chevron. Tiles stand in two columns while each has at least 132 units of
+   width, multiplied by the text scale, with 12 between them; under that in one, and never in three. A last tile alone on its row
+   takes all of it, and no placeholder is drawn. Tiles of one row are equally tall. A tile of at least 280 units, multiplied
+   by the text scale, has its icon beside its words, a narrower one above them. A state wraps between its parts, then
+   between words, and is never cut. Of two tiles side by side with the icon above, each keeps room for two lines of state, so
+   neither grows when a state that long arrives. An outcome strip draws one block
    for each outcome, the oldest first; a failure differs in height as well as colour. A duration bar shows the part
    of a limit something took, with the value in words beside it. A screen reader skips both, since the words say the
    same. A timeline row is one button and one spoken sentence, and something that only happened has a smaller mark.

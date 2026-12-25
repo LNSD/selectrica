@@ -1,13 +1,12 @@
 import { Option } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
-import { ChoiceCard } from '../../design/choice-card';
-import type { ComputerState } from '../../design/computer-card';
+import { MenuTile, type TileState } from '../../design/menu-tile';
 import type { ComputersView } from '../../services/computers';
 import { useMayBeStale } from '../request-state/saved-data';
 import { loadedText, notLoadedYetText } from '../workspace/messages';
 import { offlineCount } from './counts';
 import {
-  launcherText,
+  launcherParts,
   loadingRuntimesText,
   noRuntimesText,
   runtimesTitle,
@@ -20,16 +19,16 @@ const stateLine = (
   { copy, refreshing }: Extract<ComputersView, { status: 'ready' }>,
   savedCopy: boolean,
   now: number,
-): { readonly line: string; readonly mark?: ComputerState } =>
+) =>
   Option.match(copy, {
-    onNone: () => ({ line: refreshing ? loadingRuntimesText : notLoadedYetText }),
-    onSome: ({ computers, unreadable, loadedAt }) => {
-      if (savedCopy) return { line: loadedText(loadedAt, now) };
+    onNone: (): TileState => ({ parts: [refreshing ? loadingRuntimesText : notLoadedYetText] }),
+    onSome: ({ computers, unreadable, loadedAt }): TileState => {
+      if (savedCopy) return { parts: [loadedText(loadedAt, now)] };
       if (computers.length === 0)
-        return { line: unreadable > 0 ? unreadableRuntimesText : noRuntimesText };
+        return { parts: [unreadable > 0 ? unreadableRuntimesText : noRuntimesText] };
       const offline = offlineCount(computers);
-      const line = launcherText(computers.length, offline);
-      return offline > 0 ? { line, mark: 'offline' } : { line };
+      const parts = launcherParts(computers.length, offline);
+      return offline > 0 ? { parts, mark: 'offline' } : { parts };
     },
   });
 
@@ -49,9 +48,12 @@ export const RuntimesButton = ({
 }) => {
   const { ready, savedCopy } = useComputersOf(workspace);
   const stale = useMayBeStale(savedCopy);
-  const { line, mark } =
-    ready === undefined ? { line: undefined, mark: undefined } : stateLine(ready, stale, now);
   return (
-    <ChoiceCard symbol="runtimes" title={runtimesTitle} line={line} mark={mark} onPress={onPress} />
+    <MenuTile
+      symbol="runtimes"
+      title={runtimesTitle}
+      state={ready === undefined ? 'unknown' : stateLine(ready, stale, now)}
+      onPress={onPress}
+    />
   );
 };

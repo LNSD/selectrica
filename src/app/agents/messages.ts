@@ -20,18 +20,17 @@ export const unreadableAgentsText = 'Agents could not be shown';
 /** How many agents show each status word, in the order the summary names them. */
 export type WordCounts = ReadonlyArray<readonly [word: string, count: number]>;
 
-/** How many agents, then how many show each status word that any shows: "5 agents · 2 working · 1 offline". */
-export const summaryText = (total: number, counts: WordCounts) =>
-  [
-    `${total} ${total === 1 ? 'agent' : 'agents'}`,
-    ...counts
-      .filter(([, count]) => count > 0)
-      .map(([word, count]) => `${count} ${word.toLocaleLowerCase()}`),
-  ].join(' · ');
-
-/** The summary up to its first status word, for the button that opens the list: "5 agents · 2 working". */
-export const launcherText = (total: number, counts: WordCounts) =>
-  summaryText(total, counts.filter(([, count]) => count > 0).slice(0, 1));
+/** How many agents, then how many show the first status word that any shows, in parts: "5 agents", "2 working". */
+export const launcherParts = (
+  total: number,
+  counts: WordCounts,
+): readonly [total: string, ...word: ReadonlyArray<string>] => [
+  `${total} ${total === 1 ? 'agent' : 'agents'}`,
+  ...counts
+    .filter(([, count]) => count > 0)
+    .slice(0, 1)
+    .map(([word, count]) => `${count} ${word.toLocaleLowerCase()}`),
+];
 
 /** What a row's button is called: the agent's name and status, what it is set up with, then its third line. */
 export const agentRowName = (

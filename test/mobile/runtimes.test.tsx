@@ -349,11 +349,15 @@ describe('the line on Home’s Runtimes button', () => {
     await start();
     expect(line()).toBe(`Runtimes, ${said}`);
     const button = within(screen.getByRole('button', { name: /^Runtimes/ }));
-    const words = button.getByText(said);
-    expect(words).toBeOnTheScreen();
-    // The offline mark stands before the words, and before no others.
-    const marks = words.parent?.queryAll(({ type }) => type === 'Svg');
-    expect(marks).toHaveLength(said.includes('offline') ? 1 : 0);
+    // Drawn part by part, so a narrow tile can wrap between them.
+    const parts = said.split(' · ');
+    const [first, ...rest] = parts.map((part, index) =>
+      button.getByText(index < parts.length - 1 ? `${part} ·` : part),
+    );
+    // The offline mark stands before the first part, and before no others.
+    const marks = (part = first) => part?.parent?.queryAll(({ type }) => type === 'Svg').length;
+    expect(marks()).toBe(said.includes('offline') ? 1 : 0);
+    for (const part of rest) expect(marks(part)).toBe(0);
   });
 
   test('changes in place as a computer stops and comes back, as the list does', async () => {
