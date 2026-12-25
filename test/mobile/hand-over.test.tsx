@@ -1,6 +1,6 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen } from '@testing-library/react-native';
+import { act, screen, userEvent } from '@testing-library/react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
@@ -122,11 +122,10 @@ describe('a screen opened by its link', () => {
     expect(screen.queryAllByRole('button', { name: 'Choose another server' })).toHaveLength(times);
   });
 
-  // A defect, marked until it is fixed: the prompt opens and says that a sign-in ended, where there was none to end.
-  test.fails.each<[keyof typeof states, string]>([
-    ['no server', 'Setup'],
-    ['a server and no sign-in', 'SignIn'],
-  ])('/sign-in-again with %s hands over to %s', async (state, route) => {
+  test.each<[keyof typeof states, string, string]>([
+    ['no server', 'Setup', welcome],
+    ['a server and no sign-in', 'SignIn', signInForm],
+  ])('/sign-in-again with %s hands over to %s', async (state, route, shown) => {
     //* Given
     await states[state]();
 
@@ -136,6 +135,7 @@ describe('a screen opened by its link', () => {
 
     //* Then
     expect(routes()).toEqual([route]);
+    expect(screen.getByText(shown)).toBeOnTheScreen();
   });
 
   test.each([
@@ -194,6 +194,47 @@ describe('a screen opened by its link', () => {
     expect(
       await screen.findByRole('radio', { name: new RegExp(workspace.name) }),
     ).toBeOnTheScreen();
+  });
+});
+
+describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
+  const pasteToken = async (token: string) => {
+    const field = await screen.findByLabelText('Personal access token');
+    await userEvent.clear(field);
+    await userEvent.type(field, token);
+    await press('Sign in');
+    await phone.pass('1 second');
+  };
+
+  test('stays open with the copy kept when a token is refused, then lands on the workspace', async () => {
+    //* Given
+    await states['a sign-in that ended, its copy kept']();
+    phone.reconnect();
+    phone.answer('/api/workspaces', () => json(200, [workspace]));
+    phone.answer('/api/agents', () => json(200, []));
+    await phone.start('/sign-in-again');
+    await press('Use a personal access token instead');
+    expect(routes()).toEqual(['SignInAgain']);
+    const listKey = `environment/e0/account/${testAccount.id}/workspaces`;
+    const kept = await AsyncStorage.getItem(listKey);
+    phone.answer('/api/me', () => json(401, { error: 'invalid token' }));
+
+    //* When
+    await pasteToken('mul_refused000');
+
+    //* Then
+    expect(screen.getByText('The server refused this token.')).toBeOnTheScreen();
+    expect(routes()).toEqual(['SignInAgain']);
+    expect(kept).not.toBeNull();
+    expect(await AsyncStorage.getItem(listKey)).toBe(kept);
+
+    //* When
+    phone.answer('/api/me', () => json(200, testAccount));
+    await pasteToken('mul_again00000');
+
+    //* Then
+    expect(routes()).toEqual(['Home']);
+    expect(screen.getByLabelText(agentsOf)).toBeOnTheScreen();
   });
 });
 
@@ -290,7 +331,7 @@ describe('a sign-out still running', () => {
     expect(screen.queryByText('You are signed out.')).not.toBeOnTheScreen();
   });
 
-  test.each(['/sign-in', '/sign-in/code'])(
+  test.each(['/sign-in', '/sign-in/code', '/sign-in-again'])(
     'offers no sign-in to the server it is removing, through %s',
     async (path) => {
       //* Given
