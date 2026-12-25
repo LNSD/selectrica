@@ -66,6 +66,16 @@ What this asks of a change:
   reproducing it.
 - A claim that something is fast or slow rests on a measurement, not on how it felt.
 
+## Platform Scope: Android Only
+
+**Selectrica targets Android only, for now. iOS is out of scope.**
+
+- Do not design, implement or test for iOS: no iOS-specific screen, behaviour, native code, build, simulator run
+  or acceptance check, and no iOS finding in a review or an audit.
+- Keep the code ready for iOS later. Prefer the cross-platform Expo and React Native API over an Android-only
+  one, and keep Android-specific code behind a platform check or a `.android.ts(x)` file, so that adding iOS
+  later is an addition and not a rewrite.
+
 ## Upstream Sources
 
 Selectrica reimplements a Multica client. [adr-006](docs/arch/adr-006-multica-compatibility.md) is the record, and
