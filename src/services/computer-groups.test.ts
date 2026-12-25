@@ -271,12 +271,12 @@ describe('the agents on a computer', () => {
     ...over,
   });
 
-  it('are those whose runtime is one of its tools', () => {
+  it('are those whose runtime is one of its tools, in name order', () => {
     const { agents } = toAgentsCopy(
       Schema.decodeUnknownSync(tolerantArray(Agent))([
-        agent('on-a', { runtime_id: 'a' }),
-        agent('elsewhere', { runtime_id: 'z' }),
         agent('on-b', { runtime_id: 'b' }),
+        agent('elsewhere', { runtime_id: 'z' }),
+        agent('on-a', { runtime_id: 'a' }),
         // A guest's entry, or an agent with no runtime; one whose runtime is no text; and a copy of an earlier build.
         agent('blank', { runtime_id: '' }),
         agent('odd', { runtime_id: 7 }),

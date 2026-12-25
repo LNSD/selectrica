@@ -182,10 +182,17 @@ export const toComputers = (runtimes: ReadonlyArray<KeptRuntime>): ReadonlyArray
 /** A version in short: the first run of numbers and dots in a tool's text, or the whole text when it has none. */
 export const shortVersion = (version: string) => version.match(/\d+(?:\.\d+)*/)?.[0] ?? version;
 
-/** Those of `agents` that run on one of the computer's tools. */
+/** Those of `agents` that run on one of the computer's tools, in name order. */
 export const agentsOn = ({ tools }: Computer, agents: ReadonlyArray<KeptAgent>) => {
   const ids = new Set(tools.map(({ id }) => id));
-  return agents.filter(({ runtime }) => runtime !== undefined && ids.has(runtime));
+  return agents
+    .filter(({ runtime }) => runtime !== undefined && ids.has(runtime))
+    .sort(
+      byName(
+        ({ name }) => name,
+        ({ id }) => id,
+      ),
+    );
 };
 
 const keep = (runtime: Runtime): KeptRuntime => {

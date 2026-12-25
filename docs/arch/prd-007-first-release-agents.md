@@ -54,7 +54,10 @@ what the server did not send.
 When an agent does not start, the first question is whether its computer is up. Runtimes answers it: the computers that
 run the workspace's agents, one entry each, with whether it is online, when it was last seen, its tools with their
 versions, its Multica version, whether it is the person's own, and the agents on it. A computer is online when any of its
-tools is. It shows what the person may see, and an account that may see none gets the empty state, not an error.
+tools is. An entry opens the computer's own page: its state and what that means for its agents, each tool with its own
+state and its version as the tool words it, and each agent with its state and its tool. A computer that leaves the
+workspace while its page is open is said to have left. Runtimes shows what the person may see, and an account that may
+see none gets the empty state, not an error.
 
 The line on Home's Runtimes button answers it without opening anything: how many computers are offline and how many there
 are, or how many are online when none is offline. It says "No runtimes" when there are none, when the list loaded once it

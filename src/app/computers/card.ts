@@ -1,10 +1,12 @@
-import { Option } from 'effect';
+import { Option, Result } from 'effect';
 import type { AccountId } from '../../client/account';
+import type { Failure } from '../../client/failure';
 import type { ComputerCardProps } from '../../design/computer-card';
-import type { Kept } from '../../services/agents';
+import type { Copy, Kept } from '../../services/agents';
 import { agentsOn, type Computer, shortVersion } from '../../services/computers';
 import { agentWord } from '../agents/word';
 import {
+  agentsFailedText,
   agentsNotLoadedText,
   cannotStartText,
   lastSeenText,
@@ -13,22 +15,48 @@ import {
   workingText,
 } from './messages';
 
+/** The workspace's agents as the phone has them, and how their last load failed. */
+export interface AgentsShown {
+  readonly copy: Option.Option<Pick<Copy, 'agents'>>;
+  readonly failure: Option.Option<Failure>;
+}
+
 /**
- * What a computer's agents are doing, in one line. With none matched, a list that does not say where each agent runs, as
- * a copy an earlier build saved, cannot tell that there are none.
+ * The agents on a computer, or why the phone cannot tell. With none matched, a list that does not say where each agent
+ * runs, as a copy an earlier build saved, cannot tell that there are none.
  */
-const agentsLine = (computer: Computer, agents: Option.Option<ReadonlyArray<Kept>>) => {
-  if (Option.isNone(agents)) return agentsNotLoadedText;
-  const here = agentsOn(computer, agents.value);
-  if (here.length === 0)
-    return agents.value.some(({ bound, runtime }) => bound && runtime === undefined)
-      ? agentsNotLoadedText
-      : noAgentsText;
-  if (!computer.online) return cannotStartText(here.length);
-  return workingText(here.filter((agent) => agentWord(agent) === 'working').length, here.length);
+export const agentsHere = (
+  computer: Computer,
+  { copy, failure }: AgentsShown,
+): Result.Result<ReadonlyArray<Kept>, string> => {
+  if (Option.isNone(copy))
+    return Result.fail(Option.isSome(failure) ? agentsFailedText : agentsNotLoadedText);
+  const { agents } = copy.value;
+  const here = agentsOn(computer, agents);
+  return here.length === 0 && agents.some(({ bound, runtime }) => bound && runtime === undefined)
+    ? Result.fail(agentsNotLoadedText)
+    : Result.succeed(here);
 };
 
-/** What a computer's card says, to `account` and on the day of `now`. `agents` is the workspace's list, none while unknown. */
+/** What a computer's agents are doing, in one line. */
+const agentsLine = (computer: Computer, agents: AgentsShown) =>
+  Result.match(agentsHere(computer, agents), {
+    onFailure: (why) => why,
+    onSuccess: (here) => {
+      if (here.length === 0) return noAgentsText;
+      if (!computer.online) return cannotStartText(here.length);
+      return workingText(
+        here.filter((agent) => agentWord(agent) === 'working').length,
+        here.length,
+      );
+    },
+  });
+
+/** Whose computer it is; none for anyone but `account`, as the app reads no member names. */
+export const ownerOf = ({ owner }: Computer, account: AccountId) =>
+  Option.contains(owner, account) ? ownText : undefined;
+
+/** What a computer's card says, to `account` and on the day of `now`. `agents` is the workspace's list. */
 export const cardOf = (
   computer: Computer,
   {
@@ -36,14 +64,13 @@ export const cardOf = (
     account,
     now,
   }: {
-    readonly agents: Option.Option<ReadonlyArray<Kept>>;
+    readonly agents: AgentsShown;
     readonly account: AccountId;
     readonly now: number;
   },
-): ComputerCardProps => ({
+): Omit<ComputerCardProps, 'onPress'> => ({
   name: computer.name,
-  // The app reads no member names, so another person's computer says nothing of its owner.
-  owner: Option.contains(computer.owner, account) ? ownText : undefined,
+  owner: ownerOf(computer, account),
   state: computer.online ? 'online' : 'offline',
   seen: computer.online
     ? undefined

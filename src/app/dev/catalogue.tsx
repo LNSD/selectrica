@@ -6,12 +6,14 @@ import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
-import { ComputerCard } from '../../design/computer-card';
+import { ComputerCard, StateLabel } from '../../design/computer-card';
+import { ComputerStatus } from '../../design/computer-status';
 import { ConfirmationPrompt } from '../../design/confirmation-prompt';
 import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
+import { EntryRows, NameMark } from '../../design/entry-rows';
 import { FactCard } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
@@ -767,13 +769,53 @@ const Catalogue = () => {
             { id: 'codex', name: 'Codex' },
           ]}
           agents="2 agents cannot start"
+          onPress={() => {}}
         />
         <ComputerCard
           name="studio-mac-with-a-long-name.example.org"
           state="online"
           tools={[{ id: 'claude', name: 'Claude', version: '2.1.358' }]}
           agents="2 working · 3 agents"
+          onPress={() => {}}
         />
+        <ComputerStatus
+          state="offline"
+          name="build-box"
+          seen="Last seen today at 09:12"
+          effect={{
+            title: 'Its agents cannot start',
+            body: 'They start again when this computer is back online.',
+          }}
+        />
+        <ComputerStatus state="online" name="studio-mac" />
+        <EntryRows
+          entries={[
+            {
+              id: 'claude',
+              label: 'Claude, Version 2.1.340 (Claude Code), Offline',
+              leading: <NameMark name="Claude" />,
+              title: 'Claude',
+              below: (
+                <Text variant="footnote" color="textSecondary">
+                  Version 2.1.340 (Claude Code)
+                </Text>
+              ),
+              aside: <StateLabel state="offline" />,
+            },
+            {
+              id: 'codex',
+              label: 'Codex, Unknown',
+              leading: <NameMark name="Codex" />,
+              title: 'Codex',
+              aside: <StateLabel state="unknown" />,
+              onPress: () => {},
+            },
+          ]}
+        />
+        <FactTiles>
+          <FactTile about="version" label="Multica version" value="0.17.3" />
+          <FactTile about="owner" label="Owner" value="You" />
+        </FactTiles>
       </Section>
 
       <Section title="Statuses">

@@ -28,6 +28,7 @@ export const ScreenScroll = ({
   | 'children'
   | 'innerViewRef'
   | 'keyboardShouldPersistTaps'
+  | 'maintainVisibleContentPosition'
   | 'onLayout'
   | 'onScroll'
   | 'ref'
