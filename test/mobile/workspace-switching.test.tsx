@@ -33,10 +33,22 @@ const stub = {
   list: [acme] as ReadonlyArray<unknown>,
   /** The agents of each workspace, in place of its one idle agent. */
   agents: {} as Readonly<Record<string, ReadonlyArray<unknown>>>,
+  /** The computers of each workspace, by whether each is online; none unless set. */
+  computers: {} as Readonly<Record<string, ReadonlyArray<'online' | 'offline'>>>,
   asked: [] as Array<string>,
 };
 const stubClient = appClientLayer((request) => {
   if (stub.offline) return transportFailure(request);
+  if (request.url.endsWith('/api/runtimes'))
+    return json(
+      200,
+      (stub.computers[request.headers['x-workspace-id'] ?? ''] ?? []).map((status, at) => ({
+        id: `r${at}`,
+        name: `Claude (host-${at})`,
+        runtime_mode: 'local',
+        status,
+      })),
+    );
   if (!request.url.endsWith('/api/agents'))
     return stub.listFails ? json(stub.listStatus, {}) : json(200, stub.list);
   const id = request.headers['x-workspace-id'] ?? '';
@@ -166,6 +178,7 @@ beforeEach(async () => {
     listStatus: 500,
     list: [acme, beta, gamma],
     agents: {},
+    computers: {},
     asked: [],
   });
   await signedIn();
@@ -497,24 +510,26 @@ const drawingEachState = async (change: () => unknown) => {
   }
 };
 
-describe('the Agents button on Home', () => {
+describe('the buttons on Home', () => {
   // Before the app closes, which commits once more with nothing on screen to read.
   afterEach(() => {
     commits.told = () => {};
   });
 
   const onAcmeLine = '1 agent · 1 idle';
+  const onAcmeComputers = '1 offline · 1 computer';
 
-  /** Home open on Acme, with what each commit since then drew: the workspace named, and the button's line. */
+  /** Home open on Acme, with what each commit since then drew: the workspace named, and each button's line. */
   const recordingHome = async () => {
-    const drawn: Array<{ readonly named: string; readonly line: string }> = [];
+    const drawn: Array<{ readonly named: string; readonly lines: string }> = [];
     const label = (name: RegExp) =>
       screen.queryByRole('button', { name })?.props.accessibilityLabel ?? '';
     await renderApp({ client: stubClient, wrapper: Recorded });
     commits.told = () => {
-      drawn.push({ named: label(/^Workspace: /), line: label(/^Agents/) });
+      drawn.push({ named: label(/^Workspace: /), lines: label(/^Agents/) + label(/^Runtimes/) });
     };
     await screen.findByRole('button', { name: `Agents, ${onAcmeLine}` });
+    await screen.findByRole('button', { name: `Runtimes, ${onAcmeComputers}` });
     await settle();
     return drawn;
   };
@@ -532,30 +547,37 @@ describe('the Agents button on Home', () => {
   };
 
   test.each(Object.entries(switches))(
-    'after %s never shows the previous workspace’s line, not for one commit',
+    'after %s never shows the previous workspace’s lines, not for one commit',
     async (_name, prepare) => {
       stub.agents = { beta: [working('one'), working('two')] };
+      stub.computers = { acme: ['offline'], beta: ['online', 'online'] };
       const drawn = await recordingHome();
       const change = await prepare();
       // A phone slow to read the next workspace's copy, which leaves the time to show another's.
       const reading = Promise.withResolvers<void>();
       vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
-        if (key.endsWith('/beta/agents')) await reading.promise;
+        if (/\/beta\/(agents|runtimes)$/.test(key)) await reading.promise;
         return (await AsyncStorage.multiGet([key]))[0]?.[1] ?? null;
       });
       await drawingEachState(change);
       expect(await bar('Beta')).toBeOnTheScreen();
       expect(screen.getByRole('button', { name: 'Agents' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Runtimes' })).toBeOnTheScreen();
       await drawingEachState(() => reading.resolve());
       await settle();
 
       expect(
         await screen.findByRole('button', { name: 'Agents, 2 agents · 2 working' }),
       ).toBeOnTheScreen();
+      expect(
+        screen.getByRole('button', { name: 'Runtimes, 2 computers online' }),
+      ).toBeOnTheScreen();
       expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Home']);
       const onBeta = drawn.filter(({ named }) => named.startsWith('Workspace: Beta'));
       expect(onBeta).not.toHaveLength(0);
-      expect(onBeta.filter(({ line }) => line.includes(onAcmeLine))).toEqual([]);
+      expect(
+        onBeta.filter(({ lines }) => lines.includes(onAcmeLine) || lines.includes(onAcmeComputers)),
+      ).toEqual([]);
     },
   );
 });

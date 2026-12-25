@@ -372,9 +372,9 @@ describe('the connection bar with the phone offline', () => {
     await phone.pass(offlineDelay);
 
     //* Then
-    const dated = () => {
+    const dated = (copies = 1) => {
       expect(screen.getAllByText('Phone offline')).toHaveLength(1);
-      expect(screen.getAllByText(/^Updated /)).toHaveLength(1);
+      expect(screen.getAllByText(/^Updated /)).toHaveLength(copies);
       expect(tryAgainControls()).toHaveLength(1);
     };
     dated();
@@ -384,7 +384,8 @@ describe('the connection bar with the phone offline', () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Home');
-    dated();
+    // The agents and the runtimes, each on its button.
+    dated(2);
     await press(/^Workspace: /);
     dated();
     // The picker reads which workspaces have saved agents as it opens.
