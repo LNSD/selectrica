@@ -25,6 +25,15 @@ const openToken = async () => {
   return screen.findByLabelText('Personal access token');
 };
 
+const enterCode = async () => {
+  phone.answer('/auth/send-code', () => json(200, codeSent.response.body));
+  await typeEmail();
+  await press('Email me a code');
+  await userEvent.type(await screen.findByLabelText('Code from the email'), '123456');
+};
+
+const refusedEmail = 'The code could not be sent to this email.';
+
 describe('asking for a code', () => {
   test('says that it is being sent until the server answers', async () => {
     //* Given
@@ -49,7 +58,6 @@ describe('asking for a code', () => {
     await typeEmail();
     await press('Email me a code');
   };
-  const refusedEmail = 'The code could not be sent to this email.';
 
   test('says that the email was refused, and keeps it to be changed', async () => {
     await refusedWith(400);
@@ -59,12 +67,68 @@ describe('asking for a code', () => {
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
   });
 
-  // A defect, marked until it is fixed: a server closed to an email answers 403, which is told as "You are not allowed
-  // to do this." with nothing to do next.
-  test.fails('says that the email was refused by a server closed to it', async () => {
+  test('says that the email was refused by a server closed to it, and keeps it', async () => {
     await refusedWith(403);
 
     expect(await screen.findByText(refusedEmail)).toBeOnTheScreen();
+    expect(screen.getByText('Check the email, or try another one.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
+  });
+
+  test('takes the refusal away once the email is edited', async () => {
+    //* Given
+    await refusedWith(403);
+    await screen.findByText(refusedEmail);
+
+    //* When
+    await userEvent.type(screen.getByLabelText('Email'), '.au');
+
+    //* Then
+    expect(screen.queryByText(refusedEmail)).not.toBeOnTheScreen();
+  });
+
+  test('sends a code to the email changed after a refusal', async () => {
+    //* Given
+    await refusedWith(403);
+    await screen.findByText(refusedEmail);
+    phone.answer('/auth/send-code', () => json(200, codeSent.response.body));
+    await userEvent.type(screen.getByLabelText('Email'), '.au');
+
+    //* When
+    await press('Email me a code');
+
+    //* Then
+    expect(await screen.findByText(`Sent to ${testAccount.email}.au`)).toBeOnTheScreen();
+  });
+
+  test('keeps the reason of a refusal that states one', async () => {
+    //* Given
+    phone.answer('/auth/send-code', () => json(403, { code: 'access_not_allowed' }));
+    await typeEmail();
+
+    //* When
+    await press('Email me a code');
+
+    //* Then
+    expect(
+      await screen.findByText('Your account is not allowed on this server.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(refusedEmail)).not.toBeOnTheScreen();
+  });
+});
+
+describe('checking a code', () => {
+  test('does not say that the email was refused when the check is', async () => {
+    //* Given
+    phone.answer('/auth/verify-code', () => json(403, { error: 'refused' }));
+    await enterCode();
+
+    //* When
+    await press('Sign in');
+
+    //* Then
+    expect(await screen.findByText('You are not allowed to do this.')).toBeOnTheScreen();
+    expect(screen.queryByText(refusedEmail)).not.toBeOnTheScreen();
   });
 });
 
@@ -96,12 +160,6 @@ describe('signing in with a token', () => {
 });
 
 describe('a sign-in the server refuses with a stated wait', () => {
-  const enterCode = async () => {
-    phone.answer('/auth/send-code', () => json(200, codeSent.response.body));
-    await typeEmail();
-    await press('Email me a code');
-    await userEvent.type(await screen.findByLabelText('Code from the email'), '123456');
-  };
   const enterToken = async () => userEvent.type(await openToken(), 'mul_pasted0123');
 
   test.each([
