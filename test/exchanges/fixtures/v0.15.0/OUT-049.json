@@ -1,0 +1,93 @@
+{
+  "outcome": "OUT-049",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-25T18:43:30.446Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the member of OUT-038, who is not in the private project of OUT-048",
+    "workspace": "a8021c13-e88a-4c34-9c5f-f44aca4c9774"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-task-snapshot",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "a8021c13-e88a-4c34-9c5f-f44aca4c9774"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "restricted": true,
+        "id": "01a2ae83-e9ce-7645-bcfa-c2b98e09bee8",
+        "agent_id": "3e65b243-c614-4207-a6ae-19fc46b26ce0",
+        "runtime_id": "1c0066b0-ed2c-41f6-ba04-22c609195362",
+        "issue_id": "",
+        "workspace_id": "a8021c13-e88a-4c34-9c5f-f44aca4c9774",
+        "status": "queued",
+        "priority": 0,
+        "dispatched_at": null,
+        "started_at": null,
+        "completed_at": null,
+        "result": null,
+        "error": null,
+        "attempt": 1,
+        "max_attempts": 2,
+        "created_at": "2026-12-25T18:43:30Z",
+        "delivered_comment_ids": [],
+        "kind": "direct"
+      },
+      {
+        "id": "01a2ae83-e98f-731a-ba88-d1c1d987512f",
+        "agent_id": "3e65b243-c614-4207-a6ae-19fc46b26ce0",
+        "runtime_id": "1c0066b0-ed2c-41f6-ba04-22c609195362",
+        "issue_id": "01a2ae83-e982-70b3-9e3e-3cf8245609c0",
+        "workspace_id": "a8021c13-e88a-4c34-9c5f-f44aca4c9774",
+        "issue_identifier": "REC7-1",
+        "issue_title": "Recording issue",
+        "status": "running",
+        "priority": 0,
+        "dispatched_at": "2026-12-25T18:43:30Z",
+        "started_at": "2026-12-25T18:43:30Z",
+        "completed_at": null,
+        "result": null,
+        "error": null,
+        "attempt": 1,
+        "max_attempts": 2,
+        "created_at": "2026-12-25T18:43:30Z",
+        "delivered_comment_ids": [],
+        "kind": "direct",
+        "attribution": {
+          "source": "direct_human",
+          "precise": true,
+          "initiator": {
+            "id": "38cb32f0-cc98-4efe-913f-33a2fc39d24a",
+            "name": "recorder-8c05eb51",
+            "email": "account at the test server"
+          },
+          "originator": {
+            "id": "38cb32f0-cc98-4efe-913f-33a2fc39d24a",
+            "name": "recorder-8c05eb51",
+            "email": "account at the test server"
+          },
+          "evidence": {
+            "kind": "issue_assignment",
+            "ref_id": "01a2ae83-e982-70b3-9e3e-3cf8245609c0"
+          }
+        }
+      }
+    ]
+  }
+}

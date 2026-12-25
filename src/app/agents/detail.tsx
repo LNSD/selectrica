@@ -10,10 +10,12 @@ import { FactCard } from '../../design/fact-card';
 import { TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { Panel } from '../../design/panel';
+import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
 import type { Kept } from '../../services/agents';
+import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { SignedIn } from '../signed-in';
@@ -29,13 +31,17 @@ import {
   loadingAgentsText,
   notLoadedText,
 } from './messages';
+import { Now } from './now';
 import { SavedCopyLine } from './saved-copy';
-import { agentsView, refreshAgents } from './view';
+import { Section } from './section';
+import { agentsView, refreshAgents, useAgentsOf } from './view';
 import { agentWord, tellsNoState } from './word';
+import { noticeText } from './work-messages';
+import { useWork, type WorkView } from './work-view';
 
 /**
- * One agent, to read only (adr-018): what the loaded list says of it, so it opens with no request and no wait, online or
- * offline, and follows the list while it is open.
+ * One agent, to read only (adr-018): what the loaded lists say of it, so it opens with no request and no wait, online or
+ * offline, and follows the lists while it is open.
  */
 export default function AgentDetail({ route }: StaticScreenProps<{ readonly agent: string }>) {
   return (
@@ -62,20 +68,24 @@ const Detail = ({
     AsyncResult.isSuccess(choice) && choice.value.status === 'ready' ? choice.value : undefined;
   const copy = ready === undefined ? undefined : Option.getOrUndefined(ready.copy);
 
+  const view = useWork(ready?.workspace);
+  const { savedCopy } = useAgentsOf(ready?.workspace);
+
   const listed = copy?.agents.find((agent) => agent.id === id);
   // The agent as last listed, so one that leaves the list while it is open is still named.
   const [last, setLast] = useState(listed);
   if (listed !== undefined && listed !== last) setLast(listed);
   const agent = listed ?? last;
 
-  // The phone is still being read: the workspaces, or the copy of the chosen one's agents.
+  // The phone is still being read: the workspaces, or the copies of the chosen one's agents, tasks and computers.
   const isChosen = Option.exists(workspaces?.snapshot ?? Option.none(), ({ chosen }) =>
     Option.isSome(chosen),
   );
-  if (workspaces === undefined || (ready === undefined && isChosen)) return <NothingYet />;
+  if (workspaces === undefined || (ready === undefined ? isChosen : !view.isRead))
+    return <NothingYet />;
 
   const content = () => {
-    if (listed !== undefined) return <Details agent={listed} />;
+    if (listed !== undefined) return <Details agent={listed} view={view} />;
     // Nothing to say of the agent yet: no list has loaded, or one that may name it still loads.
     if (ready === undefined) {
       if (Option.isNone(workspaces.snapshot))
@@ -104,7 +114,7 @@ const Detail = ({
       {notice}
       {agent === undefined ? null : <Header agent={agent} />}
       {ready === undefined || copy === undefined ? null : (
-        <SavedCopyLine ready={ready} copy={copy} now={now} />
+        <SavedCopyLine lists={[{ ready, savedCopy, loadedAt: copy.loadedAt }]} now={now} />
       )}
       {content()}
     </ScrollView>
@@ -134,28 +144,41 @@ const Header = ({ agent }: { readonly agent: Kept }) => {
   );
 };
 
-/** What the list carries of an agent; anything it does not carry is left out. */
-const Details = ({ agent }: { readonly agent: Kept }) => {
+/** What the lists carry of an agent; anything they do not carry is left out. */
+const Details = ({ agent, view }: { readonly agent: Kept; readonly view: WorkView }) => {
+  const now = useClock();
+  const { runtime, work, standing, saved } = view.of(agent);
   const { skills, instructions } = agent;
   const { model, effort } = setupOf(agent);
   const description = (agent.description ?? '').trim();
-  const facts = factsOf(agent);
+  const kind = runtime?.seen?.kind;
+  const mark = kind === undefined ? undefined : <RuntimeMark kind={kind} />;
+  const facts = factsOf(agent, runtime, view.computersSaved).map(({ tool, ...fact }) => ({
+    ...fact,
+    mark: tool === undefined ? undefined : <RuntimeMark kind={tool} />,
+  }));
   return (
     <>
       {model === undefined && effort === undefined ? null : (
         <Chips>
-          {model === undefined ? null : <Chip kind="filled" label={model} />}
+          {model === undefined ? null : <Chip kind="filled" label={model} mark={mark} />}
           {effort === undefined ? null : <Chip kind="filled" label={effortText(effort)} />}
         </Chips>
       )}
       {description === '' ? null : <Text>{description}</Text>}
+      {standing.group === 'attention' ? (
+        <Message kind="warning" {...noticeText(standing.reason, work, now, saved)} />
+      ) : null}
+      {view.tasks.refused || tellsNoState(agent) ? null : (
+        <Now work={work} tasks={view.tasks} now={now} />
+      )}
       {facts.length === 0 ? null : (
         <Section title={detailText.about}>
           <FactCard facts={facts} />
         </Section>
       )}
       {skills === undefined ? null : (
-        <Section title={detailText.skills} count={skills.length || undefined}>
+        <Section title={detailText.skills} aside={skills.length || undefined}>
           {skills.length === 0 ? (
             <Text color="textSecondary">{detailText.noSkills}</Text>
           ) : (
@@ -182,31 +205,6 @@ const Details = ({ agent }: { readonly agent: Kept }) => {
     </>
   );
 };
-
-/** A part of the page under its heading, with how many it holds, if given, at the end of the line. */
-const Section = ({
-  title,
-  count,
-  children,
-}: {
-  readonly title: string;
-  readonly count?: number | undefined;
-  readonly children: ReactNode;
-}) => (
-  <View style={styles.section}>
-    <View style={styles.title}>
-      <Text variant="headline" role="heading" style={styles.text}>
-        {title}
-      </Text>
-      {count === undefined ? null : (
-        <Text variant="subhead" color="textSecondary">
-          {count}
-        </Text>
-      )}
-    </View>
-    {children}
-  </View>
-);
 
 /** The first lines of the instructions, and the rest once asked for. */
 const Instructions = ({ text }: { readonly text: string }) => {
@@ -253,6 +251,4 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
   text: { flex: 1 },
   name: { gap: space[1] },
-  section: { gap: space[2], marginTop: space[2] },
-  title: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
 });

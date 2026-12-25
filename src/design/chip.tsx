@@ -11,8 +11,11 @@ import { useTheme } from './theme';
 export const Chip = ({
   label,
   kind,
+  mark,
 }: {
   readonly label: string;
+  /** A small symbol before the label, such as a `RuntimeMark`. */
+  readonly mark?: ReactNode;
   readonly kind: 'filled' | 'outlined';
 }) => {
   const { colors } = useTheme();
@@ -25,7 +28,10 @@ export const Chip = ({
           : { borderColor: colors.controlOutline },
       ]}
     >
-      <Text variant="subhead">{label}</Text>
+      {mark}
+      <Text variant="subhead" style={styles.label}>
+        {label}
+      </Text>
     </View>
   );
 };
@@ -37,7 +43,11 @@ export const Chips = ({ children }: { readonly children: ReactNode }) => (
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  label: { flexShrink: 1 },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
     maxWidth: '100%',
     paddingVertical: space[1],
     paddingHorizontal: space[3],

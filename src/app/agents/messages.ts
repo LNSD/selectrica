@@ -33,16 +33,18 @@ export const summaryText = (total: number, counts: WordCounts) =>
 export const launcherText = (total: number, counts: WordCounts) =>
   summaryText(total, counts.filter(([, count]) => count > 0).slice(0, 1));
 
-/** What a row's button is called: the agent's name and status, then what it is set up with. */
+/** What a row's button is called: the agent's name and status, what it is set up with, then its third line. */
 export const agentRowName = (
   name: string,
   status: string,
   { model, effort }: { readonly model: string | undefined; readonly effort: string | undefined },
+  line?: { readonly text: string; readonly aside?: string | undefined },
 ) => {
   const setup = [model, effort === undefined ? undefined : effortText(effort)]
     .filter((part) => part !== undefined)
     .join(', ');
-  return setup === '' ? `${name}, ${status}` : `${name}, ${status}. ${setup}`;
+  const more = [line?.text, line?.aside].filter((part) => part !== undefined).join(', ');
+  return [`${name}, ${status}`, setup, more].filter((part) => part !== '').join('. ');
 };
 
 /** A level of effort where "High" alone would not say what is high: "High effort". */
@@ -52,6 +54,7 @@ export const effortText = (level: string) => `${level} effort`;
 export const detailText = {
   about: 'About',
   access: 'Access',
+  runtime: 'Runtime',
   created: 'Created',
   skills: 'Skills',
   noSkills: 'No skills',

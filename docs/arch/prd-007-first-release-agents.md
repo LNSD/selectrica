@@ -43,11 +43,14 @@ Remember the choice on this phone.
 The app opens on Home, at once and offline too: it names the workspace and offers one button per view,
 Agents and Runtimes, each with a line of state that helps decide whether to open it. Each view is one tap further, and
 Back returns to Home. Name the workspace above them all and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
-List every agent once. Show working, idle, blocked, failed
-(the agent error state) or offline in words. Label unfamiliar states as unknown. Beside the name each row shows the
-state, and under it the model and the effort. A row opens the agent's own page, to read only: its state, model and effort,
-its description, who may use it and when it was created, its skills and its instructions. Leave out what is not set or
-what the server did not send.
+List every agent once, in three groups with their counts: those that need attention, those at work and the idle ones. An
+agent needs attention when it failed or is blocked, has no runtime, or has tasks waiting while its runtime is not online. An
+empty group is left out. Show working, idle, blocked, failed (the agent error state) or offline in words. Label
+unfamiliar states as unknown. Beside the name each row shows the state, and under it the mark of its tool, the model and the effort. A third line says what an agent at work is on and for
+how long, or why one needs attention. A row opens the agent's own page, to read only: its state, model and effort,
+its description, what it is doing now, who may use it, its runtime and when it was created, its skills and its
+instructions. When it needs attention, the page says why and what ends it, above what it is doing. What it is doing loads,
+fails and is tried again apart from the rest of the page. Leave out what is not set or what the server did not send.
 
 ### See which computers are up
 
@@ -69,8 +72,8 @@ its connection shows offline a few minutes later, when the server notices.
 
 ### Refresh and recover
 
-Show the last successful workspace list and each workspace's agents and runtimes immediately, and refresh them in the
-background on start, after an extended absence and each time a dropped connection returns. Offer no
+Show the last successful workspace list and each workspace's agents, their tasks and runtimes immediately, and refresh
+them in the background on start, after an extended absence and each time a dropped connection returns. Offer no
 refresh control: every list catches up by itself, in place.
 
 The open Agents screen, and the lines about the agents and the runtimes on Home, update live: a run that starts or ends, an agent added or archived and a machine
@@ -83,7 +86,9 @@ current, as Agents does. On failure mark it stale, explain what happened and off
 Keep both lists readable while loading.
 Without a copy, distinguish loading, nothing loaded yet, a failed load and a genuinely empty result.
 
-Switch offline from the saved list. Never flash the previous workspace's agents or runtimes. Recheck membership
+From a saved copy nothing claims to be live: a task reads as running when last updated, with that time.
+
+Switch offline from the saved list. Never flash the previous workspace's agents, tasks or runtimes. Recheck membership
 after an access error. Only a complete successful list can establish loss of access. Remove copies
 for missing workspaces, name a lost selection once and apply the same zero, one or many choices again.
 

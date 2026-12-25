@@ -189,6 +189,7 @@ describe('grouping runtimes into computers', () => {
         kind: Option.none(),
         status: 'online',
         version: Option.some('2.1.340 (Claude Code)'),
+        lastSeen: Option.none(),
       },
       {
         id: 'b',
@@ -196,8 +197,16 @@ describe('grouping runtimes into computers', () => {
         kind: Option.some('codex'),
         status: 'offline',
         version: Option.none(),
+        lastSeen: Option.none(),
       },
-      { id: 'c', name: 'Mine', kind: Option.none(), status: 'online', version: Option.none() },
+      {
+        id: 'c',
+        name: 'Mine',
+        kind: Option.none(),
+        status: 'online',
+        version: Option.none(),
+        lastSeen: Option.none(),
+      },
     ]);
   });
 

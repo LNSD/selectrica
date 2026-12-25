@@ -14,7 +14,7 @@ import {
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { press, signOut } from './helpers';
-import { navigation, renderApp } from './render-app';
+import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
 // Only the transport is replaced: the session, the stored choice and the screens run as they ship.
@@ -118,7 +118,9 @@ const holdRead = (key: string) => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await cleanup();
+  await closeApp();
+  // A time a test sets is then never ahead of the app's clock, which starts at the real time.
+  vi.useRealTimers();
   await AsyncStorage.clear();
 });
 

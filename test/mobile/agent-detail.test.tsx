@@ -1,10 +1,11 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
-import { Layer } from 'effect';
+import { Effect, Layer } from 'effect';
 import { Socket } from 'effect/socket';
 import { AccessibilityInfo } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { timeOrDayAndTime } from '../../src/app/when';
 import { imageReply } from '../../src/client/test-images';
 import { FakeSocket } from '../../src/client/test-socket';
 import {
@@ -16,7 +17,7 @@ import {
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
 import { press, record, signOut } from './helpers';
-import { navigation, renderApp } from './render-app';
+import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
 // Only the transport and the phone's stores are replaced: the list, the pictures and the screens run as they ship.
@@ -67,6 +68,9 @@ const stub = {
   offline: false,
   workspaces: [] as ReadonlyArray<unknown>,
   agents: [] as ReadonlyArray<unknown>,
+  /** Refused, unless a test is about what the agents work on. */
+  tasks: (() => json(403, {})) as Answer,
+  runtimes: [] as ReadonlyArray<unknown>,
   image: (() => imageReply()) as Answer,
   api: [] as Array<string>,
   images: [] as Array<{ readonly url: string; readonly headers: Record<string, string> }>,
@@ -82,6 +86,8 @@ const stubClient = appClientLayer(
     stub.api.push(pathname);
     if (stub.offline) return transportFailure(request);
     if (pathname === '/api/workspaces') return json(200, stub.workspaces);
+    if (pathname === '/api/agent-task-snapshot') return stub.tasks(request);
+    if (pathname === '/api/runtimes') return json(200, stub.runtimes);
     return pathname === '/api/agents' ? json(200, stub.agents) : json(404, {});
   },
   {
@@ -156,6 +162,8 @@ beforeEach(async () => {
   stub.offline = false;
   stub.workspaces = [{ id: 'a', name: 'Acme', slug: 'a' }];
   stub.agents = [builder, critic];
+  stub.tasks = () => json(403, {});
+  stub.runtimes = [];
   stub.image = () => imageReply();
   stub.api = [];
   stub.images = [];
@@ -165,7 +173,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await cleanup();
+  await closeApp();
+  // A time a test sets is then never ahead of the app's clock, which starts at the real time.
+  vi.useRealTimers();
   await AsyncStorage.clear();
 });
 
@@ -565,4 +575,246 @@ test('signing out leaves neither instructions nor a picture on the phone', async
   await screen.findByText('Multica Cloud');
   expect(await storedText()).not.toContain('Heron');
   expect(heldImages()).toEqual([]);
+});
+
+describe('what an agent is doing now', () => {
+  const minutes = (ago: number) => new Date(Date.now() - ago * 60_000).toISOString();
+  const task = (number: number, status: string, fields: Record<string, unknown> = {}) => ({
+    id: `task-${number}`,
+    agent_id: 'builder',
+    status,
+    issue_id: `issue-${number}`,
+    issue_identifier: `APP-${number}`,
+    issue_title: `Title ${number}`,
+    created_at: minutes(38),
+    started_at: status === 'running' ? minutes(12) : null,
+    ...fields,
+  });
+  const studio = (status: string) => ({
+    id: 'studio',
+    daemon_id: 'd',
+    name: 'Claude (studio)',
+    runtime_mode: 'local',
+    provider: 'claude',
+    status,
+    last_seen_at: minutes(39),
+  });
+  const placed = { ...builder, runtime_id: 'studio' };
+  /** What the page says from its description to About. */
+  const between = () => {
+    const texts = textsIn(screen.getByTestId('agent-detail'));
+    return texts.slice(texts.indexOf('Writes the code\nand ships it') + 1, texts.indexOf('About'));
+  };
+
+  test('comes after the description, what runs before what waits, with its computer in About', async () => {
+    stub.agents = [placed];
+    stub.runtimes = [studio('online')];
+    stub.tasks = () =>
+      json(200, [
+        task(2, 'queued'),
+        task(1, 'running'),
+        task(3, 'running', { issue_id: null, restricted: true, issue_title: '', kind: 'comment' }),
+        task(4, 'running', { agent_id: 'critic' }),
+        task(5, 'completed'),
+      ]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual([
+      'Now',
+      '2 running',
+      ...['APP-1 · Running', 'Title 1', 'Started 12 min ago'],
+      ...['Running', 'Work in a private project', 'Started 12 min ago'],
+      ...['APP-2 · Waiting', 'Title 2', 'Waiting 38 min'],
+    ]);
+    expect(detail().getByLabelText('Runtime, studio · Online')).toBeOnTheScreen();
+  });
+
+  test('has a notice over it that says why the agent waits and what ends it', async () => {
+    stub.agents = [{ ...placed, status: 'idle', runtime_availability: 'offline' }];
+    stub.runtimes = [studio('offline')];
+    stub.tasks = () => json(200, [task(1, 'queued'), task(2, 'queued')]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    const [title, body, heading, count] = between();
+    expect(title).toMatch(/^Runtime offline since /);
+    expect(body).toBe('2 tasks are waiting. They start when studio is back online.');
+    expect([heading, count]).toEqual(['Now', '2 waiting']);
+  });
+
+  test('says that a task could not be shown, never that nothing runs', async () => {
+    stub.tasks = () => json(200, [{ id: 7 }]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual([
+      'Now',
+      'Some work in this workspace could not be shown. It may be this agent’s.',
+    ]);
+  });
+
+  test('lists a task in a state the app does not know', async () => {
+    stub.tasks = () => json(200, [task(1, 'paused')]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual(['Now', 'APP-1 · Unknown state', 'Title 1', 'Created 38 min ago']);
+  });
+
+  test('is absent for a guest, whose empty reply does not say that nothing runs', async () => {
+    stub.agents = [guestEntry];
+    stub.tasks = () => json(200, []);
+    await start();
+    await open(/^Lens/);
+    await settle();
+    expect(detail().queryByText('Now')).not.toBeOnTheScreen();
+    expect(detail().queryByText(/^Nothing/)).not.toBeOnTheScreen();
+  });
+
+  test('says in one line that nothing runs or waits', async () => {
+    stub.tasks = () => json(200, []);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual(['Now', 'Nothing running or waiting.']);
+  });
+
+  test('counts the waiting tasks past the first five', async () => {
+    stub.tasks = () =>
+      json(
+        200,
+        [1, 2, 3, 4, 5, 6, 7].map((number) => task(number, 'queued')),
+      );
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getAllByText(/^APP-/)).toHaveLength(5);
+    expect(detail().getByText('+2 more waiting')).toBeOnTheScreen();
+  });
+
+  test('loads, fails and is tried again apart from the rest of the page', async () => {
+    let answer: Answer = () => Effect.never;
+    stub.tasks = (request) => answer(request);
+    await start();
+    await open(/^Builder/);
+    expect(detail().getByLabelText('Loading what it is doing now…')).toBeOnTheScreen();
+    expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
+
+    answer = () => json(500, {});
+    await cleanup();
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText('Couldn’t load what it is doing now.')).toBeOnTheScreen();
+    expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
+    const lists = stub.api.filter((path) => path === '/api/agents').length;
+
+    answer = () => json(200, [task(1, 'running')]);
+    await userEvent.press(detail().getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(detail().getByText('APP-1 · Running')).toBeOnTheScreen();
+    expect(stub.api.filter((path) => path === '/api/agents')).toHaveLength(lists);
+  });
+
+  test('offline after a restart, says how it stood and when, and claims nothing live', async () => {
+    stub.agents = [placed];
+    stub.runtimes = [studio('online')];
+    stub.tasks = () => json(200, [task(1, 'running')]);
+    await start();
+    await row(/^Builder/);
+    await settle();
+
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual([
+      'Now',
+      expect.stringMatching(/^saved /),
+      'APP-1',
+      'Title 1',
+      'Running when last updated',
+    ]);
+    expect(detail().getByLabelText('Runtime, studio · Online when last updated')).toBeOnTheScreen();
+  });
+
+  test('offline after a restart, has a notice that says how the agent stood', async () => {
+    stub.agents = [{ ...placed, status: 'idle' }];
+    stub.runtimes = [studio('offline')];
+    stub.tasks = () => json(200, [task(1, 'queued'), task(2, 'queued')]);
+    await start();
+    await row(/^Builder/);
+    await settle();
+
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(between().slice(0, 2)).toEqual([
+      'Runtime offline when last updated',
+      '2 tasks were waiting. They start when studio is back online.',
+    ]);
+  });
+
+  test('offline three hours after nothing ran, says so of then, with the time it was saved', async () => {
+    stub.tasks = () => json(200, []);
+    await start();
+    await row(/^Builder/);
+    await settle();
+    stub.offline = true;
+    await closeApp();
+    const loadedAt = Date.now() - 3 * 60 * 60_000;
+    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.endsWith('/tasks'));
+    expect(keys).toHaveLength(1);
+    await AsyncStorage.setItem(keys[0] ?? '', record({ tasks: [], unreadable: 0, loadedAt }));
+
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual([
+      'Now',
+      `saved ${timeOrDayAndTime(loadedAt, Date.now())}`,
+      'Nothing was running or waiting when last updated.',
+    ]);
+  });
+
+  test('offline with nothing saved of it, says so in one line beside the saved rest', async () => {
+    stub.tasks = () => Effect.never;
+    await start();
+    await row(/^Builder/);
+    await pass(1_000);
+
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual([
+      'Now',
+      'Not saved on this phone. It shows here when you are back online.',
+    ]);
+    expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
+  });
+
+  test('is absent, with no error, for a reader the server refuses', async () => {
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(between()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+  });
+
+  test('leaves no issue title on the phone after a sign-out', async () => {
+    stub.tasks = () => json(200, [task(1, 'running')]);
+    await start();
+    await row(/^Builder/);
+    await settle();
+    expect(await storedText()).toContain('Title 1');
+
+    await act(() => navigation.goBack());
+    await press('Account');
+    await signOut();
+    await settle();
+    expect(await storedText()).not.toContain('Title 1');
+  });
 });

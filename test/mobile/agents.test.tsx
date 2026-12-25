@@ -16,15 +16,19 @@ import {
 } from '../../src/client/test-transport';
 import { loadPolicy } from '../../src/services/load-policy';
 import { press, record } from './helpers';
-import { navigation, renderApp } from './render-app';
+import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
 // Only the transport is replaced: the session, the workspace choice, the agent list and the screens run as they ship.
 type Reply = (request: HttpClientRequest.HttpClientRequest) => ReturnType<Answer>;
 const stub = {
   agents: (() => Effect.never) as Reply,
+  tasks: (() => json(200, [])) as Reply,
+  runtimes: [] as ReadonlyArray<unknown>,
   agentRequests: 0,
   offline: false,
+  /** The path of a list the server has a problem with. */
+  failing: undefined as string | undefined,
   /** How the server answers a dial: accepts it, refuses it as it does a guest's, or never. */
   live: 'accepted' as 'accepted' | 'guest' | 'unanswered',
   sockets: [] as Array<FakeSocket>,
@@ -44,6 +48,9 @@ const socketLayer = Layer.succeed(Socket.WebSocketConstructor, (url: string) => 
 const stubClient = appClientLayer(
   (request) => {
     if (stub.offline) return transportFailure(request);
+    if (stub.failing !== undefined && request.url.endsWith(stub.failing)) return json(500, {});
+    if (request.url.endsWith('/api/agent-task-snapshot')) return stub.tasks(request);
+    if (request.url.endsWith('/api/runtimes')) return json(200, stub.runtimes);
     if (!request.url.endsWith('/api/agents')) return json(200, [acme]);
     stub.agentRequests += 1;
     return stub.agents(request);
@@ -60,6 +67,23 @@ const agent = (name: string, fields: Record<string, unknown> = {}) => ({
   runtime_bound: true,
   ...fields,
 });
+
+const task = (id: string, owner: string, status: string, fields: Record<string, unknown> = {}) => ({
+  id,
+  agent_id: owner,
+  status,
+  issue_id: `issue-${id}`,
+  issue_identifier: `APP-${id}`,
+  issue_title: `Title of ${id}`,
+  created_at: new Date(Date.now() - 38 * 60_000).toISOString(),
+  started_at: status === 'running' ? new Date(Date.now() - 12 * 60_000).toISOString() : null,
+  ...fields,
+});
+const groups = () =>
+  screen
+    .getAllByRole('heading')
+    .map(({ props }) => props.accessibilityLabel)
+    .filter((label) => /, \d+$/.test(label ?? ''));
 
 const agents = (...list: ReadonlyArray<unknown>) => {
   stub.agents = () => json(200, list);
@@ -86,16 +110,22 @@ const controls = () => screen.queryAllByRole('button', { name: /refresh|try agai
 const date = () => screen.queryByText(/^Updated /);
 
 afterEach(async () => {
-  await cleanup();
+  vi.restoreAllMocks();
+  await closeApp();
+  // A time a test sets is then never ahead of the app's clock, which starts at the real time.
+  vi.useRealTimers();
   await AsyncStorage.clear();
 });
 
 beforeEach(async () => {
   stub.agentRequests = 0;
   stub.offline = false;
+  stub.failing = undefined;
   stub.live = 'accepted';
   stub.sockets = [];
   stub.agents = () => Effect.never;
+  stub.tasks = () => json(200, []);
+  stub.runtimes = [];
   await signedIn();
 });
 
@@ -116,11 +146,6 @@ describe('the agents of the chosen workspace', () => {
     expect(await row('Verifier', 'Failed')).toBeOnTheScreen();
     expect(await row('Lens', 'Offline')).toBeOnTheScreen();
     expect(await row('Sage', 'Unknown')).toBeOnTheScreen();
-    expect(
-      screen.getByText(
-        '6 agents · 1 working · 1 idle · 1 failed · 1 offline · 1 blocked · 1 unknown',
-      ),
-    ).toBeOnTheScreen();
   });
 
   test('reopen offline with the same agents and when they loaded', async () => {
@@ -243,7 +268,7 @@ describe('while live', () => {
     expect(stub.agentRequests).toBe(1);
   });
 
-  test('a change arrives in its row and the summary, with no word of a refresh', async () => {
+  test('a change arrives in its row and moves it to its group, with no word of a refresh', async () => {
     agents(agent('Builder'), agent('Critic'));
     await start();
     await row('Builder', 'Idle');
@@ -252,9 +277,10 @@ describe('while live', () => {
     // Slower than the busy delay, so a reload that showed itself would have.
     stub.agents = () =>
       Effect.delay(
-        Effect.succeed(json(200, [agent('Builder', { status: 'working' }), agent('Critic')])),
+        Effect.succeed(json(200, [agent('Critic'), agent('Builder', { status: 'working' })])),
         Duration.seconds(3),
       );
+    stub.tasks = () => json(200, [task('one', 'Builder', 'running')]);
     await event('agent:status');
     await pass(Duration.seconds(2));
     expect(screen.queryByText('Refreshing…')).not.toBeOnTheScreen();
@@ -262,11 +288,148 @@ describe('while live', () => {
 
     await pass(Duration.seconds(2));
     expect(await row('Builder', 'Working')).toBeOnTheScreen();
-    expect(screen.getByText('2 agents · 1 working · 1 idle')).toBeOnTheScreen();
+    expect(groups()).toEqual(['Working, 1', 'Idle, 1']);
     expect(screen.getAllByTestId(/^agent /).map((shown) => shown.props.testID)).toEqual([
       'agent Builder',
       'agent Critic',
     ]);
+  });
+});
+
+describe('the groups', () => {
+  const studio = { id: 'studio', daemon_id: 'd', name: 'Claude (studio)', runtime_mode: 'local' };
+  const team = () => {
+    agents(
+      agent('Critic'),
+      agent('Builder', { status: 'working', model: 'opus' }),
+      agent('Tester', { runtime_id: 'studio', runtime_availability: 'offline', model: 'haiku' }),
+    );
+    stub.runtimes = [{ ...studio, provider: 'claude', status: 'offline' }];
+    // Dated before the app starts, as its clock is read before it asks for them.
+    const tasks = [
+      task('1', 'Builder', 'running'),
+      task('2', 'Tester', 'queued'),
+      task('3', 'Tester', 'queued', { created_at: new Date().toISOString() }),
+      { id: 7 },
+    ];
+    stub.tasks = () => json(200, tasks);
+  };
+  const order = () =>
+    screen.getAllByTestId(/^agent (?!rows)/).map(({ props }) => props.testID as string);
+
+  test('put who needs a person first, with why, then who works, with what', async () => {
+    team();
+    await start();
+    await screen.findByText('APP-1 · Title of 1');
+    expect(groups()).toEqual(['Needs attention, 1', 'Working, 1', 'Idle, 1']);
+    expect(order()).toEqual(['agent Tester', 'agent Builder', 'agent Critic']);
+    const tester = within(screen.getByTestId('agent Tester'));
+    expect(tester.getByText('Runtime offline · 2 tasks waiting')).toBeOnTheScreen();
+    expect(tester.getByText('38 min')).toBeOnTheScreen();
+    const marks = screen.getAllByTestId(/^runtime /, { includeHiddenElements: true });
+    expect(marks).toHaveLength(1);
+
+    // The time counts on while nothing loads.
+    await pass(Duration.minutes(2));
+    expect(within(screen.getByTestId('agent Builder')).getByText('14 min')).toBeOnTheScreen();
+  });
+
+  test('come from the agents alone, with no task claimed, until the tasks load', async () => {
+    team();
+    stub.tasks = () => Effect.never;
+    await start();
+    await row('Builder', 'Working');
+    expect(groups()).toEqual(['Working, 1', 'Idle, 2']);
+    expect(screen.queryByText(/APP-|waiting/)).not.toBeOnTheScreen();
+  });
+
+  test('show at once on the next start, offline, and claim nothing live', async () => {
+    team();
+    await start();
+    await screen.findByText('APP-1 · Title of 1');
+
+    stub.offline = true;
+    await restart();
+    await row('Builder', 'Working');
+    // The first frame with rows already has each in its place.
+    expect(groups()).toEqual(['Needs attention, 1', 'Working, 1', 'Idle, 1']);
+    expect(screen.getAllByText('last known')).toHaveLength(2);
+    expect(screen.queryByText(/ min$/)).not.toBeOnTheScreen();
+    await repeatsPass();
+    expect(screen.getAllByText('last known')).toHaveLength(2);
+    expect(date()).toBeOnTheScreen();
+  });
+
+  test.each(['tasks', 'runtimes'])(
+    'wait, with no row in a wrong one, until the saved %s are read',
+    async (list) => {
+      team();
+      // As an owner gets them: only the computers tell that Tester's is offline.
+      agents(agent('Builder', { status: 'working' }), agent('Tester', { runtime_id: 'studio' }));
+      await start();
+      await screen.findByText('APP-1 · Title of 1');
+      stub.offline = true;
+      await closeApp();
+      const reached = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+        if (key.endsWith(`/${list}`)) {
+          reached.resolve();
+          await released.promise;
+        }
+        return (await AsyncStorage.multiGet([key]))[0]?.[1] ?? null;
+      });
+
+      await start();
+      await reached.promise;
+      await repeatsPass();
+      expect(screen.queryAllByTestId(/^agent /)).toEqual([]);
+
+      await act(async () => released.resolve());
+      await row('Tester', 'Idle');
+      expect(groups()).toEqual(['Needs attention, 1', 'Working, 1']);
+    },
+  );
+
+  test.each([
+    ['tasks', '/api/agent-task-snapshot'],
+    ['computers', '/api/runtimes'],
+  ])('are put right with nothing pressed when the %s failed to load at first', async (_, path) => {
+    team();
+    // As an owner gets them: only the computers tell that Tester's is offline.
+    agents(agent('Builder', { status: 'working' }), agent('Tester', { runtime_id: 'studio' }));
+    stub.failing = path;
+    await start();
+    await row('Tester', 'Idle');
+    await repeatsPass();
+    expect(groups()).toEqual(['Working, 1', 'Idle, 1']);
+
+    stub.failing = undefined;
+    await pass(loadPolicy.retry.first);
+    expect(groups()).toEqual(['Needs attention, 1', 'Working, 1']);
+  });
+
+  test('drop the saved tasks, titles included, once the server refuses them', async () => {
+    team();
+    await start();
+    await screen.findByText('APP-1 · Title of 1');
+
+    stub.tasks = () => json(403, { error: 'no' });
+    await event('task:queued');
+    await repeatsPass();
+    expect(screen.queryByText(/APP-|waiting/)).not.toBeOnTheScreen();
+    expect(groups()).toEqual(['Working, 1', 'Idle, 2']);
+  });
+
+  test('stay as the agents tell them for a reader the server refuses, with no error', async () => {
+    team();
+    stub.tasks = () => json(403, { error: 'no' });
+    await start();
+    await row('Builder', 'Working');
+    await repeatsPass();
+    expect(groups()).toEqual(['Working, 1', 'Idle, 2']);
+    expect(controls()).toHaveLength(0);
+    expect(date()).not.toBeOnTheScreen();
   });
 });
 

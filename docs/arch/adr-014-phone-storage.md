@@ -124,6 +124,19 @@ The implementation and server evidence remain open.
     - The agents copy also keeps the ID of each agent's runtime, to match agents with computers. The field is optional and
       the format stays at version 1: a copy from an earlier build opens, and its agents belong to no computer until the
       next load.
+
+    Keep one dated copy of the tasks per workspace beside them, by the same rules, in a record of its own.
+
+    - It holds, for each task that waits or runs: its ID, its agent's ID, its state as sent, when it was created and
+      started, and its issue's ID, identifier and title. A task with no issue the reader may see keeps its kind and whether
+      it is restricted instead. A finished task is not kept.
+    - **An issue's title is content**, the first the phone keeps outside the agents copy. No comment, chat message, trigger
+      text, result or error of a task is decoded, so none can be kept, logged or put in diagnostics.
+    - Whatever removes the agents copy removes it, a copy set aside as unreadable included, and a reply that arrives after
+      that is not saved (decision 14). The next save replaces it whole, so the titles of an agent or a project the
+      reader lost leave with it. A message about an agent asks for that save too. As with an agent's details, an offline
+      phone keeps them, dated, until then ([adr-018](adr-018-agent-detail-copy.md) decision 7).
+    - The format is version 1, and a build without this copy ignores the record.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
     server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.

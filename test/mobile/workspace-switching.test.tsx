@@ -1,6 +1,14 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import { Profiler, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -443,9 +451,8 @@ describe('the picker', () => {
 
     await press('Try again');
     expect(await screen.findByRole('radio', { name: /^Gamma/ })).toBeOnTheScreen();
-    // The bar tells the end of the whole try, which the agents' load may outlast the list's.
-    await settle();
-    expect(screen.queryByText('Server problem')).not.toBeOnTheScreen();
+    // The bar tells the end of the whole try, which the other lists' loads may outlast this one's.
+    await waitFor(() => expect(screen.queryByText('Server problem')).not.toBeOnTheScreen());
   });
 
   test('says that a workspace could not be shown, beside the others', async () => {

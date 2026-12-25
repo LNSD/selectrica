@@ -9,6 +9,7 @@ import { type ImageLoad, type LogoFailed, logoLoad, pictureLoad } from '../../sr
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
+import { readTasks } from '../../src/client/tasks';
 import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
 import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
@@ -55,6 +56,7 @@ export const calls: RouteCalls = {
   // The workspace the exchange was recorded in, as the app names the chosen one.
   agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   runtimes: (exchange) => readRuntimes(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  tasks: (exchange) => readTasks(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

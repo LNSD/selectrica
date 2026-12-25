@@ -1,9 +1,15 @@
 import { createNavigationContainerRef, createStaticNavigation } from '@react-navigation/native';
-import { render } from '@testing-library/react-native';
+import { act, cleanup, render } from '@testing-library/react-native';
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import { vi } from 'vitest';
 import { linking, NavigationRoot, rootStack } from '../../src/app/navigator';
 import { ClientServicesContext } from '../../src/runtime/provider';
+
+/** How long the app's atom registry outlives its unmount, in milliseconds, as `RegistryProvider` sets it. */
+const closeDelay = 500;
+
+// Taken before the timers are faked, so waiting on it takes real time.
+const realTimeout = setTimeout;
 
 interface RenderAppOptions {
   /** The path the app opens at, as a `selectrica://` link would give it: `/dev/catalogue`. Home when absent. A
@@ -71,4 +77,21 @@ export const renderApp = ({
     ),
     { wrapper },
   );
+};
+
+/**
+ * Ends the app's process. Unmounting alone leaves its services running, and the next `renderApp` drops the timer that
+ * would close them, so they could still write what a test clears. This waits the close out, and what `isBusy` tells of.
+ */
+export const closeApp = async (isBusy = () => false) => {
+  await cleanup();
+  if (!vi.isFakeTimers()) return;
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  await pass(closeDelay);
+  // A reply's body and a save end in real time, which a busy machine stretches past the fake close. The fake clock
+  // stands still meanwhile, so a timer that nothing clears is still found.
+  for (let n = 0; n < 100 && (isBusy() || vi.getTimerCount() > 0); n++) {
+    await new Promise((resolve) => realTimeout(resolve, 10));
+    await pass(0);
+  }
 };

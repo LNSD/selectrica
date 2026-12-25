@@ -20,11 +20,13 @@ import { History, type HistoryEntry, HistoryLoading } from '../../design/history
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
+import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
 import { PersonPanel } from '../../design/person';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
+import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { StatTiles } from '../../design/stat-tiles';
@@ -37,6 +39,7 @@ import { useTheme } from '../../design/theme';
 import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
+import { WorkCard, WorkCardLoading } from '../../design/work-card';
 
 // The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
 // light or dark appearance, so the design-system checks run on one screen. Development builds, and the
@@ -725,11 +728,12 @@ const Catalogue = () => {
         <FactCard
           facts={[
             { label: 'Access', value: 'Everyone in the workspace' },
+            { label: 'Runtime', value: 'studio · Online', mark: <RuntimeMark kind="codex" /> },
             { label: 'Created', value: 'Dec 24, 2026' },
           ]}
         />
         <Chips>
-          <Chip kind="filled" label="opus" />
+          <Chip kind="filled" label="opus" mark={<RuntimeMark kind="claude" />} />
           <Chip kind="filled" label="High effort" />
           <Chip kind="outlined" label="Code review" />
           <Chip kind="outlined" label="A name too long for one line, which wraps inside its chip" />
@@ -825,6 +829,45 @@ const Catalogue = () => {
         <StatusLabel status="offline" />
         <StatusLabel status="blocked" />
         <StatusLabel status="unknown" />
+      </Section>
+
+      <Section title="Work">
+        <View>
+          <NoteLine kind="working" text="APP-31 · Add a sign out row" aside="+2 · 12 min" />
+          <NoteLine
+            kind="warning"
+            text="A reason too long for one line, which is cut before its time"
+            aside="38 min"
+          />
+          <NoteLine kind="saved" text="APP-31 · Add a sign out row" aside="last known" />
+        </View>
+        <WorkCard
+          kind="running"
+          items={[
+            {
+              id: 'run',
+              short: 'APP-31 · Running',
+              title: 'Add a sign out row',
+              detail: 'Started 12 min ago',
+            },
+          ]}
+        />
+        <WorkCard
+          kind="waiting"
+          items={['APP-28', 'APP-26'].map((name) => ({
+            id: name,
+            short: `${name} · Waiting`,
+            title: 'A piece of work that waits for its turn, with a title of more than one line',
+            detail: 'Waiting 38 min',
+          }))}
+        />
+        <WorkCard
+          kind="unknown"
+          items={[
+            { id: 'odd', short: 'Unknown state', title: 'Chat', detail: 'Created 3 min ago' },
+          ]}
+        />
+        <WorkCardLoading label="Loading work" />
       </Section>
 
       <Section title="Steps">

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Panel } from './panel';
 import { minimumTarget, space } from './space';
@@ -8,12 +9,17 @@ import { useTheme } from './theme';
 export const FactCard = ({
   facts,
 }: {
-  readonly facts: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  readonly facts: ReadonlyArray<{
+    readonly label: string;
+    readonly value: string;
+    /** A small symbol before the value, such as a `RuntimeMark`. */
+    readonly mark?: ReactNode;
+  }>;
 }) => {
   const { colors } = useTheme();
   return (
     <Panel style={styles.card}>
-      {facts.map(({ label, value }, index) => (
+      {facts.map(({ label, value, mark }, index) => (
         <View
           key={label}
           accessible
@@ -26,9 +32,12 @@ export const FactCard = ({
           <Text variant="subhead" color="textSecondary">
             {label}
           </Text>
-          <Text variant="subhead" style={styles.value}>
-            {value}
-          </Text>
+          <View style={styles.value}>
+            {mark}
+            <Text variant="subhead" style={styles.words}>
+              {value}
+            </Text>
+          </View>
         </View>
       ))}
     </Panel>
@@ -47,5 +56,12 @@ const styles = StyleSheet.create({
     paddingRight: space[4],
   },
   next: { borderTopWidth: StyleSheet.hairlineWidth },
-  value: { flex: 1, textAlign: 'right' },
+  value: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: space[2],
+  },
+  words: { flexShrink: 1, textAlign: 'right' },
 });

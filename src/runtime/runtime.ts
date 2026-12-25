@@ -22,6 +22,7 @@ import type * as WorkspaceLogos from '../services/logos';
 import type * as AgentPictures from '../services/pictures';
 import * as Recovery from '../services/recovery';
 import * as Session from '../services/session';
+import * as TaskList from '../services/tasks';
 import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
 import { identityLayer, logoLayer, noRedirectLayer, signalsLayer } from './device';
@@ -43,6 +44,7 @@ export type AppServices =
   | LiveEvents.LiveEvents
   | AgentList.AgentList
   | ComputerList.ComputerList
+  | TaskList.TaskList
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
 
@@ -61,7 +63,7 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 /**
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * logos of its list, the live connection held open for it, its agents with their pictures and its computers, what all
+ * logos of its list, the live connection held open for it, its agents with their pictures, their tasks and its computers, what all
  * of them say of the connection, and what runs again once it may be back.
  */
 export const appServices = (
@@ -77,7 +79,7 @@ export const appServices = (
       Layer.provideMerge(
         Layer.mergeAll(LiveWorkspace.layer, PhoneEvents.layer, ConnectionStatus.layer),
       ),
-      Layer.provideMerge(Layer.mergeAll(AgentList.layer, ComputerList.layer)),
+      Layer.provideMerge(Layer.mergeAll(AgentList.layer, ComputerList.layer, TaskList.layer)),
       Layer.provideMerge(WorkspaceChoice.layer),
       Layer.provideMerge(LiveEvents.layer),
       Layer.provideMerge(Images.layer),

@@ -1,6 +1,6 @@
 ---
 name: "adr-018-agent-detail-copy"
-description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list with no new request. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
+description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list, beside the copies of its tasks and runtimes. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
 type: "adr"
 status: "proposed"
 ---
@@ -98,7 +98,10 @@ screen belong to its build.
 
 ### The contract
 
-8. **The detail reads the entry of `GET /api/agents`, and nothing else.** These fields join the table of adr-004
+8. **An agent's own facts come from its entry of `GET /api/agents`.** What it is working on comes from the tasks copy, and
+   its computer and tool from the runtimes copy, both of [adr-014](adr-014-phone-storage.md) decision 15. The lists keep all
+   three current, so opening an agent sends nothing. Each part shows without the others: a failed read of the tasks never
+   blanks the identity, the facts, the skills or the instructions. These fields join the table of adr-004
    decision 31, where `description`, `avatar_url` and `created_at` already are. No request, query, header or
    capability token is added.
 
@@ -144,7 +147,7 @@ screen belong to its build.
 
 ## Consequences
 
-- An agent opens instantly and reads in full on a train. No request is added.
+- An agent opens instantly and reads in full on a train. Opening one sends no request.
 - **Anyone who can open an unlocked phone's app can read the instructions**, even after the sign-in is refused, until
   someone signs out on that phone. Nothing done on the server clears an offline phone. The alternative was to leave
   instructions out, and the detail would then lose its most informative part.
@@ -159,7 +162,7 @@ screen belong to its build.
 
 - Open an agent offline after a restart: every detail is there, with the date of the list.
 - Sign out, lose the workspace, forget the server, and sign out while a list is loading: after each, no
-  instruction text is left in app storage, set-aside copies included.
+  instruction text and no issue title is left in app storage, set-aside copies included.
 - Remove an agent while the phone is offline: its details still open. Reconnect and load the list: they are gone.
 - Turn a member into a guest and load the list: only the name and an emoji avatar remain of the details, and
   nothing reads as "not set".

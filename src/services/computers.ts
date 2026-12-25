@@ -45,6 +45,8 @@ export interface Tool {
   readonly status: string;
   /** Its version as it reports it; `shortVersion` shortens it. */
   readonly version: Option.Option<string>;
+  /** When it was last seen, in milliseconds. */
+  readonly lastSeen: Option.Option<number>;
 }
 
 /** A computer that runs a workspace's agents. */
@@ -127,6 +129,7 @@ const toComputer = (key: string, runtimes: ReadonlyArray<KeptRuntime>): Computer
         kind: filled(runtime.kind),
         status: runtime.status,
         version: filled(runtime.version),
+        lastSeen: seenAt(runtime),
       }),
     )
     .sort(
@@ -181,6 +184,18 @@ export const toComputers = (runtimes: ReadonlyArray<KeptRuntime>): ReadonlyArray
 
 /** A version in short: the first run of numbers and dots in a tool's text, or the whole text when it has none. */
 export const shortVersion = (version: string) => version.match(/\d+(?:\.\d+)*/)?.[0] ?? version;
+
+/** The tool `runtime` names and its computer, none when it is not among those this person may see. */
+export const toolOf = (
+  computers: ReadonlyArray<Computer>,
+  runtime: RuntimeId | undefined,
+): Option.Option<{ readonly tool: Tool; readonly computer: Computer }> => {
+  for (const computer of computers) {
+    const tool = computer.tools.find(({ id }) => id === runtime);
+    if (tool !== undefined) return Option.some({ tool, computer });
+  }
+  return Option.none();
+};
 
 /** Those of `agents` that run on one of the computer's tools, in name order. */
 export const agentsOn = ({ tools }: Computer, agents: ReadonlyArray<KeptAgent>) => {
@@ -256,6 +271,7 @@ export const layer = Layer.effect(
       read: readRuntimes,
       toCopy,
       reloadKinds,
+      retriesFirstLoad: true,
     }),
     ({ view, refresh }) =>
       ComputerList.of({

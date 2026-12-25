@@ -1,5 +1,7 @@
 import type { Access, Kept } from '../../services/agents';
 import { accessText, createdText, detailText } from './messages';
+import type { RuntimeNow } from './standing';
+import { runtimeText } from './work-messages';
 
 /** The kinds of target `accessWords` has words for. */
 const knownKinds = ['workspace', 'member', 'team'];
@@ -31,11 +33,34 @@ export const setupOf = ({ model = '', thinking = '' }: Kept) => ({
   effort: asWord(thinking.trim()) || undefined,
 });
 
-/** The facts of an agent's About, in the order it shows them; one the server did not give is left out. */
-export const factsOf = ({ access, created }: Kept) => {
+interface Fact {
+  readonly label: string;
+  readonly value: string;
+  /** The kind of tool the fact is about, for its mark. */
+  readonly tool?: string | undefined;
+}
+
+/**
+ * The facts of an agent's About, in the order it shows them; one the server did not give is left out, as is a runtime this
+ * person may not see. `saved` is whether the runtime's state may be out of date.
+ */
+export const factsOf = (
+  { access, created }: Kept,
+  runtime: RuntimeNow | undefined,
+  saved: boolean,
+): ReadonlyArray<Fact> => {
   const createdAt = new Date(created ?? '');
   return [
     ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),
+    ...(runtime?.seen === undefined
+      ? []
+      : [
+          {
+            label: detailText.runtime,
+            value: runtimeText(runtime.seen.computer, runtime.state, saved),
+            tool: runtime.seen.kind,
+          },
+        ]),
     ...(Number.isNaN(createdAt.getTime())
       ? []
       : [{ label: detailText.created, value: createdText(createdAt) }]),

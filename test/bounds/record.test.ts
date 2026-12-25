@@ -13,6 +13,7 @@ import { type LogoClient, overFetch } from '../../src/client/logo';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
+import { readTasks } from '../../src/client/tasks';
 import {
   clientServices,
   credentialFrom,
@@ -200,6 +201,47 @@ const makeComputer = async (server: BoundServer, workspace: string, ownerToken: 
   });
   if (!shared.ok) throw new Error(`share a runtime: ${shared.status} ${await shared.text()}`);
   return ids;
+};
+
+/**
+ * The setup of OUT-048 in adr-004 decision 33: the owner makes a private project and assigns the agent an issue in it,
+ * after the one of OUT-037, whose task the agent's runtime takes and starts. Returns the issue of the private project.
+ */
+const makeWork = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  { agent, runtime }: { readonly agent: string; readonly runtime: string },
+) => {
+  const inside = { 'x-workspace-id': workspace };
+  const project = await post(
+    server.url,
+    '/api/projects',
+    { title: 'Private project', visibility: 'private' },
+    ownerToken,
+    inside,
+  );
+  const issue = await post(
+    server.url,
+    '/api/issues',
+    {
+      title: 'Private issue',
+      project_id: project.id,
+      assignee_type: 'agent',
+      assignee_id: agent,
+    },
+    ownerToken,
+    inside,
+  );
+  const claimed = await post(
+    server.url,
+    `/api/daemon/runtimes/${runtime}/tasks/claim`,
+    {},
+    ownerToken,
+  );
+  const { id } = claimed.task as { id: string };
+  await post(server.url, `/api/daemon/tasks/${id}/start`, {}, ownerToken);
+  return String(issue.id);
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -650,8 +692,65 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'the guest of OUT-004, while the workspace has the runtimes of OUT-045',
             first,
           );
+
+          // The task snapshot (adr-004 decision 33).
+          const hiddenIssue = await makeWork(server, first, signIn, {
+            agent,
+            runtime: String(agentEntry(owned, agent)?.runtime_id),
+          });
+          type Entry = Record<string, unknown>;
+          const work = await sendCall(server.url, readTasks(first), signIn);
+          const tasks = JSON.parse(work.body) as Array<Entry>;
+          const running = tasks.find(({ status }) => status === 'running');
+          const waiting = tasks.find(({ status }) => status === 'queued');
+          await record(
+            'OUT-048',
+            work,
+            'sign-in token',
+            work.decoded &&
+              tasks.length === 2 &&
+              typeof running?.started_at === 'string' &&
+              waiting?.issue_id === hiddenIssue &&
+              tasks.every(({ issue_identifier, issue_title }) => issue_identifier && issue_title),
+            'after OUT-047, with a started task on the issue of OUT-037 and a waiting one on an issue of a private project',
+            first,
+          );
+          const limited = await sendCall(server.url, readTasks(first), outsider);
+          const seen = JSON.parse(limited.body) as Array<Entry>;
+          const closed = seen.find(({ id }) => id === waiting?.id);
+          await record(
+            'OUT-049',
+            limited,
+            'sign-in token',
+            limited.decoded &&
+              seen.length === 2 &&
+              closed?.restricted === true &&
+              !closed.issue_title &&
+              seen.some(({ id, issue_title }) => id === running?.id && issue_title),
+            'the member of OUT-038, who is not in the private project of OUT-048',
+            first,
+          );
+          const nothing = await sendCall(server.url, readTasks(first), guest.token);
+          await record(
+            'OUT-050',
+            nothing,
+            'sign-in token',
+            nothing.response.status === 200 && nothing.decoded && ids(nothing).length === 0,
+            'the guest of OUT-004, in whose project the running task of OUT-048 is',
+            first,
+          );
         } catch (error) {
-          for (const outcome of ['OUT-035', 'OUT-037', 'OUT-038', 'OUT-045', 'OUT-046', 'OUT-047'])
+          for (const outcome of [
+            'OUT-035',
+            'OUT-037',
+            'OUT-038',
+            'OUT-045',
+            'OUT-046',
+            'OUT-047',
+            'OUT-048',
+            'OUT-049',
+            'OUT-050',
+          ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);
         }
