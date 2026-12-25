@@ -310,7 +310,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       its input in place while the user signs in.
 14. **A short record of what the client did is kept for diagnostics**. It is one list per server, the entry that
     ended last first, of at most 50 entries, in memory only. It starts empty when the app starts and when the
-    server is changed or forgotten, and sign-out keeps it. It holds when it started.
+    server is changed or signed out of. It holds when it started.
     - **A request**, successes included: its name, start, duration, how it ended, and each try in order. A try
       holds when it was sent, how long it took, how it ended, the status the server answered or none when no reply
       came, and its request ID. An end is success, a kind of decision 11, or stopped by the app. A try that was

@@ -40,7 +40,8 @@ import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
-import { WelcomeScreen as Setup, welcomeTitle } from './setup/welcome';
+import { SignedOutToast } from './setup/signed-out';
+import { SetupScreen as Setup, welcomeTitle } from './setup/welcome';
 import SignInAgain from './sign-in/again';
 import { promptTitle } from './sign-in/messages';
 import { pagesOf } from './sign-in/pages';
@@ -266,6 +267,7 @@ const Themed = ({
         onReady={() => setReady(true)}
       />
       <PromptHost navigation={ref} ready={ready} />
+      <SignedOutToast />
     </>
   );
 };

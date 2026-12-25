@@ -36,8 +36,8 @@ The implementation and server evidence remain open.
 ### Server and account changes
 
 6. Keep at most one server active at any moment, with one connection to it and at most one sign-in.
-   An active server may have no sign-in, as after signing out. This is an invariant of the whole
-   app, and other decisions and screens may rely on it. Separate app settings and the
+   An active server may have no sign-in: during a first connection, or once its sign-in has ended.
+   This is an invariant of the whole app, and other decisions and screens may rely on it. Separate app settings and the
    first-connection flag from server data.
 
    - Connection here means the link to the server, not the live connection of adr-004 decision 18,
@@ -53,7 +53,7 @@ The implementation and server evidence remain open.
      server is active: with one active, signed in or not, the choice stages a replacement instead.
    - A replacement server stays pending through its checks and sign-in until decision 8 commits it.
      A failed check of a pending server says nothing about whether the active one is reachable.
-     Withdrawing a token from a server being forgotten or retired does not keep that server active.
+     Withdrawing a token from a server being retired does not keep that server active.
    - Loading an image from another host without the credential is not a second server connection.
      Whether the app does so is not decided here.
    - The workspace switching design relies on this for a single offline message covering the whole
@@ -78,21 +78,23 @@ The implementation and server evidence remain open.
    - Before the first sign-in there is no working account to return to, so the pending server is only the one
      chosen last. Going back keeps it with its email, and the app opens on its sign-in. Choosing another
      server discards it.
-9. Forgetting or retiring a server removes everything under its key, including diagnostics.
+9. Signing out of a server or retiring it removes everything under its key, including diagnostics.
    Apply the token withdrawal procedure below before destroying its secret. Resume interrupted
    cleanup on startup. Never let old cleanup act on a new sign-in.
 10. Store the selected workspace ID and dated list per server and account. Names can change or
     coincide. A successful complete list removes copies of workspaces no longer visible.
-11. Confirm sign-out and keep the server. Persist a cleanup marker first. Hide and remove account
-    data and drafts, attempt token withdrawal, remove the credential and clear the marker last.
-    Finish interrupted cleanup before committing another sign-in on that server.
+11. Confirm sign-out and remove the server with the account, as decision 9 does. Persist a cleanup
+    marker first. Hide and remove account data and drafts, attempt token withdrawal, remove the
+    credential, then the server with what is left under its key, the marker included. A server staged
+    beside it goes too. Finish interrupted cleanup on startup. No server is chosen before it ends.
 
     For a pasted token, use one request budget for the complete token list, deletion and verification.
     Delete by ID only for one unambiguous prefix match across the entire list. An incomplete list,
     missing match or collision skips deletion. Only an invalid-credential refusal confirms withdrawal,
     including at the final account check. Suppress sign-in prompts from cleanup. If unconfirmed,
-    warn that the token may still work and explain manual withdrawal. Code sessions expire remotely
-    and are cleared locally.
+    warn that the token may still work and explain manual withdrawal. That server is gone from the
+    phone by then, so keep its address with the app settings until the person dismisses the warning or
+    chooses a server. Code sessions expire remotely and are cleared locally.
 
 ### Offline data and upgrades
 
@@ -117,7 +119,7 @@ The implementation and server evidence remain open.
     - The owner's user ID is kept so that the app can say "You" offline. It names another member only by an ID, and is
       never shown.
     - Whatever removes the agents copy removes it: sign-out, another account, a workspace no longer listed, and a server
-      forgotten or replaced (decisions 9, 10, 11 and 13). A copy set aside as unreadable goes with them, and with the next
+      replaced (decisions 9, 10, 11 and 13). A copy set aside as unreadable goes with them, and with the next
       save. A reply that arrives after that removal is not saved (decision 14).
     - The agents copy also keeps the ID of each agent's runtime, to match agents with computers. The field is optional and
       the format stays at version 1: a copy from an earlier build opens, and its agents belong to no computer until the

@@ -87,15 +87,14 @@ the diagnostics detail and its copied text, so the person who runs the server ca
 
 ### Settings and updates
 
-After first connection keep Settings available, even after forgetting a server. Show the server,
+After first connection keep Settings available. Show the server,
 reported version or its absence and last failure in diagnostics. About identifies the installed release
 and selectrica's independence from Multica. Use declared capabilities for feature availability. A version
 alone never blocks a server.
 
-Confirm sign-out. Clear local account data, keeping the server. Forgetting also clears the server.
-A replacement takes effect only after successful sign-in. Cancel or failure leaves the old workspace
-usable. Try to revoke a pasted token on all three exits. If unconfirmed, finish locally and explain
-how to revoke it elsewhere.
+Signing out is the one way to leave a server, or to connect to another. Confirm it. Clear the account,
+what was loaded and the server, then open Welcome as on a new phone. Try to withdraw a pasted token. If
+unconfirmed, finish locally and explain how to withdraw it elsewhere.
 
 Every new version is a new build, installed over the old one. Keep the session, workspace, copies and
 unfinished address or email across restarts and that upgrade. Never save a sign-in code.
@@ -127,8 +126,8 @@ setting and support for text sizes beyond the default wait for a later release.
   loads end to end on both servers (formerly prd-003 SC-002).
 - **Lose signal.** Open offline, switch between cached and uncached workspaces, interrupt a refresh
   and retry online. Verify the workspace, statuses and timestamps throughout, including a late reply.
-- **Recover safely.** Expire a session, sign back in as the same and then a different account, cancel
-  a server change and sign out offline. Check what remains visible and the revocation warning.
+- **Recover safely.** Expire a session, sign back in as the same and then a different account, and
+  sign out offline. Check what remains visible and the revocation warning.
 - **Use one hand.** Complete setup, read statuses in light and dark. Follow system appearance.
   Preserve contrast, full labels and 48-point targets. Use shared controls, Inter, open-licence
   icons, neutral surfaces and sparse selectrica red (`#f43c29`) accents. Colour alone never carries meaning.

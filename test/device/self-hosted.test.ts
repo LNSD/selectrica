@@ -20,7 +20,13 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { noAgents } from '../../src/app/agents/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
-import { notAToken, promptIntro, signOutLabel } from '../../src/app/sign-in/messages';
+import { welcomeQuestion } from '../../src/app/setup/messages';
+import {
+  confirmSignOutTitle,
+  notAToken,
+  promptIntro,
+  signOutLabel,
+} from '../../src/app/sign-in/messages';
 import {
   accountLabel,
   barName,
@@ -419,9 +425,10 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       expect(digest).toBeDefined();
       await tap(accountLabel);
       await tap(signOutLabel);
-      // Android writes the buttons of the dialog that asks to confirm in capitals.
-      await tap(signOutLabel.toUpperCase());
-      await waitForText(`Sign in to\n${serverAddress}`);
+      await waitForText(confirmSignOutTitle);
+      // The prompt is a window of its own, so this is its button and not the one under it.
+      await tap(signOutLabel);
+      await waitForText(welcomeQuestion);
       expect(logoImages()).toEqual([]);
       expect([...digests()].filter(([, other]) => other === digest)).toEqual([]);
       // Android's HTTP cache names an entry by the digest of its address. The cached reply of the workspace list still

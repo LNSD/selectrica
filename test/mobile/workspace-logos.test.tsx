@@ -3,7 +3,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import { Directory, File, Paths } from 'expo-file-system';
-import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { failureMessage } from '../../src/app/request-state/messages';
 import { type Failure, signedOut, unreadable } from '../../src/client/failure';
@@ -16,7 +15,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { press } from './helpers';
+import { press, signOut } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -114,14 +113,11 @@ afterEach(async () => {
   await AsyncStorage.clear();
 });
 
-/** Signs out from the account screen, and waits for the sign-in screen. */
-const signOut = async () => {
-  vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
-    buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
-  );
+/** Signs out from the account screen, and waits for Welcome. */
+const signOutFromAccount = async () => {
   await press('Account');
-  await press('Sign out');
-  await screen.findByText(`Sign in to ${testServerUrl}`);
+  await signOut();
+  await screen.findByText('Multica Cloud');
 };
 
 /** What the app would tell of the replies below, were they not a logo's. */
@@ -326,7 +322,7 @@ describe('the phone holds no logo', () => {
       'https://cdn.test/beta.png',
     ]);
 
-    await signOut();
+    await signOutFromAccount();
     await act(async () => release.resolve());
     await settle();
 

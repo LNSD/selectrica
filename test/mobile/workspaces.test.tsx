@@ -2,7 +2,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
-import { Alert } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { failureMessage, unreadableItemText } from '../../src/app/request-state/messages';
 import { unreadableWorkspaces } from '../../src/app/workspace/messages';
@@ -11,11 +10,10 @@ import {
   type Answer,
   appClientLayer,
   json,
-  testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import { press } from './helpers';
+import { press, signOut } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -512,23 +510,20 @@ describe('a refresh that ends late', () => {
     await start();
     await switchTo('Beta');
     await bar('Beta');
-    vi.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) =>
-      buttons?.find((button) => button.style === 'destructive')?.onPress?.(),
-    );
     const saving = holdWrite('/workspace/chosen');
     await restart();
     await act(() => saving.held);
     offline();
 
     await press('Account');
-    await press('Sign out');
+    await signOut();
     await saving.release();
 
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     const keys = await AsyncStorage.getAllKeys();
     expect(keys.filter((key) => key.includes(testAccount.id))).toEqual([]);
     await restart();
-    expect(await screen.findByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
+    expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     expect(screen.queryByText('Beta')).not.toBeOnTheScreen();
   });
 });

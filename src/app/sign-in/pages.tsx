@@ -83,14 +83,12 @@ const useArrival = ({ signedInAs: email, end }: SignInAttempt) => {
   }, [email, focused]);
 };
 
-/** The email and token page. `before` and `after` are around the form, for what only one of its screens says. */
+/** The email and token page. `after` is below the form, for what only one of its screens offers. */
 export const EmailPage = ({
   on,
-  before,
   after,
 }: {
   readonly on: PageServer;
-  readonly before?: ReactNode;
   readonly after?: ReactNode;
 }) => {
   const navigation = useNavigation();
@@ -127,7 +125,6 @@ export const EmailPage = ({
   const formShown = attempt.notSaved === undefined;
   return (
     <FormPage steps={signInSteps(on.url, method)}>
-      {before}
       <ServerHeading url={on.url} />
       <NotSavedMessage attempt={attempt} />
       {formShown ? (

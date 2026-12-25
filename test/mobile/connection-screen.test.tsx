@@ -1,15 +1,17 @@
 /** @module-tag integration */
-import { act, screen, waitFor, within } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import * as safeArea from 'react-native-safe-area-context';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { offlineDelay } from '../../src/services/connection-status';
 import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type: 'json' };
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, pullToRefresh } from './helpers';
+import { press, pullToRefresh, signOut } from './helpers';
 import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -279,6 +281,125 @@ describe('the sign-in step', () => {
     read.mockRestore();
     await press('Check again');
     await says(/^multica\.test, connected/);
+  });
+});
+
+describe('signing out from the Connection screen', () => {
+  const expectWelcome = async () => {
+    expect(await screen.findByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
+    expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Home']);
+    expect(secureStore.has('secret.e0.s0')).toBe(false);
+  };
+
+  test('is offered on a problem, also while it is checked again, and ends on Welcome offline', async () => {
+    //* Given
+    await openedUnreachable();
+    await press('Check again');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+
+    //* When
+    await signOut();
+    await phone.pass(parameters.waitLimit);
+
+    //* Then
+    await expectWelcome();
+    expect(
+      screen.getByText(/^https:\/\/multica\.test could not confirm it was withdrawn/),
+    ).toBeOnTheScreen();
+  });
+
+  test('is offered once the sign-in has ended, with nothing left to withdraw', async () => {
+    //* Given
+    await showingHome();
+    await openedFromAccount();
+    phone.answer(me, () => json(401, { error: 'invalid token' }));
+    await press('Check connection');
+    await screen.findByRole('heading', { name: 'Sign in again' });
+    await back();
+    await says(/signed out/);
+
+    //* When
+    await signOut();
+
+    //* Then
+    await expectWelcome();
+    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect(sentTo('/api/tokens')).toBe(0);
+  });
+
+  test('leaves only Welcome to go back to over an account opened by its link, with no Home under it', async () => {
+    //* Given
+    await signedIn();
+    await phone.disconnect();
+    await phone.start('/account');
+    await press(/^Server, /);
+    await phone.pass('10 seconds');
+    await says(/server unreachable/);
+
+    //* When
+    await signOut();
+    await phone.pass(parameters.waitLimit);
+
+    //* Then
+    await expectWelcome();
+    expect(navigation.canGoBack()).toBe(false);
+  });
+
+  test('is not offered while the server is connected', async () => {
+    await showingHome();
+
+    await openedFromAccount();
+
+    expect(status()).toMatch(/connected/);
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeOnTheScreen();
+  });
+
+  test('starts once when tapped twice, and does not ask again while it starts', async () => {
+    //* Given
+    await openedUnreachable();
+    const held = Promise.withResolvers<void>();
+    const write = vi.mocked(AsyncStorage.setItem).getMockImplementation();
+    const starts = vi.fn();
+    vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+      if (key.endsWith('/sign-out')) {
+        starts();
+        await held.promise;
+      }
+      return write?.(key, value);
+    });
+    await press('Sign out');
+    const [onCard, inPrompt] = await screen.findAllByRole('button', { name: 'Sign out' });
+
+    //* When
+    await fireEvent.press(inPrompt);
+    await fireEvent.press(inPrompt);
+    await fireEvent.press(onCard);
+
+    //* Then
+    expect(screen.queryByRole('heading', { name: 'Sign out?' })).not.toBeOnTheScreen();
+    await act(async () => held.resolve());
+    await phone.pass(parameters.waitLimit);
+    await expectWelcome();
+    expect(starts).toHaveBeenCalledTimes(1);
+  });
+
+  test('says there when the phone cannot start it, and stays signed in', async () => {
+    //* Given
+    await openedUnreachable();
+    const write = vi.mocked(AsyncStorage.setItem).getMockImplementation();
+    vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+      if (key.endsWith('/sign-out')) throw new Error('disk full');
+      return write?.(key, value);
+    });
+
+    //* When
+    await signOut();
+
+    //* Then
+    expect(
+      await screen.findByText('This phone could not start signing out. Nothing changed.'),
+    ).toBeOnTheScreen();
+    expect(secureStore.has('secret.e0.s0')).toBe(true);
   });
 });
 

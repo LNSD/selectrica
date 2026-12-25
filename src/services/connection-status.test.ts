@@ -47,7 +47,6 @@ const refused: SessionView = {
   ...server,
   account: Option.some(account),
   connected: true,
-  tokenMayWork: false,
 };
 const signedOut: SessionView = { ...refused, account: Option.none() };
 

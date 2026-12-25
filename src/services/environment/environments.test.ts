@@ -241,11 +241,11 @@ describe('the active environment', () => {
     run(
       Effect.gen(function* () {
         //* Given
-        const { environments, server, stampA } = yield* withA;
+        const { environments, server, a, stampA } = yield* withA;
         const requestToA = yield* Effect.forkIn(Effect.never, (yield* server.current).scope);
 
         //* When
-        yield* environments.forget;
+        yield* environments.forget(a.key);
 
         //* Then
         expect(yield* environments.active).toEqual(Option.none());
@@ -254,6 +254,44 @@ describe('the active environment', () => {
         expect(yield* Fiber.await(requestToA)).toSatisfy((exit) => exit._tag === 'Failure');
         const restarted = yield* start;
         expect(yield* restarted.environments.active).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect('removes a replacement staged beside the server it forgets', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        const staged = yield* environments.stage(serverB);
+
+        //* When
+        yield* environments.forget(a.key);
+
+        //* Then
+        const store = yield* KeyValueStore.KeyValueStore;
+        expect(yield* environments.staged).toEqual(Option.none());
+        expect(yield* keysOf(store, a.key)).toEqual([]);
+        expect(yield* keysOf(store, staged.key)).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('forgets no server that became active since', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const { environments, a } = yield* withA;
+        yield* environments.stage(serverB);
+        yield* environments.commit;
+
+        //* When
+        yield* environments.forget(a.key);
+
+        //* Then
+        expect(Option.map(yield* environments.active, ({ url }) => url)).toEqual(
+          Option.some(serverB),
+        );
       }),
     ),
   );
@@ -893,7 +931,7 @@ describe('the stored records', () => {
   it.effect.each([
     {
       removal: 'its server is forgotten',
-      remove: ({ environments }: Owned) => environments.forget,
+      remove: ({ a, environments }: Owned) => environments.forget(a),
       owner: ({ a }: Owned): string => a,
     },
     {
@@ -1161,32 +1199,28 @@ describe('the stored records', () => {
   );
 
   it.effect(
-    'does not count a server as forgotten while its data is left, and goes on when asked again',
+    'forgets a server whose data it cannot remove yet, and removes that at the next start',
     () =>
       run(
         Effect.gen(function* () {
           //* Given
           const { a } = yield* withA;
           const store = yield* KeyValueStore.KeyValueStore;
-          let refuses = true;
-          const refusing = KeyValueStore.make({
-            ...store,
-            clearPrefix: (prefix) =>
-              refuses ? refusingToClear(store).clearPrefix(prefix) : store.clearPrefix(prefix),
-          });
-          const { environments } = yield* Effect.provideService(
+          const refusing = yield* Effect.provideService(
             start,
             KeyValueStore.KeyValueStore,
-            refusing,
+            refusingToClear(store),
           );
 
           //* When
-          const failure = yield* Effect.flip(environments.forget);
-          refuses = false;
-          yield* environments.forget;
+          yield* refusing.environments.forget(a.key);
+          const left = yield* keysOf(store, a.key);
+          const restarted = yield* start;
 
           //* Then
-          expect(failure._tag).toBe('StorageFailure');
+          expect(yield* refusing.environments.active).toEqual(Option.none());
+          expect(left).not.toEqual([]);
+          expect(yield* restarted.environments.active).toEqual(Option.none());
           expect(yield* keysOf(store, a.key)).toEqual([]);
         }),
       ),
@@ -1231,7 +1265,10 @@ describe('the workspace logos on the phone', () => {
       'its account was cleared',
       (app: Environments['Service'], of: ReturnType<typeof owner>) => app.clearAccount(of),
     ],
-    ['its server was forgotten', (app: Environments['Service']) => app.forget],
+    [
+      'its server was forgotten',
+      (app: Environments['Service'], of: ReturnType<typeof owner>) => app.forget(of.environment),
+    ],
     [
       'its server was replaced',
       (app: Environments['Service']) => Effect.andThen(app.stage(serverB), app.commit),
@@ -1329,7 +1366,10 @@ describe('the agent pictures on the phone', () => {
       'its account was cleared',
       (app: Environments['Service'], of: ReturnType<typeof place>) => app.clearAccount(of),
     ],
-    ['its server was forgotten', (app: Environments['Service']) => app.forget],
+    [
+      'its server was forgotten',
+      (app: Environments['Service'], of: ReturnType<typeof place>) => app.forget(of.environment),
+    ],
     [
       'its server was replaced',
       (app: Environments['Service']) => Effect.andThen(app.stage(serverB), app.commit),

@@ -161,10 +161,11 @@ export class Environments extends Context.Service<
       details: SignInDetails,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /**
-     * Removes the active server and everything stored under it, and stops its requests. It fails while data is left to
-     * remove; asked again, it goes on.
+     * Removes the active server `environment`, any replacement staged beside it and everything stored under them, and
+     * stops their requests: the phone then has no server. It leaves a server that became active since. A failure means
+     * that nothing changed: removing the data follows, and what that leaves is removed by the next change or start.
      */
-    readonly forget: Effect.Effect<void, StorageFailure>;
+    readonly forget: (environment: EnvironmentKey) => Effect.Effect<void, StorageFailure>;
     /**
      * Saves a new sign-in on the active server: the secret first, then its reference; the previous secret is then removed
      * (decision 1). Returns the sign-in's ID, or none when the server is not active, as for a late reply after a change
@@ -594,22 +595,25 @@ export const layer = Layer.effect(
             return true;
           }).pipe(Effect.tapError(() => orPostpone(discardOrphans))),
         ),
-      forget: lock.withPermits(1)(
-        Effect.gen(function* () {
-          const current = yield* Ref.get(index);
-          // The client then points where a fresh start would.
-          if (Option.isSome(current.active))
-            yield* saveAndMove(
-              {
-                ...current,
-                active: Option.none(),
-                retiring: retiringWith(current, current.active),
-              },
-              server.change(cloudUrl),
-            );
-          yield* cleanUp;
-        }),
-      ),
+      forget: (environment) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const current = yield* Ref.get(index);
+            // The client then points where a fresh start would.
+            if (isActive(environment, current)) {
+              const removed = [current.active, current.pending].flatMap(Option.toArray);
+              yield* saveAndMove(
+                {
+                  active: Option.none(),
+                  pending: Option.none(),
+                  retiring: [...current.retiring, ...removed.map(({ key }) => key)],
+                },
+                Effect.andThen(closeStaged, server.change(cloudUrl)),
+              );
+            }
+            yield* orPostpone(cleanUp);
+          }),
+        ),
       signIn: (environment, secret, details) =>
         lock.withPermits(1)(
           Effect.gen(function* () {

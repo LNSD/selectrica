@@ -436,6 +436,8 @@ describe('the workspace choice', () => {
         //* When
         yield* app.session.signOut;
         yield* until(app.choice, (view) => view.status === 'none');
+        yield* app.environments.stage(testServerUrl);
+        yield* app.environments.commit;
         yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
         const again = yield* until(
           app.choice,
@@ -712,7 +714,8 @@ describe('the workspace list, refused for too many requests', () => {
             view: Stream.zipLatestWith(
               session.view,
               SubscriptionRef.changes(hidden),
-              (view, hides): SessionView => (hides ? { status: 'none' } : view),
+              (view, hides): SessionView =>
+                hides ? { status: 'none', tokenMayWork: Option.none() } : view,
             ),
           })),
         ).pipe(Layer.provideMerge(sessionLayer));

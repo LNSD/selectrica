@@ -5,6 +5,7 @@ import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
+import { ConfirmationPrompt } from '../../design/confirmation-prompt';
 import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
@@ -258,6 +259,9 @@ const Connections = () => {
               ? undefined
               : { label: next, onPress: () => {}, busy: card.state === 'checking' }
           }
+          otherwise={
+            card.cause === undefined ? undefined : { label: 'Sign out', onPress: () => {} }
+          }
           refresh={
             card.state === 'connected'
               ? { name: 'Check the status card', onPress: check, busy }
@@ -508,6 +512,25 @@ const Records = () => (
   </Section>
 );
 
+const Prompts = () => {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <Section title="Confirmation prompt">
+      <Button kind="secondary" label="Ask to sign out" onPress={() => setOpen(true)} />
+      <ConfirmationPrompt
+        open={open}
+        title="Sign out?"
+        body="This removes your account from this phone."
+        confirmLabel="Sign out of the catalogue"
+        cancelLabel="Cancel"
+        onConfirm={close}
+        onCancel={close}
+      />
+    </Section>
+  );
+};
+
 const Catalogue = () => {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -694,6 +717,8 @@ const Catalogue = () => {
       <Records />
 
       <Toasts />
+
+      <Prompts />
 
       <Section title="Waiting and dates">
         <DatedLine

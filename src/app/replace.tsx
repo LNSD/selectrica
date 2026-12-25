@@ -35,7 +35,7 @@ export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, 
  * Takes this screen's place with `to`, as a start or a screen whose session no longer fits does: Back does not return
  * to the screen it replaced, nor, once no account is left, to a signed-in screen under it. When `to` is already open
  * below, returns to it as the person left it, so a link to home never opens a second one. A screen under another waits
- * until it is in front, so the screen in front, such as the account while it signs out, is left alone.
+ * until it is in front, so the screen in front is left alone.
  */
 export const Replace = ({ to }: { readonly to: SessionHome }) => {
   const navigation = useNavigation();
@@ -44,7 +44,7 @@ export const Replace = ({ to }: { readonly to: SessionHome }) => {
   const welcome = !AsyncResult.isSuccess(session) || holdsWelcome(session.value);
   useEffect(() => {
     if (!focused) return;
-    const accountGone = to === 'SignIn' || to === 'Setup';
+    const accountGone = to !== 'Home' || welcome;
     navigation.dispatch(({ routes }) => {
       const below = routes
         .slice(0, -1)

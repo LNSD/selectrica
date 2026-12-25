@@ -16,7 +16,7 @@ import { promptIntro } from '../../src/app/sign-in/messages';
 import { appClientLayer, json } from '../../src/client/test-transport';
 import { press, scrollerOf } from './helpers';
 import { phoneInsets } from './phone-insets';
-import { openUrl, renderApp } from './render-app';
+import { renderApp } from './render-app';
 import { remembered, signedIn, testAccount } from './signed-in';
 
 // The test renderer lays nothing out, so each test supplies what the phone would measure: where the error line is on
@@ -45,10 +45,8 @@ const openSignIn = async () => {
 };
 
 const openChangeServer = async () => {
-  await signedIn();
-  await open('/');
-  await screen.findByText('No workspace on this server');
-  await act(async () => openUrl('/setup'));
+  await openSignIn();
+  await press('Choose another server');
   await press('Multica Cloud, multica.ai');
   await screen.findByText('Sign in to\nMultica Cloud');
 };

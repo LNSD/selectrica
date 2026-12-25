@@ -27,8 +27,13 @@ export const closePrompt = appRuntime.fn(() =>
   Effect.flatMap(session, (service) => service.closePrompt),
 );
 
-/** Signs out on the active server (adr-014 decision 11). */
+/** Signs out and removes the server from the phone (adr-014 decision 11). */
 export const signOut = appRuntime.fn(() => Effect.flatMap(session, (service) => service.signOut));
+
+/** Forgets the warning a sign-out left on Welcome. */
+export const forgetTokenWarning = appRuntime.fn(() =>
+  Effect.flatMap(session, (service) => service.forgetTokenWarning),
+);
 
 /**
  * Runs `retry` when the person signs in again while a read shows them signed out, so the screen they return to loads

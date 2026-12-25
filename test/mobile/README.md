@@ -22,11 +22,12 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Launch screen](launch-screen.test.tsx): what is drawn when a start takes the launch screen away, with a server that
   never answers: the kept workspace, welcome, an unfinished sign-in, a failed start, a screen that throws and a link that
   draws nothing. The fade itself is a device check.
-- [Change of server](change-server.test.tsx): choosing another server while one is in use, over a stub transport that
-  tells the two apart: what the phone holds for the old one before and after the choice, Back, a failed or cancelled
-  check, a refused sign-in, a restart, the switch, and the server in use chosen again.
+- [Change of server](change-server.test.tsx): choosing another server on a phone left signed out on one, over a
+  stub transport that tells the two apart: what the phone holds for the old one before and after the choice, Back, a
+  failed or cancelled check, a refused sign-in, a restart and the switch.
 - [Hand-over](hand-over.test.tsx): each signed-in screen and sign-in opened by its link in each state of the session,
-  showing its content or that state's home; a sign-out or a refusal under an open screen; and what Back finds after.
+  showing its content or that state's home; a sign-out that ends on Welcome, also after a restart; a refusal under an
+  open screen; and what Back finds after.
 - [Sign-in messages](sign-in-messages.test.tsx): what sign-in says while a code is sent and a sign-in is saved again, and of
   a refused email, an empty token field and a token of too narrow a scope.
 - [Number pad](number-pad.test.tsx): the first sign-in and the sign-in to another server with the number pad open:
@@ -41,7 +42,7 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   offline, and a lost workspace named once, with an incomplete or failed list establishing nothing.
 - [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Account: a check that
   passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
-  step fails, a system bar at the side, when the server was last reached from what the phone holds, and what the lists
+  step fails, a system bar at the side, signing out from its card, when the server was last reached from what the phone holds, and what the lists
   underneath then show.
 - [Connection bar](connection-bar.test.tsx): the bar on the signed-in screens over a controlled phone: each form with
   its words and action, one try from any screen, the network lost and back without a tap, which reloads both lists,

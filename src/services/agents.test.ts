@@ -551,6 +551,8 @@ describe('the agent list', () => {
         //* When
         yield* app.session.signOut;
         yield* until(app.agents, (view) => view.status === 'none');
+        yield* app.environments.stage(testServerUrl);
+        yield* app.environments.commit;
         yield* signInHere(app.services, 'mul_alice_2', 'token', alice);
         yield* until(app.agents, (view) => view.status === 'ready');
         yield* settle;
@@ -580,7 +582,10 @@ describe('the agent list', () => {
     },
     {
       removal: 'its server is forgotten',
-      remove: (app: App) => app.environments.forget,
+      remove: (app: App) =>
+        Effect.flatMap(app.environments.active, (active) =>
+          app.environments.forget(Option.getOrThrow(active).key),
+        ),
       owner: (environment: string) => environment,
     },
   ])('leaves no stored key naming its owner after $removal', ({ remove, owner }) =>
@@ -1472,7 +1477,13 @@ describe('the stored copy of the agent list', () => {
           }),
         ),
     ],
-    ['the server is forgotten', (app: App) => app.environments.forget],
+    [
+      'the server is forgotten',
+      (app: App) =>
+        Effect.flatMap(app.environments.active, (active) =>
+          app.environments.forget(Option.getOrThrow(active).key),
+        ),
+    ],
   ] as const)('leaves no instructions on the phone once %s, a late reload included', ([, end]) =>
     run(
       Effect.gen(function* () {

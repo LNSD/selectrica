@@ -82,11 +82,12 @@ describe('the status card', () => {
     expect(cardOf(shown).cause?.body.includes('tailnet')).toBe(named);
   });
 
-  it('says that nothing was reached, and offers a first check', () => {
+  it('says that nothing was reached, and offers a first check but not to sign out', () => {
     expect(cardOf(known({}))).toMatchObject({
       state: 'not-checked',
       reached: 'Not reached since the app opened',
       action: { label: 'Check now' },
+      offersSignOut: false,
     });
   });
 
