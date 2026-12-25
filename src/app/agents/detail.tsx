@@ -6,9 +6,11 @@ import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import { Button } from '../../design/button';
+import { Chip, Chips } from '../../design/chip';
+import { FactCard } from '../../design/fact-card';
 import { TextAction } from '../../design/link';
 import { Message } from '../../design/message';
-import { DetailRow } from '../../design/rows';
+import { Panel } from '../../design/panel';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
@@ -19,12 +21,13 @@ import { openPrompt } from '../session';
 import { SignedIn } from '../signed-in';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
-import { propertiesOf, startOf } from './details';
+import { factsOf, setupOf, startOf } from './details';
 import {
   agentGoneText,
   agentUnreadableText,
   backToAgentsLabel,
   detailText,
+  effortText,
   loadingAgentsText,
   notLoadedText,
 } from './messages';
@@ -135,7 +138,7 @@ const Header = ({ agent }: { readonly agent: Kept }) => {
       style={styles.header}
     >
       <AgentAvatar agent={agent} size="detail" />
-      <View style={styles.text}>
+      <View style={[styles.text, styles.name]}>
         <Text variant="headline" style={textStyles.heading}>
           {agent.name}
         </Text>
@@ -148,34 +151,39 @@ const Header = ({ agent }: { readonly agent: Kept }) => {
 /** What the list carries of an agent; anything it does not carry is left out. */
 const Details = ({ agent }: { readonly agent: Kept }) => {
   const { skills, instructions } = agent;
+  const { model, effort } = setupOf(agent);
   const description = (agent.description ?? '').trim();
-  const properties = propertiesOf(agent);
+  const facts = factsOf(agent);
   return (
     <>
+      {model === undefined && effort === undefined ? null : (
+        <Chips>
+          {model === undefined ? null : <Chip kind="filled" label={model} />}
+          {effort === undefined ? null : <Chip kind="filled" label={effortText(effort)} />}
+        </Chips>
+      )}
       {description === '' ? null : <Text>{description}</Text>}
-      {properties.length === 0 ? null : (
-        <View>
-          {properties.map(({ label, value }) => (
-            <DetailRow key={label} label={label} value={value} />
-          ))}
-        </View>
+      {facts.length === 0 ? null : (
+        <Section title={detailText.about}>
+          <FactCard facts={facts} />
+        </Section>
       )}
       {skills === undefined ? null : (
-        <View style={styles.section}>
-          <Text variant="heading">{detailText.skills}</Text>
+        <Section title={detailText.skills} count={skills.length || undefined}>
           {skills.length === 0 ? (
             <Text color="textSecondary">{detailText.noSkills}</Text>
           ) : (
-            skills.map((name, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: two skills can share a name
-              <Text key={index}>{name}</Text>
-            ))
+            <Chips>
+              {skills.map((name, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: two skills can share a name
+                <Chip key={index} kind="outlined" label={name} />
+              ))}
+            </Chips>
           )}
-        </View>
+        </Section>
       )}
       {instructions === undefined ? null : (
-        <View style={styles.section}>
-          <Text variant="heading">{detailText.instructions}</Text>
+        <Section title={detailText.instructions}>
           {typeof instructions !== 'string' ? (
             <Text color="textSecondary">{detailText.leftOut}</Text>
           ) : instructions.trim() === '' ? (
@@ -183,22 +191,49 @@ const Details = ({ agent }: { readonly agent: Kept }) => {
           ) : (
             <Instructions text={instructions.trim()} />
           )}
-        </View>
+        </Section>
       )}
     </>
   );
 };
 
+/** A part of the page under its heading, with how many it holds, if given, at the end of the line. */
+const Section = ({
+  title,
+  count,
+  children,
+}: {
+  readonly title: string;
+  readonly count?: number | undefined;
+  readonly children: ReactNode;
+}) => (
+  <View style={styles.section}>
+    <View style={styles.title}>
+      <Text variant="headline" role="heading" style={styles.text}>
+        {title}
+      </Text>
+      {count === undefined ? null : (
+        <Text variant="subhead" color="textSecondary">
+          {count}
+        </Text>
+      )}
+    </View>
+    {children}
+  </View>
+);
+
 /** The first lines of the instructions, and the rest once asked for. */
 const Instructions = ({ text }: { readonly text: string }) => {
   const [all, setAll] = useState(false);
   const start = all ? undefined : startOf(text);
-  return start === undefined ? (
-    <Text>{text}</Text>
-  ) : (
+  return (
     <>
-      <Text numberOfLines={start.lines}>{start.text}</Text>
-      <TextAction label={detailText.showAll} onPress={() => setAll(true)} />
+      <Panel>
+        <Text numberOfLines={start?.lines}>{start?.text ?? text}</Text>
+      </Panel>
+      {start === undefined ? null : (
+        <TextAction label={detailText.showAll} onPress={() => setAll(true)} />
+      )}
     </>
   );
 };
@@ -231,5 +266,7 @@ const styles = StyleSheet.create({
   // The avatar stays at the top beside a name of several lines.
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
   text: { flex: 1 },
-  section: { gap: space[2], alignItems: 'stretch' },
+  name: { gap: space[1] },
+  section: { gap: space[2], marginTop: space[2] },
+  title: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
 });

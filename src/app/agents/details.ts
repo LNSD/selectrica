@@ -22,19 +22,19 @@ export const accessWords = ({ mode, targets }: Access): string => {
   return teams ? accessText.teams : accessText.owner;
 };
 
-const orNotSet = (value: string) => (value.trim() === '' ? detailText.notSet : value);
-
 /** A level as the server sends it, such as `high`, as a word of the screen. */
 const asWord = (value: string) => value.slice(0, 1).toLocaleUpperCase() + value.slice(1);
 
-/** An agent's properties in the order the detail shows them; one the server did not give is left out. */
-export const propertiesOf = ({ model, thinking, access, created }: Kept) => {
+/** What an agent is set up with; a model or an effort the server did not give, or gave as empty, is absent. */
+export const setupOf = ({ model = '', thinking = '' }: Kept) => ({
+  model: model.trim() || undefined,
+  effort: asWord(thinking.trim()) || undefined,
+});
+
+/** The facts of an agent's About, in the order it shows them; one the server did not give is left out. */
+export const factsOf = ({ access, created }: Kept) => {
   const createdAt = new Date(created ?? '');
   return [
-    ...(model === undefined ? [] : [{ label: detailText.model, value: orNotSet(model) }]),
-    ...(thinking === undefined
-      ? []
-      : [{ label: detailText.thinking, value: asWord(orNotSet(thinking)) }]),
     ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),
     ...(Number.isNaN(createdAt.getTime())
       ? []

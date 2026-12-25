@@ -70,7 +70,7 @@ export const messageKind: {
   notice: { icon: Info, color: 'textSecondary' },
 };
 
-/** An agent's status: its symbol, then its word, on its own line under the row title (adr-016 decision 8b). */
+/** An agent's status: its symbol, then its word. */
 export const StatusLabel = ({ status }: { readonly status: AgentStatus }) => (
   <View style={styles.status}>
     <Icon icon={agentStatus[status].icon} size={20} color={agentStatus[status].color} />
@@ -154,7 +154,7 @@ export const Checks = ({
 const dots = ['first', 'second', 'third', 'fourth'] as const;
 
 const styles = StyleSheet.create({
-  status: { flexDirection: 'row', alignItems: 'center', gap: space[1], marginTop: space[1] },
+  status: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
   ran: { marginBottom: space[2] },
   step: { flexDirection: 'row', gap: space[3] },
   // The symbol is centred on the name's line; the line to the next symbol fills the height the words take.

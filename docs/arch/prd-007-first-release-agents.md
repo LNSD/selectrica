@@ -44,7 +44,10 @@ The app opens on Home, at once and offline too: it names the workspace and offer
 each with a line of state that helps decide whether to open it. The agents are one tap further, and Back
 returns to Home. Name the workspace above both and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
 List every agent once. Show working, idle, blocked, failed
-(the agent error state) or offline in words. Label unfamiliar states as unknown.
+(the agent error state) or offline in words. Label unfamiliar states as unknown. Beside the name each row shows the
+state, and under it the model and the effort. A row opens the agent's own page, to read only: its state, model and effort,
+its description, who may use it and when it was created, its skills and its instructions. Leave out what is not set or
+what the server did not send.
 
 ### See which computers are up
 

@@ -33,17 +33,26 @@ export const summaryText = (total: number, counts: WordCounts) =>
 export const launcherText = (total: number, counts: WordCounts) =>
   summaryText(total, counts.filter(([, count]) => count > 0).slice(0, 1));
 
-/** An agent's row as a screen reader says it: name and status, then the description. */
-export const agentRowName = (name: string, status: string, description: string) =>
-  description === '' ? `${name}, ${status}` : `${name}, ${status}. ${description}`;
+/** What a row's button is called: the agent's name and status, then what it is set up with. */
+export const agentRowName = (
+  name: string,
+  status: string,
+  { model, effort }: { readonly model: string | undefined; readonly effort: string | undefined },
+) => {
+  const setup = [model, effort === undefined ? undefined : effortText(effort)]
+    .filter((part) => part !== undefined)
+    .join(', ');
+  return setup === '' ? `${name}, ${status}` : `${name}, ${status}. ${setup}`;
+};
 
-/** The labels of an agent's details, and what stands for a value the server says is empty. */
+/** A level of effort where "High" alone would not say what is high: "High effort". */
+export const effortText = (level: string) => `${level} effort`;
+
+/** The labels of an agent's details, and what stands for a list or a text the server says is empty. */
 export const detailText = {
-  model: 'Model',
-  thinking: 'Thinking',
+  about: 'About',
   access: 'Access',
   created: 'Created',
-  notSet: 'Not set',
   skills: 'Skills',
   noSkills: 'No skills',
   instructions: 'Instructions',

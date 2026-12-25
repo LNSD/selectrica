@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentId } from '../../client/agents';
 import type { Kept } from '../../services/agents';
-import { accessWords, propertiesOf, startOf } from './details';
+import { accessWords, factsOf, setupOf, startOf } from './details';
 
 const agent = (fields: Partial<Kept>): Kept => ({
   id: AgentId.make('agent'),
@@ -31,20 +31,25 @@ describe('who may use an agent', () => {
   });
 });
 
-describe('the properties of an agent', () => {
-  it('leave out what the server did not give', () => {
-    expect(propertiesOf(agent({}))).toEqual([]);
+describe('what an agent is set up with', () => {
+  it.each([
+    ['both given', { model: 'opus', thinking: 'high' }, { model: 'opus', effort: 'High' }],
+    ['neither given', {}, {}],
+    ['both empty', { model: '', thinking: ' ' }, {}],
+    ['an empty effort', { model: 'opus', thinking: '' }, { model: 'opus' }],
+    ['an empty model', { model: ' ', thinking: 'low' }, { effort: 'Low' }],
+  ])('with %s', (_, fields, setup) => {
+    expect(setupOf(agent(fields))).toEqual(setup);
   });
+});
 
-  it('say that an empty model and thinking level are not set', () => {
-    expect(propertiesOf(agent({ model: '', thinking: '' }))).toEqual([
-      { label: 'Model', value: 'Not set' },
-      { label: 'Thinking', value: 'Not set' },
-    ]);
+describe('the facts of an agent', () => {
+  it('leave out what the server did not give', () => {
+    expect(factsOf(agent({}))).toEqual([]);
   });
 
   it('leave out a creation time that cannot be read', () => {
-    expect(propertiesOf(agent({ created: 'soon' }))).toEqual([]);
+    expect(factsOf(agent({ created: 'soon' }))).toEqual([]);
   });
 });
 
