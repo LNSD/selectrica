@@ -56,6 +56,11 @@ run the workspace's agents, one entry each, with whether it is online, when it w
 versions, its Multica version, whether it is the person's own, and the agents on it. A computer is online when any of its
 tools is. It shows what the person may see, and an account that may see none gets the empty state, not an error.
 
+The line on Home's Runtimes button answers it without opening anything: how many computers are offline and how many there
+are, or how many are online when none is offline. It says "No runtimes" when there are none, when the list loaded once it
+is not current, and that it is loading or not loaded yet while the phone has no copy, never a number it does not know. It
+reads the same list as the screen.
+
 It is read-only and live, and it opens offline from its own dated copy, by the rules below. A computer that loses power or
 its connection shows offline a few minutes later, when the server notices.
 
@@ -65,7 +70,7 @@ Show the last successful workspace list and each workspace's agents and runtimes
 background on start, after an extended absence and each time a dropped connection returns. Offer no
 refresh control: every list catches up by itself, in place.
 
-The open Agents screen, and the line about the agents on Home, update live: a run that starts or ends, an agent added or archived and a machine
+The open Agents screen, and the lines about the agents and the runtimes on Home, update live: a run that starts or ends, an agent added or archived and a machine
 that goes offline or returns show within seconds of the server knowing, in place, with no date. Runtimes updates live
 the same way. When a list stops being current, because live updates dropped or are not available or a reload failed, show when
 it loaded. The connection bar is the place to try again. A drop that recovers within a few seconds shows nothing.

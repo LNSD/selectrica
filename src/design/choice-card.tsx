@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import { type ComputerState, computerState } from './computer-card';
 import { Control } from './control';
 import { Icon } from './icon';
 import { Bot, ChevronRight, Cloud, Monitor, Server } from './icons';
@@ -24,16 +25,16 @@ export const ChoiceCard = ({
   symbol,
   title,
   line,
+  mark,
   onPress,
   disabled = false,
 }: {
   readonly symbol: keyof typeof symbols;
   readonly title: string;
-  /**
-   * Absent while it is not known yet; its place stays, so the card does not move when it comes. Null on a card that has
-   * none, whose title stands alone.
-   */
-  readonly line: string | undefined | null;
+  /** Absent while it is not known yet; its place stays, so the card does not move when it comes. */
+  readonly line: string | undefined;
+  /** The state the line tells, drawn before it. The line says it in words too. */
+  readonly mark?: ComputerState | undefined;
   readonly onPress: () => void;
   readonly disabled?: boolean;
 }) => {
@@ -42,7 +43,7 @@ export const ChoiceCard = ({
   return (
     <Control
       role="button"
-      name={typeof line === 'string' ? `${title}, ${line}` : title}
+      name={line === undefined ? title : `${title}, ${line}`}
       onPress={onPress}
       disabled={disabled}
       radius={radius.control}
@@ -63,11 +64,14 @@ export const ChoiceCard = ({
           <Text variant="headline" color={ink}>
             {title}
           </Text>
-          {line === null ? null : (
-            <Text variant="subhead" color="textSecondary">
+          <View style={styles.line}>
+            {mark === undefined ? null : (
+              <Icon icon={computerState[mark].icon} size={16} color={computerState[mark].color} />
+            )}
+            <Text variant="subhead" color="textSecondary" style={styles.words}>
               {line ?? ' '}
             </Text>
-          )}
+          </View>
         </View>
         <Icon icon={ChevronRight} size={20} color="textSecondary" />
       </View>
@@ -86,4 +90,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   text: { flex: 1 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
+  words: { flexShrink: 1 },
 });

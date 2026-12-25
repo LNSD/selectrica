@@ -13,6 +13,7 @@ import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { SavedDate } from '../request-state/saved-data';
 import { loadedText } from '../workspace/messages';
 import { cardOf } from './card';
+import { offlineCount } from './counts';
 import { loadingRuntimesText, noRuntimes, notLoadedText } from './messages';
 import { refreshComputers, useAgentsToCount, useComputersOf } from './view';
 
@@ -56,7 +57,7 @@ export const ComputersSection = ({
       </>
     ),
     onSome: ({ computers, unreadable, loadedAt }) => {
-      const online = computers.filter((computer) => computer.online).length;
+      const offline = offlineCount(computers);
       const agentsLoadedAt = Option.match(agents.copy, {
         onNone: () => loadedAt,
         onSome: (copy) => copy.loadedAt,
@@ -65,8 +66,8 @@ export const ComputersSection = ({
         <>
           {computers.length === 0 ? null : (
             <FactTiles>
-              <CountTile state="online" count={online} />
-              <CountTile state="offline" count={computers.length - online} />
+              <CountTile state="online" count={computers.length - offline} />
+              <CountTile state="offline" count={offline} />
             </FactTiles>
           )}
           <SavedDate

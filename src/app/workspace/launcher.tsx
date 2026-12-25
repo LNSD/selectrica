@@ -57,7 +57,11 @@ export const Launcher = (shown: SignedInShown) => {
             now={shown.now}
             onPress={() => navigation.navigate('Agents')}
           />
-          <RuntimesButton onPress={() => navigation.navigate('Runtimes')} />
+          <RuntimesButton
+            workspace={id}
+            now={shown.now}
+            onPress={() => navigation.navigate('Runtimes')}
+          />
           <AccountRow />
         </>
       )}

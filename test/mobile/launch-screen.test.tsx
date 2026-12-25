@@ -122,6 +122,23 @@ describe('the launch screen', () => {
     expect(hide).toHaveBeenCalledTimes(1);
   });
 
+  test("does not wait for the phone's copy of the runtimes", async () => {
+    //* Given
+    await keptCopy();
+    getItem.mockImplementation((key) =>
+      key.endsWith('/runtimes') ? new Promise(() => {}) : readSlowly(key),
+    );
+    const shown = shownAtHide('Kept workspace', noAgents.title, 'Runtimes');
+
+    //* When
+    await open();
+    await settle();
+
+    //* Then
+    expect(shown()).toEqual(['Kept workspace', noAgents.title, 'Runtimes']);
+    expect(hide).toHaveBeenCalledTimes(1);
+  });
+
   test('gives way to welcome on a fresh install', async () => {
     //* Given
     const shown = shownAtHide('Self-hosted');

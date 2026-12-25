@@ -742,7 +742,13 @@ const Catalogue = () => {
         />
         <ChoiceCard symbol="agents" title="Agents" line="5 agents · 2 working" onPress={() => {}} />
         <ChoiceCard symbol="agents" title="Agents" line={undefined} onPress={() => {}} />
-        <ChoiceCard symbol="runtimes" title="Runtimes" line={null} onPress={() => {}} />
+        <ChoiceCard
+          symbol="runtimes"
+          title="Runtimes"
+          line="1 offline · 2 computers"
+          mark="offline"
+          onPress={() => {}}
+        />
       </Section>
 
       <Section title="Computers">
