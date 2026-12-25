@@ -29,7 +29,8 @@ import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
-import { runtimesTitle } from './computers/messages';
+import RuntimeDetail from './computers/detail';
+import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
 import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
@@ -128,6 +129,11 @@ const screens = {
     linking: 'workspace/agent/:agent',
   },
   Runtimes: { screen: Runtimes, options: { title: runtimesTitle }, linking: 'workspace/runtimes' },
+  Runtime: {
+    screen: RuntimeDetail,
+    options: { title: runtimeTitle },
+    linking: 'workspace/runtimes/:computer',
+  },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
   // Home in its place.

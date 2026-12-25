@@ -1,9 +1,9 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import { Control } from './control';
 import { Icon } from './icon';
-import { CircleCheck, CloudOff, Monitor } from './icons';
+import { ChevronRight, CircleCheck, CircleQuestionMark, CloudOff, Monitor } from './icons';
 import type { Member } from './palette';
-import { Panel } from './panel';
 import { minimumTarget, radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -22,6 +22,22 @@ export const computerState = {
 
 export type ComputerState = keyof typeof computerState;
 
+/** A tool's own state, which may be one the app does not know. */
+export const toolState = {
+  ...computerState,
+  unknown: { icon: CircleQuestionMark, color: 'offline', word: 'Unknown' },
+} as const;
+
+export type ToolState = keyof typeof toolState;
+
+/** The state of a computer or of one of its tools: its mark, then its word. */
+export const StateLabel = ({ state }: { readonly state: ToolState }) => (
+  <View style={styles.state}>
+    <Icon icon={toolState[state].icon} size={20} color={toolState[state].color} />
+    <Text variant="subhead">{toolState[state].word}</Text>
+  </View>
+);
+
 export interface ComputerCardProps {
   readonly name: string;
   /** Whose it is, when that can be said. */
@@ -37,19 +53,27 @@ export interface ComputerCardProps {
   }>;
   /** What its agents are doing, in one line. */
   readonly agents: string;
+  readonly onPress: () => void;
 }
 
 /**
- * One computer: its name, owner and state, then each tool with its version, then its agents. It is one element under one
- * label, as a fact tile is.
+ * One computer: its name, owner and state, then each tool with its version, then its agents. The whole card is a button
+ * that opens it.
  */
-export const ComputerCard = ({ name, owner, state, seen, tools, agents }: ComputerCardProps) => {
+export const ComputerCard = ({
+  name,
+  owner,
+  state,
+  seen,
+  tools,
+  agents,
+  onPress,
+}: ComputerCardProps) => {
   const { colors } = useTheme();
-  const { icon, color, word } = computerState[state];
   const spoken = [
     name,
     owner,
-    word,
+    computerState[state].word,
     seen,
     ...tools.map((tool) =>
       tool.version === undefined ? tool.name : `${tool.name} ${tool.version}`,
@@ -57,13 +81,15 @@ export const ComputerCard = ({ name, owner, state, seen, tools, agents }: Comput
     agents,
   ];
   return (
-    <Panel>
-      <View
-        accessible
-        accessibilityLabel={spoken.filter((part) => part !== undefined).join(', ')}
-        testID={`computer ${name}`}
-        style={styles.card}
-      >
+    <Control
+      role="button"
+      name={spoken.filter((part) => part !== undefined).join(', ')}
+      testID={`computer ${name}`}
+      onPress={onPress}
+      radius={radius.control}
+      style={[styles.card, { backgroundColor: colors.raised, borderColor: colors.separator }]}
+    >
+      <View style={styles.parts}>
         <View style={styles.top}>
           <View style={[styles.who, styles.fill]}>
             <View style={[styles.symbol, { backgroundColor: colors.pressed }]}>
@@ -78,10 +104,7 @@ export const ComputerCard = ({ name, owner, state, seen, tools, agents }: Comput
               )}
             </View>
           </View>
-          <View style={styles.state}>
-            <Icon icon={icon} size={20} color={color} />
-            <Text variant="subhead">{word}</Text>
-          </View>
+          <StateLabel state={state} />
         </View>
         {/* On its own line: beside the name, a day and a time would leave the name too little room. */}
         {seen === undefined ? null : (
@@ -101,16 +124,20 @@ export const ComputerCard = ({ name, owner, state, seen, tools, agents }: Comput
             </View>
           ))}
         </View>
-        <Text variant="subhead" color="textSecondary">
-          {agents}
-        </Text>
+        <View style={styles.agents}>
+          <Text variant="subhead" color="textSecondary" style={styles.fill}>
+            {agents}
+          </Text>
+          <Icon icon={ChevronRight} size={20} color="textSecondary" />
+        </View>
       </View>
-    </Panel>
+    </Control>
   );
 };
 
 const styles = StyleSheet.create({
-  card: { minHeight: minimumTarget, gap: space[3] },
+  card: { padding: space[3], borderWidth: 1 },
+  parts: { gap: space[3] },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
   who: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   fill: { flex: 1 },
@@ -122,6 +149,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   state: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
+  agents: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   tools: { gap: space[2], paddingVertical: space[3], borderTopWidth: 1, borderBottomWidth: 1 },
   // A long name takes the line, and its version the next one, at the left.
   tool: {

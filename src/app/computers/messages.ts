@@ -1,9 +1,11 @@
-import { timeOrDayAndTime } from '../when';
+import { dayAtTime, timeOrDayAndTime } from '../when';
 
 // Every text of the runtimes, in one place so a later change can revise the wording at once.
 
 /** The screen's title, and the name of the button that opens it. */
 export const runtimesTitle = 'Runtimes';
+/** The title of one computer's screen, whose name heads what is under it. */
+export const runtimeTitle = 'Runtime';
 
 export const loadingRuntimesText = 'Loading runtimes…';
 
@@ -39,6 +41,34 @@ const agentsText = (count: number) => `${count} ${count === 1 ? 'agent' : 'agent
 export const noAgentsText = 'No agents';
 /** In place of a count when the phone does not know which agents the computer has. */
 export const agentsNotLoadedText = 'Agents not loaded yet';
+/** The same once their load has failed, with no saved list to count from. */
+export const agentsFailedText = 'Agents could not be loaded';
+/** While they are tried again. */
+export const loadingAgentsText = 'Loading agents…';
 export const workingText = (working: number, total: number) =>
   `${working} working · ${agentsText(total)}`;
 export const cannotStartText = (total: number) => `${agentsText(total)} cannot start`;
+
+/** The parts of one computer's screen. */
+export const detailText = {
+  tools: 'Tools on this computer',
+  multica: 'Multica version',
+  owner: 'Owner',
+  heldBack: 'Its agents cannot start',
+  heldBackBody: 'They start again when this computer is back online.',
+} as const;
+
+/** When an offline computer was last seen, on its own screen: "Last seen today at 09:12". */
+export const lastSeenOnText = (at: number, now: number) => `Last seen ${dayAtTime(at, now)}`;
+
+/** A tool's version, exactly as the tool words it. */
+export const versionText = (version: string) => `Version ${version}`;
+
+export const agentsHereText = (count: number) =>
+  count === 0 ? 'No agents on this computer' : `${agentsText(count)} on this computer`;
+
+/** An open computer the list no longer has, or may have in a form this app cannot read. */
+export const goneText = (name = 'This computer') => `${name} is no longer in this workspace.`;
+export const computerUnreadableText =
+  'This computer could not be shown. It may have changed on the server.';
+export const backToRuntimesLabel = 'Back to runtimes';

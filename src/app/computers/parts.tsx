@@ -1,4 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
+import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { StyleSheet, View } from 'react-native';
 import type { AccountId } from '../../client/account';
@@ -10,17 +11,16 @@ import { Text } from '../../design/text';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { SavedDate } from '../request-state/saved-data';
-import { loadedText } from '../workspace/messages';
+import { AgentsNotice } from './agents-notice';
 import { cardOf } from './card';
 import { offlineCount } from './counts';
-import { loadingRuntimesText, noRuntimes, notLoadedText } from './messages';
-import { refreshComputers, useAgentsToCount, useComputersOf } from './view';
+import { agentsFailedText, loadingRuntimesText, noRuntimes, notLoadedText } from './messages';
+import { ComputersDate } from './saved-date';
+import { refreshComputers, useComputersOf, useWorkspaceAgents } from './view';
 
 /**
  * The chosen workspace's computers: how many are online and offline, then a card for each. The saved copy shows at once,
- * then the list as live updates keep it, a change arriving in its card with nothing else moving. As the cards count
- * agents too, the date shows once either list has stopped being current, and is then the older one's.
+ * then the list as live updates keep it, a change arriving in its card with nothing else moving.
  */
 export const ComputersSection = ({
   workspace,
@@ -38,7 +38,8 @@ export const ComputersSection = ({
   readonly onSignInAgain: () => void;
 }) => {
   const { ready, savedCopy } = useComputersOf(workspace);
-  const agents = useAgentsToCount(workspace);
+  const agents = useWorkspaceAgents(workspace);
+  const navigation = useNavigation();
   const lastTry = useAtomValue(refreshComputers);
   if (ready === undefined) return <NothingYet />;
 
@@ -58,10 +59,6 @@ export const ComputersSection = ({
     ),
     onSome: ({ computers, unreadable, loadedAt }) => {
       const offline = offlineCount(computers);
-      const agentsLoadedAt = Option.match(agents.copy, {
-        onNone: () => loadedAt,
-        onSome: (copy) => copy.loadedAt,
-      });
       return (
         <>
           {computers.length === 0 ? null : (
@@ -70,11 +67,16 @@ export const ComputersSection = ({
               <CountTile state="offline" count={offline} />
             </FactTiles>
           )}
-          <SavedDate
-            stale={savedCopy || (Option.isSome(agents.copy) && agents.savedCopy)}
-            loadTime={loadedText(Math.min(loadedAt, agentsLoadedAt), now)}
+          <ComputersDate
+            loadedAt={loadedAt}
+            savedCopy={savedCopy}
             refreshing={ready.refreshing}
+            agents={agents}
+            now={now}
           />
+          {computers.length === 0 ? null : (
+            <AgentsNotice agents={agents} title={agentsFailedText} />
+          )}
           {computers.length === 0 && unreadable === 0 ? (
             <View style={styles.empty}>
               <Text variant="headline">{noRuntimes.title}</Text>
@@ -84,11 +86,8 @@ export const ComputersSection = ({
           {computers.map((computer) => (
             <ComputerCard
               key={computer.key}
-              {...cardOf(computer, {
-                agents: Option.map(agents.copy, (copy) => copy.agents),
-                account,
-                now,
-              })}
+              {...cardOf(computer, { agents, account, now })}
+              onPress={() => navigation.navigate('Runtime', { computer: computer.key })}
             />
           ))}
           {Array.from({ length: unreadable }, (_, index) => (

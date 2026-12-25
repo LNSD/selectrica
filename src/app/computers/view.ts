@@ -43,8 +43,14 @@ const useAgents = makeListHook(
   ),
 );
 
-/** The agents to count on a workspace's computers, none while the phone has no list, and whether that is a saved copy. */
-export const useAgentsToCount = (workspace: WorkspaceId) => {
+/** The agents on a workspace's computers as the phone has them, whether that is a saved copy, and how their load stands. */
+export const useWorkspaceAgents = (workspace: WorkspaceId) => {
   const { ready, savedCopy } = useAgents(workspace);
-  return { copy: Option.flatMap(Option.fromUndefinedOr(ready), ({ copy }) => copy), savedCopy };
+  return {
+    copy: Option.flatMap(Option.fromUndefinedOr(ready), ({ copy }) => copy),
+    failure: Option.flatMap(Option.fromUndefinedOr(ready), ({ failure }) => failure),
+    refreshing: ready?.refreshing === true,
+    savedCopy,
+  };
 };
+export type WorkspaceAgents = ReturnType<typeof useWorkspaceAgents>;

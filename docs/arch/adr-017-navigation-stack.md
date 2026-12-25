@@ -88,9 +88,11 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Home, after signing in | Out of the app |
    | Agents | Home |
    | Runtimes | Home |
+   | Runtime | Runtimes, when opened from there |
 
    Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace` opens the agents and
-   `/workspace/runtimes` the runtimes, each with Home under it.
+   `/workspace/runtimes` the runtimes, each with Home under it. `/workspace/runtimes/<computer>` opens one computer of
+   them, named by the key the app groups its tools under.
 
    Signing in has two pages. `/sign-in` takes an email or a personal access token, which are two sides of one
    page, and `/sign-in/code` takes the emailed code. Signing in to a server chosen while another is in use has

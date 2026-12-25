@@ -1,10 +1,9 @@
-import { useAtomSet, useAtomValue } from '@effect/atom-react';
+import { useAtomValue } from '@effect/atom-react';
 import { StackActions, type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import type { Failure } from '../../client/failure';
 import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
 import { FactCard } from '../../design/fact-card';
@@ -16,8 +15,7 @@ import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
 import type { Kept } from '../../services/agents';
 import { NothingYet } from '../launch-screen';
-import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { openPrompt } from '../session';
+import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { SignedIn } from '../signed-in';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
@@ -81,9 +79,23 @@ const Detail = ({
     // Nothing to say of the agent yet: no list has loaded, or one that may name it still loads.
     if (ready === undefined) {
       if (Option.isNone(workspaces.snapshot))
-        return <Loading of={workspaces} tryAgain={tryWorkspacesAgain} />;
+        return (
+          <ListNotLoaded
+            of={workspaces}
+            tryAgain={tryWorkspacesAgain}
+            loadingText={loadingAgentsText}
+            notLoadedText={notLoadedText}
+          />
+        );
     } else if (copy === undefined || (agent === undefined && ready.refreshing))
-      return <Loading of={ready} tryAgain={refreshAgents} />;
+      return (
+        <ListNotLoaded
+          of={ready}
+          tryAgain={refreshAgents}
+          loadingText={loadingAgentsText}
+          notLoadedText={notLoadedText}
+        />
+      );
     // Not in the list, or in no list: the account has no workspace any more.
     return <Gone unreadable={copy !== undefined && copy.unreadable > 0} />;
   };
@@ -96,32 +108,6 @@ const Detail = ({
       )}
       {content()}
     </ScrollView>
-  );
-};
-
-/** In place of an agent while the list it may be in, of agents or first of workspaces, loads or has failed to. */
-const Loading = ({
-  of,
-  tryAgain,
-}: {
-  readonly of: { readonly failure: Option.Option<Failure>; readonly refreshing: boolean };
-  readonly tryAgain: typeof refreshAgents | typeof tryWorkspacesAgain;
-}) => {
-  const load = useAtomSet(tryAgain);
-  const lastTry = useAtomValue(tryAgain);
-  const prompt = useAtomSet(openPrompt);
-  return (
-    <>
-      <NotLoaded
-        failure={of.failure}
-        loading={of.refreshing}
-        loadingText={loadingAgentsText}
-        notLoadedText={notLoadedText}
-        onTryAgain={() => load()}
-        onSignInAgain={() => prompt()}
-      />
-      <HeldNotice until={heldTap(lastTry, of.failure)} />
-    </>
   );
 };
 

@@ -32,7 +32,14 @@ const agent = (id: string, runtime: string | undefined, over: Partial<Kept> = {}
 const card = (runtimes: ReadonlyArray<KeptRuntime>, agents?: ReadonlyArray<Kept>) => {
   const [computer, ...others] = toComputers(runtimes);
   if (computer === undefined || others.length > 0) throw new Error('one computer expected');
-  return cardOf(computer, { agents: Option.fromUndefinedOr(agents), account: me, now });
+  return cardOf(computer, {
+    agents: {
+      copy: Option.map(Option.fromUndefinedOr(agents), (list) => ({ agents: list })),
+      failure: Option.none(),
+    },
+    account: me,
+    now,
+  });
 };
 
 describe('the agents line of a card', () => {

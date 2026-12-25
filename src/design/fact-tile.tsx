@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { type ComputerState, computerState } from './computer-card';
 import { Icon } from './icon';
-import { CircleAlert, Lock, LockOpen, Server, Smartphone, Wifi } from './icons';
+import { CircleAlert, Lock, LockOpen, Server, Smartphone, Tag, User, Wifi } from './icons';
 import { Panel } from './panel';
 import { space } from './space';
 import { Text } from './text';
@@ -16,6 +16,8 @@ const tileIcon = {
   failure: CircleAlert,
   network: Wifi,
   app: Smartphone,
+  version: Tag,
+  owner: User,
 } as const satisfies { readonly [subject: string]: LucideIcon };
 
 /** One fact: what it is about, the fact in a word or two, and one line more. A screen reader reads it as one. */
