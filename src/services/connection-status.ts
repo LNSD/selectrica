@@ -38,6 +38,12 @@ export type Verdict = 'not-checked' | 'reached' | 'connected' | Problem;
 export const isProblem = (verdict: Verdict): verdict is Problem =>
   problems.some((problem) => problem === verdict);
 
+/** Where the connection stands with no check running: the verdict and whether the phone could read the sign-in. */
+export type SettledState = 'connected' | 'sign-in-not-checked' | 'not-checked' | Problem;
+
+/** The one state to tell of the connection, wherever a screen names it. */
+export type ConnectionState = SettledState | 'checking';
+
 /** A check of the connection that ran to its end, and when it did. */
 export interface FinishedCheck {
   readonly at: DateTime.Utc;
@@ -62,6 +68,10 @@ export interface Reported {
 
 export interface Status {
   readonly verdict: Verdict;
+  /** The one state to tell. A running check hides a problem, but not that all is well or signed out. */
+  readonly state: ConnectionState;
+  /** `state` with a running check left out. */
+  readonly settled: SettledState;
   /** What is behind "server unreachable" or "server problem". */
   readonly cause: Option.Option<ProblemCause>;
   /**
@@ -133,7 +143,7 @@ interface SavedList {
   readonly loadedAt: number;
 }
 
-interface Known extends Omit<Status, 'checking' | 'cause' | 'lastReached'> {
+interface Known extends Omit<Status, 'state' | 'settled' | 'checking' | 'cause' | 'lastReached'> {
   readonly network: Network;
   /** The last request's problem with the server and its cause, none once one is answered. */
   readonly server: Option.Option<{
@@ -143,6 +153,8 @@ interface Known extends Omit<Status, 'checking' | 'cause' | 'lastReached'> {
   /** Whether any request to this server was answered. */
   readonly answered: boolean;
   readonly signIn: 'none' | 'signed-in' | 'refused';
+  /** Whether the phone failed to read the sign-in it keeps, so requests wait and nothing shows that it works. */
+  readonly unreadable: boolean;
   /** The account shown, signed in or refused, on its server. What a check found is told to that account only. */
   readonly owner: Option.Option<AccountOwner>;
   /** When a request to this server last succeeded. */
@@ -182,7 +194,7 @@ const judge = ({ network, signIn, server, answered }: Known): Exclude<Verdict, '
 
 /**
  * Works `verdict` out anew after every change: it comes in as the word told before and leaves as the word to tell now.
- * A recovery is told once, and a running try changes nothing.
+ * A recovery is told once, never of a sign-in the phone cannot read, and a running try changes nothing.
  */
 const settle = (known: Known): Known => {
   const told = known.verdict;
@@ -190,8 +202,24 @@ const settle = (known: Known): Known => {
   if (known.retrying && isProblem(told) && next !== 'phone-offline') return known;
   // With no account, as in setup, nobody was told of the problem.
   const recovered =
-    next === 'reached' && known.signIn !== 'none' && (isProblem(told) || told === 'connected');
+    next === 'reached' &&
+    known.signIn !== 'none' &&
+    !known.unreadable &&
+    (isProblem(told) || told === 'connected');
   return { ...known, verdict: recovered ? 'connected' : next };
+};
+
+const settledState = ({ verdict, unreadable }: Known): SettledState => {
+  if (isProblem(verdict)) return verdict;
+  if (unreadable) return 'sign-in-not-checked';
+  return verdict === 'not-checked' ? verdict : 'connected';
+};
+
+const stateOf = (known: Known): ConnectionState => {
+  const settled = settledState(known);
+  return Option.isNone(known.checkRun) || settled === 'connected' || settled === 'signed-out'
+    ? settled
+    : 'checking';
 };
 
 /**
@@ -327,24 +355,26 @@ const networkThere: Change = (known) => ({
 const returnUnanswered: Change = (known) =>
   known.network === 'back' ? { ...forgetTold(known), network: 'there' } : known;
 
-type SignedIn = Pick<Known, 'signIn' | 'owner'>;
+type SignedIn = Pick<Known, 'signIn' | 'unreadable' | 'owner'>;
 
 const signInOf = (session: SessionView): SignedIn => {
   if (session.status === 'signed-in') {
-    const { environment, account } = session;
-    return { signIn: 'signed-in', owner: Option.some({ environment, account: account.id }) };
+    const { environment, account, unreadable } = session;
+    const owner = Option.some({ environment, account: account.id });
+    return { signIn: 'signed-in', unreadable, owner };
   }
   if (session.status === 'signed-out' && Option.isSome(session.account)) {
     const { environment, account } = session;
-    return { signIn: 'refused', owner: Option.some({ environment, account: account.value.id }) };
+    const owner = Option.some({ environment, account: account.value.id });
+    return { signIn: 'refused', unreadable: false, owner };
   }
-  return { signIn: 'none', owner: Option.none() };
+  return { signIn: 'none', unreadable: false, owner: Option.none() };
 };
 
 const sameOwners = Option.makeEquivalence(sameOwner);
 
 const sameSignIn = (a: SignedIn, b: SignedIn) =>
-  a.signIn === b.signIn && sameOwners(a.owner, b.owner);
+  a.signIn === b.signIn && a.unreadable === b.unreadable && sameOwners(a.owner, b.owner);
 
 const signInChanged =
   (next: SignedIn): Change =>
@@ -385,6 +415,7 @@ export const layer = Layer.effect(
       server: Option.none(),
       answered: false,
       signIn: 'none',
+      unreadable: false,
       owner: Option.none(),
       saved: { workspaces: Option.none(), agents: Option.none() },
       checkRun: Option.none(),
@@ -471,6 +502,8 @@ export const layer = Layer.effect(
         Stream.map(
           (now): Status => ({
             verdict: now.verdict,
+            state: stateOf(now),
+            settled: settledState(now),
             cause: Option.map(now.server, ({ cause }) => cause),
             lastReached: lastReachedOf(now),
             lastFailure: now.lastFailure,
@@ -483,6 +516,8 @@ export const layer = Layer.effect(
         Stream.changesWith(
           (a, b) =>
             a.verdict === b.verdict &&
+            a.state === b.state &&
+            a.settled === b.settled &&
             a.retrying === b.retrying &&
             Equal.equals(a.lastReached, b.lastReached) &&
             a.lastFailure === b.lastFailure &&

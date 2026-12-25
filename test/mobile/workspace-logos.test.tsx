@@ -15,7 +15,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { press, signOut } from './helpers';
+import { openAccount, press, signOut } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -115,7 +115,7 @@ afterEach(async () => {
 
 /** Signs out from the account screen, and waits for Welcome. */
 const signOutFromAccount = async () => {
-  await press('Account');
+  await openAccount();
   await signOut();
   await screen.findByText('Multica Cloud');
 };

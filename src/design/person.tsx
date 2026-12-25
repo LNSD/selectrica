@@ -12,6 +12,23 @@ const initialsOf = (name: string) => {
   return ends.map((word) => initialOf(word ?? '')).join('');
 };
 
+/** A person's initials in a circle. Decoration: the name beside it says the same. */
+export const Initials = ({ name }: { readonly name: string }) => {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[styles.initials, { backgroundColor: colors.pressed, borderColor: colors.separator }]}
+    >
+      <Text variant="subhead" color="textSecondary" allowFontScaling={false}>
+        {initialsOf(name)}
+      </Text>
+    </View>
+  );
+};
+
 /** Who an account belongs to: the initials, the name and the email, with one more line about it. */
 export const PersonPanel = ({
   title,
@@ -23,40 +40,24 @@ export const PersonPanel = ({
   readonly name: string;
   readonly email: string;
   readonly detail?: string;
-}) => {
-  const { colors } = useTheme();
-  return (
-    <Panel title={title}>
-      <View style={styles.person}>
-        {/* Decoration: the name beside it says the same. */}
-        <View
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          style={[
-            styles.initials,
-            { backgroundColor: colors.pressed, borderColor: colors.separator },
-          ]}
-        >
-          <Text variant="subhead" color="textSecondary" allowFontScaling={false}>
-            {initialsOf(name)}
-          </Text>
-        </View>
-        <View style={styles.words}>
-          <Text variant="headline">{name}</Text>
-          <Text variant="subhead" color="textSecondary">
-            {email}
-          </Text>
-        </View>
-      </View>
-      {detail === undefined ? null : (
-        <Text variant="subhead" color="textSecondary" style={styles.detail}>
-          {detail}
+}) => (
+  <Panel title={title}>
+    <View style={styles.person}>
+      <Initials name={name} />
+      <View style={styles.words}>
+        <Text variant="headline">{name}</Text>
+        <Text variant="subhead" color="textSecondary">
+          {email}
         </Text>
-      )}
-    </Panel>
-  );
-};
+      </View>
+    </View>
+    {detail === undefined ? null : (
+      <Text variant="subhead" color="textSecondary" style={styles.detail}>
+        {detail}
+      </Text>
+    )}
+  </Panel>
+);
 
 const side = 40;
 

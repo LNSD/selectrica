@@ -110,7 +110,7 @@ describe('Runtimes, opened from Home', () => {
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([home]);
   });
 
-  test('draws the state as a word, and the button between Agents and Account', async () => {
+  test('draws the state as a word, and the button between Agents and Settings', async () => {
     await phone.start();
     await phone.pass('1 second');
     const names = screen
@@ -119,7 +119,7 @@ describe('Runtimes, opened from Home', () => {
     expect(names.slice(-3)).toEqual([
       expect.stringMatching(/^Agents, /),
       expect.stringMatching(/^Runtimes, /),
-      'Account',
+      'Settings, Connected',
     ]);
 
     await press(/^Runtimes/);

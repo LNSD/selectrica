@@ -20,7 +20,6 @@ export const swipeTip =
   'Tip: swipe the workspace name left or right to move through this list without opening it.';
 /** A workspace whose agents the app never loaded, told while they may be out of reach. */
 export const notLoadedYetText = 'Not loaded yet';
-export const accountLabel = 'Account';
 export const closeLabel = 'Close';
 
 /** A workspace in one line: its name, with its slug where another shares the name. */

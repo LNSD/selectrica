@@ -36,6 +36,10 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - takeScreenshot: ${PASS}-5-rows
+# Between two sections with a screenshot, so neither scroll is long on a slow host.
+- scrollUntilVisible:
+    element: "Computers"
+    timeout: 120000
 - scrollUntilVisible:
     element: "Statuses"
     centerElement: true
@@ -67,7 +71,10 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - takeScreenshot: ${PASS}-11-messages
-# Between two sections with a screenshot, so neither scroll is long on a slow host.
+# Between two sections with a screenshot, so no scroll is long on a slow host.
+- scrollUntilVisible:
+    element: "Connection, as a row in each state"
+    timeout: 120000
 - scrollUntilVisible:
     element: "Connection bar"
     timeout: 120000

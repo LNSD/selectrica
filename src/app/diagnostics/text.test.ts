@@ -51,6 +51,7 @@ const unreachable: FinishedCheck = {
 };
 const status: Copied['status'] = {
   verdict: 'server-unreachable',
+  state: 'server-unreachable',
   checking: Option.none(),
   lastCheck: Option.some(unreachable),
   lastReached: Option.some(time(9, 41)),
@@ -172,6 +173,7 @@ Too old for: Webhook payload conditions; Changing several issues at once
         status: {
           ...status,
           verdict: 'reached',
+          state: 'connected',
           lastCheck: Option.some({ at: time(10, 52), end }),
         },
       }),

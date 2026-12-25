@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { type ComputerState, computerState } from './computer-card';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Bot, ChevronRight, Cloud, Monitor, Server } from './icons';
+import { Bot, ChevronRight, Cloud, Monitor, Server, Settings } from './icons';
 import { minimumTarget, radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -13,6 +13,7 @@ const symbols = {
   cloud: Cloud,
   runtimes: Monitor,
   server: Server,
+  settings: Settings,
 } as const satisfies {
   readonly [symbol: string]: LucideIcon;
 };

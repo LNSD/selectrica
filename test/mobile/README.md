@@ -41,7 +41,7 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Workspaces](workspaces.test.tsx): the workspace a start opens over a stub transport: none, one and several, the
   first readable one until the person switches, names told apart by slug, the choice kept across a restart and
   offline, and a lost workspace named once, with an incomplete or failed list establishing nothing.
-- [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Account: a check that
+- [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Settings: a check that
   passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
   step fails, a system bar at the side, signing out from its card, when the server was last reached from what the phone holds, and what the lists
   underneath then show.
@@ -51,6 +51,9 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   screen that fails to render, its way to the Connection screen and back, its absence before the first
   sign-in, and what is announced. Its place, its wrap at large text and what a screen reader
   speaks are device checks.
+- [Settings](settings.test.tsx): the menu opened from Home: what each row says and opens, the connection's word on Home
+  and in its row through a drop, a return and a sign-in that ended, signing out still within reach then, and what leads a
+  row where width is short. The renderer lays nothing out, so what fits is a device check.
 - [Diagnostics](diagnostics.test.tsx): the record of what the app did, opened from Connection: the copied text after
   requests sent with a token, failed ones too, without any private value; the notice after copying on each system; rows
   that stay put until pulled down; the filter; the features; and a failed request's tries. The clipboard is a stand-in

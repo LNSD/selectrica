@@ -42,6 +42,8 @@ import Home, { homeTitle } from './index';
 import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
+import { settingsTitle } from './settings/messages';
+import Settings from './settings/screen';
 import { SelfHostedScreen as SelfHosted } from './setup/self-hosted';
 import { SignedOutToast } from './setup/signed-out';
 import { SetupScreen as Setup, welcomeTitle } from './setup/welcome';
@@ -146,6 +148,7 @@ const screens = {
     },
     linking: 'workspace/switch',
   },
+  Settings: { screen: Settings, options: { title: settingsTitle }, linking: 'settings' },
   Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
   Connection: { screen: Connection, options: { title: 'Connection' }, linking: 'connection' },
   Diagnostics: {

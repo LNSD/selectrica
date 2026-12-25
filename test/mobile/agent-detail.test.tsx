@@ -16,7 +16,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { press, record, signOut } from './helpers';
+import { openAccount, press, record, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -570,7 +570,7 @@ test('signing out leaves neither instructions nor a picture on the phone', async
   expect(heldImages()).toHaveLength(1);
 
   await act(() => navigation.goBack());
-  await press('Account');
+  await openAccount();
   await signOut();
   await screen.findByText('Multica Cloud');
   expect(await storedText()).not.toContain('Heron');
@@ -812,7 +812,7 @@ describe('what an agent is doing now', () => {
     expect(await storedText()).toContain('Title 1');
 
     await act(() => navigation.goBack());
-    await press('Account');
+    await openAccount();
     await signOut();
     await settle();
     expect(await storedText()).not.toContain('Title 1');

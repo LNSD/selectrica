@@ -9,6 +9,7 @@ import { Message } from '../../design/message';
 import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { aboutTitle } from '../about';
 import { ScreenScroll } from '../screen-scroll';
 import { sessionView } from '../session';
 import { BeforeSignIn } from './before-sign-in';
@@ -76,7 +77,7 @@ export const WelcomeScreen = () => {
           }
         />
       )}
-      <NavigationRow title="About this app" onPress={() => navigation.navigate('About')} />
+      <NavigationRow title={aboutTitle} onPress={() => navigation.navigate('About')} />
     </ScreenScroll>
   );
 };

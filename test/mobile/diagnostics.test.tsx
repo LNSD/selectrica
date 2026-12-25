@@ -40,8 +40,8 @@ const onConnection = async () => {
   );
   await phone.start();
   await screen.findByRole('button', { name: /^Agents, / });
-  await press('Account');
-  await press(/^Server, /);
+  await press(/^Settings/);
+  await press(/^Connection, /);
   await screen.findByTestId('connection-status');
 };
 
@@ -449,8 +449,8 @@ describe('the Diagnostics screen', () => {
     await press(/Load agents, failed/);
     await screen.findAllByText('Status 503');
     expect(bar()).not.toBeOnTheScreen();
-    for (const _ of ['Diagnostics', 'Connection', 'Account']) await back();
-    expect(navigation.getCurrentRoute()?.name).toBe('Account');
+    for (const _ of ['Diagnostics', 'Connection', 'Settings']) await back();
+    expect(navigation.getCurrentRoute()?.name).toBe('Settings');
     expect(bar()).toBeOnTheScreen();
   });
 
