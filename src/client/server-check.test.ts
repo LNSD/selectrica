@@ -43,7 +43,16 @@ describe('the setup check', () => {
         { _tag: 'At', step: 'reach' },
         { _tag: 'At', step: 'secure' },
         { _tag: 'At', step: 'identify', root },
-        { _tag: 'Passed', checked: { root, version: Option.none() } },
+        {
+          _tag: 'Passed',
+          checked: {
+            root,
+            version: Option.none(),
+            supports: Object.fromEntries(
+              capabilityNames.map((name) => [name, name === 'issue_blockers_supported']),
+            ),
+          },
+        },
       ]);
     }),
   );

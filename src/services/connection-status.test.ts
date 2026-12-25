@@ -478,7 +478,7 @@ describe('another server', () => {
         retrying: false,
         checking: Option.none(),
         lastCheck: Option.none(),
-        version: Option.none(),
+        reported: Option.none(),
       });
 
       yield* app.ends('unreachable');
@@ -639,7 +639,11 @@ describe('a check', () => {
       yield* change(app);
 
       //* Then
-      const nothing = { checking: Option.none(), lastCheck: Option.none(), version: Option.none() };
+      const nothing = {
+        checking: Option.none(),
+        lastCheck: Option.none(),
+        reported: Option.none(),
+      };
       expect(app.status()).toMatchObject(nothing);
       yield* Deferred.succeed(gate, undefined);
       yield* Fiber.join(late);

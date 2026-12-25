@@ -1,4 +1,4 @@
-// The day and the time of something that happened, as each screen puts them together.
+// The day and the time of something that happened, as each screen puts them together and as a copied text writes them.
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
@@ -20,4 +20,43 @@ export const dayAndTime = (at: number, now: number) => {
 export const dayAtTime = (at: number, now: number) => {
   const { day, time } = dayAndTime(at, now);
   return `${day} at ${time}`;
+};
+
+const months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+const twoDigits = (value: number) => String(value).padStart(2, '0');
+
+// A copied text is read by someone else, on another phone or computer, so it is written the same in every locale.
+
+/** "22 Dec 2026". */
+export const writtenDay = (at: number) => {
+  const then = new Date(at);
+  return `${then.getDate()} ${months[then.getMonth()]} ${then.getFullYear()}`;
+};
+
+/** "10:53:02", or "10:53" without its seconds. */
+export const writtenTime = (at: number, { seconds }: { readonly seconds: boolean }) => {
+  const then = new Date(at);
+  const parts = [then.getHours(), then.getMinutes(), ...(seconds ? [then.getSeconds()] : [])];
+  return parts.map(twoDigits).join(':');
+};
+
+/** The phone's time zone at a time, as "UTC+01:00". */
+export const writtenZone = (at: number) => {
+  const ahead = -new Date(at).getTimezoneOffset();
+  const size = Math.abs(ahead);
+  const sign = ahead < 0 ? '-' : '+';
+  return `UTC${sign}${twoDigits(Math.floor(size / 60))}:${twoDigits(size % 60)}`;
 };

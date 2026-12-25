@@ -15,12 +15,14 @@ import { problemDetail, tryingText } from './messages';
 import { ToldProblemContext, toldConnected, tryAgain, useConnectionStatus } from './view';
 
 /**
- * Every signed-in screen but the one that tells the same status itself. By any name, as the screen tests add screens of
- * their own, which have no bar.
+ * Every signed-in screen but Connection, which tells the same status itself, and the diagnostics behind it. By any name,
+ * as the screen tests add screens of their own, which have no bar.
  */
 const hasBarByName: Readonly<Record<string, boolean | undefined>> = {
   ...needsAccount,
   Connection: false,
+  Diagnostics: false,
+  DiagnosticsEntry: false,
 };
 
 /** What the bar says now, for the account in use; nothing without one. */

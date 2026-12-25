@@ -9,6 +9,7 @@ import { CircleAlert, CircleMinus, Clock } from './icons';
 import type { Member } from './palette';
 import { Panel } from './panel';
 import { space } from './space';
+import { connectionTitle } from './state-words';
 import { Text } from './text';
 import { useTheme } from './theme';
 
@@ -22,11 +23,15 @@ export const cardState = {
   'phone-offline': { ...connectionForm['phone-offline'], color: 'warning' },
   'server-unreachable': { ...connectionForm['server-unreachable'], color: 'failed' },
   'server-problem': { ...connectionForm['server-problem'], color: 'failed' },
-  'sign-in-not-checked': { icon: CircleAlert, title: 'Sign-in not checked', color: 'warning' },
-  'not-checked': { icon: CircleMinus, title: 'Not checked yet', color: 'offline' },
-  checking: { icon: 'busy', title: 'Checking…', color: 'working' },
+  'sign-in-not-checked': {
+    icon: CircleAlert,
+    title: connectionTitle['sign-in-not-checked'],
+    color: 'warning',
+  },
+  'not-checked': { icon: CircleMinus, title: connectionTitle['not-checked'], color: 'offline' },
+  checking: { icon: 'busy', title: connectionTitle.checking, color: 'working' },
 } as const satisfies {
-  readonly [state: string]: {
+  readonly [S in keyof typeof connectionTitle]: {
     readonly icon: LucideIcon | 'busy';
     readonly title: string;
     readonly color: Member;

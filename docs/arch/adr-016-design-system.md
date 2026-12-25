@@ -89,7 +89,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    one next step under it. Its leading edge and symbol take the state's colour, its text never does, and a screen
    reader reads the verdict as one element. A stepper says of each step in order whether it ran and what it found, with
    a solid line to a step that ran and a dotted one to a step that did not. A fact tile holds one fact. Tiles stand side
-   by side while each has room for its words, and one under another where it has not.
+   by side while each has room for its words, and one under another where it has not. An outcome strip draws one block
+   for each outcome, the oldest first; a failure differs in height as well as colour. A duration bar shows the part
+   of a limit something took, with the value in words beside it. A screen reader skips both, since the words say the
+   same. A timeline row is one button and one spoken sentence, and something that only happened has a smaller mark.
 
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.
@@ -175,7 +178,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       seconds or by a slide past half the bar's height.
     - **The way to more.** While the problem is one a check can look into, the symbol, the title and the detail are one
       control, with a chevron after the title, that opens the Connection screen. It is separate from the action. The
-      Connection screen tells the same status itself and has no bar.
+      Connection screen tells the same status itself and has no bar, nor have the diagnostics opened from it.
     - **Its own space.** The screen ends where the bar begins, so a list still scrolls to its last row. The bar
       covers the bottom inset.
     - **Colour.** The primary fill, with the symbol and the words in the primary label, in both modes. That pairing is measured

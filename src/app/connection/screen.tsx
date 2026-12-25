@@ -11,6 +11,8 @@ import { Checks } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenStatus } from '../../design/status-card';
 import { Text } from '../../design/text';
 import type { Status } from '../../services/connection-status';
+import { DiagnosticsCard } from '../diagnostics/card';
+import { CopyDiagnostics } from '../diagnostics/copy';
 import { NothingYet } from '../launch-screen';
 import { openPrompt } from '../session';
 import { SignedIn, type SignedInShown } from '../signed-in';
@@ -138,6 +140,8 @@ const Details = ({
           {session.url}
         </Text>
       </Panel>
+      <DiagnosticsCard />
+      <CopyDiagnostics url={session.url} signIn={session} status={status} />
     </ScrollView>
   );
 };

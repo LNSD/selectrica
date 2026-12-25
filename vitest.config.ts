@@ -31,6 +31,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
         traceSetup,
         './test/mobile/secure-store.setup.ts',
         './test/mobile/file-system.setup.ts',
+        './test/mobile/clipboard.setup.ts',
       ],
     },
   },

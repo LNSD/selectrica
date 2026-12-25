@@ -35,9 +35,11 @@ export const capabilityNames = Struct.keys(CapabilityFlags.fields);
 
 export type Capability = (typeof capabilityNames)[number];
 
+/** Whether the server declares each capability. An absent flag is unsupported (FR-029). */
+export type Support = { readonly [C in Capability]: boolean };
+
 export interface Capabilities {
-  /** Whether the server declares each capability. An absent flag is unsupported (FR-029). */
-  readonly supports: { readonly [C in Capability]: boolean };
+  readonly supports: Support;
   /** The version the server reports, for diagnostics only; support is never decided from it (FR-031). */
   readonly serverVersion: Option.Option<string>;
 }
@@ -54,8 +56,11 @@ export const ServerConfig = Schema.Struct({
   ...CapabilityFlags.fields,
 });
 
+export const supportOf = (config: typeof ServerConfig.Type): Support =>
+  Record.map(CapabilityFlags.fields, (_field, name) => config[name] === true);
+
 const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
-  supports: Record.map(CapabilityFlags.fields, (_field, name) => config[name] === true),
+  supports: supportOf(config),
   serverVersion: Option.fromUndefinedOr(config.server_version),
 });
 

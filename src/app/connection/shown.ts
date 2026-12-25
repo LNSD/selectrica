@@ -26,6 +26,11 @@ import {
 /** A session with an account to show. */
 type Session = Extract<SessionView, { status: 'signed-in' | 'signed-out' }>;
 
+/** How the sign-in stands, without whose it is. */
+export type SignInState =
+  | { readonly status: 'signed-in'; readonly unreadable: boolean }
+  | { readonly status: 'signed-out' };
+
 export interface Known {
   readonly status: Status;
   readonly session: Session;
@@ -59,7 +64,7 @@ const hostOf = (url: string) => {
 };
 
 /** The state the connection is in, a running check left out. */
-const settledState = ({ verdict }: Status, session: Session): CardState => {
+const settledState = ({ verdict }: Pick<Status, 'verdict'>, session: SignInState): CardState => {
   switch (verdict) {
     case 'not-checked':
     case 'reached':
@@ -72,7 +77,10 @@ const settledState = ({ verdict }: Status, session: Session): CardState => {
 };
 
 /** The one state to tell of the connection. A running check hides a problem, but not that all is well or signed out. */
-export const stateOf = (status: Status, session: Session): CardState => {
+export const stateOf = (
+  status: Pick<Status, 'verdict' | 'checking'>,
+  session: SignInState,
+): CardState => {
   const settled = settledState(status, session);
   return Option.isNone(status.checking) || settled === 'connected' || settled === 'signed-out'
     ? settled
@@ -142,34 +150,43 @@ const notRun: ReadonlyArray<CheckStep> = Object.values(stepNames).map((name) => 
   state: 'not-run',
 }));
 
-/** The four steps: of the running check, of the last one that ended, or that none ran. */
-export const stepsOf = (known: Known): ReadonlyArray<CheckStep> => {
-  const { status, session } = known;
-  if (Option.isSome(status.checking)) {
-    const progress = status.checking.value;
-    return [...checksOf(progress), step(progress._tag === 'Passed' ? 'running' : 'waiting')];
-  }
-  // The server says so of the sign-in, whichever request it refused.
-  const ended = session.status === 'signed-out' ? step('ended', signInStep.refused) : undefined;
+/** The server's three steps: of the running check, of the last one that ended, or that none ran. They name nobody. */
+export const serverStepsOf = (
+  status: Pick<Status, 'checking' | 'verdict' | 'lastCheck'>,
+): ReadonlyArray<CheckStep> => {
+  if (Option.isSome(status.checking)) return checksOf(status.checking.value);
   if (status.verdict === 'phone-offline')
     return [
       { name: stepNames.reach, state: 'failed', fact: noNetworkText.title },
       ...notRun.slice(1),
-      ended ?? step('not-run', signInStep.stillSignedIn),
     ];
-  if (Option.isNone(status.lastCheck)) return [...notRun, ended ?? step('not-run')];
-  const check = status.lastCheck.value;
-  const signIn = ended ?? signInAfter(known, check);
-  if (check.end._tag !== 'Failed')
-    return [...checksOf({ _tag: 'Passed', checked: check.end.checked }), signIn];
-  const { problem } = check.end;
+  if (Option.isNone(status.lastCheck)) return notRun;
+  const { end } = status.lastCheck.value;
+  if (end._tag !== 'Failed') return checksOf({ _tag: 'Passed', checked: end.checked });
   // The card may tell of something newer, so the failed step says itself what it saw.
-  const fact = failedFact(problem) ?? problemText(problem).title;
-  return [
-    ...checksOf(check.end).map((shown) => (shown.state === 'failed' ? { ...shown, fact } : shown)),
-    signIn,
-  ];
+  const fact = failedFact(end.problem) ?? problemText(end.problem).title;
+  return checksOf(end).map((shown) => (shown.state === 'failed' ? { ...shown, fact } : shown));
 };
+
+/** The step after the server's: whether the sign-in was accepted. */
+const signInStepOf = (known: Known): CheckStep => {
+  const { status, session } = known;
+  if (Option.isSome(status.checking))
+    return step(status.checking.value._tag === 'Passed' ? 'running' : 'waiting');
+  // The server says so of the sign-in, whichever request it refused.
+  if (session.status === 'signed-out') return step('ended', signInStep.refused);
+  if (status.verdict === 'phone-offline') return step('not-run', signInStep.stillSignedIn);
+  return Option.match(status.lastCheck, {
+    onNone: () => step('not-run'),
+    onSome: (check) => signInAfter(known, check),
+  });
+};
+
+/** The four steps of a check. */
+export const stepsOf = (known: Known): ReadonlyArray<CheckStep> => [
+  ...serverStepsOf(known.status),
+  signInStepOf(known),
+];
 
 /** How much newer than the check the last word may be before the steps say when they ran, though both agree. */
 const agreeing = 60_000;
@@ -206,8 +223,8 @@ export const securityOf = (url: string): Fact & { readonly encrypted: boolean } 
 /** The version as the last passed check read it. */
 export const versionOf = ({ status, now }: Known): Fact => {
   const label = 'Server version';
-  if (Option.isNone(status.version)) return { label, value: 'Not known yet' };
-  const { at, version } = status.version.value;
+  if (Option.isNone(status.reported)) return { label, value: 'Not known yet' };
+  const { at, version } = status.reported.value;
   return Option.match(version, {
     onNone: () => ({ label, value: 'Not reported' }),
     onSome: (value) => ({

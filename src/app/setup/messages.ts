@@ -24,68 +24,57 @@ export const addressProblemText: { readonly [P in AddressProblem]: string | unde
     'Plain HTTP is allowed only for local, private and tailnet addresses. Use https:// for this server.',
 };
 
-const tookTooLong = {
-  title: "The server didn't finish answering within 10 seconds",
-  fix: 'Check the address and this phone’s connection, then try again.',
+/** What each reason a check fails for means, in the person's words. */
+export const problemTitles: { readonly [R in Problem['reason']]: string } = {
+  unreachable: "Couldn't reach the server",
+  downgrade: 'The server redirected to an unencrypted address',
+  'forbidden-http': 'The server redirected to a public plain-HTTP address',
+  moved: 'The server redirected somewhere the app can’t use',
+  'too-many-redirects': 'The server redirected too many times',
+  'not-multica': "This isn't a Multica server",
+  'not-ready': "Multica isn't ready yet",
+  'timed-out': "The server didn't finish answering within 10 seconds",
+  'app-error': 'The check stopped unexpectedly',
+};
+
+const problemFix = (problem: Problem): string => {
+  switch (problem.reason) {
+    case 'unreachable':
+      return [
+        'Check the address, and that this phone is online and on the same network or tailnet as the server.',
+        problem.https === undefined
+          ? undefined
+          : 'If it is, the server’s certificate may not be trusted by this phone.',
+        problem.https === 'certificate-or-http'
+          ? 'If the server serves plain HTTP, enter the address starting with http://.'
+          : undefined,
+      ]
+        .filter((line) => line !== undefined)
+        .join(' ');
+    case 'downgrade':
+      return "It sent this secure connection to plain HTTP, so the check stopped before following. Enter the server's HTTPS address, or ask its administrator to fix the redirect.";
+    case 'forbidden-http':
+      return "Plain HTTP is allowed only on local, private and tailnet addresses. Enter the server's HTTPS address.";
+    case 'moved':
+      return "Enter the address the Multica API is served at. Installations under a sub-path aren't supported.";
+    case 'too-many-redirects':
+      return 'Ask its administrator to fix the redirects, or enter the final address.';
+    case 'not-multica':
+      return "The address answered, but not as the Multica API. Check that it's the API address, not the web app's.";
+    case 'not-ready':
+      return 'The server is starting or can’t reach its database. Try again in a moment.';
+    case 'timed-out':
+      return 'Check the address and this phone’s connection, then try again.';
+    case 'app-error':
+      return "Something went wrong in the app, so this server wasn't checked. Nothing was saved. Try again, or close the app and open it again if this keeps happening.";
+  }
 };
 
 /** The failed step in the person's words, and what to do about it. */
-export const problemText = (problem: Problem): { readonly title: string; readonly fix: string } => {
-  switch (problem.reason) {
-    case 'unreachable':
-      return {
-        title: "Couldn't reach the server",
-        fix: [
-          'Check the address, and that this phone is online and on the same network or tailnet as the server.',
-          problem.https === undefined
-            ? undefined
-            : 'If it is, the server’s certificate may not be trusted by this phone.',
-          problem.https === 'certificate-or-http'
-            ? 'If the server serves plain HTTP, enter the address starting with http://.'
-            : undefined,
-        ]
-          .filter((line) => line !== undefined)
-          .join(' '),
-      };
-    case 'downgrade':
-      return {
-        title: 'The server redirected to an unencrypted address',
-        fix: "It sent this secure connection to plain HTTP, so the check stopped before following. Enter the server's HTTPS address, or ask its administrator to fix the redirect.",
-      };
-    case 'forbidden-http':
-      return {
-        title: 'The server redirected to a public plain-HTTP address',
-        fix: "Plain HTTP is allowed only on local, private and tailnet addresses. Enter the server's HTTPS address.",
-      };
-    case 'moved':
-      return {
-        title: 'The server redirected somewhere the app can’t use',
-        fix: "Enter the address the Multica API is served at. Installations under a sub-path aren't supported.",
-      };
-    case 'too-many-redirects':
-      return {
-        title: 'The server redirected too many times',
-        fix: 'Ask its administrator to fix the redirects, or enter the final address.',
-      };
-    case 'not-multica':
-      return {
-        title: "This isn't a Multica server",
-        fix: "The address answered, but not as the Multica API. Check that it's the API address, not the web app's.",
-      };
-    case 'not-ready':
-      return {
-        title: "Multica isn't ready yet",
-        fix: 'The server is starting or can’t reach its database. Try again in a moment.',
-      };
-    case 'timed-out':
-      return tookTooLong;
-    case 'app-error':
-      return {
-        title: 'The check stopped unexpectedly',
-        fix: "Something went wrong in the app, so this server wasn't checked. Nothing was saved. Try again, or close the app and open it again if this keeps happening.",
-      };
-  }
-};
+export const problemText = (problem: Problem) => ({
+  title: problemTitles[problem.reason],
+  fix: problemFix(problem),
+});
 
 /** The version a checked server reports, or that it reports none. */
 export const versionText = ({ version }: Checked) =>
@@ -101,7 +90,7 @@ export const passedFacts = (checked: Checked): { readonly [S in StepId]?: string
 });
 
 /** What the failed step saw, where the cause above the checks does not already say it. */
-export const failedFact = (problem: Problem) =>
+export const failedFact = (problem: Pick<Problem, 'step' | 'reason'>) =>
   problem.step === 'reach' && problem.reason !== 'app-error'
     ? 'No answer from the server'
     : undefined;

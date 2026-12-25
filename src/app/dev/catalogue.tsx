@@ -7,22 +7,27 @@ import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
 import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
+import { DurationBar } from '../../design/duration-bar';
 import { FactTile, FactTiles } from '../../design/fact-tile';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
+import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
 import { PersonPanel } from '../../design/person';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
+import { StatTiles } from '../../design/stat-tiles';
 import { Checks, StatusLabel } from '../../design/status';
 import { StatusCard, type StatusCardProps } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { useTheme } from '../../design/theme';
+import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
+import { OutcomeCard, Tries } from '../../design/tries';
 
 // The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
 // light or dark appearance, so the design-system checks run on one screen. Development builds, and the
@@ -279,6 +284,8 @@ const Connections = () => {
           detail="Reported today at 09:41"
         />
         <FactTile about="failure" label="Last failure" value="None" detail="Since the app opened" />
+        <FactTile about="network" label="Phone network" value="Wi-Fi" detail="Online" />
+        <FactTile about="app" label="App" value="Foreground" detail="In use at the time" />
       </FactTiles>
     </Section>
   );
@@ -323,6 +330,102 @@ const ConnectionBars = () => {
     </Section>
   );
 };
+
+// The parts of a record of requests (adr-016 decision 8b): its strip, its numbers, its rows and the tries of one.
+const requestId = '0f8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d';
+
+const Records = () => (
+  <Section title="Request record">
+    <OutcomeStrip outcomes={['answered', 'failed', 'stopped']} start="09:40" end="10:52" />
+    <OutcomeStrip
+      outcomes={Array.from({ length: 50 }, (_, place) => (place % 9 === 0 ? 'failed' : 'answered'))}
+    />
+    <StripCard
+      title="Record"
+      line="3 events, 1 failed"
+      outcomes={['answered', 'answered', 'failed']}
+      onPress={() => {}}
+    />
+    <StripCard title="Empty record" line="0 events, 0 failed" outcomes={[]} onPress={() => {}} />
+    <StatTiles
+      tiles={[
+        { label: 'Requests', value: '6' },
+        { label: 'Failed', value: '2' },
+        { label: 'Slowest', value: '6.2 s' },
+      ]}
+    />
+    <DurationBar share={0.01} outcome="answered" />
+    <DurationBar share={0.5} outcome="stopped" />
+    <DurationBar share={1} outcome="failed" />
+    <View>
+      <TimelineRow
+        name="10:52:07, Load agents, failed"
+        time="10:52:07"
+        title="Load agents"
+        words="Failed. The server had a problem"
+        run={{ outcome: 'failed', share: 0.6, took: '3 tries, 18.0 s' }}
+        leadsOn
+        onPress={() => {}}
+      />
+      <TimelineRow
+        name="10:51:58, Network changed"
+        time="10:51:58"
+        title="Network changed"
+        words="Wi-Fi to mobile data"
+        leadsOn={false}
+        onPress={() => {}}
+      />
+      <TimelineGap words="1 h 10 min with nothing recorded" />
+      <TimelineRow
+        name="09:41:09, Load workspaces, stopped"
+        time="09:41:09"
+        title="Load workspaces"
+        words="Stopped by the app"
+        run={{ outcome: 'stopped', share: 0.1, took: '1 try, 3.0 s' }}
+        leadsOn
+        onPress={() => {}}
+      />
+      <TimelineRow
+        name="09:41:05, Sign in, answered"
+        time="09:41:05"
+        title="Sign in"
+        words="Answered"
+        run={{ outcome: 'answered', share: 0.02, took: '1 try, 0.6 s' }}
+        leadsOn={false}
+        onPress={() => {}}
+      />
+    </View>
+    <OutcomeCard outcome="failed" words="The server had a problem" when="22 Dec 2026, 10:51:40" />
+    <OutcomeCard outcome="answered" words="Answered by the server" when="22 Dec 2026, 09:41:05" />
+    <OutcomeCard outcome="stopped" words="Stopped early" when="22 Dec 2026, 09:41:09" />
+    <OutcomeCard words="Mobile data to Wi-Fi" when="22 Dec 2026, 10:51:58" />
+    <Tries
+      title="Tries"
+      tries={[
+        {
+          name: 'Try 1',
+          answer: 'Status 503',
+          outcome: 'failed',
+          share: 0.25,
+          timing: 'Sent 10:51:40. Answered after 2.1 s',
+          id: requestId,
+        },
+        {
+          name: 'Try 2',
+          answer: 'No answer',
+          outcome: 'failed',
+          share: 1,
+          timing: 'Sent 10:51:43. No answer after 9.0 s',
+          id: requestId.split('').reverse().join(''),
+        },
+      ]}
+      idLabel="Request ID"
+      copyName={(name) => `Copy the request ID of ${name.toLowerCase()}`}
+      onCopy={() => {}}
+      note="11.6 s in all, waits between tries included."
+    />
+  </Section>
+);
 
 const Catalogue = () => {
   const [busy, setBusy] = useState(false);
@@ -504,6 +607,8 @@ const Catalogue = () => {
       <Connections />
 
       <ConnectionBars />
+
+      <Records />
 
       <Toasts />
 
