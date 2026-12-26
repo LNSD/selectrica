@@ -3,7 +3,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { MenuTile, type TileState } from '../../design/menu-tile';
 import type { ComputersView } from '../../services/computers';
 import { useMayBeStale } from '../request-state/saved-data';
-import { loadedText, notLoadedYetText } from '../workspace/messages';
+import { notLoadedYetText, tileLoadedText } from '../workspace/messages';
 import { offlineCount } from './counts';
 import {
   launcherParts,
@@ -23,7 +23,7 @@ const stateLine = (
   Option.match(copy, {
     onNone: (): TileState => ({ parts: [refreshing ? loadingRuntimesText : notLoadedYetText] }),
     onSome: ({ computers, unreadable, loadedAt }): TileState => {
-      if (savedCopy) return { parts: [loadedText(loadedAt, now)] };
+      if (savedCopy) return { parts: [tileLoadedText(loadedAt, now)] };
       if (computers.length === 0)
         return { parts: [unreadable > 0 ? unreadableRuntimesText : noRuntimesText] };
       const offline = offlineCount(computers);
