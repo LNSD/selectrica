@@ -100,12 +100,12 @@ describe('a change of server whose cleanup fails', () => {
 
     // Removals are still refused: the start leaves the old data for later and opens all the same.
     await cleanup();
-    await open('/account');
+    await open('/connection');
     expect(await screen.findByText('https://api.multica.ai')).toBeOnTheScreen();
 
     await cleanup();
     allowRemovals();
-    await open('/account');
+    await open('/connection');
     expect(await screen.findByText('https://api.multica.ai')).toBeOnTheScreen();
     const left = (await AsyncStorage.getAllKeys()).filter((key) =>
       key.startsWith('environment/e0/'),

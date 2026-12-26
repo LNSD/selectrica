@@ -25,7 +25,15 @@ import * as DeviceSecrets from '../../src/runtime/device-secrets';
 import { SecretStoreContext } from '../../src/runtime/provider';
 import { SecretFailure, SecretStore } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
-import { closePromptWithBack, confirmSignOut, press, record, scrollerOf, signOut } from './helpers';
+import {
+  closePromptWithBack,
+  confirmSignOut,
+  press,
+  record,
+  scrollerOf,
+  signInAgainOnAccount,
+  signOut,
+} from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
@@ -1469,7 +1477,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     await goBack();
     await act(async () => navigation.navigate('Account'));
     await pause(1_000);
-    await press('Sign in again');
+    await signInAgainOnAccount();
     await press('Use a personal access token instead');
 
     //* When
@@ -1642,7 +1650,7 @@ describe('a dismissed sign-in prompt', () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.navigate('Account'));
     expect(await screen.findByText('Signed out')).toBeOnTheScreen();
-    await press('Sign in again');
+    await signInAgainOnAccount();
 
     expect(navigation.getCurrentRoute()?.name).toBe('SignInAgain');
   });

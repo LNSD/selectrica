@@ -1,6 +1,5 @@
 import { StyleSheet, View } from 'react-native';
 import { initialOf } from './avatar';
-import { Panel } from './panel';
 import { space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -12,65 +11,68 @@ const initialsOf = (name: string) => {
   return ends.map((word) => initialOf(word ?? '')).join('');
 };
 
+/** The circle in a row, then at the head of its own screen, and the initials' style in it. */
+const sizes = {
+  row: { side: 40, variant: 'subhead' },
+  heading: { side: 80, variant: 'title' },
+} as const;
+
 /** A person's initials in a circle. Decoration: the name beside it says the same. */
-export const Initials = ({ name }: { readonly name: string }) => {
+export const Initials = ({
+  name,
+  size = 'row',
+}: {
+  readonly name: string;
+  readonly size?: keyof typeof sizes;
+}) => {
   const { colors } = useTheme();
+  const { side, variant } = sizes[size];
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={[styles.initials, { backgroundColor: colors.pressed, borderColor: colors.separator }]}
+      style={[
+        styles.initials,
+        { width: side, height: side, borderRadius: side / 2 },
+        { backgroundColor: colors.pressed, borderColor: colors.separator },
+      ]}
     >
-      <Text variant="subhead" color="textSecondary" allowFontScaling={false}>
+      <Text variant={variant} color="textSecondary" allowFontScaling={false}>
         {initialsOf(name)}
       </Text>
     </View>
   );
 };
 
-/** Who an account belongs to: the initials, the name and the email, with one more line about it. */
-export const PersonPanel = ({
-  title,
+/** Who an account belongs to, at the head of its screen: the initials, the name and the email, read as one. */
+export const PersonHeading = ({
   name,
   email,
-  detail,
 }: {
-  readonly title: string;
   readonly name: string;
   readonly email: string;
-  readonly detail?: string;
 }) => (
-  <Panel title={title}>
-    <View style={styles.person}>
-      <Initials name={name} />
-      <View style={styles.words}>
-        <Text variant="headline">{name}</Text>
-        <Text variant="subhead" color="textSecondary">
-          {email}
-        </Text>
-      </View>
-    </View>
-    {detail === undefined ? null : (
-      <Text variant="subhead" color="textSecondary" style={styles.detail}>
-        {detail}
-      </Text>
-    )}
-  </Panel>
+  <View accessible accessibilityLabel={`${name}, ${email}`} style={styles.person}>
+    <Initials name={name} size="heading" />
+    <Text variant="heading" style={[styles.words, styles.name]}>
+      {name}
+    </Text>
+    <Text
+      variant="subhead"
+      color="textSecondary"
+      style={styles.words}
+      lineBreakStrategyIOS="standard"
+      textBreakStrategy="simple"
+    >
+      {email}
+    </Text>
+  </View>
 );
 
-const side = 40;
-
 const styles = StyleSheet.create({
-  person: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  initials: {
-    width: side,
-    height: side,
-    borderRadius: side / 2,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  words: { flex: 1 },
-  detail: { marginTop: space[2] },
+  person: { alignItems: 'center', gap: space[1] },
+  initials: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  words: { textAlign: 'center' },
+  name: { marginTop: space[2] },
 });

@@ -3,7 +3,6 @@ import type { Failure } from '../../client/failure';
 import { cloudUrl } from '../../client/server';
 import type { Problem as CheckProblem } from '../../client/server-check';
 import type { Problem } from '../../services/connection-status';
-import type { SignInKind } from '../../services/environment/environments';
 import { type FailureMessage, failureMessage } from '../request-state/messages';
 import { problemText } from '../setup/messages';
 
@@ -84,12 +83,5 @@ export const signInStep = {
   stillSignedIn: 'Still signed in on this phone',
   unreadable: 'This phone could not read it. You are still signed in',
 } as const;
-
-export const signedInAsTitle = 'Signed in as';
-export const lastSignedInAsTitle = 'Last signed in as';
-export const signInKindText: { readonly [K in SignInKind]: string } = {
-  session: 'With an emailed code',
-  token: 'With a personal access token',
-};
 
 export const notReachedText = 'Not reached since the app opened';

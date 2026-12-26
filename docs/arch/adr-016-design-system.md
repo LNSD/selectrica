@@ -56,6 +56,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    that only failure uses. The accent member appears only on the check of a selected row. The logo is artwork
    drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the welcome page only.
    The primary button is neutral, not red, so the field error's octagon and outline are the only red near a field.
+   The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
+   too.
 
 5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come
    from one open-licence set and take a named member that meets the non-text target. Spacing comes from one scale. Paddings are
@@ -181,6 +183,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - **The way to more.** While the problem is one a check can look into, the symbol, the title and the detail are one
       control, with a chevron after the title, that opens the Connection screen. It is separate from the action. The
       Connection screen tells the same status itself and has no bar, nor have the diagnostics opened from it.
+    - **The sign-in on Account.** Account is about the sign-in, so it says beside the bar that it ended and offers to sign
+      in again. It tells nothing of any other lost connection.
     - **Its own space.** The screen ends where the bar begins, so a list still scrolls to its last row. The bar
       covers the bottom inset.
     - **Colour.** The primary fill, with the symbol and the words in the primary label, in both modes. That pairing is measured

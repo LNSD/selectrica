@@ -41,6 +41,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Workspaces](workspaces.test.tsx): the workspace a start opens over a stub transport: none, one and several, the
   first readable one until the person switches, names told apart by slug, the choice kept across a restart and
   offline, and a lost workspace named once, with an incomplete or failed list establishing nothing.
+- [Account](account.test.tsx): who is signed in and how, by code and by token, offline and with a sign-in the phone cannot
+  read; a sign-in that ended, and the same screen after signing in again.
 - [Connection screen](connection-screen.test.tsx): the screen over a controlled phone, opened from Settings: a check that
   passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
   step fails, a system bar at the side, signing out from its card, when the server was last reached from what the phone holds, and what the lists
