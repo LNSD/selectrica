@@ -1,4 +1,4 @@
-import { fireEvent, screen, userEvent, within } from '@testing-library/react-native';
+import { fireEvent, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 
 /** A stored record, in the format the app writes (adr-014 decision 17). */
 export const record = (value: unknown) => JSON.stringify({ version: 1, value });
@@ -16,6 +16,16 @@ export const openAccount = async () => {
 /** The connection bar's own `words`. Home and Settings say the state on their buttons in the same ones. */
 export const inBar = (words: string) =>
   within(screen.getByTestId('connection-bar')).getByText(words);
+
+/** Presses Account's own "Sign in again", which stands above the connection bar's button of that name. */
+export const signInAgainOnAccount = async () => {
+  const offers = await waitFor(() => {
+    const shown = screen.getAllByRole('button', { name: 'Sign in again' });
+    if (shown.length !== 2) throw new Error(`"Sign in again" is offered ${shown.length} times.`);
+    return shown;
+  });
+  await userEvent.press(offers[0]);
+};
 
 /** Presses "Sign out" on the open confirmation prompt, which is over a screen with a button of that name too. */
 export const confirmSignOut = async () => {

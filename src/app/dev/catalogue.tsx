@@ -14,6 +14,7 @@ import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
 import { EntryRows, NameMark } from '../../design/entry-rows';
+import { ExitButton } from '../../design/exit-button';
 import { FactCard } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { Group } from '../../design/group';
@@ -26,12 +27,13 @@ import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
-import { PersonPanel } from '../../design/person';
+import { PersonHeading } from '../../design/person';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { StatTiles } from '../../design/stat-tiles';
+import { StateRow } from '../../design/state-row';
 import { Checks, StatusLabel } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenState } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
@@ -375,12 +377,6 @@ const Connections = () => {
           />
         ))}
       </Group>
-      <PersonPanel
-        title="Signed in as"
-        name="Ada Moreno"
-        email="ada@example.org"
-        detail="With a personal access token"
-      />
       <FactTiles>
         <FactTile about="encrypted" label="Security" value="Encrypted" detail="HTTPS" />
         <FactTile
@@ -763,6 +759,18 @@ const Catalogue = () => {
           <AgentAvatar size="detail" emoji="🦊" />
         </View>
         <DetailRow label="Server version" value="v0.4.2" />
+        <PersonHeading name="Ada Moreno" email="ada@example.org" />
+        <Group title="Sign-in">
+          <StateRow mark="connected" title="Signed in" line="With an emailed code" />
+          <StateRow mark="sign-in-not-checked" title="Signed in" />
+          <StateRow
+            mark="signed-out"
+            title="Your sign-in has ended"
+            line="What was loaded stays readable."
+          />
+        </Group>
+        <ExitButton label="Leave" taskText="Leaving…" onPress={() => {}} />
+        <ExitButton label="Leave, running" taskText="Leaving…" busy onPress={() => {}} />
         <FactCard
           facts={[
             { label: 'Access', value: 'Everyone in the workspace' },

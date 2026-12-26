@@ -38,6 +38,9 @@ const members = {
   working: { L: '#0074c9', D: '#0f92f7' },
   idle: { L: '#1c882d', D: '#4aa651' },
   failed: { L: '#e40014', D: '#ff6568' },
+  // Leaving, as "Sign out" does. It is text, so its light value is darker than `failed`, which misses the text target on
+  // the pressed fill.
+  exit: { L: '#d90013', D: '#ff6568' },
   warning: { L: '#ad8200', D: '#c99500' },
   offline: { L: '#64636e', D: '#9f9fa9' },
 } as const satisfies { readonly [member: string]: ByMode };
@@ -64,6 +67,7 @@ export const shownOn = [
   { member: 'textPrimary', use: 'text', on: surfaceNames },
   { member: 'textSecondary', use: 'text', on: surfaceNames },
   { member: 'textDisabled', use: 'text', on: surfaceNames },
+  { member: 'exit', use: 'text', on: ['background', 'raised', 'pressed'] },
   { member: 'controlOutline', use: 'non-text', on: surfaceNames },
   { member: 'primaryFill', use: 'non-text', on: ['background', 'raised'] },
   { member: 'primaryPressed', use: 'non-text', on: ['background', 'raised'] },

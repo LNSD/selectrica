@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FactTile, FactTiles } from '../../design/fact-tile';
 import { Message } from '../../design/message';
 import { Panel } from '../../design/panel';
-import { PersonPanel } from '../../design/person';
 import { space } from '../../design/space';
 import { Checks } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenStatus } from '../../design/status-card';
@@ -18,19 +17,13 @@ import { NothingYet } from '../launch-screen';
 import { openPrompt } from '../session';
 import { signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import { SignedIn, type SignedInShown } from '../signed-in';
-import {
-  checkConnectionLabel,
-  checkingText,
-  lastSignedInAsTitle,
-  signedInAsTitle,
-  signInKindText,
-} from './messages';
+import { checkConnectionLabel, checkingText } from './messages';
 import { cardOf, lastFailureOf, ranAt, securityOf, stepsOf, versionOf } from './shown';
 import { checkNow, useConnectionStatus } from './view';
 
 /**
- * The connection to the server: whether it works, why not and what to do next, then what a check found, who is signed
- * in and the facts worth telling whoever runs the server. It draws the app's one connection
+ * The connection to the server: whether it works, why not and what to do next, then what a check found and
+ * the facts worth telling whoever runs the server. Who is signed in is on Account. It draws the app's one connection
  * status and works out none of it.
  */
 export default function Connection() {
@@ -87,7 +80,6 @@ const Details = ({
     button = { label: action.label, onPress: () => signInAgain() };
   useAnnounceEnd(status.lastCheck, spokenStatus(card));
 
-  const signedIn = session.status === 'signed-in';
   const { encrypted, ...security } = securityOf(session.url);
   return (
     <ScrollView
@@ -127,16 +119,6 @@ const Details = ({
         <Message kind="error" title={signOutNotStarted.what} body={signOutNotStarted.next} />
       ) : null}
       <Checks title="Checks" ran={ranAt(known)} steps={stepsOf(known)} />
-      <PersonPanel
-        title={signedIn ? signedInAsTitle : lastSignedInAsTitle}
-        name={account.name}
-        email={account.email}
-        detail={
-          signedIn
-            ? Option.getOrUndefined(Option.map(session.kind, (kind) => signInKindText[kind]))
-            : undefined
-        }
-      />
       <FactTiles>
         <FactTile about={encrypted ? 'encrypted' : 'not-encrypted'} {...security} />
         <FactTile about="server" {...versionOf(known)} />

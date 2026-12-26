@@ -12,7 +12,7 @@ import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { 
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
 import { press, pullToRefresh, signOut } from './helpers';
-import { navigation } from './render-app';
+import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -228,9 +228,7 @@ describe('the sign-in step', () => {
     await says(/^multica\.test, signed out, last reached/);
     expect(step('Multica identity')).toBe('Passed. Multica v0.17.0');
     expect(step('Sign-in')).toBe('Ended. The server refused it');
-    expect(screen.getByText('Last signed in as')).toBeOnTheScreen();
     expect(screen.queryByText(`as ${testAccount.name}`)).not.toBeOnTheScreen();
-    expect(screen.queryByText('With a personal access token')).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /check/i })).not.toBeOnTheScreen();
     await press('Sign in again');
     expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeOnTheScreen();
@@ -252,7 +250,6 @@ describe('the sign-in step', () => {
     //* Then
     await says(/server problem/);
     expect(step('Sign-in')).toBe(`Failed. ${what} Still signed in on this phone`);
-    expect(screen.getByText('Signed in as')).toBeOnTheScreen();
     expect(screen.queryByText(/\b(500|429)\b|server wording|mul_/)).not.toBeOnTheScreen();
   });
 
@@ -275,7 +272,6 @@ describe('the sign-in step', () => {
     expect(sentTo(me)).toBe(0);
     expect(status()).toMatch(/^multica\.test, sign-in not checked/);
     expect(step('Sign-in')).toMatch(/^Not run\. .*still signed in$/);
-    expect(screen.getByText('Signed in as')).toBeOnTheScreen();
     read.mockRestore();
     await press('Check again');
     await says(/^multica\.test, connected/);
@@ -330,7 +326,7 @@ describe('signing out from the Connection screen', () => {
     await signedIn();
     await phone.disconnect();
     await phone.start('/account');
-    await press(/^Server, /);
+    await act(async () => openUrl('/connection'));
     await phone.pass('10 seconds');
     await says(/server unreachable/);
 
@@ -464,12 +460,12 @@ describe('the Connection screen', () => {
     expect(clear.left).toBeGreaterThan(insets.left);
   });
 
-  test('shows who is signed in, the facts and the whole address', async () => {
+  test('shows the facts and the whole address, and leaves how the person signed in to Account', async () => {
     await showingHome();
     await openedFromSettings();
 
-    expect(screen.getByText(testAccount.email)).toBeOnTheScreen();
-    expect(screen.getByText('With a personal access token')).toBeOnTheScreen();
+    expect(screen.queryByText(testAccount.email)).not.toBeOnTheScreen();
+    expect(screen.queryByText('With a personal access token')).not.toBeOnTheScreen();
     expect(screen.getByLabelText('Security, Encrypted, HTTPS')).toBeOnTheScreen();
     expect(screen.getByLabelText('Server version, Not known yet')).toBeOnTheScreen();
     expect(screen.getByLabelText('Last failure, None, Since the app opened')).toBeOnTheScreen();
