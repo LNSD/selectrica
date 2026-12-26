@@ -1,6 +1,6 @@
 import { Option } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
-import { ChoiceCard } from '../../design/choice-card';
+import { MenuTile, type TileState } from '../../design/menu-tile';
 import type { AgentsView } from '../../services/agents';
 import { NothingYet } from '../launch-screen';
 import { useMayBeStale } from '../request-state/saved-data';
@@ -8,7 +8,7 @@ import { loadedText, notLoadedYetText } from '../workspace/messages';
 import { wordCounts } from './counts';
 import {
   agentsTitle,
-  launcherText,
+  launcherParts,
   loadingAgentsText,
   noAgents,
   unreadableAgentsText,
@@ -22,11 +22,11 @@ const stateLine = (
   now: number,
 ) =>
   Option.match(copy, {
-    onNone: () => (refreshing ? loadingAgentsText : notLoadedYetText),
-    onSome: ({ agents, unreadable, loadedAt }) => {
-      if (savedCopy) return loadedText(loadedAt, now);
-      if (agents.length > 0) return launcherText(agents.length, wordCounts(agents));
-      return unreadable > 0 ? unreadableAgentsText : noAgents.title;
+    onNone: (): TileState => ({ parts: [refreshing ? loadingAgentsText : notLoadedYetText] }),
+    onSome: ({ agents, unreadable, loadedAt }): TileState => {
+      if (savedCopy) return { parts: [loadedText(loadedAt, now)] };
+      if (agents.length > 0) return { parts: launcherParts(agents.length, wordCounts(agents)) };
+      return { parts: [unreadable > 0 ? unreadableAgentsText : noAgents.title] };
     },
   });
 
@@ -47,10 +47,10 @@ export const AgentsButton = ({
   const stale = useMayBeStale(savedCopy);
   return (
     <>
-      <ChoiceCard
+      <MenuTile
         symbol="agents"
         title={agentsTitle}
-        line={ready === undefined ? undefined : stateLine(ready, stale, now)}
+        state={ready === undefined ? 'unknown' : stateLine(ready, stale, now)}
         onPress={onPress}
       />
       {ready === undefined ? <NothingYet /> : null}

@@ -22,6 +22,7 @@ import { History, type HistoryEntry, HistoryLoading } from '../../design/history
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Info, Server } from '../../design/icons';
 import { Link, TextAction } from '../../design/link';
+import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
@@ -793,16 +794,45 @@ const Catalogue = () => {
           onPress={() => {}}
           disabled
         />
-        <ChoiceCard symbol="agents" title="Agents" line="5 agents · 2 working" onPress={() => {}} />
-        <ChoiceCard symbol="agents" title="Agents" line={undefined} onPress={() => {}} />
-        <ChoiceCard
-          symbol="runtimes"
-          title="Runtimes"
-          line="1 offline · 2 computers"
-          mark="offline"
-          onPress={() => {}}
-        />
         <ChoiceCard symbol="settings" title="Settings" line="Connected" onPress={() => {}} />
+      </Section>
+
+      <Section title="Menu tiles">
+        {[328, 260].map((width) => (
+          <View key={width} style={{ width }}>
+            <MenuTiles width={width}>
+              <MenuTile
+                symbol="agents"
+                title="Agents"
+                state={{ parts: ['12 agents', '3 working'] }}
+                onPress={() => {}}
+              />
+              <MenuTile
+                symbol="runtimes"
+                title="Runtimes"
+                state={{ parts: ['1 offline', '4 computers'], mark: 'offline' }}
+                onPress={() => {}}
+              />
+              <MenuTile
+                symbol="settings"
+                title="Settings"
+                state={{ parts: ['Connected'] }}
+                onPress={() => {}}
+              />
+            </MenuTiles>
+          </View>
+        ))}
+        <View style={{ width: 328 }}>
+          <MenuTiles width={328}>
+            <MenuTile symbol="agents" title="Agents" state="unknown" onPress={() => {}} />
+            <MenuTile
+              symbol="runtimes"
+              title="Runtimes"
+              state={{ parts: ['Updated 09:10'] }}
+              onPress={() => {}}
+            />
+          </MenuTiles>
+        </View>
       </Section>
 
       <Section title="Computers">

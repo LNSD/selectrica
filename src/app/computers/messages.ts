@@ -24,10 +24,13 @@ export const noRuntimesText = 'No runtimes';
 /** A list with entries, none of which this app could read, in one line. */
 export const unreadableRuntimesText = 'Runtimes could not be shown';
 
-/** How many computers, the offline ones first when there are any: "1 offline · 2 computers" or "2 computers online". */
-export const launcherText = (total: number, offline: number) => {
+/** How many computers, in parts, the offline ones first when there are any: "1 offline", "2 computers" or "2 computers online". */
+export const launcherParts = (
+  total: number,
+  offline: number,
+): readonly [string, ...ReadonlyArray<string>] => {
   const computers = `${total} ${total === 1 ? 'computer' : 'computers'}`;
-  return offline > 0 ? `${offline} offline · ${computers}` : `${computers} online`;
+  return offline > 0 ? [`${offline} offline`, computers] : [`${computers} online`];
 };
 
 /** The owner of the signed-in person's own computer. */

@@ -40,8 +40,9 @@ server's order, until the person switches to another. Distinguish duplicate name
 explain how to get access and offer a check again and sign-out.
 Remember the choice on this phone.
 
-The app opens on Home, at once and offline too: it names the workspace and offers one button per view,
-Agents and Runtimes, each with a line of state that helps decide whether to open it. Each view is one tap further, and
+The app opens on Home, at once and offline too: it names the workspace and offers one tile per view,
+Agents and Runtimes, each with a line of state that helps decide whether to open it. The tiles stand in two columns, or in
+one where the text is too large for two, and no name or state is cut. The last tile opens Settings and says how the connection stands. Each view is one tap further, and
 Back returns to Home. Name the workspace above them all and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
 List every agent once, in three groups with their counts: those that need attention, those at work and the idle ones. An
 agent needs attention when it failed or is blocked, has no runtime, or has tasks waiting while its runtime is not online. An
@@ -65,7 +66,7 @@ state and its version as the tool words it, and each agent with its state and it
 workspace while its page is open is said to have left. Runtimes shows what the person may see, and an account that may
 see none gets the empty state, not an error.
 
-The line on Home's Runtimes button answers it without opening anything: how many computers are offline and how many there
+The line on Home's Runtimes tile answers it without opening anything: how many computers are offline and how many there
 are, or how many are online when none is offline. It says "No runtimes" when there are none, when the list loaded once it
 is not current, and that it is loading or not loaded yet while the phone has no copy, never a number it does not know. It
 reads the same list as the screen.
