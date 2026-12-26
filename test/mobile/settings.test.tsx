@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import { offlineDelay } from '../../src/services/connection-status';
 import { controlledPhone } from './controlled-phone';
-import { press } from './helpers';
+import { aboutTexts, press, textsInFront } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -49,6 +49,14 @@ const opensEveryRow = async (account: string, connection: string) => {
     await press(row);
     expect(routes()).toEqual(['Home', 'Settings', route]);
     if (route === 'Account') expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+    // The connection bar may be there too, so its words are left out.
+    if (route === 'About') {
+      const texts = textsInFront();
+      expect(texts.filter((text) => aboutTexts('1.2.3').includes(text))).toEqual(
+        aboutTexts('1.2.3'),
+      );
+      expect(texts.join('\n')).not.toMatch(/selectrica/i);
+    }
     await back();
     expect(routes()).toEqual(['Home', 'Settings']);
   }

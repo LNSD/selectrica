@@ -13,7 +13,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { writeTo } from '../../src/trace/trace';
-import { record } from './helpers';
+import { aboutTexts, press, record, textsInFront } from './helpers';
 import { navigation, renderApp } from './render-app';
 
 // Every request the app sends reaches this stub, by full URL; each test sets its own answers. Only the transport is
@@ -835,25 +835,39 @@ describe('editing the address', () => {
   });
 });
 
-test('About is reachable before the first connection', async () => {
+test('About reads the same before the first connection, and Back returns to Welcome', async () => {
   await openWelcome();
 
-  await userEvent.press(await screen.findByRole('button', { name: 'About this app' }));
+  await press('About this app');
 
-  expect(
-    await screen.findByText(
-      'selectrica is an independent client built on Multica. It is not affiliated with or endorsed by Index Labs.',
-    ),
-  ).toBeOnTheScreen();
+  expect(await screen.findByRole('heading', { name: 'About this app' })).toBeOnTheScreen();
+  expect(textsInFront()).toEqual(aboutTexts('unknown'));
+  expect(stub.asked).toEqual([]);
+  await act(async () => navigation.goBack());
+  expect(await screen.findByText('Where is your Multica?')).toBeOnTheScreen();
 });
 
-test('About opens Multica on GitHub outside the app', async () => {
+test('About in a store build has no way to the design catalogue', async () => {
+  vi.stubGlobal('__DEV__', false);
+  onTestFinished(() => void vi.unstubAllGlobals());
+  await openWelcome();
+
+  await press('About this app');
+
+  expect(await screen.findByRole('heading', { name: 'About this app' })).toBeOnTheScreen();
+  expect(textsInFront()).toEqual(aboutTexts('unknown', 'store'));
+});
+
+test.each([
+  ['Releases of this app', 'https://github.com/LNSD/selectrica/releases'],
+  ['Multica on GitHub', 'https://github.com/multica-ai/multica'],
+])('About opens %s outside the app', async (name, url) => {
   const opened = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   onTestFinished(() => opened.mockRestore());
   await openWelcome();
-  await userEvent.press(await screen.findByRole('button', { name: 'About this app' }));
+  await press('About this app');
 
-  await userEvent.press(await screen.findByRole('link', { name: 'Multica on GitHub' }));
+  await userEvent.press(await screen.findByRole('link', { name }));
 
-  expect(opened.mock.calls).toEqual([['https://github.com/multica-ai/multica']]);
+  expect(opened.mock.calls).toEqual([[url]]);
 });

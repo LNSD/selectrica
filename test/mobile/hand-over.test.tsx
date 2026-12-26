@@ -251,7 +251,7 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
 describe('a hand-over', () => {
   test('from a link over an open screen keeps that screen under the home', async () => {
     await phone.start('/about');
-    await screen.findByRole('heading', { name: 'About' });
+    await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/account'));
     expect(routes()).toEqual(['About', 'Setup']);
   });
@@ -293,7 +293,7 @@ describe('a link to the agents over a screen with no Home', () => {
   test('puts Home under them', async () => {
     await states['signed in']();
     await phone.start('/about');
-    await screen.findByRole('heading', { name: 'About' });
+    await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/workspace'));
     expect(routes()).toEqual(['About', 'Home', 'Agents']);
     await act(async () => navigation.goBack());

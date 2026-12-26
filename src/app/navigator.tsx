@@ -25,7 +25,7 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { Text } from '../design/text';
 import { type Theme, ThemeProvider, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
-import About from './about';
+import About, { aboutTitle } from './about';
 import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
@@ -163,7 +163,7 @@ const screens = {
     options: { title: diagnosticsTitle },
     linking: 'connection/diagnostics/:entry',
   },
-  About: { screen: About, options: { title: 'About' }, linking: 'about' },
+  About: { screen: About, options: { title: aboutTitle }, linking: 'about' },
   Catalogue: {
     screen: Catalogue,
     options: { title: 'Catalogue' },
