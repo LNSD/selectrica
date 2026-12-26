@@ -104,6 +104,13 @@ export const appServices = (
   return Layer.orDie(services);
 };
 
+/** The phone's stores alone, for what must work while the app's services cannot start. */
+export const phoneStores = (secrets: Layer.Layer<SecretStore>) =>
+  Layer.mergeAll(DeviceStore.layer, secrets, DeviceLogos.layer, Trace.layer);
+
+/** The runtime of `StartupGate`'s "Start over", which erases what stops `appRuntime` from starting. */
+export const storesRuntime = Atom.runtime(phoneStores(DeviceSecrets.layer));
+
 /**
  * The one runtime every screen's client call runs on, built once per atom registry (adr-004 decision 24). It is
  * kept alive: the client's state, such as the current server, outlives every screen, and only the screen's own

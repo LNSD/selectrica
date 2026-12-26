@@ -155,4 +155,25 @@ describe('the protected store on the phone', () => {
       expect(Object.fromEntries(phone)).toEqual(rest);
     }).pipe(Effect.provide(layer)),
   );
+
+  it.effect('keeps a secret listed when the phone refuses to remove it, so asking again does', () =>
+    Effect.gen(function* () {
+      //* Given
+      phone.set('secret-ids', '["server/old"]');
+      phone.set('secret.server.old', 'old-secret');
+      const store = yield* SecretStore;
+      vi.spyOn(phone, 'delete').mockImplementationOnce(() => {
+        throw new Error('the phone refused the removal');
+      });
+
+      //* When
+      const failure = yield* Effect.flip(store.remove('server/old'));
+
+      //* Then
+      expect(failure._tag).toBe('SecretFailure');
+      expect(yield* store.ids).toEqual(['server/old']);
+      yield* store.remove('server/old');
+      expect(Object.fromEntries(phone)).toEqual({ 'secret-ids': '[]' });
+    }).pipe(Effect.provide(layer)),
+  );
 });
