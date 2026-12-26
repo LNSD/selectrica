@@ -87,18 +87,20 @@ describe('the launch screen', () => {
     expect(askedToStay).toBe(1);
   });
 
-  test('gives way to the kept workspace and its agents, before the server answers', async () => {
+  test('gives way to the kept workspace and its team, before the server answers', async () => {
     //* Given
     await keptCopy();
-    const shown = shownAtHide('Kept workspace', noAgents.title);
+    const shown = shownAtHide('Kept workspace', 'Team');
 
     //* When
     await open();
     await settle();
 
     //* Then
-    expect(shown()).toEqual(['Kept workspace', noAgents.title]);
+    expect(shown()).toEqual(['Kept workspace', 'Team']);
     expect(hide).toHaveBeenCalledTimes(1);
+    // The line of the tile needs the other copies too, whose reads may end a frame later.
+    expect(screen.getByText(noAgents.title)).toBeOnTheScreen();
   });
 
   test("stays while the phone's copy of the agents is still being read", async () => {
@@ -128,14 +130,14 @@ describe('the launch screen', () => {
     getItem.mockImplementation((key) =>
       key.endsWith('/runtimes') ? new Promise(() => {}) : readSlowly(key),
     );
-    const shown = shownAtHide('Kept workspace', noAgents.title, 'Runtimes');
+    const shown = shownAtHide('Kept workspace', noAgents.title, 'Team');
 
     //* When
     await open();
     await settle();
 
     //* Then
-    expect(shown()).toEqual(['Kept workspace', noAgents.title, 'Runtimes']);
+    expect(shown()).toEqual(['Kept workspace', 'Team']);
     expect(hide).toHaveBeenCalledTimes(1);
   });
 

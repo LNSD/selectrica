@@ -31,7 +31,7 @@ const stateLine = (
   });
 
 /**
- * Home's way to the agents, with their state in one line. It reads what the Agents screen reads and asks for nothing. The
+ * Team home's way to the agents, with their state in one line. It reads what the Agents screen reads and asks for nothing. The
  * line stays empty while the workspace's own copy is read, never another's.
  */
 export const AgentsButton = ({

@@ -521,26 +521,24 @@ const drawingEachState = async (change: () => unknown) => {
   }
 };
 
-describe('the buttons on Home', () => {
+describe('the Team line on Home', () => {
   // Before the app closes, which commits once more with nothing on screen to read.
   afterEach(() => {
     commits.told = () => {};
   });
 
-  const onAcmeLine = '1 agent · 1 idle';
-  const onAcmeComputers = '1 offline · 1 computer';
+  const onAcme = '1 computer offline · 1 agent';
 
-  /** Home open on Acme, with what each commit since then drew: the workspace named, and each button's line. */
+  /** Home open on Acme, with what each commit since then drew: the workspace named, and the line of the Team tile. */
   const recordingHome = async () => {
-    const drawn: Array<{ readonly named: string; readonly lines: string }> = [];
+    const drawn: Array<{ readonly named: string; readonly line: string }> = [];
     const label = (name: RegExp) =>
       screen.queryByRole('button', { name })?.props.accessibilityLabel ?? '';
     await renderApp({ client: stubClient, wrapper: Recorded });
     commits.told = () => {
-      drawn.push({ named: label(/^Workspace: /), lines: label(/^Agents/) + label(/^Runtimes/) });
+      drawn.push({ named: label(/^Workspace: /), line: label(/^Team/) });
     };
-    await screen.findByRole('button', { name: `Agents, ${onAcmeLine}` });
-    await screen.findByRole('button', { name: `Runtimes, ${onAcmeComputers}` });
+    await screen.findByRole('button', { name: `Team, ${onAcme}` });
     await settle();
     return drawn;
   };
@@ -558,7 +556,7 @@ describe('the buttons on Home', () => {
   };
 
   test.each(Object.entries(switches))(
-    'after %s never shows the previous workspace’s lines, not for one commit',
+    'after %s never shows the previous workspace’s, not for one commit',
     async (_name, prepare) => {
       stub.agents = { beta: [working('one'), working('two')] };
       stub.computers = { acme: ['offline'], beta: ['online', 'online'] };
@@ -572,23 +570,17 @@ describe('the buttons on Home', () => {
       });
       await drawingEachState(change);
       expect(await bar('Beta')).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Agents' })).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Runtimes' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Team' })).toBeOnTheScreen();
       await drawingEachState(() => reading.resolve());
       await settle();
 
       expect(
-        await screen.findByRole('button', { name: 'Agents, 2 agents · 2 working' }),
-      ).toBeOnTheScreen();
-      expect(
-        screen.getByRole('button', { name: 'Runtimes, 2 computers online' }),
+        await screen.findByRole('button', { name: 'Team, 2 agents · 2 computers online' }),
       ).toBeOnTheScreen();
       expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Home']);
       const onBeta = drawn.filter(({ named }) => named.startsWith('Workspace: Beta'));
       expect(onBeta).not.toHaveLength(0);
-      expect(
-        onBeta.filter(({ lines }) => lines.includes(onAcmeLine) || lines.includes(onAcmeComputers)),
-      ).toEqual([]);
+      expect(onBeta.filter(({ line }) => line.includes(onAcme))).toEqual([]);
     },
   );
 });

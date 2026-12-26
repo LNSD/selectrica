@@ -54,6 +54,8 @@ import { pagesOf } from './sign-in/pages';
 import SignInToReplacement, { SignInToReplacementCode } from './sign-in/replacement';
 import SignIn, { SignInCode } from './sign-in/screen';
 import { StartupGate } from './startup-gate';
+import { teamTitle } from './team/messages';
+import Team from './team/screen';
 import { ScreenEdgesReport, Toasts } from './toasts';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
 
@@ -124,6 +126,7 @@ const screens = {
     options: { title: promptTitle, presentation: 'modal' as const },
     linking: 'sign-in-again',
   },
+  Team: { screen: Team, options: { title: teamTitle }, linking: 'workspace/team' },
   Agents: { screen: Agents, options: { title: agentsTitle }, linking: 'workspace' },
   // Its title is the list it belongs to; the agent's own name heads the screen.
   Agent: {
@@ -212,11 +215,11 @@ export const linking = {
   prefixes: ['selectrica://'],
   getStateFromPath: (path, options) =>
     getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
-  // A link to Home or to a view it opens while the app is open returns to the one under the current screen rather than adding a
-  // second. With no account, the Home it opens hands over to the screen already open (`Replace`).
+  // A link to Home, to Team home or to a view it opens while the app is open returns to the one under the current screen rather
+  // than adding a second. With no account, the Home it opens hands over to the screen already open (`Replace`).
   getActionFromState: (state, options) => {
     const name = state.routes.at(-1)?.name;
-    return name === 'Home' || name === 'Agents' || name === 'Runtimes'
+    return name === 'Home' || name === 'Team' || name === 'Agents' || name === 'Runtimes'
       ? CommonActions.navigate({ name, pop: true })
       : getActionFromState(state, options);
   },

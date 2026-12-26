@@ -40,21 +40,32 @@ server's order, until the person switches to another. Distinguish duplicate name
 explain how to get access and offer a check again and sign-out.
 Remember the choice on this phone.
 
-The app opens on Home, at once and offline too: it names the workspace and offers one tile per view,
-Agents and Runtimes, each with a line of state that helps decide whether to open it. The tiles stand in two columns, or in
-one where the text is too large for two, and no name or state is cut. The last tile opens Settings and says how the connection stands. Each view is one tap further, and
-Back returns to Home. Name the workspace above them all and put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if the next page fails and offer retry there.
-List every agent once, in three groups with their counts: those that need attention, those at work and the idle ones. An
-agent needs attention when it failed or is blocked, has no runtime, or has tasks waiting while its runtime is not online. An
-empty group is left out. Show working, idle, blocked, failed (the agent error state) or offline in words. Label
-unfamiliar states as unknown. Beside the name each row shows the state, and under it the mark of its tool, the model and the effort. A third line says what an agent at work is on and for
-how long, or why one needs attention. A row opens the agent's own page, to read only: its state, model and effort,
-its description, what it is doing now, how its last seven days went, its recent work, whose it is, its runtime, who may use
-it, how many tasks it may run at once and when it was created, its skills and its instructions. When it needs attention, the page says why and what ends it, above what it is doing. The week tells how many runs
-ended, the share that succeeded, their average time and the days on which some failed. Recent work lists the latest runs that
-ended, three at first and ten more each time, and a failed one says why in the app's own words, never the server's. What it is
-doing, its week and its recent work each load, fail and are tried again apart from the rest of the page. A person the server
-refuses one of them does not see that part. Leave out what is not set or what the server did not send.
+The app opens on Home, at once and offline too: it names the workspace and offers two tiles, Team and Settings. Team
+stands for a group of views and takes a full row. Its line says the first two that apply of how many agents need
+attention, how many computers are offline, how many agents are at work, how many agents there are and how many
+computers are online, and only its date while a list behind it is a saved copy. The last tile opens Settings and says
+how the connection stands.
+
+Team opens Team home: first the agents that need attention, those at work and the computers that are offline, at most
+three, two and one, each opening its own page, and a group with more opens its list there. When there is nothing to
+act on it says so. Under that, one tile per view, Agents and Runtimes, each with a line of state that helps decide
+whether to open it. They stand in two columns, or in one where the text is too large for two, and no name or state is
+cut. Team home asks the server for nothing of its own. Its rows change in place and move only once the new lists are
+in. Each view is one tap further, and Back returns to Team home, then to Home. Name the workspace above them all and
+put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if
+the next page fails and offer retry there. List every agent once, in three groups with their counts: those that need
+attention, those at work and the idle ones. An agent needs attention when it failed or is blocked, has no runtime, or
+has tasks waiting while its runtime is not online. An empty group is left out. Show working, idle, blocked, failed
+(the agent error state) or offline in words. Label unfamiliar states as unknown. Beside the name each row shows the
+state, and under it the mark of its tool, the model and the effort. A third line says what an agent at work is on and
+for how long, or why one needs attention. A row opens the agent's own page, to read only: its state, model and effort,
+its description, what it is doing now, how its last seven days went, its recent work, whose it is, its runtime, who
+may use it, how many tasks it may run at once and when it was created, its skills and its instructions. When it needs
+attention, the page says why and what ends it, above what it is doing. The week tells how many runs ended, the share
+that succeeded, their average time and the days on which some failed. Recent work lists the latest runs that ended,
+three at first and ten more each time, and a failed one says why in the app's own words, never the server's. What it
+is doing, its week and its recent work each load, fail and are tried again apart from the rest of the page. A person
+the server refuses one of them does not see that part. Leave out what is not set or what the server did not send.
 
 ### See which computers are up
 
@@ -66,7 +77,7 @@ state and its version as the tool words it, and each agent with its state and it
 workspace while its page is open is said to have left. Runtimes shows what the person may see, and an account that may
 see none gets the empty state, not an error.
 
-The line on Home's Runtimes tile answers it without opening anything: how many computers are offline and how many there
+The line on Team home's Runtimes tile answers it without opening anything: how many computers are offline and how many there
 are, or how many are online when none is offline. It says "No runtimes" when there are none, when the list loaded once it
 is not current, and that it is loading or not loaded yet while the phone has no copy, never a number it does not know. It
 reads the same list as the screen.
@@ -80,10 +91,11 @@ Show the last successful workspace list and each workspace's agents, their tasks
 them in the background on start, after an extended absence and each time a dropped connection returns. Offer no
 refresh control: every list catches up by itself, in place.
 
-The open Agents screen, and the lines about the agents and the runtimes on Home, update live: a run that starts or ends, an agent added or archived and a machine
-that goes offline or returns show within seconds of the server knowing, in place, with no date. Runtimes updates live
-the same way. When a list stops being current, because live updates dropped or are not available or a reload failed, show when
-it loaded. The connection bar is the place to try again. A drop that recovers within a few seconds shows nothing.
+The open Agents screen, Team home and the Team line on Home update live: a run that starts or ends, an agent added or
+archived and a machine that goes offline or returns show within seconds of the server knowing, in place, with no date.
+Runtimes updates live the same way. When a list stops being current, because live updates dropped or are not available
+or a reload failed, show when it loaded. The connection bar is the place to try again. A drop that recovers within a
+few seconds shows nothing.
 
 The workspace list also loads each time the switcher opens, and shows its load time only while it is not
 current, as Agents does. On failure mark it stale, explain what happened and offer the next useful action. A successful refresh replaces a copy and clears its warning.
@@ -129,9 +141,9 @@ with a stated reason.
 
 ### What can wait
 
-This release is read-only. The agents and the runtimes update live, on their screens and on Home. Leave live updates
-elsewhere, live indicators, editing agents and managing multiple active servers for later. For runtimes, leave starting,
-renaming, sharing or removing one, usage limits, cost and queued work.
+This release is read-only. The agents and the runtimes update live, on their screens, on Team home and on Home. Leave
+live updates elsewhere, live indicators, editing agents and managing multiple active servers for later. For runtimes,
+leave starting, renaming, sharing or removing one, usage limits, cost and queued work.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the
 notice that a new build is needed, publishing from a version tag and uploading to the store. Until then

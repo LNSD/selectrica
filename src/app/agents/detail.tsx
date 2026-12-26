@@ -20,6 +20,7 @@ import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { SignedIn } from '../signed-in';
+import { underTeamViews, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
 import { factsOf, setupOf, startOf } from './details';
@@ -64,6 +65,7 @@ const Detail = ({
   readonly notice: ReactNode;
   readonly now: number;
 }) => {
+  useUnder(underTeamViews);
   const agents = useAtomValue(agentsView);
   const choice = useAtomValue(workspaceView);
   const ready =

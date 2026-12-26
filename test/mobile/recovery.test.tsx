@@ -12,7 +12,7 @@ import { loadPolicy } from '../../src/services/load-policy';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, pullToRefresh, signOut } from './helpers';
+import { openTeamView, press, pullToRefresh, signOut } from './helpers';
 import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -457,7 +457,7 @@ describe('a workspace list the server sends after signing out of it', () => {
     await userEvent.press(await screen.findByRole('radio', { name: 'Access token' }));
     await userEvent.type(await screen.findByLabelText('Personal access token'), newToken);
     await press('Sign in');
-    await press(/^Agents/);
+    await openTeamView(/^Agents/);
     await row('Other agent');
 
     //* When
@@ -474,6 +474,7 @@ describe('a workspace list the server sends after signing out of it', () => {
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
       'Home',
+      'Team',
       'Agents',
     ]);
     expect(

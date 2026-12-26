@@ -23,6 +23,7 @@ import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { ScreenScroll } from '../screen-scroll';
 import { SignedIn, type SignedInShown } from '../signed-in';
+import { underTeamViews, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentsNotice } from './agents-notice';
 import { agentsHere, ownerOf } from './card';
@@ -53,6 +54,7 @@ type Shown = Pick<SignedInShown, 'account' | 'notice' | 'now'> & { readonly comp
 
 /** Waits for the phone to say which workspace is chosen, whose computer this is. */
 const Chosen = (shown: Shown) => {
+  useUnder(underTeamViews);
   const result = useAtomValue(workspaceView);
   if (!AsyncResult.isSuccess(result) || result.value.status !== 'ready') return <NothingYet />;
   const { snapshot, failure, refreshing } = result.value;

@@ -11,6 +11,7 @@ import { Text } from '../../design/text';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
+import { PagePart } from '../workspace/page';
 import { AgentsNotice } from './agents-notice';
 import { cardOf } from './card';
 import { offlineCount } from './counts';
@@ -26,6 +27,7 @@ export const ComputersSection = ({
   workspace,
   account,
   now,
+  atOffline,
   onTryAgain,
   onSignInAgain,
 }: {
@@ -33,6 +35,8 @@ export const ComputersSection = ({
   readonly workspace: WorkspaceId;
   readonly account: AccountId;
   readonly now: number;
+  /** Whether the list opens at the first computer that is offline, rather than at the top. */
+  readonly atOffline: boolean;
   /** The next step of a first load that failed. */
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
@@ -59,6 +63,7 @@ export const ComputersSection = ({
     ),
     onSome: ({ computers, unreadable, loadedAt }) => {
       const offline = offlineCount(computers);
+      const firstOffline = computers.find(({ online }) => !online);
       return (
         <>
           {computers.length === 0 ? null : (
@@ -84,11 +89,12 @@ export const ComputersSection = ({
             </View>
           ) : null}
           {computers.map((computer) => (
-            <ComputerCard
-              key={computer.key}
-              {...cardOf(computer, { agents, account, now })}
-              onPress={() => navigation.navigate('Runtime', { computer: computer.key })}
-            />
+            <PagePart key={computer.key} opensHere={atOffline && computer === firstOffline}>
+              <ComputerCard
+                {...cardOf(computer, { agents, account, now })}
+                onPress={() => navigation.navigate('Runtime', { computer: computer.key })}
+              />
+            </PagePart>
           ))}
           {Array.from({ length: unreadable }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
