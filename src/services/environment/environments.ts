@@ -111,9 +111,12 @@ export interface StagedServer {
 
 /**
  * The stored list of servers is text this build cannot decode, as after going back to an older build. It and all it
- * names, secrets included, are where they were.
+ * names, secrets included, are where they were, unless `startOver` has begun.
  */
-export class UnreadableServerList extends Data.TaggedError('UnreadableServerList') {}
+export class UnreadableServerList extends Data.TaggedError('UnreadableServerList')<{
+  /** The person started over and that did not finish, so part of what the list named may be gone. */
+  readonly startingOver: boolean;
+}> {}
 
 /** `commit` was called with no replacement staged. */
 export class NothingStaged extends Data.TaggedError('NothingStaged') {}
@@ -263,6 +266,9 @@ type Index = typeof Index.Type;
 const emptyIndex: Index = { active: Option.none(), pending: Option.none(), retiring: [] };
 const indexKey = 'environments';
 
+/** What the list reads while `startOver` runs. Its version is no number, so no build ever takes it for a list. */
+const startingOver = '{"version":"starting-over"}';
+
 /** Where a stamp's data is kept, whatever its generation. */
 interface Location {
   readonly environment: EnvironmentKey;
@@ -338,7 +344,8 @@ export const layer = Layer.effect(
     const indexRecord = records(store, Index);
     const stored = yield* indexRecord.read(indexKey);
     // The text stays in place, so a build that knows its format still finds the servers (decision 17).
-    if (stored._tag === 'Unreadable') return yield* new UnreadableServerList();
+    if (stored._tag === 'Unreadable')
+      return yield* new UnreadableServerList({ startingOver: stored.raw === startingOver });
     const index = yield* Ref.make(stored._tag === 'Found' ? stored.value : emptyIndex);
 
     // The stored index and the one in memory change together: an interruption waits until both have.
@@ -724,4 +731,34 @@ export const layer = Layer.effect(
         ),
     });
   }),
+);
+
+/**
+ * Erases the app's setup from the phone, for a person whose list of servers cannot be read and who chose to start over.
+ * The app's services have not started then, so it works on the stores alone. It changes nothing unless the list is
+ * still there and still unreadable, and the protected store can be read.
+ *
+ * It first replaces the list with text that no build reads, and removes that last. Whatever stops it in between, an
+ * update of the app included, leaves a phone on which no start opens what is left, and the person can start over again.
+ * No token is withdrawn, as the server's address is in the text that cannot be read (adr-014 decision 9).
+ */
+export const startOver = Effect.gen(function* () {
+  const store = yield* KeyValueStore.KeyValueStore;
+  const secrets = yield* SecretStore;
+  const logoFiles = yield* LogoFiles;
+  const stored = yield* records(store, Index).read(indexKey);
+  if (stored._tag !== 'Unreadable') return;
+  yield* secrets.ids;
+  yield* store.set(indexKey, startingOver);
+  yield* credentialsIn(store, secrets).removeSecretsExcept(Option.none());
+  for (const key of yield* store.keys) {
+    if (key !== indexKey) yield* store.remove(key);
+  }
+  yield* logoFiles.remove('');
+  yield* store.remove(indexKey);
+}).pipe(
+  Effect.catchTag('KeyValueStoreError', (cause) => Effect.fail(storageFailure(cause))),
+  // A removal cut short could go on in the platform's store beside the next one.
+  Effect.uninterruptible,
+  Effect.withSpan('setup.start-over'),
 );

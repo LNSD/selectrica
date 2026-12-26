@@ -6,7 +6,7 @@ import type { SecretStore } from '../services/environment/secrets';
 import * as DeviceLogos from './device-logos';
 import * as DeviceSecrets from './device-secrets';
 import * as DeviceStore from './device-store';
-import { appRuntime, appServices, liveClient } from './runtime';
+import { appRuntime, appServices, liveClient, phoneStores, storesRuntime } from './runtime';
 
 /** The client's services the app's runtime is built from; the live ones unless a provider above says otherwise. */
 export const ClientServicesContext = createContext<Layer.Layer<AppClient>>(liveClient);
@@ -22,6 +22,7 @@ export const ClientProvider = ({ children }: { readonly children: ReactNode }) =
     <RegistryProvider
       initialValues={[
         [appRuntime.layer, appServices(services, DeviceStore.layer, secrets, DeviceLogos.layer)],
+        [storesRuntime.layer, phoneStores(secrets)],
       ]}
     >
       {children}

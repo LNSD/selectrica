@@ -88,6 +88,10 @@ The implementation and server evidence remain open.
 9. Signing out of a server or retiring it removes everything under its key, including diagnostics.
    Apply the token withdrawal procedure below before destroying its secret. Resume interrupted
    cleanup on startup. Never let old cleanup act on a new sign-in.
+
+   - **One exception: starting over from an unreadable server list** (decision 17) destroys the secret with no
+     withdrawal. The server's address is inside the text that cannot be read. The confirmation says that a pasted
+     token keeps working until the person withdraws it on the server.
 10. Store the selected workspace ID and dated list per server and account. Names can change or
     coincide. A successful complete list removes copies of workspaces no longer visible.
 11. Confirm sign-out and remove the server with the account, as decision 9 does. Persist a cleanup
@@ -168,8 +172,12 @@ The implementation and server evidence remain open.
     - A cached copy that cannot be read is set aside and read as absent. The server list and a server's sign-in
       reference are not: they stay as stored, and startup removes no credential or server data on their strength.
     - With an unreadable server list the app stops at an explanation, and no server can be added. An older build that
-      meets a newer list therefore loses nothing and cannot be used until it is updated. A damaged list keeps the app
-      stopped until the person clears its data, which removes the setup and withdraws no token.
+      meets a newer list therefore loses nothing and cannot be used until it is updated. The app cannot
+      tell a newer list from a damaged one, so it says to update first and offers to start over.
+    - Starting over, once confirmed, first replaces the list with a marker that no build reads, then removes every
+      secret and everything else the app stored, and the marker last. Cut short, it leaves the marker: no start, not
+      even an updated build's, opens what is left, and the person can start over again. It changes nothing while the
+      protected store cannot be read.
     - With an unreadable sign-in reference the app asks for sign-in. The next sign-in or sign-out replaces or removes
       the reference and its secret.
 
