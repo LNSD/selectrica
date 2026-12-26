@@ -67,6 +67,11 @@ Licensed under either of <a href="LICENSE-APACHE">Apache License, Version 2.0</a
 or <a href="LICENSE-MIT">MIT License</a>, at your option.
 </sup>
 
+<sup>
+The logos in <a href="assets/images/tools/README.md">assets/images/tools</a> are third-party assets, copied from
+Multica, and are not covered by these licences. They belong to their owners.
+</sup>
+
 <br>
 
 <sub>

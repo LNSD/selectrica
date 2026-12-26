@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Effect, Layer } from 'effect';
 import { Socket } from 'effect/socket';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { timeOrDayAndTime } from '../../src/app/when';
 import { imageReply } from '../../src/client/test-images';
@@ -15,8 +15,9 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
+import { colorsOf } from '../../src/design/palette';
 import { phoneFiles } from './file-system.setup';
-import { openAccount, press, record, signOut } from './helpers';
+import { openAccount, press, record, signOut, textsIn } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -147,11 +148,6 @@ const detail = () => within(screen.getByTestId('agent-detail'));
 type Part = Awaited<ReturnType<typeof row>>;
 const imagesIn = (part: Part) => part.queryAll(({ type }) => /image/i.test(type));
 const drawingsIn = (part: Part) => part.queryAll(({ type }) => /svg/i.test(type)).length;
-/** Every text drawn in a part, in order. */
-const textsIn = (part: Part) =>
-  part
-    .queryAll(({ type }) => type === 'RCTText')
-    .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
 /** How many lines a row has beside its avatar, an empty one included. */
 const linesIn = (shown: Part) => {
   const name = shown
@@ -647,7 +643,9 @@ describe('what an agent is doing now', () => {
       ...['Running', 'Work in a private project', 'Started 12 min ago'],
       ...['APP-2 · Waiting', 'Title 2', 'Waiting 38 min'],
     ]);
-    expect(detail().getByLabelText('Runtime, studio · Online')).toBeOnTheScreen();
+    expect(detail().getByLabelText('Runtime, Claude · studio · Online')).toBeOnTheScreen();
+    // The tool is named apart from the model.
+    expect(detail().getByText('Claude')).toBeOnTheScreen();
   });
 
   test('has a notice over it that says why the agent waits and what ends it', async () => {
@@ -756,7 +754,9 @@ describe('what an agent is doing now', () => {
       'Title 1',
       'Running when last updated',
     ]);
-    expect(detail().getByLabelText('Runtime, studio · Online when last updated')).toBeOnTheScreen();
+    expect(
+      detail().getByLabelText('Runtime, Claude · studio · Online when last updated'),
+    ).toBeOnTheScreen();
   });
 
   test('offline after a restart, has a notice that says how the agent stood', async () => {
@@ -1097,5 +1097,91 @@ describe('whose an agent is', () => {
     expect(detail().getByLabelText('At once, Up to 3 tasks')).toBeOnTheScreen();
     expect(screen.queryByText(owner)).not.toBeOnTheScreen();
     expect(await storedText()).not.toMatch(/dana@|admin/);
+  });
+});
+
+describe('the tool an agent runs on', () => {
+  const runtime = (id: string, name: string) => ({
+    id,
+    daemon_id: 'd',
+    name: `${name} (studio)`,
+    runtime_mode: 'local',
+    provider: name.toLowerCase(),
+    status: 'online',
+  });
+  const bare = { ...builder, runtime_id: 'codex', model: '', thinking_level: '' };
+
+  test('is named on a row with no model and no effort, with no letter beside it', async () => {
+    stub.agents = [bare];
+    stub.runtimes = [runtime('codex', 'Codex')];
+    await start();
+    await settle();
+    expect(textsIn(await row(/^Builder/))).toEqual(['Builder', 'Working', 'Codex']);
+  });
+
+  test('is named on the page of an agent with no model and no effort', async () => {
+    stub.agents = [bare];
+    stub.runtimes = [runtime('codex', 'Codex')];
+    await start();
+    await open(/^Builder/);
+    await settle();
+    const texts = textsIn(screen.getByTestId('agent-detail'));
+    expect(texts.slice(0, texts.indexOf('About'))).toEqual([
+      'Builder',
+      'Working',
+      'Codex',
+      'Writes the code\nand ships it',
+    ]);
+  });
+
+  test('is its own on a computer with several tools', async () => {
+    stub.agents = [{ ...builder, runtime_id: 'codex' }];
+    stub.runtimes = [runtime('claude', 'Claude'), runtime('codex', 'Codex')];
+    await start();
+    await settle();
+    expect(within(await row(/^Builder/)).getByText('Codex')).toBeOnTheScreen();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByLabelText('Runtime, Codex · studio · Online')).toBeOnTheScreen();
+  });
+
+  /** Each tool's mark in a part, by whether it is an image, a drawing or neither. */
+  const marksIn = (part: Part) =>
+    within(part)
+      .getAllByTestId('runtime-mark', { includeHiddenElements: true })
+      .map((mark) => ({ logos: imagesIn(mark).length, symbols: drawingsIn(mark) > 0 }));
+  const logo = { logos: 1, symbols: false };
+  const symbol = { logos: 0, symbols: true };
+
+  test.each([
+    ['its logo', 'codex', logo],
+    ['the neutral symbol when the app does not know the tool', 'acme-tool', symbol],
+    ['the neutral symbol when the server did not say its kind', undefined, symbol],
+  ])(
+    'has %s on its row and twice on its page, offline after a restart',
+    async (_, provider, mark) => {
+      stub.agents = [{ ...builder, runtime_id: 'codex' }];
+      stub.runtimes = [{ ...runtime('codex', 'Codex'), provider }];
+      await start();
+      await settle();
+      stub.offline = true;
+      await restart();
+      expect(marksIn(await row(/^Builder/))).toEqual([mark]);
+      await open(/^Builder/);
+      expect(marksIn(screen.getByTestId('agent-detail'))).toEqual([mark, mark]);
+    },
+  );
+
+  test('has a logo of one shape in the colour of the text, and one with its own colours as it is', async () => {
+    stub.agents = [bare, { ...bare, id: 'other', name: 'Other', runtime_id: 'claude' }];
+    stub.runtimes = [runtime('codex', 'Codex'), runtime('claude', 'Claude')];
+    await start();
+    await settle();
+    const tintOn = async (name: RegExp) => {
+      const [image] = imagesIn(await row(name)).slice(-1);
+      return StyleSheet.flatten(image?.props.style)?.tintColor;
+    };
+    expect(await tintOn(/^Builder/)).toBe(colorsOf('L').textPrimary);
+    expect(await tintOn(/^Other/)).toBeUndefined();
   });
 });

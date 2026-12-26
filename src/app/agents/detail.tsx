@@ -183,17 +183,22 @@ const Details = ({
   const { skills, instructions } = agent;
   const { model, effort } = setupOf(agent);
   const description = (agent.description ?? '').trim();
+  const tool = runtime?.seen?.tool;
   const kind = runtime?.seen?.kind;
-  const mark = kind === undefined ? undefined : <RuntimeMark kind={kind} />;
-  const facts = factsOf(agent, owner, runtime, view.computersSaved).map(({ tool, ...fact }) => ({
-    ...fact,
-    mark: tool === undefined ? undefined : <RuntimeMark kind={tool} />,
-  }));
+  const facts = factsOf(agent, owner, runtime, view.computersSaved).map(
+    ({ namesTool, ...fact }) => ({
+      ...fact,
+      mark: namesTool ? <RuntimeMark kind={kind} /> : undefined,
+    }),
+  );
   return (
     <>
-      {model === undefined && effort === undefined ? null : (
+      {tool === undefined && model === undefined && effort === undefined ? null : (
         <Chips>
-          {model === undefined ? null : <Chip kind="filled" label={model} mark={mark} />}
+          {tool === undefined ? null : (
+            <Chip kind="filled" label={tool} mark={<RuntimeMark kind={kind} />} />
+          )}
+          {model === undefined ? null : <Chip kind="filled" label={model} />}
           {effort === undefined ? null : <Chip kind="filled" label={effortText(effort)} />}
         </Chips>
       )}
