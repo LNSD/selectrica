@@ -22,7 +22,7 @@ import { History, type HistoryEntry, HistoryLoading } from '../../design/history
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Info, Server } from '../../design/icons';
 import { Link, TextAction } from '../../design/link';
-import { MenuTile, MenuTiles } from '../../design/menu-tile';
+import { MenuSection, MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
@@ -850,6 +850,51 @@ const Catalogue = () => {
         </View>
       </Section>
 
+      <Section title="Menu sections">
+        <View style={styles.menuSections}>
+          <MenuSection title="Agents" width={328}>
+            <MenuTile
+              symbol="agents"
+              title="Agents"
+              state={{ parts: ['12 agents', '3 working'] }}
+              onPress={() => {}}
+            />
+          </MenuSection>
+          <MenuSection title="Resources" width={328}>
+            <MenuTile
+              symbol="runtimes"
+              title="Runtimes"
+              state={{ parts: ['1 offline', '4 computers'], mark: 'offline' }}
+              onPress={() => {}}
+            />
+          </MenuSection>
+        </View>
+        <View style={styles.menuSections}>
+          <MenuSection title="Agents" width={328}>
+            <MenuTile
+              symbol="agents"
+              title="Agents"
+              state={{ parts: ['12 agents', '3 working'] }}
+              onPress={() => {}}
+            />
+          </MenuSection>
+          <MenuSection title="Resources" width={328}>
+            <MenuTile
+              symbol="runtimes"
+              title="Runtimes"
+              state={{ parts: ['1 offline', '4 computers'], mark: 'offline' }}
+              onPress={() => {}}
+            />
+            <MenuTile
+              symbol="settings"
+              title="Another view"
+              state={{ parts: ['10 items'] }}
+              onPress={() => {}}
+            />
+          </MenuSection>
+        </View>
+      </Section>
+
       <Section title="Summary of a group">
         <SummaryGroup title="Needs attention" count={7} all={{ label: 'All 7', onPress: () => {} }}>
           <SummaryRow
@@ -1094,6 +1139,7 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chart: { flexGrow: 1 },
   fullWidth: { width: '100%' },
+  menuSections: { width: 328, gap: space[4] },
   swatches: { gap: space[1] },
   swatch: {
     width: space[12],

@@ -28,6 +28,7 @@ import {
   readTree,
   shell,
   tap,
+  tapTile,
   typeText,
   waitForNoText,
   waitForText,
@@ -256,7 +257,7 @@ describe('native input', { tags: 'functional' }, () => {
         await tap('Beta');
         await tap(switchToText('Beta'));
         await tap(teamTitle);
-        await tap(agentsTitle);
+        await tapTile(agentsTitle);
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();
         const button = boundsOf(before, tryAgainLabel);

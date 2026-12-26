@@ -271,6 +271,30 @@ describe('the summary', () => {
   });
 });
 
+describe('the sections under the summary', () => {
+  test('each have a heading over their own tile, with the summary before them', async () => {
+    await open();
+    const headings = screen.getAllByRole('heading').map((heading) => heading.props.children);
+    // The renderer puts the app bar's title last.
+    expect(headings.slice(-6)).toEqual([
+      'Needs attention',
+      'Working',
+      'Computers offline',
+      'Agents',
+      'Resources',
+      'Team',
+    ]);
+    // Every text in the order it is read: the heading, then the name of the tile under it.
+    const texts = screen.getAllByText(/^(Agents|Resources|Runtimes)$/);
+    expect(texts.map(({ props }) => props.children)).toEqual([
+      'Agents',
+      'Agents',
+      'Resources',
+      'Runtimes',
+    ]);
+  });
+});
+
 describe('the lists behind the summary', () => {
   test('say that they load, then what they hold, and never count one that did not', async () => {
     const list = phone.hold(agents);

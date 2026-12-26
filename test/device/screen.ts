@@ -138,19 +138,27 @@ const hideKeyboard = async () => {
   await sleep(500);
 };
 
+const quote = (text: string) => xmlEscape(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** Taps the first element whose text or content description is `text`, scrolling until it is on the screen. */
 export const tap = (text: string, timeoutMs = 60_000) =>
-  timed(`tap "${text}"`, () => tapNow(text, timeoutMs));
-const tapNow = async (text: string, timeoutMs: number) => {
+  timed(`tap "${text}"`, () =>
+    // The content description first: a field's visible label is a separate element above the box that takes input.
+    tapNow(text, [`content-desc="${quote(text)}"`, `text="${quote(text)}"`], timeoutMs),
+  );
+
+/** Taps the menu tile named `title`, whatever its state, and not the title of a section that says the same. */
+export const tapTile = (title: string, timeoutMs = 60_000) =>
+  timed(`tap tile "${title}"`, () =>
+    tapNow(title, [`content-desc="${quote(title)}(?:, [^"]*)?"`], timeoutMs),
+  );
+
+const tapNow = async (text: string, attributes: ReadonlyArray<string>, timeoutMs: number) => {
   const until = Date.now() + timeoutMs;
   await hideKeyboard();
-  const quoted = xmlEscape(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // The content description first: a field's visible label is a separate element above the box that takes input.
-  const patterns = ['content-desc', 'text'].map(
+  const patterns = attributes.map(
     (attribute) =>
-      new RegExp(
-        `<node\\b[^>]*?${attribute}="${quoted}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
-      ),
+      new RegExp(`<node\\b[^>]*?${attribute}[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`),
   );
   while (Date.now() < until) {
     const tree = await readTree();

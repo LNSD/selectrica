@@ -56,10 +56,10 @@ const expectHome = (side: Side) =>
     arranged: 'one under the other',
     besideTheSummary: false,
   });
-/** Agents and Runtimes make a pair, under the summary or, with the phone on its side, in the column beside it. */
+/** Agents and Runtimes each take the row of their section, under the summary or, with the phone on its side, beside it. */
 const expectTeam = (side: Side) =>
   expectLayout(side, ['Agents', 'Runtimes'], {
-    arranged: 'side by side',
+    arranged: 'one under the other',
     besideTheSummary: side === 'on its side',
   });
 
