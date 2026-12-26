@@ -29,6 +29,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
       setupFiles: [
         fakerSetup,
         traceSetup,
+        './test/mobile/engine.setup.ts',
         './test/mobile/secure-store.setup.ts',
         './test/mobile/file-system.setup.ts',
         './test/mobile/clipboard.setup.ts',

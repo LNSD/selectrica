@@ -37,7 +37,7 @@ import WifiModule from 'lucide-react-native/icons/wifi';
 import WifiOffModule from 'lucide-react-native/icons/wifi-off';
 import XModule from 'lucide-react-native/icons/x';
 import { createElement } from 'react';
-import { Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 // The Lucide icons the design system draws (adr-016 decision 5), each imported from its own file. The package's
 // index holds every icon, which the test transform compiles slowly enough to time out on a busy CI runner.
@@ -88,6 +88,33 @@ export const Team = ((props: LucideProps) =>
     createElement(Path, { key: 'left eye', d: 'M12.5 14v2' }),
     createElement(Path, { key: 'right eye', d: 'M17.5 14v2' }),
   )) as unknown as LucideIcon;
+/** The app's own glyph for what starts by itself: a turning arrow around a bolt, on Lucide's grid and with its stroke. */
+export const Auto = (({
+  size = 24,
+  color,
+  strokeWidth = 2,
+  absoluteStrokeWidth = false,
+}: LucideProps) => {
+  const stroke = absoluteStrokeWidth ? (Number(strokeWidth) * 24) / Number(size) : strokeWidth;
+  const line = {
+    fill: 'none',
+    stroke: color,
+    strokeWidth: stroke,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  } as const;
+  return createElement(
+    Svg,
+    { width: size, height: size, viewBox: '0 0 24 24' },
+    createElement(Path, { key: 'turn', ...line, d: 'M20.5 12a8.5 8.5 0 1 1-2.6-6.1l2.6 2.6' }),
+    createElement(Path, { key: 'head', ...line, d: 'M20.5 3.5v5h-5' }),
+    createElement(Path, {
+      key: 'bolt',
+      fill: color,
+      d: 'M12.9 7.2l-3.7 5.4h2.9l-1 4.2 3.7-5.4h-2.9z',
+    }),
+  );
+}) as unknown as LucideIcon;
 export const Wifi = icon(WifiModule);
 export const WifiOff = icon(WifiOffModule);
 export const X = icon(XModule);

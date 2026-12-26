@@ -99,8 +99,7 @@ export const layer = Layer.effect(
   TaskList,
   makeWorkspaceList({
     name: 'task',
-    key: 'tasks',
-    schema: Copy,
+    record: { key: 'tasks', schema: Copy },
     read: readTasks,
     toCopy,
     reloadKinds,

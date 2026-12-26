@@ -9,6 +9,7 @@ import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
+import * as AutopilotList from '../services/autopilots';
 import * as ComputerList from '../services/computers';
 import * as ConnectionStatus from '../services/connection-status';
 import * as Environments from '../services/environment/environments';
@@ -16,6 +17,7 @@ import type { LogoFiles } from '../services/environment/logo-files';
 import type { StorageFailure } from '../services/environment/record';
 import type { SecretStore } from '../services/environment/secrets';
 import * as Images from '../services/images';
+import * as LastShown from '../services/last-shown';
 import * as LiveEvents from '../services/live-events';
 import * as LiveWorkspace from '../services/live-workspace';
 import type * as WorkspaceLogos from '../services/logos';
@@ -23,6 +25,7 @@ import * as MemberList from '../services/members';
 import type * as AgentPictures from '../services/pictures';
 import * as Recovery from '../services/recovery';
 import * as Session from '../services/session';
+import * as SquadList from '../services/squads';
 import * as TaskList from '../services/tasks';
 import * as WeekList from '../services/week';
 import * as WorkspaceChoice from '../services/workspace';
@@ -49,6 +52,10 @@ export type AppServices =
   | TaskList.TaskList
   | WeekList.WeekList
   | MemberList.MemberList
+  | AutopilotList.AutopilotList
+  | AutopilotList.AutopilotAllowance
+  | SquadList.SquadList
+  | LastShown.LastShown
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
 
@@ -67,8 +74,9 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 /**
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * logos of its list, the live connection held open for it, its agents with their pictures, tasks, week and owners, its computers, what all
- * of them say of the connection, and what runs again once it may be back.
+ * logos of its list, the live connection held open for it, its agents with their pictures, tasks, week and owners,
+ * its computers, its autopilots with their allowance and squads and when they were last shown, what all of them say of
+ * the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -90,6 +98,10 @@ export const appServices = (
           TaskList.layer,
           WeekList.layer,
           MemberList.layer,
+          AutopilotList.layer,
+          AutopilotList.allowanceLayer,
+          SquadList.layer,
+          LastShown.layer,
         ),
       ),
       Layer.provideMerge(WorkspaceChoice.layer),

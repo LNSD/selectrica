@@ -16,6 +16,7 @@ import { useRetryOnSignIn } from '../session';
 
 import {
   emptyText,
+  type FailureMessage,
   failureMessage,
   loadingText,
   notSentYet,
@@ -136,6 +137,7 @@ export const ScreenRetry = ({
 /**
  * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given
  * `staleTitle`, it is a failed refresh over content still shown: a warning under that title, the failure its body.
+ * Given `words`, they take the place of the shared ones for a failure that can be tried again.
  * Given `retryingText`, the request runs again and its try again is busy with those words. While a problem of the
  * connection is told over the screen, a failure of it is neither told again nor tried again here. Any other failure keeps
  * its message and its next step.
@@ -145,17 +147,19 @@ export const FailureNotice = ({
   onTryAgain,
   onSignInAgain,
   staleTitle,
+  words,
   retryingText,
 }: {
   readonly failure: Failure;
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
   readonly staleTitle?: string;
+  readonly words?: ((failure: Failure) => FailureMessage) | undefined;
   readonly retryingText?: string | undefined;
 }) => {
   const problem = useToldProblem();
   if (Option.isNone(leftToTell(Option.some(failure), problem))) return null;
-  const { what, next } = failureMessage(failure);
+  const { what, next } = (canTryAgain(failure) && words ? words : failureMessage)(failure);
   return (
     <Message
       kind={staleTitle === undefined ? 'error' : 'warning'}
@@ -183,6 +187,7 @@ export const NotLoaded = ({
   loading,
   loadingText,
   notLoadedText,
+  failedWords,
   waiting = 'area',
   onTryAgain,
   onSignInAgain,
@@ -192,6 +197,8 @@ export const NotLoaded = ({
   readonly loadingText: string;
   /** Nothing loads and nothing failed: the sign-in cannot send requests yet. */
   readonly notLoadedText: string;
+  /** What the screen says of a failure that can be tried again, in place of the shared words. */
+  readonly failedWords?: (failure: Failure) => FailureMessage;
   /** How the wait is drawn: over the area of a screen, or as a line above something else. */
   readonly waiting?: 'area' | 'line';
   readonly onTryAgain: () => void;
@@ -208,6 +215,7 @@ export const NotLoaded = ({
       failure={failure.value}
       onTryAgain={onTryAgain}
       onSignInAgain={onSignInAgain}
+      words={failedWords}
       retryingText={loading ? loadingText : undefined}
     />
   );

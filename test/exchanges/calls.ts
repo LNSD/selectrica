@@ -3,6 +3,7 @@ import { readAccountWith } from '../../src/client/account';
 import { readActivity } from '../../src/client/agent-activity';
 import { AgentId, readAgents } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
+import { readAllowance, readAutopilots } from '../../src/client/autopilots';
 import { readCapabilities } from '../../src/client/capabilities';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
@@ -12,6 +13,7 @@ import { readRuns } from '../../src/client/runs';
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
+import { readSquads } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
@@ -71,6 +73,10 @@ export const calls: RouteCalls = {
     );
   },
   members: (exchange) => readMembers(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  autopilots: (exchange) => readAutopilots(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  'autopilot-allowance': (exchange) =>
+    readAllowance(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  squads: (exchange) => readSquads(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

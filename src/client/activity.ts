@@ -34,7 +34,10 @@ export type RequestName =
   | 'load tasks'
   | 'load activity'
   | 'load runs'
-  | 'load members';
+  | 'load members'
+  | 'load autopilots'
+  | 'load autopilot allowance'
+  | 'load squads';
 
 // Sent to an address the person is trying, so an answer says nothing about the current server.
 const setupRequests: ReadonlySet<RequestName> = new Set([

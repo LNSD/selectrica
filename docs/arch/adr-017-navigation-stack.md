@@ -87,14 +87,15 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Code | Email, with the address kept |
    | Home, after signing in | Out of the app |
    | Team home | Home |
+   | Autopilots | Home |
    | Agents | Team home |
    | Runtimes | Team home |
    | Agent | The screen that opened it, or Team home from a link |
    | Runtime | The screen that opened it, or Team home from a link |
 
-   Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace/team` opens Team home, with
-   Home under it. `/workspace` opens the agents and `/workspace/runtimes` the runtimes, each with Team home and Home
-   under it, as a page of one agent or one computer has when a link opens it over nothing. A link never adds a second
+   Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace/team` opens Team home and
+   `/workspace/autopilots` the autopilots, each with Home under it. `/workspace` opens the agents and
+   `/workspace/runtimes` the runtimes, each with Team home and Home under it, as a page of one agent or one computer has when a link opens it over nothing. A link never adds a second
    Home or Team home. `/workspace/runtimes/<computer>` opens one computer of them, named by the key the app groups its
    tools under.
 

@@ -1,0 +1,530 @@
+/** @module-tag integration */
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, screen, within } from '@testing-library/react-native';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { json } from '../../src/client/test-transport';
+import { controlledPhone } from './controlled-phone';
+import { inBar, press, pullToRefresh } from './helpers';
+import { navigation, openUrl } from './render-app';
+import { signedIn } from './signed-in';
+
+const [autopilots, usage, squads, agents] = [
+  '/api/autopilots',
+  '/api/autopilots/usage',
+  '/api/squads',
+  '/api/agents',
+];
+const phone = controlledPhone(new Date(2026, 11, 24, 10, 42));
+/** A time in December 2026, as the server sends it. */
+const dec = (day: number, hour: number, minute = 0) =>
+  new Date(2026, 11, day, hour, minute).toISOString();
+
+const autopilot = (title: string, over: object = {}) => ({
+  id: title,
+  title,
+  description: 'the prompt, which the app never shows',
+  status: 'active',
+  pause_reason: null,
+  assignee_type: 'agent',
+  assignee_id: 'builder',
+  last_run_at: dec(24, 9),
+  last_run_status: 'issue_created',
+  next_run_at: dec(24, 18),
+  trigger_kinds: ['schedule'],
+  ...over,
+});
+const paused = { status: 'paused', next_run_at: undefined };
+const failed = autopilot('Dependency audit', {
+  last_run_status: 'failed',
+  last_run_at: dec(24, 7),
+  next_run_at: dec(25, 7),
+});
+const stopped = autopilot('Release notes', {
+  ...paused,
+  pause_reason: 'agent_runtime_required',
+  assignee_id: 'scribe',
+  last_run_at: dec(22, 16),
+});
+const skipped = autopilot('Stale PR sweep', {
+  last_run_status: 'skipped',
+  last_run_at: dec(24, 8, 30),
+  next_run_at: dec(24, 12, 30),
+});
+const resting = autopilot('Backlog groomer', { ...paused, last_run_at: dec(12, 8) });
+const triage = autopilot('Daily triage', { assignee_type: 'squad', assignee_id: 'triage' });
+
+const answer = (...list: ReadonlyArray<unknown>) =>
+  phone.answer(autopilots, () => json(200, { autopilots: list, total: list.length }));
+const requests = (path: string) => phone.sent().filter((sent) => sent === path).length;
+const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
+
+/** The words with every time as on a 24-hour clock, whatever the locale of the test. */
+const plain = (text: string) =>
+  text
+    .replace(/(\d\d):(\d\d)\s?(AM|PM)/g, (_, hour, minute, half) => {
+      const inDay = (Number(hour) % 12) + (half === 'PM' ? 12 : 0);
+      return `${String(inDay).padStart(2, '0')}:${minute}`;
+    })
+    .replace(/\b(Jan|Dec) (\d+)/g, '$2 $1');
+const tile = async () =>
+  plain((await screen.findByRole('button', { name: /^Auto/ })).props.accessibilityLabel);
+/** Each group drawn, with what its rows say, in order. */
+const groups = () =>
+  screen.queryAllByTestId(/^group /).map((group) => [
+    (group.props.testID as string).replace('group ', ''),
+    ...within(group)
+      .getAllByTestId(/^autopilot /)
+      .map(({ props }) => plain(props.accessibilityLabel)),
+  ]);
+const rows = () => groups().flatMap(([, ...said]) => said);
+const line = (start: RegExp) => {
+  const found = screen.queryByText(start);
+  return found === null ? undefined : plain(String(found.props.children));
+};
+
+const start = async () => {
+  await phone.start();
+  await phone.pass('1 second');
+};
+const open = async () => {
+  await start();
+  await press(/^Auto/);
+  await phone.pass('1 second');
+};
+const back = () => act(async () => navigation.goBack());
+
+beforeEach(async () => {
+  await signedIn();
+  phone.answer('/api/workspaces', () => json(200, [{ id: 'a', name: 'Acme', slug: 'acme' }]));
+  phone.answer(agents, () =>
+    json(
+      200,
+      ['Builder', 'Scribe'].map((name) => ({
+        id: name.toLowerCase(),
+        workspace_id: 'a',
+        name,
+        status: 'idle',
+        runtime_bound: true,
+      })),
+    ),
+  );
+  phone.answer(squads, () => json(200, [{ id: 'triage', name: 'Triage squad' }]));
+  answer(resting, skipped, stopped, failed);
+});
+afterEach(() => phone.reset());
+
+describe('the Auto tile on Home', () => {
+  test.each([
+    ['needs the person', [failed, stopped, skipped], 'Auto, 1 failed · 1 stopped'],
+    [
+      'runs',
+      [autopilot('Daily triage', { last_run_status: 'running' })],
+      'Auto, Running · Daily triage',
+    ],
+    ['ran', [triage, resting], 'Auto, All ran · next 18:00'],
+    [
+      'is late',
+      [autopilot('x', { next_run_at: dec(24, 10, 32) }), triage],
+      'Auto, 1 late · next 18:00',
+    ],
+    ['is paused', [resting, { ...resting, id: 'other' }], 'Auto, 2 paused'],
+    ['exists', [], 'Auto, None yet'],
+  ])('says it when what is there %s', async (_, list, said) => {
+    answer(...list);
+    await start();
+    expect(await tile()).toBe(said);
+  });
+
+  test('says only its name until the list has loaded, and after a failure', async () => {
+    const list = phone.hold(autopilots);
+    await start();
+    expect(await tile()).toBe('Auto');
+    phone.answer(autopilots, () => json(503, {}));
+    await list.release(() => json(503, {}));
+    await phone.pass('5 seconds');
+    expect(await tile()).toBe('Auto');
+  });
+
+  test('says until when runs wait once the allowance is used up', async () => {
+    answer(triage);
+    phone.answer(usage, () =>
+      json(200, { action: 'enforce', reached: true, reset_at: new Date(2027, 0, 1).toISOString() }),
+    );
+    await start();
+    expect(await tile()).toBe('Auto, Waiting · until 1 Jan');
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(screen.getByText('Run allowance used up')).toBeOnTheScreen();
+    expect(line(/^Scheduled runs wait/)).toBe(
+      'Scheduled runs wait until 1 Jan. Nothing here is broken.',
+    );
+    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next after 1 Jan. Triage squad.']);
+  });
+
+  test('asks for nothing of its own when it is drawn again', async () => {
+    await start();
+    const before = phone.sent().length;
+    await press(/^Settings/);
+    await back();
+    expect(await tile()).toBe('Auto, 1 failed · 1 stopped');
+    expect(phone.sent()).toHaveLength(before);
+  });
+});
+
+describe('the Autopilots list, opened from Home', () => {
+  test('puts what needs a person first, each with how it stands and who runs it', async () => {
+    await open();
+    expect(screen.getByRole('heading', { name: 'Autopilots' })).toBeOnTheScreen();
+    expect(routes()).toEqual(['Home', 'Autopilots']);
+    expect(groups()).toEqual([
+      [
+        'needs-you',
+        'Dependency audit. Failed 07:00 · next tomorrow, 07:00. Builder.',
+        'Release notes. Stopped by the server: its agent has no runtime. Scribe · last ran 22 Dec, 16:00.',
+      ],
+      ['next-up', 'Stale PR sweep. Skipped 08:30 · next 12:30. Builder.'],
+      ['paused', 'Backlog groomer. Paused · last ran 12 Dec, 08:00. Builder.'],
+    ]);
+    expect(screen.getByText('Needs you · 2')).toBeOnTheScreen();
+    expect(line(/^Updated /)).toBe('Updated 10:42');
+  });
+
+  test('only reads: no row opens anything, and no control changes an autopilot', async () => {
+    await open();
+    const names = (role: 'button' | 'radio') =>
+      screen.getAllByRole(role).map(({ props }) => props.accessibilityLabel);
+    expect(names('button')).toEqual(['Workspace: Acme. Switch workspace']);
+    expect(names('radio')).toEqual(['All 4', 'Active 2', 'Paused 2']);
+  });
+
+  test('narrowed to Paused keeps the stopped and the paused, still in their groups', async () => {
+    await open();
+    await act(async () => screen.getByRole('radio', { name: 'Paused 2' }).props.onClick());
+    expect(screen.getByRole('radio', { name: 'Paused 2' })).toBeChecked();
+    expect(groups().map(([group, ...said]) => [group, said.length])).toEqual([
+      ['needs-you', 1],
+      ['paused', 1],
+    ]);
+    expect(screen.getByText('Needs you · 1')).toBeOnTheScreen();
+  });
+
+  test('marks what ran since the last visit until the person leaves, then no more', async () => {
+    await open();
+    expect(line(/^Since /)).toBeUndefined();
+    await back();
+    await phone.pass('10 minutes');
+    answer(
+      resting,
+      stopped,
+      { ...skipped, last_run_status: 'failed', last_run_at: dec(24, 10, 45) },
+      { ...triage, last_run_at: dec(24, 10, 46) },
+    );
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(line(/^Since /)).toBe('Since 10:42: 1 failed, 1 ran');
+    expect(rows().filter((said) => said.includes(', new.'))).toEqual([
+      'Stale PR sweep, new. Failed 10:45 · next 12:30. Builder.',
+      'Daily triage, new. Made an issue 10:46 · next 18:00. Triage squad.',
+    ]);
+    expect(screen.getAllByText('New')).toHaveLength(2);
+    // A reload during the visit does not end it.
+    await phone.event('autopilot:updated');
+    await phone.pass('1 second');
+    expect(screen.getAllByText('New')).toHaveLength(2);
+
+    await back();
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(screen.queryByText('New')).not.toBeOnTheScreen();
+    expect(line(/^Since /)).toBeUndefined();
+  });
+
+  test.each([
+    ['keeps', '299 seconds', ['Stale PR sweep', 'Daily triage']],
+    ['ends', '300 seconds', ['Daily triage']],
+  ] as const)('%s the visit when the person is away for %s', async (_, away, marked) => {
+    //* Given
+    const marks = () => rows().flatMap((said) => /^(.*), new\./.exec(said)?.[1] ?? []);
+    answer(skipped, triage);
+    await open();
+    await back();
+    await phone.pass('10 minutes');
+    const ran = { ...skipped, last_run_at: dec(24, 10, 46) };
+    answer(ran, triage);
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(marks()).toEqual(['Stale PR sweep']);
+
+    //* When
+    await phone.app('background');
+    await phone.pass(away);
+    answer(ran, { ...triage, last_run_at: dec(24, 10, 54) });
+    await phone.app('active');
+    await phone.event('autopilot:updated');
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(marks()).toEqual(marked);
+    expect(line(/^Since /)).toBeDefined();
+  });
+
+  test('marks what ran while the app was away, over a list left open', async () => {
+    answer(triage);
+    await open();
+    await phone.app('background');
+    await phone.pass('10 seconds');
+    const seconds = new Date(2026, 11, 24, 10, 42, 10).toISOString();
+    answer({ ...triage, last_run_at: seconds, last_run_status: 'failed' });
+    // It loads while nobody looks, which does not count as shown.
+    await phone.event('autopilot:updated');
+    await phone.pass('1 second');
+    expect(rows()[0]).toMatch(/Failed 10:42/);
+    await phone.pass('10 minutes');
+    await phone.app('active');
+    await phone.pass('10 seconds');
+    expect(rows()[0]).toMatch(/^Daily triage, new\. Failed 10:42/);
+    expect(line(/^Since /)).toBe('Since 10:42: 1 failed');
+
+    await back();
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(screen.queryByText('New')).not.toBeOnTheScreen();
+  });
+
+  test('says "state not known" and a stop with no reason, never a blank or a guess', async () => {
+    answer(
+      { ...triage, last_run_status: 'pondering', assignee_id: 'gone' },
+      { ...stopped, pause_reason: 'moon_phase', assignee_id: 'gone' },
+      { id: 7 },
+    );
+    await open();
+    expect(rows()).toEqual([
+      'Release notes. Stopped by the server. Agent name not known · last ran 22 Dec, 16:00.',
+      'Daily triage. Last run 09:00, state not known to this app · next 18:00. Squad name not known.',
+    ]);
+    expect(screen.getByText('This item could not be shown.')).toBeOnTheScreen();
+  });
+
+  test('says how one comes to be when there are none', async () => {
+    answer();
+    await open();
+    expect(screen.getByText('No autopilots yet')).toBeOnTheScreen();
+    expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+  });
+
+  test('never says there are none when it could read none of them', async () => {
+    answer({ id: 7 });
+    await open();
+    expect(screen.queryByText('No autopilots yet')).not.toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'All 0' })).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['its request fails', () => json(503, {})],
+    ['some is left', () => json(200, { reached: false, reset_at: dec(31, 0) })],
+    ['it has started again', () => json(200, { reached: true, reset_at: dec(24, 10) })],
+  ])('says nothing of the allowance when %s', async (_, reply) => {
+    phone.answer(usage, reply);
+    answer(triage);
+    await open();
+    expect(screen.queryByText('Run allowance used up')).not.toBeOnTheScreen();
+    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next 18:00. Triage squad.']);
+  });
+});
+
+describe('the Autopilots list, kept current', () => {
+  test('says nothing more of the allowance once a later request for it fails', async () => {
+    answer(triage);
+    phone.answer(usage, () =>
+      json(200, { reached: true, reset_at: new Date(2027, 0, 1).toISOString() }),
+    );
+    await open();
+    expect(screen.getByText('Run allowance used up')).toBeOnTheScreen();
+    phone.answer(usage, () => json(503, {}));
+    await pullToRefresh(screen.getByText('Next up'));
+    await phone.pass('2 seconds');
+    expect(screen.queryByText('Run allowance used up')).not.toBeOnTheScreen();
+    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next 18:00. Triage squad.']);
+  });
+
+  test('loads again when it opens, on a pull and on a live message', async () => {
+    await start();
+    const before = requests(autopilots);
+    await press(/^Auto/);
+    await phone.pass('2 seconds');
+    expect(requests(autopilots)).toBe(before + 1);
+
+    await pullToRefresh(screen.getByText('Needs you · 2'));
+    await phone.pass('2 seconds');
+    expect(requests(autopilots)).toBe(before + 2);
+
+    answer(triage);
+    await phone.event('autopilot:run_done');
+    await phone.pass('2 seconds');
+    expect(requests(autopilots)).toBe(before + 3);
+    expect(rows()).toHaveLength(1);
+  });
+
+  test('says "next was" once the connection is gone, then late after it is back', async () => {
+    const due = { ...triage, next_run_at: dec(24, 10, 50) };
+    answer(due);
+    await open();
+    await phone.disconnect();
+    await phone.pass('18 minutes');
+    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next was 10:50. Triage squad.']);
+    expect(line(/^Updated /)).toBe('Updated 10:42');
+    await back();
+    expect(await tile()).toBe('Auto, All ran');
+    await press(/^Auto/);
+
+    phone.reconnect();
+    await phone.pass('2 minutes');
+    expect(rows()).toEqual([
+      'Daily triage. Late: was due 10:50, has not run. Triage squad · last ran 09:00.',
+    ]);
+  });
+
+  test('asks once more when a run it knows of is five minutes past, and then says it is late', async () => {
+    answer({ ...triage, next_run_at: dec(24, 10, 50) });
+    await open();
+    const before = requests(autopilots);
+    await phone.pass('7 minutes');
+    expect(requests(autopilots)).toBe(before);
+    await phone.pass('8 minutes');
+    expect(requests(autopilots)).toBe(before + 1);
+    expect(rows()[0]).toMatch(/^Daily triage\. Late: was due /);
+  });
+
+  test('stores nothing of the autopilots on the phone', async () => {
+    await open();
+    const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
+    expect(JSON.stringify(stored)).not.toMatch(/Dependency audit|the prompt|Triage squad/);
+  });
+});
+
+describe('the Autopilots list without a list', () => {
+  test('says that it loads, then leaves a server problem to the bar, whose Try again loads it', async () => {
+    const list = phone.hold(autopilots);
+    await phone.start('/workspace/autopilots');
+    await act(() => list.asked);
+    await phone.pass('1 second');
+    expect(screen.getByText('Loading autopilots')).toBeOnTheScreen();
+
+    phone.answer(autopilots, () => json(503, {}));
+    await list.release(() => json(503, {}));
+    await phone.pass('10 seconds');
+    expect(screen.queryByText('No autopilots yet')).not.toBeOnTheScreen();
+    expect(inBar('Server problem')).toBeOnTheScreen();
+    expect(screen.getByText('Nothing saved for this screen')).toBeOnTheScreen();
+
+    answer(triage);
+    await press('Try again');
+    await phone.pass('1 second');
+    expect(rows()).toHaveLength(1);
+    expect(routes()).toEqual(['Home', 'Autopilots']);
+  });
+
+  test('says that it did not load once the server answers for the rest, and loads on Try again', async () => {
+    phone.answer(autopilots, () => json(503, {}));
+    await phone.start('/workspace/autopilots');
+    await phone.pass('10 seconds');
+    await phone.event('agent:status');
+    await phone.pass('10 seconds');
+    expect(screen.getByText('Autopilots did not load')).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'The server did not answer and nothing is saved on this phone yet. Nothing was changed.',
+      ),
+    ).toBeOnTheScreen();
+
+    answer(triage);
+    await press('Try again');
+    await phone.pass('1 second');
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText('Autopilots did not load')).not.toBeOnTheScreen();
+  });
+
+  test('says why when the server did answer', async () => {
+    phone.answer(autopilots, () => json(429, {}));
+    await open();
+    await phone.pass('10 seconds');
+    expect(screen.getByText('Autopilots did not load')).toBeOnTheScreen();
+    expect(screen.getByText(/^The server refused: too many requests\./)).toBeOnTheScreen();
+  });
+
+  test('tells a guest that they are not available, on Home and in place of the list', async () => {
+    const refuse = () => json(403, { error: 'insufficient permissions' });
+    phone.answer(autopilots, refuse);
+    phone.answer(usage, refuse);
+    phone.answer(squads, () => json(200, []));
+    await start();
+    expect(await tile()).toBe('Auto, Not available to this account');
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(
+      screen.getByText('They are not available to this account in this workspace.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+  });
+
+  test('gives way to that when access is lost while it is open, and so does the tile', async () => {
+    answer(triage);
+    await open();
+    expect(rows()).toHaveLength(1);
+    phone.answer(autopilots, () => json(403, { error: 'insufficient permissions' }));
+    await phone.event('autopilot:updated');
+    await phone.pass('2 seconds');
+    expect(rows()).toEqual([]);
+    expect(
+      screen.getByText('They are not available to this account in this workspace.'),
+    ).toBeOnTheScreen();
+    await back();
+    expect(await tile()).toBe('Auto, Not available to this account');
+  });
+
+  test('marks nothing on a first visit to another workspace', async () => {
+    phone.answer('/api/workspaces', () =>
+      json(200, [
+        { id: 'a', name: 'Acme', slug: 'acme' },
+        { id: 'b', name: 'Beta', slug: 'beta' },
+      ]),
+    );
+    await open();
+    await phone.pass('10 minutes');
+    // It ran after the list of Acme was shown.
+    answer({ ...triage, last_run_at: dec(24, 10, 50) });
+    await press('Workspace: Acme. Switch workspace');
+    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
+    await press('Switch to Beta');
+    await phone.pass('2 seconds');
+    expect(rows()).toEqual(['Daily triage. Made an issue 10:50 · next 18:00. Triage squad.']);
+    expect(line(/^Since /)).toBeUndefined();
+  });
+
+  test('never shows the previous workspace’s autopilots after a switch', async () => {
+    phone.answer('/api/workspaces', () =>
+      json(200, [
+        { id: 'a', name: 'Acme', slug: 'acme' },
+        { id: 'b', name: 'Beta', slug: 'beta' },
+      ]),
+    );
+    await open();
+    const list = phone.hold(autopilots);
+    await press('Workspace: Acme. Switch workspace');
+    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
+    await press('Switch to Beta');
+    await phone.pass('2 seconds');
+    expect(rows()).toEqual([]);
+    await list.release(() => json(200, { autopilots: [triage], total: 1 }));
+    await phone.pass('1 second');
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText('New')).not.toBeOnTheScreen();
+  });
+
+  test('a link to it while it is open adds no second one', async () => {
+    await open();
+    await act(async () => openUrl('/workspace/autopilots'));
+    expect(routes()).toEqual(['Home', 'Autopilots']);
+  });
+});

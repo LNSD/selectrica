@@ -61,7 +61,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come from one
    open-licence set and take a named member that meets the non-text target. One glyph is composed from two icons of
-   that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. Spacing comes from
+   that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. One
+   more is outside the set and drawn for this app: the mark of Auto, a turning arrow around a bolt, on the set's grid
+   and with its stroke. No icon of the set says that an agent starts by itself, and Multica's own is not copied. Any
+   other glyph of the app's own needs an exception recorded here. Spacing comes from
    one scale. Paddings are fixed steps, and heights follow from content and padding. Every touch target is at least 48
    units square, including where its visible box is smaller. Outlines are drawn inside the box edge.
 
@@ -101,18 +104,20 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    it, and no placeholder is drawn. The tile of a group, which opens more than one view, always takes a full row,
    before the others. A menu may part its tiles into sections, each laid out by itself under its title. The title is a
    heading in small secondary text, with no count, a rank under the headings of a summary, and none stands over
-   nothing. Tiles of one row are equally tall. A tile of at least 280 units, multiplied by the text scale, has its
-   icon beside its words, a narrower one above them. A state wraps between its parts, then between words, and is never
-   cut. Of two tiles side by side with the icon above, each keeps room for two lines of state, so neither grows when a
-   state that long arrives. For a saved copy that is not current, a menu tile says when it loaded: the time of a copy
-   from today, and the day alone of an older one, whose time is in the view it opens. A state that asks for a person
-   has a warning or offline symbol before its first part. The summary of a group is a heading with its count over a
-   few rows, each one button; a group that lists only some of its items has a button for all of them in place of the
-   count. The summary and the menu under it stand side by side where each has 280 units, multiplied by the text scale.
-   An outcome strip draws one block for each outcome, the oldest first; a failure differs in height as well as colour.
-   A duration bar shows the part of a limit something took, with the value in words beside it. A screen reader skips
-   both, since the words say the same. A timeline row is one button and one spoken sentence, and something that only
-   happened has a smaller mark.
+   nothing. Tiles of one row are equally tall. A tile of at least 280 units, multiplied by the text scale, has its icon
+   beside its words, a narrower one above them. A state wraps between its parts, then between words, and is never cut.
+   Of two tiles side by side with the icon above, each keeps room for two lines of state, so neither grows when a state
+   that long arrives. For a saved copy that is not current, a menu tile says when it loaded: the time of a copy from
+   today, and the day alone of an older one, whose time is in the view it opens. The Auto tile keeps its counts
+   instead, since a run that failed stays failed, and drops what speaks of now: what runs, what is late and what is
+   next. A state that asks for a person has a warning, failure or offline symbol before its first part, and the Auto
+   tile has a symbol for each state its words name. The summary of a group is a heading with its count over a few rows,
+   each one button; a group that lists only some of its items has a button for all of them in place of the count. The
+   summary and the menu under it stand side by side where each has 280 units, multiplied by the text scale. An outcome
+   strip draws one block for each outcome, the oldest first; a failure differs in height as well as colour. A duration
+   bar shows the part of a limit something took, with the value in words beside it. A screen reader skips both, since
+   the words say the same. A timeline row is one button and one spoken sentence, and something that only happened has a
+   smaller mark.
 
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.

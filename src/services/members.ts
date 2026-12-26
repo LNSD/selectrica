@@ -40,8 +40,7 @@ export const layer = Layer.effect(
   MemberList,
   makeWorkspaceList({
     name: 'member',
-    key: 'members',
-    schema: Copy,
+    record: { key: 'members', schema: Copy },
     read: readMembers,
     toCopy,
     reloadKinds,

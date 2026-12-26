@@ -51,6 +51,9 @@ const stubClient = appClientLayer(
     if (stub.failing !== undefined && request.url.endsWith(stub.failing)) return json(500, {});
     if (request.url.endsWith('/api/agent-task-snapshot')) return stub.tasks(request);
     if (request.url.endsWith('/api/agent-activity-30d')) return json(200, []);
+    if (request.url.endsWith('/api/autopilots')) return json(200, { autopilots: [] });
+    if (request.url.endsWith('/api/autopilots/usage')) return json(200, { reached: null });
+    if (request.url.endsWith('/api/squads')) return json(200, []);
     if (request.url.endsWith('/members')) return json(200, []);
     if (request.url.endsWith('/api/runtimes')) return json(200, stub.runtimes);
     if (!request.url.endsWith('/api/agents')) return json(200, [acme]);

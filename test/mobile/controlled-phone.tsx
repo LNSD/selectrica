@@ -29,11 +29,15 @@ interface Held {
  * `pass`. Call `reset` after each test.
  */
 export const controlledPhone = (now: Date) => {
-  // Read on every start, whatever a test is about: a workspace with no computers, tasks or activity unless the test answers otherwise.
+  // Read on every start, whatever a test is about: a workspace with no computers, tasks, activity, autopilots or
+  // squads unless the test answers otherwise.
   const quiet: ReadonlyArray<[string, Answer]> = [
     ['/api/runtimes', () => json(200, [])],
     ['/api/agent-task-snapshot', () => json(200, [])],
     ['/api/agent-activity-30d', () => json(200, [])],
+    ['/api/autopilots', () => json(200, { autopilots: [], total: 0 })],
+    ['/api/autopilots/usage', () => json(200, { action: 'off', reached: null, reset_at: null })],
+    ['/api/squads', () => json(200, [])],
   ];
   const answers = new Map(quiet);
   const sent: Array<string> = [];
@@ -137,7 +141,10 @@ export const controlledPhone = (now: Date) => {
         connected = false;
         sockets.at(-1)?.drop();
       }),
-    /** Later requests reach the server again, and dials too unless `live` is false; the app finds out when it next tries. */
+    /**
+     * Later requests reach the server again, and dials too unless `live` is false; the app finds out when it next
+     * tries.
+     */
     reconnect: ({ live = true }: { live?: boolean } = {}) => {
       connected = true;
       liveAllowed = live;

@@ -1,0 +1,44 @@
+{
+  "outcome": "OUT-063",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-26T17:26:27.708Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "a server with no run allowance",
+    "workspace": "2a65ba6d-ad96-4f99-adde-e80835109970"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/autopilots/usage",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "2a65ba6d-ad96-4f99-adde-e80835109970"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "action": "off",
+      "used": null,
+      "reserved": null,
+      "total": null,
+      "limit": null,
+      "reached": null,
+      "period_start": null,
+      "period_end": null,
+      "reset_at": null,
+      "blocked_counts": null
+    }
+  }
+}

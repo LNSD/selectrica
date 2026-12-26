@@ -1,0 +1,145 @@
+import type { AutopilotMark } from '../../design/autopilot-row';
+import type { KeptAutopilot } from '../../services/autopilots';
+
+// How each autopilot stands, worked out from what the server sent when it is drawn: the group it is in, its mark, and
+// what the list and Home's tile count. No words are chosen here.
+
+/** What an autopilot is read against. */
+export interface Reading {
+  readonly now: number;
+  /** When the list loaded. */
+  readonly loadedAt: number;
+  /** Whether the list may be out of date, so that nothing is said of now from it. */
+  readonly stale: boolean;
+  /** Until when the server holds scheduled runs back, undefined when it does not. */
+  readonly heldUntil: number | undefined;
+}
+
+/** How long past its time a run may be before it is late: past that the server drops it rather than starting it. */
+export const lateAfter = 5 * 60_000;
+
+/**
+ * How the last run went. `untold` ran on a server that does not say how, and `unknown` is a state this app has no
+ * word for.
+ */
+export type LastRun =
+  'failed' | 'running' | 'made-issue' | 'finished' | 'skipped' | 'never' | 'untold' | 'unknown';
+
+const runStates: ReadonlyMap<string, LastRun> = new Map([
+  ['failed', 'failed'],
+  ['pending', 'running'],
+  ['running', 'running'],
+  ['issue_created', 'made-issue'],
+  ['completed', 'finished'],
+  ['skipped', 'skipped'],
+]);
+
+export const lastRunOf = ({ lastRun, lastRunAt }: KeptAutopilot): LastRun => {
+  if (lastRun === undefined) return lastRunAt === undefined ? 'never' : 'untold';
+  return runStates.get(lastRun) ?? 'unknown';
+};
+
+export const isActive = ({ status }: KeptAutopilot) => status === 'active';
+const isPaused = ({ status }: KeptAutopilot) => status === 'paused';
+/** Whether the server stopped it, which alone gives a reason. */
+const isStopped = (autopilot: KeptAutopilot) =>
+  !isActive(autopilot) && autopilot.stopReason !== undefined;
+
+/**
+ * What comes next for an autopilot: a run at a time, one the allowance holds back, one that is late, one whose time
+ * passed since the list loaded, a `call` from outside, or nothing that starts it. Undefined when the server does not
+ * say.
+ */
+export type Next =
+  | { readonly kind: 'due' | 'held' | 'late' | 'passed'; readonly at: number }
+  | { readonly kind: 'webhook' | 'api' | 'nothing' }
+  | undefined;
+
+export const nextOf = (autopilot: KeptAutopilot, reading: Reading): Next => {
+  const { nextRunAt, triggers, lastRun } = autopilot;
+  const { now, loadedAt, stale, heldUntil } = reading;
+  if (!isActive(autopilot)) return undefined;
+  if (nextRunAt !== undefined) {
+    if (heldUntil !== undefined) return { kind: 'held', at: heldUntil };
+    if (nextRunAt >= now) return { kind: 'due', at: nextRunAt };
+    // Only a list loaded after that time knows that the run did not come.
+    if (!stale && loadedAt - nextRunAt > lateAfter) return { kind: 'late', at: nextRunAt };
+    return { kind: stale || now - nextRunAt > lateAfter ? 'passed' : 'due', at: nextRunAt };
+  }
+  if (triggers.includes('schedule')) return undefined;
+  if (triggers.includes('webhook')) return { kind: 'webhook' };
+  if (triggers.includes('api')) return { kind: 'api' };
+  // A server that does not say how the last run went does not say what starts the next one either.
+  return triggers.length === 0 && lastRun !== undefined ? { kind: 'nothing' } : undefined;
+};
+
+export const markOf = (autopilot: KeptAutopilot, reading: Reading): AutopilotMark => {
+  if (isStopped(autopilot)) return 'stopped';
+  const run = lastRunOf(autopilot);
+  if (run === 'failed' || run === 'running') return run;
+  if (isPaused(autopilot)) return 'paused';
+  if (!isActive(autopilot)) return 'unknown';
+  const next = nextOf(autopilot, reading);
+  if (next?.kind === 'late') return 'late';
+  if (run === 'unknown' || run === 'skipped') return run;
+  return run === 'never' || run === 'untold' || next?.kind === 'nothing' ? 'waiting' : 'ran';
+};
+
+export type Group = 'needs-you' | 'next-up' | 'on-request' | 'paused';
+
+const groupOf = (autopilot: KeptAutopilot): Group => {
+  if (isStopped(autopilot) || lastRunOf(autopilot) === 'failed') return 'needs-you';
+  if (isPaused(autopilot)) return 'paused';
+  return autopilot.nextRunAt !== undefined || autopilot.triggers.includes('schedule')
+    ? 'next-up'
+    : 'on-request';
+};
+
+const groupOrder: ReadonlyArray<Group> = ['needs-you', 'next-up', 'on-request', 'paused'];
+
+const byLatestRun = (a: KeptAutopilot, b: KeptAutopilot) => (b.lastRunAt ?? 0) - (a.lastRunAt ?? 0);
+const bySoonestNext = (a: KeptAutopilot, b: KeptAutopilot) =>
+  (a.nextRunAt ?? Number.MAX_VALUE) - (b.nextRunAt ?? Number.MAX_VALUE);
+
+/** The groups that have any, in their fixed order: the soonest next run first, elsewhere the latest run first. */
+export const inGroups = (autopilots: ReadonlyArray<KeptAutopilot>) =>
+  groupOrder
+    .map((group) => ({
+      group,
+      items: autopilots
+        .filter((autopilot) => groupOf(autopilot) === group)
+        .sort(group === 'next-up' ? bySoonestNext : byLatestRun),
+    }))
+    .filter(({ items }) => items.length > 0);
+
+/** What the list is narrowed to. A state this app does not know is in neither `active` nor `paused`. */
+export type Narrowing = 'all' | 'active' | 'paused';
+
+export const narrowed = (
+  autopilots: ReadonlyArray<KeptAutopilot>,
+): Readonly<Record<Narrowing, ReadonlyArray<KeptAutopilot>>> => ({
+  all: autopilots,
+  active: autopilots.filter(isActive),
+  paused: autopilots.filter(isPaused),
+});
+
+/** Whether its last run is newer than `since`, when the list was last shown; never on a first visit. */
+export const isNew = ({ lastRunAt }: KeptAutopilot, since: number | undefined) =>
+  since !== undefined && lastRunAt !== undefined && lastRunAt > since;
+
+/**
+ * Whether a run came due after the list loaded and is now past its time, so only a newer list can say what became of
+ * it.
+ */
+export const hasUntoldRun = (
+  autopilots: ReadonlyArray<KeptAutopilot>,
+  { now, loadedAt, heldUntil }: Reading,
+) =>
+  heldUntil === undefined &&
+  autopilots.some(
+    (autopilot) =>
+      isActive(autopilot) &&
+      autopilot.nextRunAt !== undefined &&
+      now - autopilot.nextRunAt > lateAfter &&
+      loadedAt - autopilot.nextRunAt <= lateAfter,
+  );

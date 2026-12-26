@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { type AutopilotMark, AutopilotRow, autopilotMark } from '../../design/autopilot-row';
 import { AgentAvatar, Avatar } from '../../design/avatar';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
@@ -638,6 +639,7 @@ const Catalogue = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<'code' | 'token'>('code');
+  const [narrowing, setNarrowing] = useState<'all' | 'active' | 'paused'>('all');
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
@@ -672,6 +674,15 @@ const Catalogue = () => {
           ]}
           value={method}
           onChange={setMethod}
+        />
+        <Segmented
+          options={[
+            { value: 'all', label: 'All 7' },
+            { value: 'active', label: 'Active 5' },
+            { value: 'paused', label: 'Paused 2' },
+          ]}
+          value={narrowing}
+          onChange={setNarrowing}
         />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />
@@ -892,6 +903,48 @@ const Catalogue = () => {
               onPress={() => {}}
             />
           </MenuSection>
+        </View>
+      </Section>
+
+      <Section title="Autopilots">
+        <Group title="Needs you · 1">
+          <AutopilotRow
+            mark="failed"
+            title="Weekly digest of merged pull requests for the platform team"
+            sentence="Failed 07:00 · next tomorrow, 07:00"
+            who="Builder"
+            isNew
+            last
+          />
+        </Group>
+        <Group title="Every mark">
+          {(Object.keys(autopilotMark) as ReadonlyArray<AutopilotMark>).map((mark, index, all) => (
+            <AutopilotRow
+              key={mark}
+              mark={mark}
+              title="Daily triage"
+              sentence={`The mark of “${mark}”`}
+              who="Triage squad"
+              isNew={false}
+              last={index === all.length - 1}
+            />
+          ))}
+        </Group>
+        <View style={{ width: 328 }}>
+          <MenuTiles width={328}>
+            <MenuTile
+              symbol="autopilots"
+              title="Auto"
+              state={{ parts: ['1 failed', '1 stopped'], mark: 'failed' }}
+              onPress={() => {}}
+            />
+            <MenuTile
+              symbol="autopilots"
+              title="Auto"
+              state={{ parts: ['Waiting', 'until 1 Jan'], mark: 'held' }}
+              onPress={() => {}}
+            />
+          </MenuTiles>
         </View>
       </Section>
 
