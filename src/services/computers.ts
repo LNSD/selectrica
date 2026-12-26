@@ -266,8 +266,7 @@ export const layer = Layer.effect(
   Effect.map(
     makeWorkspaceList({
       name: 'runtime',
-      key: 'runtimes',
-      schema: StoredCopy,
+      record: { key: 'runtimes', schema: StoredCopy },
       read: readRuntimes,
       toCopy,
       reloadKinds,

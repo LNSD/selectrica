@@ -64,10 +64,13 @@ export const PagePart = ({
 export const WorkspacePage = ({
   notice,
   without,
+  refreshControl,
   children,
 }: {
   readonly notice: ReactNode;
   readonly without: (view: NoneChosen, lost: ReactNode) => ReactNode;
+  /** For a page the person can pull down to load again. */
+  readonly refreshControl?: ComponentProps<typeof ScreenScroll>['refreshControl'];
   readonly children: (workspace: Listed) => ReactNode;
 }) => {
   const navigation = useNavigation();
@@ -121,6 +124,7 @@ export const WorkspacePage = ({
   return (
     <ScreenScroll
       ref={scroll}
+      refreshControl={refreshControl}
       gap={0}
       padding={0}
       // The bar is inside the list, so a vertical drag that starts on it scrolls as anywhere else.

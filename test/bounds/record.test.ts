@@ -9,6 +9,7 @@ import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readActivity } from '../../src/client/agent-activity';
 import { AgentId, readAgents } from '../../src/client/agents';
+import { readAllowance, readAutopilots } from '../../src/client/autopilots';
 import { readRuntimes } from '../../src/client/computers';
 import { type LogoClient, overFetch } from '../../src/client/logo';
 import { readMembers } from '../../src/client/members';
@@ -16,6 +17,7 @@ import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
+import { readSquads } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import {
   clientServices,
@@ -292,6 +294,39 @@ const endWork = async (
   }>;
   for (const task of tasks.filter(({ status }) => status === 'queued'))
     await post(server.url, `/api/tasks/${task.id}/cancel`, {}, ownerToken, inside);
+};
+
+/**
+ * The setup of OUT-061: the owner makes a squad the agent leads and two autopilots, one the squad runs every day and one
+ * the agent runs, which has run once and made an issue. Returns their IDs.
+ */
+const makeAutopilots = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  agent: string,
+) => {
+  const make = (path: string, body: object) =>
+    post(server.url, path, body, ownerToken, { 'x-workspace-id': workspace });
+  const squad = await make('/api/squads', { name: 'Recording squad', leader_id: agent });
+  const daily = await make('/api/autopilots', {
+    title: 'Daily recording',
+    assignee_type: 'squad',
+    assignee_id: squad.id,
+    execution_mode: 'create_issue',
+  });
+  await make(`/api/autopilots/${daily.id}/triggers`, {
+    kind: 'schedule',
+    cron_expression: '0 9 * * *',
+    timezone: 'UTC',
+  });
+  const once = await make('/api/autopilots', {
+    title: 'Recording on request',
+    assignee_id: agent,
+    execution_mode: 'create_issue',
+  });
+  await make(`/api/autopilots/${once.id}/trigger`, {});
+  return { squad: String(squad.id), daily: String(daily.id), once: String(once.id) };
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -887,6 +922,38 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const people = await sendCall(server.url, readMembers(first), who);
             await record(outcome, people, 'sign-in token', named(people), action, first);
           }
+
+          const made = await makeAutopilots(server, first, signIn, agent);
+          const hasRun = (captured: Captured) => {
+            if (!captured.decoded) return false;
+            const { autopilots } = JSON.parse(captured.body) as { autopilots: Array<Entry> };
+            const daily = autopilots.find(({ id }) => id === made.daily);
+            const once = autopilots.find(({ id }) => id === made.once);
+            return (
+              daily?.assignee_type === 'squad' &&
+              Boolean(daily.next_run_at) &&
+              !('last_run_status' in daily) &&
+              once?.last_run_status === 'issue_created' &&
+              Boolean(once.last_run_at)
+            );
+          };
+          const isOff = (captured: Captured) =>
+            captured.decoded && JSON.parse(captured.body).action === 'off';
+          const lists = (squads: ReadonlyArray<string>) => (captured: Captured) =>
+            captured.decoded && ids(captured).join() === squads.join();
+          const autopilotsMade =
+            'after OUT-060, the owner has a squad and two autopilots, one of which ran';
+          for (const [outcome, call, who, holds, action] of [
+            ['OUT-061', readAutopilots(first), signIn, hasRun, autopilotsMade],
+            ['OUT-062', readAutopilots(first), guest.token, refusedGuest, 'the guest of OUT-004'],
+            ['OUT-063', readAllowance(first), signIn, isOff, 'a server with no run allowance'],
+            ['OUT-064', readAllowance(first), guest.token, refusedGuest, 'the guest of OUT-004'],
+            ['OUT-065', readSquads(first), signIn, lists([made.squad]), 'the squad of OUT-061'],
+            ['OUT-066', readSquads(first), guest.token, lists([]), 'the guest of OUT-004'],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -908,6 +975,12 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-058',
             'OUT-059',
             'OUT-060',
+            'OUT-061',
+            'OUT-062',
+            'OUT-063',
+            'OUT-064',
+            'OUT-065',
+            'OUT-066',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

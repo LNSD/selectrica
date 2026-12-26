@@ -5,15 +5,17 @@ import { Text } from './text';
 import { useTheme } from './theme';
 
 /**
- * A choice between two views of one page, side by side in one outline (adr-016 decision 6): the one shown takes the
- * primary fill. A tap on it changes nothing.
+ * A choice between two or three views of one page, side by side in one outline (adr-016 decision 6): the one shown
+ * takes the primary fill. A tap on it changes nothing.
  */
 export const Segmented = <Value extends string>({
   options,
   value,
   onChange,
 }: {
-  readonly options: readonly [Option<Value>, Option<Value>];
+  readonly options:
+    | readonly [Option<Value>, Option<Value>]
+    | readonly [Option<Value>, Option<Value>, Option<Value>];
   readonly value: Value;
   readonly onChange: (value: Value) => void;
 }) => {
@@ -34,7 +36,7 @@ export const Segmented = <Value extends string>({
             pressedFill={chosen ? 'primaryPressed' : undefined}
             pressedOutline={chosen ? 'primaryLabel' : undefined}
             radius={innerRadius}
-            style={[styles.half, chosen ? { backgroundColor: colors.primaryFill } : undefined]}
+            style={[styles.option, chosen ? { backgroundColor: colors.primaryFill } : undefined]}
           >
             <Text
               variant="subhead"
@@ -66,6 +68,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.control,
   },
-  half: { flex: 1, paddingHorizontal: space[2] },
+  option: { flex: 1, paddingHorizontal: space[2] },
   label: { textAlign: 'center' },
 });

@@ -6,12 +6,14 @@ import { LiveConnection } from '../client/live';
 import { layer as serverLayer } from '../client/server';
 import { fakeSignals } from '../client/test-signals';
 import { AgentList } from './agents';
+import { AutopilotAllowance, AutopilotList } from './autopilots';
 import { ComputerList } from './computers';
 import { layer as statusLayer } from './connection-status';
 import type { EnvironmentKey } from './environment/record';
 import { MemberList } from './members';
 import { layer, Recovery } from './recovery';
 import { Session, type SessionView } from './session';
+import { SquadList } from './squads';
 import { TaskList } from './tasks';
 import { WeekList } from './week';
 import { WorkspaceChoice } from './workspace';
@@ -74,6 +76,18 @@ const start = Effect.gen(function* () {
             view: Stream.never,
             refresh: Effect.as(note('members'), Option.none()),
           }),
+          Layer.succeed(AutopilotList, {
+            view: Stream.never,
+            refresh: Effect.as(note('autopilots'), Option.none()),
+          }),
+          Layer.succeed(AutopilotAllowance, {
+            view: Stream.never,
+            refresh: Effect.as(note('allowance'), Option.none()),
+          }),
+          Layer.succeed(SquadList, {
+            view: Stream.never,
+            refresh: Effect.as(note('squads'), Option.none()),
+          }),
         ),
       ),
     ),
@@ -83,9 +97,12 @@ const start = Effect.gen(function* () {
 
 const everything = [
   'agents',
+  'allowance',
+  'autopilots',
   'computers',
   'live updates',
   'members',
+  'squads',
   'tasks',
   'week',
   'workspaces',

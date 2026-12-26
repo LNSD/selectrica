@@ -21,6 +21,9 @@ export type RouteId =
   | 'activity'
   | 'runs'
   | 'members'
+  | 'autopilots'
+  | 'autopilot-allowance'
+  | 'squads'
   | 'avatar'
   | 'agent-picture';
 
@@ -41,6 +44,9 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     activity: { method: 'GET', path: '/api/agent-activity-30d' },
     runs: { method: 'GET', path: '/api/agents/{id}/tasks' },
     members: { method: 'GET', path: '/api/workspaces/{id}/members' },
+    autopilots: { method: 'GET', path: '/api/autopilots' },
+    'autopilot-allowance': { method: 'GET', path: '/api/autopilots/usage' },
+    squads: { method: 'GET', path: '/api/squads' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -277,6 +283,32 @@ export const outcomes: ReadonlyArray<Outcome> = [
     ),
     upper: owed,
   },
+  // The autopilots, their allowance and the squads that run them, to an owner and a guest, listed here only for the same
+  // reason (adr-006 decision 13).
+  { id: 'OUT-061', route: 'autopilots', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-062',
+    route: 'autopilots',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-063',
+    route: 'autopilot-allowance',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-064',
+    route: 'autopilot-allowance',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  { id: 'OUT-065', route: 'squads', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-066', route: 'squads', expected: { decodes: true }, lower: owed, upper: owed },
 ];
 
 /**
@@ -303,7 +335,16 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
   {
     name: 'x-workspace-id',
     expect: 'storedOn',
-    routes: ['agents', 'runtimes', 'tasks', 'activity', 'runs'],
+    routes: [
+      'agents',
+      'runtimes',
+      'tasks',
+      'activity',
+      'runs',
+      'autopilots',
+      'autopilot-allowance',
+      'squads',
+    ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },
   { name: 'idempotency-key', expect: 'absent' },

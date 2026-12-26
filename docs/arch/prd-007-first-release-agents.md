@@ -40,10 +40,11 @@ server's order, until the person switches to another. Distinguish duplicate name
 explain how to get access and offer a check again and sign-out.
 Remember the choice on this phone.
 
-The app opens on Home, at once and offline too: it names the workspace and offers two tiles, Team and Settings. Team
+The app opens on Home, at once and offline too: it names the workspace and offers three tiles, Team, Auto and Settings. Team
 stands for a group of views and takes a full row. Its line says the first two that apply of how many agents need
 attention, how many computers are offline, how many agents are at work, how many agents there are and how many
-computers are online, and only its date while a list behind it is a saved copy. The last tile opens Settings and says
+computers are online, and only its date while a list behind it is a saved copy. Auto says how the autopilots stand and
+opens them. The last tile opens Settings and says
 how the connection stands.
 
 Team opens Team home: first the agents that need attention, those at work and the computers that are offline, at most
@@ -87,11 +88,32 @@ reads the same list as the screen.
 It is read-only and live, and it opens offline from its own dated copy, by the rules below. A computer that loses power or
 its connection shows offline a few minutes later, when the server notices.
 
+### Check the autopilots
+
+An autopilot starts an agent on a schedule, on a call from outside or on request. Away from their desk a person wants to
+know whether any of that work needs them. The Auto tile on Home says the first that applies: how many failed or were
+stopped by the server, what is running, until when runs wait because the allowance is used up, how many are late, or that
+all ran and when the next one is due. It asks the server for nothing of its own.
+
+It opens Autopilots, in four groups: those that need the person, those with a next run, those that run on request and
+those a person paused. An empty group is left out, and the list can be narrowed to the active or the paused. A row says in
+a sentence how the last run ended and what is next, then who runs it. One that the server stopped says so and why, and is
+never called paused. One whose time is more than five minutes past reads as late, only from a list loaded after that
+time. From an older one the row says when the next run was due. A state or a name the app does not know is said to be
+unknown. What ran since the list was last shown is marked and counted.
+
+The list loads again when it opens, on a live message about an autopilot and when the person pulls it down. The pull is
+kept because the server sends no message when it drops a run it reached too late. A guest is told that autopilots are
+not available to them. It is read-only: a row opens nothing yet, and nothing here changes an autopilot.
+
+The phone does not store the autopilots yet: they and the time they were last shown are held while the app runs. Offline
+after a start there is nothing to show, until adr-014 decision 15 names them.
+
 ### Refresh and recover
 
 Show the last successful workspace list and each workspace's agents, their tasks and runtimes immediately, and refresh
 them in the background on start, after an extended absence and each time a dropped connection returns. Offer no
-refresh control: every list catches up by itself, in place.
+refresh control: every list catches up by itself, in place. Only Autopilots can be pulled down.
 
 The open Agents screen, Team home and the Team line on Home update live: a run that starts or ends, an agent added or
 archived and a machine that goes offline or returns show within seconds of the server knowing, in place, with no date.
@@ -143,8 +165,8 @@ with a stated reason.
 
 ### What can wait
 
-This release is read-only. The agents and the runtimes update live, on their screens, on Team home and on Home. Leave
-live updates elsewhere, live indicators, editing agents and managing multiple active servers for later. For runtimes,
+This release is read-only. The agents, the runtimes and the autopilots update live, on their screens, on
+Team home and on Home. Leave live updates elsewhere, live indicators, editing agents and managing multiple active servers for later. For runtimes,
 leave starting, renaming, sharing or removing one, usage limits, cost and queued work.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the

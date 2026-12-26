@@ -1,5 +1,5 @@
 import { Option } from 'effect';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Waiting } from '../../design/busy';
 import type { Listed } from '../../services/workspace';
 import { Replace } from '../replace';
@@ -14,16 +14,19 @@ import { type Under, useUnder } from './under';
 export const HomeView = ({
   under,
   notice,
+  refreshControl,
   children,
 }: {
   readonly under: ReadonlyArray<Under>;
   readonly notice: ReactNode;
+  readonly refreshControl?: ComponentProps<typeof WorkspacePage>['refreshControl'];
   readonly children: (workspace: Listed) => ReactNode;
 }) => {
   useUnder(under);
   return (
     <WorkspacePage
       notice={notice}
+      refreshControl={refreshControl}
       without={({ snapshot, refreshing }) =>
         Option.isNone(snapshot) && refreshing ? (
           <Waiting mode="area" text={loadingWorkspacesText} />

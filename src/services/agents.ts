@@ -187,13 +187,15 @@ export const layer = Layer.effect(
     return AgentList.of(
       yield* makeWorkspaceList({
         name: 'agent',
-        key: 'agents',
-        schema: Copy,
+        record: {
+          key: 'agents',
+          schema: Copy,
+          // Instructions that are too long, or that make the save fail, never cost the list (adr-018 decision 4).
+          forms: (copy) =>
+            fits(copy) ? [copy, withoutInstructions(copy)] : [withoutInstructions(copy)],
+        },
         read: readAgents,
         toCopy,
-        // Instructions that are too long, or that make the save fail, never cost the list (adr-018 decision 4).
-        forms: (copy) =>
-          fits(copy) ? [copy, withoutInstructions(copy)] : [withoutInstructions(copy)],
         reloadKinds,
         follows: {
           shown: (place) => pictures.show(Option.map(place, pictureOwner)),

@@ -30,6 +30,8 @@ import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
+import { autopilotsTitle } from './autopilots/messages';
+import Autopilots from './autopilots/screen';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
@@ -69,7 +71,9 @@ declare global {
     interface Theme {
       // Imported inline: a bare `Theme` here would name this interface itself.
       readonly design: import('../design/theme').Theme;
-      /** Whether the launch screen still covers the app. Here because the static `screenOptions` read only the theme. */
+      /**
+       * Whether the launch screen still covers the app. Here because the static `screenOptions` read only the theme.
+       */
       readonly covered: boolean;
     }
   }
@@ -97,8 +101,8 @@ const screenOptions = ({
 
 /**
  * Every screen. Home is where a start opens: the launcher once signed in, else it hands over to setup or sign-in
- * (prd-007, "Connect and sign in"). A release build registers no development screen, so a link to one opens home (adr-017
- * decision 6); the device-test build keeps the catalogue.
+ * (prd-007, "Connect and sign in"). A release build registers no development screen, so a link to one opens home
+ * (adr-017 decision 6); the device-test build keeps the catalogue.
  */
 const screens = {
   Home: { screen: Home, options: { title: homeTitle }, linking: '' },
@@ -139,6 +143,11 @@ const screens = {
     screen: RuntimeDetail,
     options: { title: runtimeTitle },
     linking: 'workspace/runtimes/:computer',
+  },
+  Autopilots: {
+    screen: Autopilots,
+    options: { title: autopilotsTitle },
+    linking: 'workspace/autopilots',
   },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
@@ -182,9 +191,9 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
   createNativeStackNavigator({
     initialRouteName: 'Home',
     screenOptions,
-    // The stack is one pixel taller, past the top of the screen, while a screen's title bar is away. When the phone changes
-    // between light and dark meanwhile, Android leaves every view of the stack waiting for a layout, and a bar put back
-    // then stays without a height until the stack's own size changes.
+    // The stack is one pixel taller, past the top of the screen, while a screen's title bar is away. When the phone
+    // changes between light and dark meanwhile, Android leaves every view of the stack waiting for a layout, and a
+    // bar put back then stays without a height until the stack's own size changes.
     layout: ({ children, state, descriptors }) => {
       const shown = state.routes[state.index]?.key ?? '';
       const titleBarAway = descriptors[shown]?.options.headerShown === false;
@@ -215,11 +224,16 @@ export const linking = {
   prefixes: ['selectrica://'],
   getStateFromPath: (path, options) =>
     getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
-  // A link to Home, to Team home or to a view it opens while the app is open returns to the one under the current screen rather
-  // than adding a second. With no account, the Home it opens hands over to the screen already open (`Replace`).
+  // A link to Home, to Team home or to a list one of them opens while the app is open returns to the one under the
+  // current screen rather than adding a second. With no account, the Home it opens hands over to the screen already
+  // open (`Replace`).
   getActionFromState: (state, options) => {
     const name = state.routes.at(-1)?.name;
-    return name === 'Home' || name === 'Team' || name === 'Agents' || name === 'Runtimes'
+    return name === 'Home' ||
+      name === 'Team' ||
+      name === 'Agents' ||
+      name === 'Runtimes' ||
+      name === 'Autopilots'
       ? CommonActions.navigate({ name, pop: true })
       : getActionFromState(state, options);
   },

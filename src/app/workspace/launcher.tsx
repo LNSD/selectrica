@@ -8,6 +8,7 @@ import { MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { AutoButton } from '../autopilots/button';
 import {
   FailureNotice,
   HeldNotice,
@@ -33,8 +34,8 @@ import { tryWorkspacesAgain, useSavedList } from './view';
 
 /**
  * What Home shows a signed-in person (prd-007, "Choose a workspace and read its agents"): the chosen workspace, the
- * tile of its Team with the state that helps decide whether to open it, and Settings last. It draws what the phone holds at
- * once, online or offline, and never waits for the network.
+ * tile of its Team with the state that helps decide whether to open it, that of its autopilots, and Settings last. It
+ * draws what the phone holds at once, online or offline, and never waits for the network.
  */
 export const Launcher = (shown: SignedInShown) => {
   const navigation = useNavigation();
@@ -47,6 +48,7 @@ export const Launcher = (shown: SignedInShown) => {
       {({ id }) => (
         <MenuTiles width={width} groups={1}>
           <TeamButton workspace={id} now={shown.now} onPress={() => navigation.navigate('Team')} />
+          <AutoButton workspace={id} onPress={() => navigation.navigate('Autopilots')} />
           <SettingsTile />
         </MenuTiles>
       )}

@@ -1,10 +1,11 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Children, createContext, type ReactElement, type ReactNode, useContext } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { autopilotMark } from './autopilot-row';
 import { computerState } from './computer-card';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Bot, Monitor, Settings, Team } from './icons';
+import { Auto, Bot, Monitor, Settings, Team } from './icons';
 import { minimumTarget, radius, space } from './space';
 import { messageKind } from './status';
 import { Text, textStyles } from './text';
@@ -13,6 +14,7 @@ import { type TilePlace, tileGap, tilePlaces } from './tile-layout';
 
 const symbols = {
   agents: Bot,
+  autopilots: Auto,
   runtimes: Monitor,
   settings: Settings,
   team: Team,
@@ -21,7 +23,13 @@ const symbols = {
 };
 
 /** The marks a state can start with. */
-const marks = { offline: computerState.offline, attention: messageKind.warning } as const;
+const marks = {
+  offline: computerState.offline,
+  attention: messageKind.warning,
+  ...autopilotMark,
+  /** Runs that wait, though nothing is wrong with what starts them. */
+  held: autopilotMark.stopped,
+} as const;
 
 /**
  * The state of what a tile opens: its words in parts, which the tile separates, and a mark before them that they say

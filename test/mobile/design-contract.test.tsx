@@ -17,6 +17,18 @@ describe('the catalogue', () => {
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 
+  test('moves a choice of three to the one pressed, and leaves the others unchecked', async () => {
+    await renderCatalogue();
+    const chosen = () =>
+      ['All 7', 'Active 5', 'Paused 2'].filter(
+        (name) => screen.getByRole('radio', { name }).props.accessibilityState?.checked === true,
+      );
+    expect(chosen()).toEqual(['All 7']);
+
+    await userEvent.press(screen.getByRole('radio', { name: 'Paused 2' }));
+    expect(chosen()).toEqual(['Paused 2']);
+  });
+
   test('keeps a code field one control under its label, enabled or not', async () => {
     //* When
     await renderCatalogue();

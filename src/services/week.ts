@@ -142,8 +142,7 @@ export const layer = Layer.effect(
   WeekList,
   makeWorkspaceList({
     name: 'week',
-    key: 'week',
-    schema: Copy,
+    record: { key: 'week', schema: Copy },
     read: readActivity,
     toCopy,
     reloadKinds,

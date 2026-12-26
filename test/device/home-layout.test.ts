@@ -50,10 +50,10 @@ const expectLayout = (
     .poll(turned, { timeout: 30_000, interval: 500 })
     .toEqual({ side, insideTheScreen: true, ...expected });
 };
-/** Team and Settings each take a whole row, however the phone is held. */
+/** Auto and Settings make a pair, under the whole row of Team, however the phone is held. */
 const expectHome = (side: Side) =>
-  expectLayout(side, ['Team', 'Settings'], {
-    arranged: 'one under the other',
+  expectLayout(side, ['Auto', 'Settings'], {
+    arranged: 'side by side',
     besideTheSummary: false,
   });
 /** Agents and Runtimes each take the row of their section, under the summary or, with the phone on its side, beside it. */

@@ -1,0 +1,80 @@
+{
+  "outcome": "OUT-061",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-26T17:26:27.704Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-060, the owner has a squad and two autopilots, one of which ran",
+    "workspace": "2a65ba6d-ad96-4f99-adde-e80835109970"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/autopilots",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "2a65ba6d-ad96-4f99-adde-e80835109970"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "autopilots": [
+        {
+          "id": "f08163de-735d-4eed-95b6-93402ce16cba",
+          "workspace_id": "2a65ba6d-ad96-4f99-adde-e80835109970",
+          "title": "Recording on request",
+          "description": null,
+          "project_id": null,
+          "assignee_type": "agent",
+          "assignee_id": "9a33839d-d75c-4ef0-9c4b-05ab891cd177",
+          "status": "active",
+          "pause_reason": null,
+          "execution_mode": "create_issue",
+          "issue_title_template": null,
+          "created_by_type": "member",
+          "created_by_id": "e70fbc01-0473-4e13-8e74-821d56bc587f",
+          "last_run_at": "2026-12-26T17:26:27Z",
+          "created_at": "2026-12-26T17:26:27Z",
+          "updated_at": "2026-12-26T17:26:27Z",
+          "last_run_status": "issue_created",
+          "subscribers": [],
+          "can_write": true
+        },
+        {
+          "id": "bc2aaf6c-7c3b-4cd7-98d4-4c3f15b4a9a4",
+          "workspace_id": "2a65ba6d-ad96-4f99-adde-e80835109970",
+          "title": "Daily recording",
+          "description": null,
+          "project_id": null,
+          "assignee_type": "squad",
+          "assignee_id": "583e4999-5dc1-4885-b55a-4f80ab9bccae",
+          "status": "active",
+          "pause_reason": null,
+          "execution_mode": "create_issue",
+          "issue_title_template": null,
+          "created_by_type": "member",
+          "created_by_id": "e70fbc01-0473-4e13-8e74-821d56bc587f",
+          "last_run_at": null,
+          "created_at": "2026-12-26T17:26:27Z",
+          "updated_at": "2026-12-26T17:26:27Z",
+          "trigger_kinds": ["schedule"],
+          "next_run_at": "2026-12-27T09:00:00Z",
+          "subscribers": [],
+          "can_write": true
+        }
+      ],
+      "total": 2
+    }
+  }
+}

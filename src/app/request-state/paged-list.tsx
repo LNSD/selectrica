@@ -1,12 +1,12 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
 import { type ReactElement, useEffect, useRef } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { isRefreshing, type ListEnd, refreshOverItems } from '../../client/paging';
 import { Waiting } from '../../design/busy';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
-import { useTheme } from '../../design/theme';
+import { usePullControl } from '../pull-control';
 import { emptyText, listEndText, loadingMoreText, loadingText } from './messages';
 import type { PagedListAtoms } from './paging-atoms';
 import { FailureNotice } from './request-view';
@@ -87,12 +87,12 @@ export const PagedFlatList = <Item, Next>({
   const tryAgain = () => {
     if (end._tag === 'Failed') load(end.from);
   };
-  const { colors } = useTheme();
   const ref = useRef<FlatList<Item>>(null);
   const refresh = () => {
     ref.current?.scrollToOffset({ offset: 0, animated: false });
     load(Option.none());
   };
+  const pullControl = usePullControl({ refreshing: isRefreshing(shown), onRefresh: refresh });
   // The first part, once, when the list is shown.
   // biome-ignore lint/correctness/useExhaustiveDependencies: load the first part only when the list mounts.
   useEffect(() => {
@@ -110,16 +110,7 @@ export const PagedFlatList = <Item, Next>({
       onEndReached={() => {
         if (end._tag === 'More') load(Option.some(end.next));
       }}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefreshing(shown)}
-          onRefresh={refresh}
-          // The platform's pull indicator is drawn in text secondary (adr-016 decision 6).
-          colors={[colors.textSecondary]}
-          tintColor={colors.textSecondary}
-          progressBackgroundColor={colors.raised}
-        />
-      }
+      refreshControl={pullControl}
       ListHeaderComponent={
         <>
           {header}

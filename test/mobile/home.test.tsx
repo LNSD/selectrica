@@ -48,13 +48,13 @@ beforeEach(async () => {
 afterEach(() => phone.reset());
 
 describe('a start, signed in', () => {
-  test('opens Home alone, with the Team tile over Settings', async () => {
+  test('opens Home alone, with the Team tile over Auto and Settings', async () => {
     await phone.start();
     await phone.pass('1 second');
     expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
     expect(screen.queryByText(/selectrica/i)).not.toBeOnTheScreen();
     const tiles = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
-    expect(tiles.slice(-2)).toEqual(['Team, 5 agents', 'Settings, Connected']);
+    expect(tiles.slice(-3)).toEqual(['Team, 5 agents', 'Auto, None yet', 'Settings, Connected']);
     expect(screen.queryByRole('button', { name: /^(Agents|Runtimes)/ })).not.toBeOnTheScreen();
     expect(routes()).toEqual(['Home']);
     expect(navigation.canGoBack()).toBe(false);

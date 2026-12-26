@@ -101,41 +101,47 @@ const nothingFollows: Follows<unknown, unknown> = {
   mayWorkAgain: Effect.void,
 };
 
+/** A list's record in the workspace's data. */
+interface ListRecord<C, I> {
+  readonly key: string;
+  readonly schema: Schema.Codec<C, I>;
+  /** The forms to try to store a copy in, the fullest first. */
+  readonly forms?: (copy: C) => readonly [C, ...ReadonlyArray<C>];
+}
+
 /** What tells one list from another. */
 interface ListSource<C, L, I> {
   /** What a log calls it, as in "agent list not stored". */
   readonly name: string;
-  /** The key of its record in the workspace's data. */
-  readonly key: string;
-  readonly schema: Schema.Codec<C, I>;
+  /** How the phone stores it (adr-014 decision 15); absent for a list held only while the app runs. */
+  readonly record?: ListRecord<C, I>;
   readonly read: (workspace: WorkspaceId) => Effect.Effect<L, ClientFailure, ClientServices>;
   readonly toCopy: (list: L, loadedAt: number) => C;
-  /** The forms to try to store a copy in, the fullest first. */
-  readonly forms?: (copy: C) => readonly [C, ...ReadonlyArray<C>];
   /** The kinds of live event after which the list may differ. */
   readonly reloadKinds: ReadonlyArray<string>;
   /** The types of those kinds that never change the list. */
   readonly quietTypes?: ReadonlyArray<string>;
-  /** Whether a first load that failed is tried again too: for a list some screen rests on without telling it is missing. */
+  /**
+   * Whether a first load that failed is tried again too: for a list some screen rests on without telling it is
+   * missing.
+   */
   readonly retriesFirstLoad?: boolean;
   readonly follows?: Follows<C, L>;
 }
 
 /**
- * A list of the chosen workspace that the phone keeps and that stays current by itself (prd-007, "Refresh and recover";
- * adr-014 decisions 14 and 15). A workspace's copy shows at once, before anything is sent, and never another's. The
- * list loads when a workspace is chosen with a sign-in that can send requests, once a switch has settled, on a return
- * after the away limit, once the phone has a network again, after a live event of its kinds or a new connection, and
- * again after a failure while live updates run. A live event never edits the list. A reply for a workspace no longer
- * shown changes nothing, not even its stored copy.
+ * A list of the chosen workspace that the phone keeps, when it has a `record`, and that stays current by itself
+ * (prd-007, "Refresh and recover"; adr-014 decisions 14 and 15). A workspace's copy shows at once, before anything is
+ * sent, and never another's. The list loads when a workspace is chosen with a sign-in that can send requests, once a
+ * switch has settled, on a return after the away limit, once the phone has a network again, after a live event of its
+ * kinds or a new connection, and again after a failure while live updates run. A live event never edits the list. A
+ * reply for a workspace no longer shown changes nothing, not even its stored copy.
  */
-export const makeWorkspaceList = <C, L, I>({
+export const makeWorkspaceList = <C, L, I = never>({
   name,
-  key,
-  schema,
+  record,
   read,
   toCopy,
-  forms = (copy) => [copy],
   reloadKinds,
   quietTypes = [],
   retriesFirstLoad = false,
@@ -156,7 +162,7 @@ export const makeWorkspaceList = <C, L, I>({
     // Holds one waiting ask at most, so a burst during a reload costs one more.
     const asks = yield* Queue.sliding<void>(1);
 
-    const stored = ({ owner, workspace, generation }: Place) =>
+    const stored = ({ owner, workspace, generation }: Place, { schema }: ListRecord<C, I>) =>
       environments.records(
         { environment: owner.environment, account: { id: owner.account, workspace, generation } },
         schema,
@@ -181,9 +187,11 @@ export const makeWorkspaceList = <C, L, I>({
       );
 
     const readCopy = (of: Place) =>
-      stored(of)
-        .get(key)
-        .pipe(Effect.orElseSucceed(() => Option.none<C>()));
+      record === undefined
+        ? Effect.succeed(Option.none<C>())
+        : stored(of, record)
+            .get(record.key)
+            .pipe(Effect.orElseSucceed(() => Option.none<C>()));
 
     /** Shows a place's copy from the phone, before anything is sent, unless its data was cleared meanwhile. */
     const show = (of: Place) =>
@@ -205,10 +213,12 @@ export const makeWorkspaceList = <C, L, I>({
 
     /**
      * Stores a list in the first of its forms that the phone takes, and says whether it holds one; if not, its earlier
-     * copy stays. What an earlier unreadable copy held goes with the save.
+     * copy stays. A list with no record is never on the phone. What an earlier unreadable copy held goes with the save.
      */
     const store = (of: Place, copy: C) => {
-      const records = stored(of);
+      if (record === undefined) return Effect.succeed(false);
+      const { key, forms = (whole) => [whole] } = record;
+      const records = stored(of, record);
       const [first, ...smaller] = forms(copy);
       return smaller
         .reduce(
