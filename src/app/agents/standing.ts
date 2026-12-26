@@ -46,7 +46,8 @@ export interface RuntimeNow {
   /** What only the runtime's own entry tells, absent for one this person may not see. */
   readonly seen?: {
     readonly computer: string;
-    readonly kind: string | undefined;
+    /** The tool's name. */
+    readonly tool: string;
     readonly at: number | undefined;
   };
 }
@@ -110,7 +111,7 @@ const runtimeOf = (agent: Kept, computers: ReadonlyArray<Computer>): RuntimeNow 
       state: tool.status,
       seen: {
         computer: computer.name,
-        kind: Option.getOrUndefined(tool.kind),
+        tool: tool.name,
         at: Option.getOrUndefined(tool.lastSeen),
       },
     };

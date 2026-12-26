@@ -3,7 +3,7 @@
 // beside a name and a model too long for the row, and on the agent's page. What each says is checked on the host, in
 // `test/mobile/agent-detail.test.tsx`.
 import { describe, expect, it } from 'vitest';
-import { agentsTitle, detailText } from '../../src/app/agents/messages';
+import { agentsTitle } from '../../src/app/agents/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
 import { makeWorkspace, post } from '../bounds/server';
 import { boundsOf, keep, readTree, shell, tap, waitForText } from './screen';
@@ -11,6 +11,7 @@ import { selfHosted, setupTimeout } from './self-hosted';
 
 const name = 'Release notes and changelog coordinator for mobile';
 const model = 'claude-opus-5-6-with-a-very-long-deployment-name-for-truncation';
+const tool = 'Claude';
 const skills = [
   'Code review',
   'Database migrations and rollbacks',
@@ -31,10 +32,12 @@ const lastEdgesOf = async (text: string) => {
   const [left = 0, , right = 0] = bounds?.match(/\d+/g)?.map(Number) ?? [];
   return { left, right };
 };
+const widthOf = ({ left, right }: { left: number; right: number }) => right - left;
 const screenWidth = () => Number(/(\d+)x\d+/.exec(shell('wm size'))?.[1]);
 
 describe('the layout of an agent', { tags: 'functional' }, () => {
   const step = selfHosted();
+  let toolWidth = 0;
 
   it(
     'agent-row-layout: keeps the status and the effort whole beside a long name and a long model',
@@ -46,7 +49,7 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
         workspace_id: workspace,
         daemon_id: 'layout',
         device_name: 'layout',
-        runtimes: [{ name: 'Layout', type: 'claude', status: 'online' }],
+        runtimes: [{ name: `${tool} (layout)`, type: 'claude', status: 'online' }],
       });
       const [runtime] = runtimes as Array<{ id: string }>;
       const skillIds: Array<unknown> = [];
@@ -74,6 +77,8 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
       const effort = await edgesOf('Medium');
       expect(effort.left).toBeGreaterThanOrEqual((await edgesOf(model)).right);
       expect(effort.right).toBeLessThan(screenWidth());
+      // The tool's name is short, so the long model leaves it whole: as wide as on the agent's page.
+      toolWidth = widthOf(await edgesOf(tool));
     }),
     setupTimeout,
   );
@@ -82,9 +87,10 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
     'agent-chips-layout: keeps every chip of the page inside the screen',
     step(async () => {
       await tap(name);
-      await waitForText(detailText.skills);
+      await waitForText('Medium effort');
       keep('agent-chips');
-      for (const text of [model, 'Medium effort'])
+      expect(toolWidth).toBeCloseTo(widthOf(await edgesOf(tool)), -1);
+      for (const text of [tool, model, 'Medium effort'])
         expect((await edgesOf(text)).right, text).toBeLessThan(screenWidth());
       // The skills are below what the agent did and About.
       shell('input swipe 540 1600 540 600 500');

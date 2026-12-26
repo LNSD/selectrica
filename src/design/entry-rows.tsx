@@ -13,7 +13,7 @@ export interface Entry {
   readonly id: string;
   /** All the row says, as one text. */
   readonly label: string;
-  /** Decoration before the title: a `NameMark`, or a picture of the same size. */
+  /** Decoration before the title: a `RuntimeMark`, or a picture of the same size. */
   readonly leading: ReactNode;
   readonly title: string;
   readonly below?: ReactNode;
@@ -65,22 +65,6 @@ export const EntryRows = ({ entries }: { readonly entries: ReadonlyArray<Entry> 
   );
 };
 
-/** The first two letters of a name in a circle, for something with no picture. */
-export const NameMark = ({ name }: { readonly name: string }) => {
-  const { colors } = useTheme();
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.mark, { backgroundColor: colors.pressed }]}
-    >
-      <Text variant="subhead" allowFontScaling={false}>
-        {[...name.trim()].slice(0, 2).join('')}
-      </Text>
-    </View>
-  );
-};
-
 /** The side of the mark before a title. */
 const side = 40;
 
@@ -100,11 +84,4 @@ const styles = StyleSheet.create({
   title: { flexGrow: 1, flexShrink: 1 },
   // It starts at the title, past the mark.
   separator: { height: StyleSheet.hairlineWidth, marginLeft: space[3] + side + space[3] },
-  mark: {
-    width: side,
-    height: side,
-    borderRadius: side / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

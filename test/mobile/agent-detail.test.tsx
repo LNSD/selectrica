@@ -647,7 +647,9 @@ describe('what an agent is doing now', () => {
       ...['Running', 'Work in a private project', 'Started 12 min ago'],
       ...['APP-2 · Waiting', 'Title 2', 'Waiting 38 min'],
     ]);
-    expect(detail().getByLabelText('Runtime, studio · Online')).toBeOnTheScreen();
+    expect(detail().getByLabelText('Runtime, Claude · studio · Online')).toBeOnTheScreen();
+    // The tool is named apart from the model.
+    expect(detail().getByText('Claude')).toBeOnTheScreen();
   });
 
   test('has a notice over it that says why the agent waits and what ends it', async () => {
@@ -756,7 +758,9 @@ describe('what an agent is doing now', () => {
       'Title 1',
       'Running when last updated',
     ]);
-    expect(detail().getByLabelText('Runtime, studio · Online when last updated')).toBeOnTheScreen();
+    expect(
+      detail().getByLabelText('Runtime, Claude · studio · Online when last updated'),
+    ).toBeOnTheScreen();
   });
 
   test('offline after a restart, has a notice that says how the agent stood', async () => {

@@ -36,8 +36,8 @@ export const setupOf = ({ model = '', thinking = '' }: Kept) => ({
 interface Fact {
   readonly label: string;
   readonly value: string;
-  /** The kind of tool the fact is about, for its mark. */
-  readonly tool?: string | undefined;
+  /** Whether the value starts with a tool's name, which takes the tool's mark. */
+  readonly namesTool?: boolean;
 }
 
 /**
@@ -58,8 +58,8 @@ export const factsOf = (
       : [
           {
             label: detailText.runtime,
-            value: runtimeText(runtime.seen.computer, runtime.state, saved),
-            tool: runtime.seen.kind,
+            value: runtimeText(runtime.seen.tool, runtime.seen.computer, runtime.state, saved),
+            namesTool: true,
           },
         ]),
     ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),

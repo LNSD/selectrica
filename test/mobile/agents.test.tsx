@@ -343,8 +343,9 @@ describe('the groups', () => {
     const tester = within(screen.getByTestId('agent Tester'));
     expect(tester.getByText('Runtime offline · 2 tasks waiting')).toBeOnTheScreen();
     expect(tester.getByText('38 min')).toBeOnTheScreen();
-    const marks = screen.getAllByTestId(/^runtime /, { includeHiddenElements: true });
-    expect(marks).toHaveLength(1);
+    // Only an agent whose tool is known names one.
+    expect(tester.getByText('Claude')).toBeOnTheScreen();
+    expect(screen.getAllByTestId('runtime-mark', { includeHiddenElements: true })).toHaveLength(1);
 
     // The time counts on while nothing loads.
     await pass(Duration.minutes(2));

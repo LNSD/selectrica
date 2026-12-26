@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { AgentId } from '../../client/agents';
 import { TaskId } from '../../client/tasks';
 import type { KeptTask } from '../../services/tasks';
-import { noticeText, reasonLine, sinceText, taskText, workingLine } from './work-messages';
+import {
+  noticeText,
+  reasonLine,
+  runtimeText,
+  sinceText,
+  taskText,
+  workingLine,
+} from './work-messages';
 
 const now = new Date(2026, 11, 25, 9, 41).getTime();
 const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -60,7 +67,7 @@ describe('why an agent needs a person', () => {
     why: 'runtime-away',
     runtime: {
       state: 'offline',
-      seen: { computer: 'studio', kind: 'claude', at: new Date(2026, 11, 25, 9, 2).getTime() },
+      seen: { computer: 'studio', tool: 'Claude', at: new Date(2026, 11, 25, 9, 2).getTime() },
     },
   } as const;
   const two = work([], [task({ created: ago(38) }), task({ created: ago(21) })]);
@@ -121,5 +128,12 @@ describe('a task in Now', () => {
   it('with no issue is never named by an ID', () => {
     const shown = taskText(task({ kind: 'chat' }), 'running', now, false);
     expect(shown).toMatchObject({ short: 'Running', title: 'Chat' });
+  });
+});
+
+describe('the runtime in About', () => {
+  it('names the tool before its computer, and once when the computer goes by the same name', () => {
+    expect(runtimeText('Codex', 'studio', 'online', false)).toBe('Codex · studio · Online');
+    expect(runtimeText('Codex', 'Codex', 'offline', false)).toBe('Codex · Offline');
   });
 });

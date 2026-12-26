@@ -13,7 +13,7 @@ import { ConnectionStrip } from '../../design/connection-bar';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
-import { EntryRows, NameMark } from '../../design/entry-rows';
+import { EntryRows } from '../../design/entry-rows';
 import { ExitButton } from '../../design/exit-button';
 import { FactCard } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
@@ -776,12 +776,13 @@ const Catalogue = () => {
         <FactCard
           facts={[
             { label: 'Access', value: 'Everyone in the workspace' },
-            { label: 'Runtime', value: 'studio · Online', mark: <RuntimeMark kind="codex" /> },
+            { label: 'Runtime', value: 'Codex · studio · Online', mark: <RuntimeMark /> },
             { label: 'Created', value: 'Dec 24, 2026' },
           ]}
         />
         <Chips>
-          <Chip kind="filled" label="opus" mark={<RuntimeMark kind="claude" />} />
+          <Chip kind="filled" label="Claude" mark={<RuntimeMark />} />
+          <Chip kind="filled" label="opus" />
           <Chip kind="filled" label="High effort" />
           <Chip kind="outlined" label="Code review" />
           <Chip kind="outlined" label="A name too long for one line, which wraps inside its chip" />
@@ -875,7 +876,7 @@ const Catalogue = () => {
             {
               id: 'claude',
               label: 'Claude, Version 2.1.340 (Claude Code), Offline',
-              leading: <NameMark name="Claude" />,
+              leading: <RuntimeMark size="row" />,
               title: 'Claude',
               below: (
                 <Text variant="footnote" color="textSecondary">
@@ -887,7 +888,7 @@ const Catalogue = () => {
             {
               id: 'codex',
               label: 'Codex, Unknown',
-              leading: <NameMark name="Codex" />,
+              leading: <RuntimeMark size="row" />,
               title: 'Codex',
               aside: <StateLabel state="unknown" />,
               onPress: () => {},

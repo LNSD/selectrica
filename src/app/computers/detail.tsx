@@ -9,9 +9,10 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { Button } from '../../design/button';
 import { StateLabel, type ToolState, toolState } from '../../design/computer-card';
 import { ComputerStatus } from '../../design/computer-status';
-import { EntryRows, NameMark } from '../../design/entry-rows';
+import { EntryRows } from '../../design/entry-rows';
 import { FactTile, FactTiles } from '../../design/fact-tile';
 import { Message } from '../../design/message';
+import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
@@ -183,7 +184,7 @@ const toolEntry = (tool: Tool) => {
   return {
     id,
     label: [name, version, toolState[state].word].filter((part) => part !== undefined).join(', '),
-    leading: <NameMark name={name} />,
+    leading: <RuntimeMark size="row" />,
     title: name,
     below:
       version === undefined ? null : (
