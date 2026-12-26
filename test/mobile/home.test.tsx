@@ -75,7 +75,7 @@ describe('the Agents button', () => {
     const home = navigation.getRootState()?.routes[0]?.key;
     await press(/^Agents/);
     expect(await screen.findByTestId('agent Triage')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Account' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeOnTheScreen();
     expect(routes()).toEqual(['Home', 'Agents']);
     await act(async () => navigation.goBack());
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([home]);

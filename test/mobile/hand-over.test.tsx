@@ -6,7 +6,7 @@ import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, record, signOut } from './helpers';
+import { inBar, openAccount, press, record, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -65,6 +65,7 @@ describe('a screen opened by its link', () => {
     ['/workspace', 'no server', 'Setup', welcome],
     ['/workspace/switch', 'no server', 'Setup', welcome],
     ['/account', 'no server', 'Setup', welcome],
+    ['/settings', 'no server', 'Setup', welcome],
     ['/sign-in', 'no server', 'Setup', welcome],
     ['/sign-in/code', 'no server', 'Setup', welcome],
     ['/setup', 'a server and no sign-in', 'Setup', welcome],
@@ -77,6 +78,7 @@ describe('a screen opened by its link', () => {
     ['/workspace', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
+    ['/settings', 'a server and no sign-in', 'SignIn', signInForm],
     ['/sign-in', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace', 'signed in', 'Agents', agentsOf],
     ['/workspace/runtimes', 'no server', 'Setup', welcome],
@@ -87,11 +89,13 @@ describe('a screen opened by its link', () => {
     ['/workspace', 'signed in, with no list saved', 'Home', 'Try again'],
     ['/workspace/switch', 'signed in', 'SwitchWorkspace', workspace.name],
     ['/account', 'signed in', 'Account', testAccount.email],
+    ['/settings', 'signed in', 'Settings', testAccount.email],
     ['/sign-in', 'signed in', 'SignIn', signInForm],
     ['/workspace/switch', 'signed in, with no list saved', 'Home', 'Try again'],
     ['/workspace', 'a sign-in that ended, its copy kept', 'Agents', agentsOf],
     ['/workspace/switch', 'a sign-in that ended, its copy kept', 'SwitchWorkspace', workspace.name],
     ['/account', 'a sign-in that ended, its copy kept', 'Account', testAccount.email],
+    ['/settings', 'a sign-in that ended, its copy kept', 'Settings', testAccount.email],
     ['/sign-in', 'a sign-in that ended, its copy kept', 'SignIn', signInForm],
     ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Home', nothingSaved],
   ])('%s with %s shows %s', async (path, state, route, shown) => {
@@ -174,7 +178,7 @@ describe('a screen opened by its link', () => {
     await ended();
     await phone.start('/workspace');
     expect(await screen.findByText(nothingSaved)).toBeOnTheScreen();
-    expect(screen.getByText('Signed out')).toBeOnTheScreen();
+    expect(inBar('Signed out')).toBeOnTheScreen();
 
     //* When
     await press('Sign in again');
@@ -306,7 +310,7 @@ describe('a sign-out still running', () => {
     phone.answer('/api/agents', () => json(200, []));
     const withdrawal = phone.hold('/api/tokens');
     await phone.start('/');
-    await press(/^Account/);
+    await openAccount();
     await signOut();
     await act(() => withdrawal.asked);
     // The words follow the indicator after a short delay.
@@ -406,6 +410,7 @@ describe('a sign-out from Home', () => {
 describe('a sign-in refused under an open screen', () => {
   test.each([
     ['SwitchWorkspace', workspace.name],
+    ['Settings', testAccount.email],
     ['Account', testAccount.email],
     ['Agents', agentsOf],
     ['Runtimes', agentsOf],

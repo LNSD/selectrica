@@ -13,7 +13,7 @@ import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, touchEvent } from './helpers';
+import { inBar, press, touchEvent } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -280,7 +280,7 @@ describe('the connection bar telling a problem', () => {
     await repeatsPass();
 
     //* Then
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
 
@@ -297,7 +297,7 @@ describe('the connection bar telling a problem', () => {
     await phone.pass(offlineDelay);
 
     //* Then
-    expect(screen.getByText('Phone offline')).toBeOnTheScreen();
+    expect(inBar('Phone offline')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
 });
@@ -373,7 +373,7 @@ describe('the connection bar with the phone offline', () => {
 
     //* Then
     const dated = (copies = 1) => {
-      expect(screen.getAllByText('Phone offline')).toHaveLength(1);
+      expect(inBar('Phone offline')).toBeOnTheScreen();
       expect(screen.getAllByText(/^Updated /)).toHaveLength(copies);
       expect(tryAgainControls()).toHaveLength(1);
     };
@@ -415,13 +415,13 @@ describe('the connection bar with the phone offline', () => {
     await phone.start();
     // By now the app listens to the phone's network, whose fake tells a change only once.
     await repeatsPass();
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     await phone.network('none');
     await phone.pass(offlineDelay);
     await repeatsPass();
 
     expect(screen.getByText('Nothing saved for this screen')).toBeOnTheScreen();
-    expect(screen.getByText('Phone offline')).toBeOnTheScreen();
+    expect(inBar('Phone offline')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
 });
@@ -434,7 +434,7 @@ describe('a network that returns', () => {
     await phone.start();
     // By now the app listens to the phone's network, whose fake tells a change only once.
     await repeatsPass();
-    expect(screen.getByText('Server unreachable')).toBeOnTheScreen();
+    expect(inBar('Server unreachable')).toBeOnTheScreen();
     await phone.network('none');
     await repeatsPass();
     expect(screen.getByText('Nothing saved for this screen')).toBeOnTheScreen();

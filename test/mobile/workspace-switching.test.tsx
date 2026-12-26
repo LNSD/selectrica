@@ -14,7 +14,7 @@ import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { colorsOf } from '../../src/design/palette';
-import { press, touchEvent } from './helpers';
+import { inBar, press, touchEvent } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -427,7 +427,7 @@ describe('the picker', () => {
     expect(screen.getAllByRole('button', { name: /refresh|try again/i })).toHaveLength(1);
     await press('Close');
     await bar('Acme');
-    expect(screen.getAllByText('Server problem')).toHaveLength(1);
+    expect(inBar('Server problem')).toBeOnTheScreen();
   });
 
   test('says itself that the list may be out of date when the server refused it', async () => {

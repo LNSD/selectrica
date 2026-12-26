@@ -20,6 +20,7 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { noAgents } from '../../src/app/agents/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
+import { groupTitles, settingsTitle } from '../../src/app/settings/messages';
 import { welcomeQuestion } from '../../src/app/setup/messages';
 import {
   confirmSignOutTitle,
@@ -28,7 +29,6 @@ import {
   signOutLabel,
 } from '../../src/app/sign-in/messages';
 import {
-  accountLabel,
   barName,
   closeLabel,
   fullName,
@@ -236,10 +236,10 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await placeOf(bar);
       await openAgents();
       back();
-      await placeOf(accountLabel);
+      await waitForText(settingsTitle);
       await openAgents();
       openLink('selectrica://');
-      await placeOf(accountLabel);
+      await waitForText(settingsTitle);
       keep('home-by-link');
       back();
       await expect.poll(inFront, { timeout: 20_000 }).toBe(false);
@@ -295,7 +295,12 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       });
       // The bar leaves once the app has loaded over the returned network, after its "Connected".
       await waitForNoText(phoneOffline);
-      await waitForNoText('Connected');
+      // Home's way to Settings keeps the word as text, so the bar is known by its name alone.
+      await expect
+        .poll(async () => (await readTree()).includes('content-desc="Connected"'), {
+          timeout: 60_000,
+        })
+        .toBe(false);
       await waitForDate(false);
     }),
     setupTimeout,
@@ -423,7 +428,12 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       const address = shell(`run-as ${appId} cat ${image.replace(/image$/, 'address')}`).trim();
       const digest = digests().get(image);
       expect(digest).toBeDefined();
-      await tap(accountLabel);
+      await tap(settingsTitle);
+      await waitForText(groupTitles.connection);
+      // The row that opens Account is named by the email. The server cannot tell it: its database is still stopped.
+      const [, account] = /content-desc="(Account, [^"]+)"/.exec(await readTree()) ?? [];
+      if (account === undefined) throw new Error('no row that opens Account');
+      await tap(account);
       await tap(signOutLabel);
       await waitForText(confirmSignOutTitle);
       // The prompt is a window of its own, so this is its button and not the one under it.

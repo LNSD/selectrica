@@ -1,7 +1,7 @@
 import { DateTime, Option, Result } from 'effect';
 import { parseUrl } from '../../client/api-root';
 import type { CheckStep } from '../../design/status';
-import type { CardState, StatusCardProps } from '../../design/status-card';
+import type { StatusCardProps } from '../../design/status-card';
 import type { FinishedCheck, Status } from '../../services/connection-status';
 import type { SessionView } from '../../services/session';
 import { failureMessage } from '../request-state/messages';
@@ -60,40 +60,16 @@ type Card = Pick<StatusCardProps, 'state' | 'host' | 'who' | 'reached' | 'cause'
   readonly offersSignOut: boolean;
 };
 
-const hostOf = (url: string) => {
+/** The host name of a server's address. */
+export const hostOf = (url: string) => {
   const parsed = parseUrl(url);
   return Result.isSuccess(parsed) ? parsed.success.root.host : url;
-};
-
-/** The state the connection is in, a running check left out. */
-const settledState = ({ verdict }: Pick<Status, 'verdict'>, session: SignInState): CardState => {
-  switch (verdict) {
-    case 'not-checked':
-    case 'reached':
-    case 'connected':
-      if (session.status === 'signed-in' && session.unreadable) return 'sign-in-not-checked';
-      return verdict === 'not-checked' ? verdict : 'connected';
-    default:
-      return verdict;
-  }
-};
-
-/** The one state to tell of the connection. A running check hides a problem, but not that all is well or signed out. */
-export const stateOf = (
-  status: Pick<Status, 'verdict' | 'checking'>,
-  session: SignInState,
-): CardState => {
-  const settled = settledState(status, session);
-  return Option.isNone(status.checking) || settled === 'connected' || settled === 'signed-out'
-    ? settled
-    : 'checking';
 };
 
 /** The status card: one state, why, and the one next step. */
 export const cardOf = (known: Known): Card => {
   const { status, session, name, now } = known;
-  const state = stateOf(status, session);
-  const settled = settledState(status, session);
+  const { state, settled } = status;
   const card = {
     state,
     // A check that runs again keeps it, so nothing moves under the finger.

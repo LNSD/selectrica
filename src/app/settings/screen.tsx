@@ -1,0 +1,66 @@
+import { useNavigation } from '@react-navigation/native';
+import { Group } from '../../design/group';
+import { Info, Server } from '../../design/icons';
+import { NavigationRow } from '../../design/rows';
+import { space } from '../../design/space';
+import { spokenState } from '../../design/status-card';
+import { aboutTitle, installedVersion } from '../about';
+import { hostOf } from '../connection/shown';
+import { useConnectionStatus } from '../connection/view';
+import { NothingYet } from '../launch-screen';
+import { ScreenScroll } from '../screen-scroll';
+import { SignedIn, type SignedInShown } from '../signed-in';
+import { groupTitles, versionText } from './messages';
+
+/**
+ * A menu: one group per subject, and each row opens the screen that holds the rest. It does nothing itself, so signing
+ * out is on Account. It draws what the phone holds and asks for nothing.
+ */
+export default function Settings() {
+  return <SignedIn>{(shown) => <Menu {...shown} />}</SignedIn>;
+}
+
+const Menu = ({ session, account }: SignedInShown) => {
+  const navigation = useNavigation();
+  const status = useConnectionStatus();
+  if (status === undefined) return <NothingYet />;
+  // The account's own fact: it stays so while the phone is offline, when the connection's word is another.
+  const ended = session.status === 'signed-out' ? 'signed-out' : undefined;
+  const host = hostOf(session.url);
+  return (
+    <ScreenScroll gap={space[6]}>
+      <Group title={groupTitles.account}>
+        <NavigationRow
+          lead={{ initials: account.name }}
+          title={account.name}
+          below={account.email}
+          state={ended}
+          name={[
+            groupTitles.account,
+            account.name,
+            account.email,
+            ...(ended === undefined ? [] : [spokenState(ended)]),
+          ].join(', ')}
+          onPress={() => navigation.navigate('Account')}
+        />
+      </Group>
+      <Group title={groupTitles.connection}>
+        <NavigationRow
+          lead={{ icon: Server }}
+          title={host}
+          state={status.state}
+          name={[groupTitles.connection, host, spokenState(status.state)].join(', ')}
+          onPress={() => navigation.navigate('Connection')}
+        />
+      </Group>
+      <Group title={groupTitles.app}>
+        <NavigationRow
+          lead={{ icon: Info }}
+          title={aboutTitle}
+          below={versionText(installedVersion)}
+          onPress={() => navigation.navigate('About')}
+        />
+      </Group>
+    </ScreenScroll>
+  );
+};

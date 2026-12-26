@@ -16,8 +16,10 @@ import { DurationBar } from '../../design/duration-bar';
 import { EntryRows, NameMark } from '../../design/entry-rows';
 import { FactCard } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
+import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
+import { Info, Server } from '../../design/icons';
 import { Link, TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
@@ -31,7 +33,7 @@ import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { StatTiles } from '../../design/stat-tiles';
 import { Checks, StatusLabel } from '../../design/status';
-import { StatusCard, type StatusCardProps } from '../../design/status-card';
+import { StatusCard, type StatusCardProps, spokenState } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
@@ -361,6 +363,18 @@ const Connections = () => {
           }
         />
       ))}
+      <Group title="Connection, as a row in each state">
+        {statusCards.map(({ state }) => (
+          <NavigationRow
+            key={state}
+            lead={{ icon: Server }}
+            title="multica.example.org"
+            state={state}
+            name={`Row, multica.example.org, ${spokenState(state)}`}
+            onPress={() => {}}
+          />
+        ))}
+      </Group>
       <PersonPanel
         title="Signed in as"
         name="Ada Moreno"
@@ -718,6 +732,30 @@ const Catalogue = () => {
             onPress={() => {}}
           />
         </View>
+        <Group title="Account">
+          <NavigationRow
+            lead={{ initials: 'Ada Moreno' }}
+            title="Ada Moreno"
+            below="ada@example.org"
+            onPress={() => {}}
+          />
+          <NavigationRow
+            lead={{ initials: 'Ada Moreno' }}
+            title="Ada Moreno"
+            below="ada@example.org"
+            state="signed-out"
+            name="Ada Moreno, ada@example.org, signed out"
+            onPress={() => {}}
+          />
+        </Group>
+        <Group title="This app">
+          <NavigationRow
+            lead={{ icon: Info }}
+            title="About the app"
+            below="Version 0.0.1"
+            onPress={() => {}}
+          />
+        </Group>
         <View style={styles.row}>
           <AgentAvatar size="row" />
           <AgentAvatar size="row" emoji="🦊" />
@@ -755,6 +793,7 @@ const Catalogue = () => {
           mark="offline"
           onPress={() => {}}
         />
+        <ChoiceCard symbol="settings" title="Settings" line="Connected" onPress={() => {}} />
       </Section>
 
       <Section title="Computers">

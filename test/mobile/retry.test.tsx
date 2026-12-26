@@ -6,7 +6,7 @@ import { shortDelay } from '../../src/design/delay';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press } from './helpers';
+import { inBar, press } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -55,7 +55,7 @@ describe.each([
 
     //* Then
     expect(await screen.findByRole('button', { name: 'Trying…' })).toBeOnTheScreen();
-    expect(screen.getByText('Server problem')).toBeOnTheScreen();
+    expect(inBar('Server problem')).toBeOnTheScreen();
     expect(phone.waiting()).toBe(1);
     await retry.release(failing.reply);
     // Without a workspace list, Home had taken the place of the agents.

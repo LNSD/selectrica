@@ -104,10 +104,10 @@ describe('a link to home once a server is chosen', () => {
     await openAt('/');
     await screen.findByRole('heading', { name: 'Home' });
     const before = stack();
-    await userEvent.press(await screen.findByRole('button', { name: /^Account/ }));
-    await screen.findByRole('heading', { name: 'Account' });
+    await userEvent.press(await screen.findByRole('button', { name: /^Settings/ }));
+    await screen.findByRole('heading', { name: 'Settings' });
     await act(async () => navigation.navigate('About'));
-    expect(routes()).toEqual(['Home', 'Account', 'About']);
+    expect(routes()).toEqual(['Home', 'Settings', 'About']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     await act(async () => openUrl(path));

@@ -1,4 +1,4 @@
-import { fireEvent, screen, userEvent } from '@testing-library/react-native';
+import { fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 
 /** A stored record, in the format the app writes (adr-014 decision 17). */
 export const record = (value: unknown) => JSON.stringify({ version: 1, value });
@@ -6,6 +6,16 @@ export const record = (value: unknown) => JSON.stringify({ version: 1, value });
 /** Presses the button named `name`, once it shows. */
 export const press = async (name: string | RegExp) =>
   userEvent.press(await screen.findByRole('button', { name }));
+
+/** Opens Account from Home, by way of Settings. */
+export const openAccount = async () => {
+  await press(/^Settings/);
+  await press(/^Account, /);
+};
+
+/** The connection bar's own `words`. Home and Settings say the state on their buttons in the same ones. */
+export const inBar = (words: string) =>
+  within(screen.getByTestId('connection-bar')).getByText(words);
 
 /** Presses "Sign out" on the open confirmation prompt, which is over a screen with a button of that name too. */
 export const confirmSignOut = async () => {

@@ -4,7 +4,7 @@ import { type Capability, capabilityNames, type Support } from '../../client/cap
 import { connectionTitle, stepWord } from '../../design/state-words';
 import type { Status } from '../../services/connection-status';
 import { notReachedText } from '../connection/messages';
-import { type SignInState, serverStepsOf, stateOf } from '../connection/shown';
+import { type SignInState, serverStepsOf } from '../connection/shown';
 import { capabilityLabels } from '../request-state/messages';
 import { writtenDay, writtenTime, writtenZone } from '../when';
 import {
@@ -29,7 +29,10 @@ export interface Copied {
   readonly at: number;
   readonly url: string;
   readonly signIn: SignInState;
-  readonly status: Pick<Status, 'verdict' | 'checking' | 'lastCheck' | 'lastReached' | 'reported'>;
+  readonly status: Pick<
+    Status,
+    'verdict' | 'state' | 'checking' | 'lastCheck' | 'lastReached' | 'reported'
+  >;
   /** The installed release and the phone's system. */
   readonly installed: string;
   readonly record: ActivityRecord;
@@ -135,7 +138,7 @@ export const diagnosticsText = ({ at, url, signIn, status, installed, record }: 
     `Copied: ${writtenDay(at)}, ${writtenTime(at, { seconds: true })} (${writtenZone(at)})`,
     '',
     `Server: ${addressText(url)}`,
-    `Status: ${connectionTitle[stateOf(status, signIn)]}`,
+    `Status: ${connectionTitle[status.state]}`,
     `Last reached: ${Option.match(status.lastReached, { onNone: () => notReachedText, onSome: dayAndMinute })}`,
     `Server version: ${versionText(status.reported)}`,
     `Sign-in: ${signInText(signIn)}`,

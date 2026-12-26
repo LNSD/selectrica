@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { BusyIndicator } from './busy';
 import { Button } from './button';
 import { connectionForm } from './connection-form';
-import { Icon } from './icon';
+import { Icon, type IconSize } from './icon';
 import { RefreshButton } from './icon-button';
 import { CircleAlert, CircleMinus, Clock } from './icons';
 import { TextAction } from './link';
@@ -68,15 +68,35 @@ export interface StatusCardProps {
   };
 }
 
+/** A state's symbol. Its shape tells the state too, never the colour alone. */
+export const StateMark = ({
+  state,
+  size,
+}: {
+  readonly state: CardState;
+  readonly size: IconSize;
+}) => {
+  const { icon, color } = cardState[state];
+  return icon === 'busy' ? (
+    <BusyIndicator size={size} color={color} />
+  ) : (
+    <Icon icon={icon} size={size} color={color} />
+  );
+};
+
+/** A state's title as it is spoken after something else: "server unreachable". */
+export const spokenState = (state: CardState) => {
+  const words = cardState[state].title.replace('…', '');
+  return words.charAt(0).toLowerCase() + words.slice(1);
+};
+
 /** The status in one line, as it is spoken: "multica.example.org, server unreachable, last reached today at 09:41". */
 export const spokenStatus = ({
   state,
   host,
   reached,
 }: Pick<StatusCardProps, 'state' | 'host' | 'reached'>) =>
-  [host, cardState[state].title.replace('…', ''), reached]
-    .map((part, index) => (index === 0 ? part : part.charAt(0).toLowerCase() + part.slice(1)))
-    .join(', ');
+  [host, spokenState(state), reached.charAt(0).toLowerCase() + reached.slice(1)].join(', ');
 
 export const StatusCard = ({
   state,
@@ -89,7 +109,7 @@ export const StatusCard = ({
   refresh,
 }: StatusCardProps) => {
   const { colors } = useTheme();
-  const { icon, title, color } = cardState[state];
+  const { title, color } = cardState[state];
   return (
     <Panel style={[styles.card, { borderLeftColor: colors[color] }]}>
       <View style={styles.top}>
@@ -100,11 +120,7 @@ export const StatusCard = ({
           style={styles.words}
         >
           <View style={styles.title}>
-            {icon === 'busy' ? (
-              <BusyIndicator size={24} color={color} />
-            ) : (
-              <Icon icon={icon} size={24} color={color} />
-            )}
+            <StateMark state={state} size={24} />
             <Text variant="heading" style={styles.words}>
               {title}
             </Text>
