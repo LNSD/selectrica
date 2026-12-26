@@ -1,22 +1,24 @@
-import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
-import { Cause } from 'effect';
+import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react';
+import { Cause, Exit } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { StatusBar } from 'expo-status-bar';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../design/button';
+import { ConfirmationPrompt } from '../design/confirmation-prompt';
 import { Message } from '../design/message';
 import { space } from '../design/space';
 import { useTheme } from '../design/theme';
-import { appRuntime } from '../runtime/runtime';
-import { UnreadableServerList } from '../services/environment/environments';
+import { appRuntime, storesRuntime } from '../runtime/runtime';
+import { startOver, UnreadableServerList } from '../services/environment/environments';
 
 /**
  * Shows the app unless its services could not start, as when app storage cannot be read. Every screen reads through
  * them, so none could show anything: this says what happened and starts them again. The app then opens as a start does,
  * at the link it was opened with. A saved server this build cannot decode reads the same every time, so that message
- * offers no retry. Nor does it say why: the text may be of a newer build or damaged, and the app cannot tell.
+ * offers no retry, only to start over. Nor does it say why: the text may be of a newer build or damaged, and the app
+ * cannot tell.
  */
 export const StartupGate = ({ children }: { readonly children: ReactNode }) => {
   const services = useAtomValue(appRuntime);
@@ -24,6 +26,7 @@ export const StartupGate = ({ children }: { readonly children: ReactNode }) => {
   const { colors, mode } = useTheme();
   const { top, bottom } = useSafeAreaInsets();
   if (!AsyncResult.isFailure(services)) return children;
+  const failure = Cause.squash(services.cause);
   return (
     <>
       {/* The app sets its own below this gate, which has not rendered. */}
@@ -35,11 +38,11 @@ export const StartupGate = ({ children }: { readonly children: ReactNode }) => {
           { paddingTop: top + space[4], paddingBottom: bottom + space[4] },
         ]}
       >
-        {Cause.squash(services.cause) instanceof UnreadableServerList ? (
-          <Message
-            kind="error"
-            title="Couldn't read your saved server"
-            body={unreadableServerBody}
+        {failure instanceof UnreadableServerList ? (
+          <UnreadableServer
+            begun={failure.startingOver}
+            opening={services.waiting}
+            onSettled={startAgain}
           />
         ) : (
           <Message
@@ -62,9 +65,87 @@ export const StartupGate = ({ children }: { readonly children: ReactNode }) => {
   );
 };
 
+const eraseSetup = storesRuntime.fn(() => startOver);
+
+/** The saved server cannot be read: what to do first, and the way to erase it all once that did not help. */
+const UnreadableServer = ({
+  begun,
+  opening,
+  onSettled,
+}: {
+  /** Whether the person started over before and that did not finish. */
+  readonly begun: boolean;
+  /** Whether the app's services are starting again. */
+  readonly opening: boolean;
+  /** Starting over ended, finished or not, so what the phone holds is to be read again. */
+  readonly onSettled: () => void;
+}) => {
+  const erase = useAtomSet(eraseSetup, { mode: 'promiseExit' });
+  const [asking, setAsking] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const onConfirm = async () => {
+    setAsking(false);
+    setFailed(false);
+    setErasing(true);
+    const exit = await erase();
+    setErasing(false);
+    setFailed(Exit.isFailure(exit));
+    onSettled();
+  };
+  return (
+    <>
+      {failed ? (
+        <Message kind="error" title="Couldn't finish starting over" body={failedBody} />
+      ) : null}
+      <Message
+        kind="error"
+        title="Couldn't read your saved server"
+        body={begun ? begunBody : unreadableServerBody}
+        actions={
+          <Button
+            kind="secondary"
+            label={startOverLabel}
+            busy={erasing || opening}
+            taskText="Starting over"
+            onPress={() => setAsking(true)}
+          />
+        }
+      />
+      <ConfirmationPrompt
+        open={asking}
+        title="Start over?"
+        body={begun ? confirmBegunBody : confirmBody}
+        confirmLabel={startOverLabel}
+        cancelLabel="Cancel"
+        onConfirm={onConfirm}
+        onCancel={() => setAsking(false)}
+      />
+    </>
+  );
+};
+
+const startOverLabel = 'Start over';
+const tokenStays =
+  'A personal access token keeps working until you withdraw it in your Multica account settings.';
+const tokenStaysOnServer =
+  'A personal access token keeps working on the server until you withdraw it there, in your Multica account settings.';
 const unreadableServerBody = [
   'Your server, sign-in and data are still on this phone. Update the app to the latest version, then open it again.',
-  "Only if the latest version still shows this, clear the app's data in the phone's settings and set up again. That removes your server, your sign-in and everything the app saved on this phone. A personal access token keeps working until you withdraw it in your Multica account settings.",
+  `Only if the latest version still shows this, start over. That removes your server, your sign-in and everything the app saved on this phone. ${tokenStays}`,
 ].join('\n\n');
+const begunBody = `You started over, and that did not finish. Part of what the app saved on this phone is already gone, and an update cannot bring it back. Start over again to remove the rest and set up the app. ${tokenStays}`;
+const removed =
+  'It removes your server, your sign-in and the data saved for reading offline from this phone.';
+const confirmBody = [
+  'Update the app first: the latest version may bring everything back. Starting over cannot be undone.',
+  removed,
+  tokenStaysOnServer,
+].join('\n\n');
+const confirmBegunBody = [`${removed} This cannot be undone.`, tokenStaysOnServer].join('\n\n');
+const failedBody =
+  "This phone's storage did not allow it. Unlock the phone and start over again. If this keeps happening, clear the app's data in the phone's settings.";
 
-const styles = StyleSheet.create({ content: { flexGrow: 1, paddingHorizontal: space[4] } });
+const styles = StyleSheet.create({
+  content: { flexGrow: 1, gap: space[4], paddingHorizontal: space[4] },
+});

@@ -4,6 +4,7 @@ import {
   Context,
   Deferred,
   Effect,
+  Exit,
   Fiber,
   Layer,
   Option,
@@ -17,7 +18,7 @@ import { AgentId } from '../../client/agents';
 import * as Server from '../../client/server';
 import { testRecording } from '../../client/test-transport';
 import { WorkspaceId } from '../../client/workspaces';
-import { Environments, layer, type Stamp } from './environments';
+import { Environments, layer, type Stamp, startOver } from './environments';
 import { folderName, LogoFiles, layerMemory as logosInMemory } from './logo-files';
 import { EnvironmentKey, environmentPrefix, StorageFailure } from './record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './secrets';
@@ -374,6 +375,212 @@ describe('the active environment', () => {
         expect(yield* copies.get('agents')).toEqual(Option.some('agents of A'));
         expect(yield* copies.get('unreadable/selected')).toEqual(Option.none());
         expect(yield* store.has(brokenKey)).toBe(false);
+      }),
+    ),
+  );
+});
+
+/** Text that this build cannot read as a list of servers. */
+const unreadableList = '{"version":99}';
+
+/** A phone with a signed-in server, its data, an image, a setting and a copy set aside, whose list reads `list`. */
+const phoneWithList = (list: string) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    const secrets = yield* SecretStore;
+    const logos = yield* LogoFiles;
+    yield* store.set('environment/e0/sign-in', '{"version":1,"value":{"id":"s0"}}');
+    yield* store.set('environment/e0/account/a0/workspaces', 'the list');
+    yield* store.set('unreadable/setup/address', 'set aside');
+    yield* store.set('first-connection', '{"version":1,"value":true}');
+    yield* store.set('environments', list);
+    yield* secrets.set('e0/s0', Redacted.make('mul_current'));
+    yield* secrets.set('e1/s1', Redacted.make('mul_other'));
+    yield* logos.set('e0/a0/w0', 'https://a.example.test/logo', new Uint8Array([1]));
+  });
+
+/** Everything the phone holds, in its three stores. */
+const held = Effect.gen(function* () {
+  const store = yield* KeyValueStore.KeyValueStore;
+  const keys = [...(yield* store.keys)].sort();
+  return {
+    stored: yield* Effect.forEach(keys, (key) =>
+      Effect.map(store.get(key), (value) => [key, value]),
+    ),
+    secrets: [...(yield* (yield* SecretStore).ids)].sort(),
+    images: yield* (yield* LogoFiles).folders(''),
+  };
+});
+
+const nothingHeld = { stored: [], secrets: [], images: [] };
+
+/** Starts over on a phone whose stores refuse every change after the first `allowed`, as one closed then would. */
+const startOverStoppedAfter = (allowed: number) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    const secrets = yield* SecretStore;
+    const logos = yield* LogoFiles;
+    let left = allowed;
+    const counted = <A, E>(change: Effect.Effect<A, E>, refusal: E) =>
+      Effect.suspend(() => {
+        left -= 1;
+        return left < 0 ? Effect.fail(refusal) : change;
+      });
+    return yield* Effect.exit(startOver).pipe(
+      Effect.provideService(
+        KeyValueStore.KeyValueStore,
+        KeyValueStore.make({
+          ...store,
+          set: (key, value) =>
+            counted(
+              store.set(key, value),
+              new KeyValueStore.KeyValueStoreError({ method: 'set', message: 'stopped' }),
+            ),
+          remove: (key) =>
+            counted(
+              store.remove(key),
+              new KeyValueStore.KeyValueStoreError({ method: 'remove', message: 'stopped' }),
+            ),
+        }),
+      ),
+      Effect.provideService(SecretStore, {
+        ...secrets,
+        remove: (id) => counted(secrets.remove(id), new SecretFailure({ cause: 'stopped' })),
+      }),
+      Effect.provideService(LogoFiles, {
+        ...logos,
+        remove: (folder) => counted(logos.remove(folder), new StorageFailure({ cause: 'stopped' })),
+      }),
+    );
+  });
+
+/** The marker, two secrets, four keys beside the list, the images and the marker again. */
+const changes = 9;
+
+describe('starting over', () => {
+  it.effect('leaves nothing on the phone, and the next start has no server', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        yield* phoneWithList(unreadableList);
+
+        //* When
+        yield* startOver;
+
+        //* Then
+        expect(yield* held).toEqual(nothingHeld);
+        const { environments } = yield* start;
+        expect(yield* environments.active).toEqual(Option.none());
+      }),
+    ),
+  );
+
+  it.effect.each(Array.from({ length: changes }, (_, allowed) => ({ allowed })))(
+    'stopped after $allowed changes fails, stops the next start at the list and is finished when asked again',
+    ({ allowed }) =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          yield* phoneWithList(unreadableList);
+
+          //* When
+          const stopped = yield* startOverStoppedAfter(allowed);
+
+          //* Then
+          expect(Exit.isFailure(stopped)).toBe(true);
+          const left = yield* held;
+          expect(left.secrets).toHaveLength(Math.min(2, Math.max(0, 3 - allowed)));
+          expect(yield* Effect.flip(start)).toMatchObject({
+            _tag: 'UnreadableServerList',
+            startingOver: allowed > 0,
+          });
+          expect(yield* held).toEqual(left);
+          yield* startOver;
+          expect(yield* held).toEqual(nothingHeld);
+        }),
+      ),
+  );
+
+  it.effect('makes no more changes than the cases above stop at', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        yield* phoneWithList(unreadableList);
+
+        //* When
+        const finished = yield* startOverStoppedAfter(changes);
+
+        //* Then
+        expect(Exit.isSuccess(finished)).toBe(true);
+        expect(yield* held).toEqual(nothingHeld);
+      }),
+    ),
+  );
+
+  it.effect('removes nothing when the list can be read', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        yield* phoneWithList(
+          '{"version":1,"value":{"active":{"key":"e0","url":"https://a.example.test"},"pending":null,"retiring":[]}}',
+        );
+        const before = yield* held;
+
+        //* When
+        yield* startOver;
+
+        //* Then
+        expect(yield* held).toEqual(before);
+      }),
+    ),
+  );
+
+  it.effect('fails and changes nothing when the protected store cannot say what it holds', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        yield* phoneWithList(unreadableList);
+        const before = yield* held;
+        const secrets = yield* SecretStore;
+
+        //* When
+        const failure = yield* Effect.flip(
+          Effect.provideService(startOver, SecretStore, {
+            ...secrets,
+            ids: Effect.fail(new SecretFailure({ cause: 'refused' })),
+          }),
+        );
+
+        //* Then
+        expect(failure._tag).toBe('SecretFailure');
+        expect(yield* held).toEqual(before);
+      }),
+    ),
+  );
+
+  it.effect('fails and removes nothing when storage refuses to read the list', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        yield* phoneWithList(unreadableList);
+        const before = yield* held;
+        const store = yield* KeyValueStore.KeyValueStore;
+        const refusing = KeyValueStore.make({
+          ...store,
+          get: () =>
+            Effect.fail(
+              new KeyValueStore.KeyValueStoreError({ method: 'get', message: 'refused' }),
+            ),
+        });
+
+        //* When
+        const failure = yield* Effect.flip(
+          Effect.provideService(startOver, KeyValueStore.KeyValueStore, refusing),
+        );
+
+        //* Then
+        expect(failure._tag).toBe('StorageFailure');
+        expect(yield* held).toEqual(before);
       }),
     ),
   );
