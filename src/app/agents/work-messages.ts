@@ -197,8 +197,12 @@ export const taskText = (
   };
 };
 
-/** The runtime in About: its computer and its state. */
-export const runtimeText = (computer: string, state: string, saved: boolean) => {
+/**
+ * The runtime in About: its tool, its computer and its state. A computer whose own name is not known goes by its tool's,
+ * which is then said once.
+ */
+export const runtimeText = (tool: string, computer: string, state: string, saved: boolean) => {
   const word = state === 'online' ? 'Online' : state === 'offline' ? 'Offline' : 'Unknown';
-  return `${computer} · ${word}${saved ? ` ${lastUpdated}` : ''}`;
+  const place = tool === computer ? tool : `${tool} · ${computer}`;
+  return `${place} · ${word}${saved ? ` ${lastUpdated}` : ''}`;
 };

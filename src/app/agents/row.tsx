@@ -27,7 +27,7 @@ const lineOf = ({ standing, work, saved }: AgentNow, now: number) => {
 
 /**
  * One agent, which opens its detail: its avatar, then its name with its status as a symbol and a word at the end of the
- * same line, under them the mark of its tool, its model and effort, and then what it is on or why it needs a person. A long name or model is cut, so the status and the effort stay whole.
+ * same line, under them its tool, its model and effort, and then what it is on or why it needs a person. A long name, tool or model is cut, so the status and the effort stay whole.
  * An agent with nothing to say on a line does without it.
  */
 export const AgentRow = ({
@@ -49,12 +49,13 @@ export const AgentRow = ({
   const word = agentWord(agent);
   const line = lineOf(shown, now);
   const { model, effort } = setupOf(agent);
+  const tool = runtime?.seen?.tool;
   return (
     <Control
       ref={ref}
       testID={`agent ${agent.name}`}
       role="button"
-      name={agentRowName(agent.name, agentStatus[word].word, { model, effort }, line)}
+      name={agentRowName(agent.name, agentStatus[word].word, { tool, model, effort }, line)}
       onPress={onPress}
       radius={0}
       style={styles.row}
@@ -76,7 +77,7 @@ export const AgentRow = ({
             <StatusLabel status={word} />
             <Icon icon={ChevronRight} size={20} color="textSecondary" />
           </View>
-          <SetupLine model={model} effort={effort} kind={runtime?.seen?.kind} />
+          <SetupLine tool={tool} model={model} effort={effort} />
           {line === undefined ? null : <NoteLine {...line} />}
         </View>
       </View>
@@ -84,38 +85,47 @@ export const AgentRow = ({
   );
 };
 
-/** The mark of the tool, the model and the effort on one line, or nothing for an agent with neither of the last two. */
+/** The tool after its mark, the model and the effort on one line, each only when it is known. */
 const SetupLine = ({
+  tool,
   model,
   effort,
-  kind,
-}: ReturnType<typeof setupOf> & { readonly kind: string | undefined }) => {
-  if (model === undefined && effort === undefined) return null;
-  const mark = kind === undefined ? null : <RuntimeMark kind={kind} />;
-  if (model === undefined)
-    return (
-      <View style={styles.setup}>
-        {mark}
-        <Text variant="subhead">{effortText(effort ?? '')}</Text>
-      </View>
-    );
+}: ReturnType<typeof setupOf> & { readonly tool: string | undefined }) => {
+  if (tool === undefined && model === undefined && effort === undefined) return null;
   return (
     <View style={styles.setup}>
-      {mark}
-      <Text variant="subhead" color="textSecondary" numberOfLines={1} style={styles.model}>
-        {model}
-      </Text>
+      {tool === undefined ? null : (
+        <>
+          <RuntimeMark />
+          <Text variant="subhead" color="textSecondary" numberOfLines={1} style={styles.tool}>
+            {tool}
+          </Text>
+        </>
+      )}
+      {model === undefined ? null : (
+        <>
+          {tool === undefined ? null : <Dot />}
+          <Text variant="subhead" color="textSecondary" numberOfLines={1} style={styles.model}>
+            {model}
+          </Text>
+        </>
+      )}
       {effort === undefined ? null : (
         <>
-          <Text variant="subhead" color="textSecondary">
-            ·
-          </Text>
-          <Text variant="subhead">{effort}</Text>
+          {tool === undefined && model === undefined ? null : <Dot />}
+          {/* After a model the level alone says enough. */}
+          <Text variant="subhead">{model === undefined ? effortText(effort) : effort}</Text>
         </>
       )}
     </View>
   );
 };
+
+const Dot = () => (
+  <Text variant="subhead" color="textSecondary">
+    ·
+  </Text>
+);
 
 const styles = StyleSheet.create({
   // Reaches the screen's edges, past the padding of the page, so the pressed fill does too.
@@ -134,5 +144,7 @@ const styles = StyleSheet.create({
   first: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   name: { flex: 1 },
   setup: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
+  // A long model is cut before the tool, which is cut only past half the line.
+  tool: { maxWidth: '50%' },
   model: { flexShrink: 1 },
 });
