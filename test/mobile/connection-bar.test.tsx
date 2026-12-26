@@ -13,7 +13,7 @@ import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, press, touchEvent } from './helpers';
+import { inBar, openTeamView, press, touchEvent } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -383,9 +383,12 @@ describe('the connection bar with the phone offline', () => {
     dated();
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    // The summary, then the agents and the runtimes, each on its button.
+    dated(3);
+    await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Home');
-    // The agents and the runtimes, each on its button.
-    dated(2);
+    dated();
     await press(/^Workspace: /);
     dated();
     // The picker reads which workspaces have saved agents as it opens.
@@ -447,7 +450,7 @@ describe('a network that returns', () => {
     await repeatsPass();
 
     //* Then
-    await press(/^Agents, /);
+    await openTeamView(/^Agents, /);
     expect(screen.getByTestId(agentRow)).toBeOnTheScreen();
   });
 

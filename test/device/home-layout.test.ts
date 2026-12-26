@@ -1,8 +1,11 @@
 /** @module-tag e2e */
-// Where Android draws Home's tiles when the phone turns while Home is open, which the renderer of the screen tests does
-// not lay out. How many columns a width and a text size get is checked on the host, in `test/mobile/home.test.tsx`.
+// Where Android draws the tiles of Home and of Team home when the phone turns while they are open, which the renderer of
+// the screen tests does not lay out. What a width and a text size get is checked on the host, in
+// `src/design/tile-layout.test.ts` and `test/mobile/team.test.tsx`.
 import { afterAll, describe, expect, it } from 'vitest';
-import { keep, launch, readTree, shell } from './screen';
+import { runtimesTitle } from '../../src/app/computers/messages';
+import { teamTitle } from '../../src/app/team/messages';
+import { keep, launch, readTree, shell, tap, waitForText } from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
 
 const rotations = { upright: 0, 'on its side': 1 } as const;
@@ -13,64 +16,93 @@ const edges = (bounds = '') => {
   const [left = 0, top = 0, right = 0, bottom = 0] = bounds.match(/\d+/g)?.map(Number) ?? [];
   return { left, top, right, bottom };
 };
-/** How the screen now draws the tiles, in the window that the first node of the tree fills. */
-const layout = async () => {
+/** How the screen now draws two of its tiles, in the window that the first node of the tree fills. */
+const layout = async (first: string, second: string) => {
   const tree = await readTree();
   const tile = (name: string) =>
     edges(new RegExp(` content-desc="${name}, [^>]* bounds="([^"]*)"`).exec(tree)?.[1]);
-  const [agents, runtimes, settings] = [tile('Agents'), tile('Runtimes'), tile('Settings')];
+  const [one, two] = [tile(first), tile(second)];
   const screen = edges(/ bounds="([^"]*)"/.exec(tree)?.[1]);
+  const middle = screen.right / 2;
   return {
     side: screen.right > screen.bottom ? 'on its side' : 'upright',
-    pair: agents.right > 0 && agents.top === runtimes.top && agents.right < runtimes.left,
-    lastBelow: settings.top > agents.bottom,
-    lastAsWideAsThePair: settings.left === agents.left && settings.right === runtimes.right,
-    insideTheScreen: settings.right < screen.right,
+    arranged:
+      one.right > 0 && one.top === two.top && one.right < two.left
+        ? 'side by side'
+        : one.right > 0 && two.top > one.bottom && one.left === two.left && one.right === two.right
+          ? 'one under the other'
+          : 'neither',
+    besideTheSummary: one.left > middle,
+    insideTheScreen: two.right < screen.right,
   };
 };
-const expectTwoColumns = (side: Side) => {
+const expectLayout = (
+  side: Side,
+  tiles: readonly [string, string],
+  expected: { readonly arranged: string; readonly besideTheSummary: boolean },
+) => {
   // Set again before each reading: Android at times puts the rotation back after it was set, and leaves it there.
   const turned = () => {
     turn(side);
-    return layout();
+    return layout(...tiles);
   };
-  return expect.poll(turned, { timeout: 30_000, interval: 500 }).toEqual({
-    side,
-    pair: true,
-    lastBelow: true,
-    lastAsWideAsThePair: true,
-    insideTheScreen: true,
-  });
+  return expect
+    .poll(turned, { timeout: 30_000, interval: 500 })
+    .toEqual({ side, insideTheScreen: true, ...expected });
 };
+/** Team and Settings each take a whole row, however the phone is held. */
+const expectHome = (side: Side) =>
+  expectLayout(side, ['Team', 'Settings'], {
+    arranged: 'one under the other',
+    besideTheSummary: false,
+  });
+/** Agents and Runtimes make a pair, under the summary or, with the phone on its side, in the column beside it. */
+const expectTeam = (side: Side) =>
+  expectLayout(side, ['Agents', 'Runtimes'], {
+    arranged: 'side by side',
+    besideTheSummary: side === 'on its side',
+  });
 
-describe('the layout of Home', { tags: 'functional' }, () => {
+describe('the layout of Home and of Team home', { tags: 'functional' }, () => {
   const step = selfHosted();
   // Runs before the hook of `selfHosted`, so the emulator is still there.
   afterAll(() => turn('upright'));
 
-  const keepsTwoColumns = (opened: Side, turned: Side) =>
+  const follows = (opened: Side, turned: Side) =>
     step({ needs: 'workspace' }, async () => {
       shell('settings put system accelerometer_rotation 0');
+      const name = (screen: string) => `${screen} ${opened} then ${turned}`.replaceAll(' ', '-');
       turn(opened);
       launch();
-      await expectTwoColumns(opened);
+      await expectHome(opened);
       turn(turned);
       try {
-        await expectTwoColumns(turned);
+        await expectHome(turned);
       } finally {
-        keep(`${opened} then ${turned}`.replaceAll(' ', '-'));
+        keep(name('home'));
+      }
+      turn(opened);
+      await expectHome(opened);
+      await tap(teamTitle);
+      await waitForText(runtimesTitle);
+      await expectTeam(opened);
+      turn(turned);
+      try {
+        await expectTeam(turned);
+      } finally {
+        keep(name('team'));
       }
     });
 
   it(
-    'home-turned-to-its-side: keeps its tiles in two columns when it is opened upright and then turned',
-    keepsTwoColumns('upright', 'on its side'),
+    'home-turned-to-its-side: lays out its tiles, and those of Team home, for each side when opened upright and then turned',
+    follows('upright', 'on its side'),
     setupTimeout,
   );
 
   it(
-    'home-turned-upright: keeps its tiles in two columns when it is opened on its side and then turned',
-    keepsTwoColumns('on its side', 'upright'),
+    'home-turned-upright: lays out its tiles, and those of Team home, for each side when opened on its side and then turned',
+    follows('on its side', 'upright'),
     setupTimeout,
   );
 });

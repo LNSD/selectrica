@@ -183,6 +183,7 @@ export const NotLoaded = ({
   loading,
   loadingText,
   notLoadedText,
+  waiting = 'area',
   onTryAgain,
   onSignInAgain,
 }: {
@@ -191,6 +192,8 @@ export const NotLoaded = ({
   readonly loadingText: string;
   /** Nothing loads and nothing failed: the sign-in cannot send requests yet. */
   readonly notLoadedText: string;
+  /** How the wait is drawn: over the area of a screen, or as a line above something else. */
+  readonly waiting?: 'area' | 'line';
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
 }) => {
@@ -198,7 +201,7 @@ export const NotLoaded = ({
   if (problem !== undefined && Option.isNone(leftToTell(failure, problem)))
     return <NothingSaved problem={problem} />;
   if (loading && !Option.exists(failure, canTryAgain))
-    return <Waiting mode="area" text={loadingText} />;
+    return <Waiting mode={waiting} text={loadingText} />;
   if (Option.isNone(failure)) return <Text color="textSecondary">{notLoadedText}</Text>;
   return (
     <FailureNotice

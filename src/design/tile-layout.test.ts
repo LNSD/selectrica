@@ -1,6 +1,6 @@
 /** @module-tag unit */
 import { describe, expect, test } from 'vitest';
-import { tilePlaces } from './tile-layout';
+import { partWidths, tilePlaces } from './tile-layout';
 
 const above = { paired: true, beside: false };
 const row = { paired: false, beside: true };
@@ -34,4 +34,23 @@ describe('the places of three tiles', () => {
 
 test('an even number of tiles leaves none alone on its row', () => {
   expect(tilePlaces(4, { width: 328, fontScale: 1 })).toEqual([above, above, above, above]);
+});
+
+test('a tile of a group takes a whole row, and the tiles after it pair among themselves', () => {
+  const places = (count: number) => tilePlaces(count, { width: 328, fontScale: 1, groups: 1 });
+  expect(places(2)).toEqual([row, row]);
+  expect(places(3)).toEqual([row, above, above]);
+  expect(places(4)).toEqual([row, above, above, row]);
+});
+
+describe('a summary and its menu', () => {
+  test.each([
+    ['a phone upright', 328, 1, undefined],
+    ['a phone on its side', 768, 1, { summary: 447, menu: 297 }],
+    ['the least width for both', 584, 1, { summary: 280, menu: 280 }],
+    ['one less than that', 583, 1, undefined],
+    ['a phone on its side with text at 200%', 768, 2, undefined],
+  ])('in %s', (_name, width, fontScale, widths) => {
+    expect(partWidths({ width, fontScale })).toEqual(widths);
+  });
 });

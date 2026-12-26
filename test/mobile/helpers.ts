@@ -7,6 +7,12 @@ export const record = (value: unknown) => JSON.stringify({ version: 1, value });
 export const press = async (name: string | RegExp) =>
   userEvent.press(await screen.findByRole('button', { name }));
 
+/** Opens one of the team's views from Home, by way of Team home. */
+export const openTeamView = async (tile: RegExp) => {
+  await press(/^Team/);
+  await press(tile);
+};
+
 /** Opens Account from Home, by way of Settings. */
 export const openAccount = async () => {
   await press(/^Settings/);

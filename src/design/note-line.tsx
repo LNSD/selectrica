@@ -11,7 +11,7 @@ import { useTheme } from './theme';
 /** What a note tells of: work under way, something that needs a person, or work as it was last known. */
 export type NoteKind = 'working' | 'warning' | 'saved';
 
-const noteForm: {
+export const noteForm: {
   readonly [K in NoteKind]: { readonly icon: LucideIcon; readonly color: Member };
 } = {
   working: agentStatus.working,

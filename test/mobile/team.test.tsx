@@ -1,0 +1,398 @@
+/** @module-tag integration */
+import { act, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { resetAllMocks, setDimensions } from 'vitest-native/helpers';
+import { dateDelay } from '../../src/app/request-state/list-view';
+import { json } from '../../src/client/test-transport';
+import { controlledPhone } from './controlled-phone';
+import { openTeamView, press } from './helpers';
+import { navigation, openUrl } from './render-app';
+import { signedIn } from './signed-in';
+
+const [workspaces, agents, tasks, runtimes] = [
+  '/api/workspaces',
+  '/api/agents',
+  '/api/agent-task-snapshot',
+  '/api/runtimes',
+];
+const phone = controlledPhone(new Date(2026, 11, 21, 9, 41));
+const minutesAgo = (minutes: number) =>
+  new Date(new Date(2026, 11, 21, 9, 41).getTime() - minutes * 60_000).toISOString();
+
+const agent = (name: string, over: object = {}) => ({
+  id: name,
+  workspace_id: 'a',
+  name,
+  status: 'idle',
+  runtime_bound: true,
+  runtime_id: 'studio',
+  ...over,
+});
+const computer = (host: string, status = 'online') => ({
+  id: host,
+  name: `Claude (${host})`,
+  daemon_id: host,
+  runtime_mode: 'local',
+  status,
+  provider: 'claude',
+  last_seen_at: minutesAgo(29),
+  owner_id: 'someone-else',
+  metadata: {},
+});
+const task = (id: number, owner: string, status: string, title: string, minutes: number) => ({
+  id: `task-${id}`,
+  agent_id: owner,
+  status,
+  issue_id: `issue-${id}`,
+  issue_identifier: `ACM-${id}`,
+  issue_title: title,
+  created_at: minutesAgo(minutes),
+  started_at: status === 'running' ? minutesAgo(minutes) : null,
+});
+const answer = (path: string, list: ReadonlyArray<unknown>) =>
+  phone.answer(path, () => json(200, list));
+
+const onAttic = { runtime_id: 'attic', runtime_availability: 'offline' };
+const builder = agent('Builder', onAttic);
+const critic = agent('Critic', { status: 'working' });
+const scribe = agent('Scribe', { status: 'blocked' });
+const waitingTasks = [
+  task(1, 'Builder', 'queued', 'Older', 12),
+  task(2, 'Builder', 'queued', 'Newer', 3),
+];
+const review = task(412, 'Critic', 'running', 'Review the sign-in form', 8);
+
+const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
+const back = () => act(async () => navigation.goBack());
+const spoken = (id: RegExp, within_ = screen) =>
+  within_.queryAllByTestId(id).map(({ props }) => props.accessibilityLabel as string);
+const rows = () => spoken(/^summary row /);
+const groups = () =>
+  screen
+    .queryAllByTestId(/^summary (?!row)/)
+    .map(({ props }) => (props.testID as string).replace('summary ', ''));
+const teamLine = () => screen.getByRole('button', { name: /^Team/ }).props.accessibilityLabel;
+const builderRow = 'Builder, Offline, needs attention. Runtime offline, 2 tasks waiting, 12 min.';
+const criticRow = 'Critic, Working. ACM-412, Review the sign-in form, 8 min.';
+
+const open = async (at = '/workspace/team') => {
+  await phone.start(at);
+  await phone.pass('1 second');
+};
+
+beforeEach(async () => {
+  await signedIn();
+  answer(workspaces, [{ id: 'a', name: 'Acme', slug: 'acme' }]);
+  answer(agents, [agent('Idler'), critic, builder]);
+  answer(tasks, [...waitingTasks, review]);
+  answer(runtimes, [computer('studio'), computer('attic', 'offline')]);
+});
+afterEach(async () => {
+  resetAllMocks();
+  await phone.reset();
+});
+
+describe('the way from Home to what needs a person, and back', () => {
+  test('is two taps, through Team home both ways, with no request for Team home', async () => {
+    await open('/');
+    expect(teamLine()).toBe('Team, 1 needs attention · 1 computer offline');
+    const before = phone.sent().length;
+    await press(/^Team/);
+    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
+    expect(phone.sent()).toHaveLength(before);
+    await press(builderRow);
+    expect(routes()).toEqual(['Home', 'Team', 'Agent']);
+    expect(screen.getByRole('heading', { name: 'Builder, Offline' })).toBeOnTheScreen();
+    await back();
+    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
+    await back();
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    expect(navigation.canGoBack()).toBe(false);
+  });
+
+  test('is the same offline, from what is saved after a restart', async () => {
+    await open('/');
+    await phone.disconnect();
+    await phone.restart();
+    await phone.pass(dateDelay);
+    expect(teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
+    await press(/^Team/);
+    expect(screen.getAllByText(/^Updated \d\d:41/)[0]).toBeOnTheScreen();
+    expect(rows()).toEqual([
+      'Builder, Offline, needs attention. Runtime offline, 2 tasks waiting, last known.',
+      'Critic, Working. ACM-412, Review the sign-in form, last known.',
+      expect.stringMatching(/^attic, Offline\. Last seen \d\d:12.*, 1 agent cannot start\.$/),
+    ]);
+    await press(/^Builder, /);
+    expect(screen.getByRole('heading', { name: 'Builder, Offline' })).toBeOnTheScreen();
+    await back();
+    await back();
+    expect(routes()).toEqual(['Home']);
+  });
+
+  test('opens the computer that is offline, and comes back to Team home', async () => {
+    await open();
+    await press(/^attic, /);
+    expect(routes()).toEqual(['Home', 'Team', 'Runtime']);
+    await back();
+    expect(routes()).toEqual(['Home', 'Team']);
+  });
+});
+
+describe('a link', () => {
+  const attic = `/workspace/runtimes/${encodeURIComponent('["local","attic"]')}`;
+  test.each([
+    ['/workspace/team', ['Home', 'Team']],
+    ['/workspace', ['Home', 'Team', 'Agents']],
+    ['/workspace/agent/Builder', ['Home', 'Team', 'Agent']],
+    ['/workspace/runtimes', ['Home', 'Team', 'Runtimes']],
+    [attic, ['Home', 'Team', 'Runtime']],
+  ])('to %s has Team home and Home on its way back, once each', async (path, stack) => {
+    await open(path);
+    expect(routes()).toEqual(stack);
+    for (let left = stack.length - 1; left > 0; left -= 1) {
+      await back();
+      expect(routes()).toEqual(stack.slice(0, left));
+    }
+    expect(navigation.canGoBack()).toBe(false);
+
+    // Over Home and over Team home already open, the way back is the same.
+    await act(async () => openUrl(path));
+    expect(routes()).toEqual(stack);
+    await act(async () => openUrl('/workspace/team'));
+    expect(routes()).toEqual(['Home', 'Team']);
+    await act(async () => openUrl(path));
+    expect(routes()).toEqual(stack);
+  });
+
+  test('to an agent over another screen leads back to that screen', async () => {
+    await open('/');
+    await press(/^Settings/);
+    await act(async () => openUrl('/workspace/agent/Builder'));
+    expect(routes()).toEqual(['Home', 'Settings', 'Team', 'Agent']);
+  });
+});
+
+describe('the summary', () => {
+  test('names who needs a person, who works and which computer is offline, before the tiles', async () => {
+    await open();
+    expect(groups()).toEqual(['Needs attention', 'Working', 'Computers offline']);
+    const buttons = screen
+      .getAllByRole('button')
+      .map(({ props }) => props.accessibilityLabel as string);
+    expect(buttons.slice(-5)).toEqual([
+      builderRow,
+      criticRow,
+      expect.stringMatching(/^attic, Offline\. Last seen \d\d:12.*, 1 agent cannot start\.$/),
+      'Agents, 3 agents · 1 working',
+      'Runtimes, 1 offline · 2 computers',
+    ]);
+    // What a row draws, not only its label.
+    const row = within(screen.getByTestId('summary row Builder'));
+    for (const words of ['Builder', 'Offline', 'Runtime offline · 2 tasks waiting', '12 min'])
+      expect(row.getByText(words)).toBeOnTheScreen();
+    expect(screen.queryByText('Nothing needs attention')).not.toBeOnTheScreen();
+  });
+
+  test('lists three, two and one, and leads to the rest of each group', async () => {
+    const many = (count: number, name: string, over: object) =>
+      Array.from({ length: count }, (_, at) => agent(`${name} ${at + 1}`, over));
+    const working = many(5, 'Worker', { status: 'working' });
+    answer(agents, [...many(7, 'Stuck', { status: 'blocked' }), ...working]);
+    answer(
+      tasks,
+      working.map(({ id }, at) => task(at, id, 'running', 'Work', 5)),
+    );
+    answer(runtimes, [
+      computer('attic', 'offline'),
+      computer('cellar', 'offline'),
+      computer('studio', 'offline'),
+    ]);
+    await open();
+    expect(rows().map((name) => name.split(',')[0])).toEqual([
+      'Stuck 1',
+      'Stuck 2',
+      'Stuck 3',
+      'Worker 1',
+      'Worker 2',
+      'attic',
+    ]);
+    for (const [name, route, params] of [
+      ['All 7, Needs attention', 'Agents', { group: 'attention' }],
+      ['All 5, Working', 'Agents', { group: 'working' }],
+      ['All 3, Computers offline', 'Runtimes', { at: 'offline' }],
+    ] as const) {
+      await press(name);
+      expect(navigation.getCurrentRoute()).toMatchObject({ name: route, params });
+      await back();
+      expect(routes()).toEqual(['Home', 'Team']);
+    }
+  });
+
+  test('says that nothing needs attention, with what is going on', async () => {
+    answer(agents, [agent('Idler'), critic]);
+    answer(tasks, [review]);
+    answer(runtimes, [computer('studio')]);
+    await open();
+    expect(screen.getByText('Nothing needs attention')).toBeOnTheScreen();
+    expect(groups()).toEqual(['Working']);
+
+    answer(tasks, []);
+    answer(agents, [agent('Idler'), agent('Critic')]);
+    await phone.event('task:completed');
+    await phone.event('agent:status');
+    await phone.pass('10 seconds');
+    expect(groups()).toEqual([]);
+    expect(screen.getByText('No agent is working · 1 computer online')).toBeOnTheScreen();
+  });
+
+  test('follows a run that starts, as the line on Home does, with nothing tapped', async () => {
+    answer(agents, [agent('Idler'), agent('Critic')]);
+    answer(tasks, []);
+    answer(runtimes, [computer('studio')]);
+    await open('/');
+    expect(teamLine()).toBe('Team, 2 agents · 1 computer online');
+    answer(agents, [agent('Idler'), critic]);
+    answer(tasks, [review]);
+    await phone.event('agent:status');
+    await phone.event('task:dispatch');
+    await phone.pass('10 seconds');
+    expect(teamLine()).toBe('Team, 1 working · 2 agents');
+    await press(/^Team/);
+    expect(rows()).toEqual([criticRow]);
+  });
+});
+
+describe('the lists behind the summary', () => {
+  test('say that they load, then what they hold, and never count one that did not', async () => {
+    const list = phone.hold(agents);
+    await phone.start('/');
+    await act(() => list.asked);
+    await phone.pass('1 second');
+    expect(teamLine()).toBe('Team, 1 computer offline · 1 computer online');
+    await press(/^Team/);
+    await phone.pass('1 second');
+    expect(
+      within(screen.getByTestId('team-summary')).getByText('Loading agents…'),
+    ).toBeOnTheScreen();
+    expect(groups()).toEqual(['Computers offline']);
+    expect(screen.queryByText(/needs attention/)).not.toBeOnTheScreen();
+    await list.release(() => json(200, [critic]));
+    await phone.pass('1 second');
+    expect(screen.queryByText('Loading agents…')).not.toBeOnTheScreen();
+    expect(rows()[0]).toBe(criticRow);
+  });
+
+  test('leave the Team tile its name alone while neither has loaded', async () => {
+    const lists = [phone.hold(agents), phone.hold(runtimes)];
+    await phone.start('/');
+    await act(() => Promise.all(lists.map(({ asked }) => asked)));
+    expect(teamLine()).toBe('Team');
+    for (const list of lists) await list.release(() => json(200, []));
+  });
+
+  test.each([
+    ['agents', agents, 'agent:status'],
+    ['runtimes', runtimes, 'daemon:register'],
+  ])('date the tile when only the %s stopped being current', async (_name, path, event) => {
+    await open('/');
+    await phone.pass('5 minutes');
+    phone.answer(path, () => json(403, {}));
+    await phone.event(event);
+    await phone.pass('10 seconds');
+    expect(teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
+  });
+
+  test('move the rows once, when all are in, as the team catches up', async () => {
+    await open();
+    await phone.disconnect();
+    await phone.pass('30 seconds');
+    const saved = rows();
+    expect(saved).toHaveLength(3);
+
+    // The agent list comes back first: alone it would put Scribe over Builder, under the finger.
+    answer(agents, [scribe, critic, agent('Builder', { runtime_id: 'attic' })]);
+    answer(tasks, [review]);
+    const computers = phone.hold(runtimes);
+    phone.reconnect();
+    // Until the reload is out: held much longer, it would time out and let the rows go.
+    for (let second = 0; second < 60 && phone.waiting() === 0; second += 1)
+      await phone.pass('1 second');
+    expect(phone.waiting()).toBe(1);
+    await phone.pass('1 second');
+    expect(rows()).toEqual(saved);
+    expect(screen.getAllByText(/^Updated /)[0]).toBeOnTheScreen();
+
+    await computers.release(() => json(200, [computer('studio'), computer('attic')]));
+    await phone.pass('2 seconds');
+    expect(rows()).toEqual([
+      'Scribe, Blocked, needs attention. Cannot go on.',
+      expect.stringMatching(/^Critic, Working\. ACM-412, Review the sign-in form, \d+ min\.$/),
+    ]);
+    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+  });
+
+  test('never show another workspace’s people after a switch', async () => {
+    answer(workspaces, [
+      { id: 'a', name: 'Acme', slug: 'acme' },
+      { id: 'b', name: 'Beta', slug: 'beta' },
+    ]);
+    await open();
+    expect(rows()).toHaveLength(3);
+    const lists = [phone.hold(agents), phone.hold(tasks), phone.hold(runtimes)];
+    await press('Workspace: Acme. Switch workspace');
+    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
+    await press('Switch to Beta');
+    await phone.pass('2 seconds');
+    expect(routes()).toEqual(['Home', 'Team']);
+    expect(rows()).toEqual([]);
+    for (const list of lists) await list.release(() => json(200, []));
+  });
+});
+
+describe('the parts of Team home', () => {
+  const phoneOf = (width: number, fontScale = 1) =>
+    act(async () => setDimensions({ width, height: 800, scale: 2, fontScale }));
+  const direction = () => {
+    const page = screen.getByTestId('team-summary').parent?.parent;
+    return StyleSheet.flatten(page?.props.style).flexDirection ?? 'column';
+  };
+
+  test.each([
+    ['one under the other upright', 360, 1, 'column'],
+    ['side by side on its side', 800, 1, 'row'],
+    ['one under the other on its side at 200% text', 800, 2, 'column'],
+  ])(
+    'stand %s, also when the phone is turned while open',
+    async (_name, width, fontScale, expected) => {
+      await phoneOf(expected === 'row' ? 360 : 800);
+      await open();
+      await phoneOf(width, fontScale);
+      expect(direction()).toBe(expected);
+    },
+  );
+
+  test('cut no words of a row once the text is larger', async () => {
+    const limits = () =>
+      within(screen.getByTestId('summary row Builder'))
+        .getAllByText(/./)
+        .map(({ props }) => props.numberOfLines)
+        .filter((lines) => lines !== undefined);
+    await phoneOf(360);
+    await open();
+    expect(limits()).toEqual([1, 1]);
+    await phoneOf(360, 2);
+    expect(limits()).toEqual([]);
+  });
+});
+
+test('Back from either list returns to Team home', async () => {
+  await open('/');
+  await openTeamView(/^Agents/);
+  await back();
+  await press(/^Runtimes/);
+  expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
+  await back();
+  expect(routes()).toEqual(['Home', 'Team']);
+});

@@ -39,6 +39,7 @@ import { StateRow } from '../../design/state-row';
 import { Checks, StatusLabel } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenState } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
+import { ComputerMark, SummaryGroup, SummaryNote, SummaryRow } from '../../design/summary';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { useTheme } from '../../design/theme';
@@ -823,6 +824,23 @@ const Catalogue = () => {
           </View>
         ))}
         <View style={{ width: 328 }}>
+          <MenuTiles width={328} groups={3}>
+            <MenuTile
+              symbol="team"
+              title="Team"
+              state={{ parts: ['1 needs attention', '2 working'], mark: 'attention' }}
+              onPress={() => {}}
+            />
+            <MenuTile
+              symbol="team"
+              title="Team"
+              state={{ parts: ['1 computer offline', '2 working'], mark: 'offline' }}
+              onPress={() => {}}
+            />
+            <MenuTile symbol="team" title="Team" state="unknown" onPress={() => {}} />
+          </MenuTiles>
+        </View>
+        <View style={{ width: 328 }}>
           <MenuTiles width={328}>
             <MenuTile symbol="agents" title="Agents" state="unknown" onPress={() => {}} />
             <MenuTile
@@ -833,6 +851,46 @@ const Catalogue = () => {
             />
           </MenuTiles>
         </View>
+      </Section>
+
+      <Section title="Summary of a group">
+        <SummaryGroup title="Needs attention" count={7} all={{ label: 'All 7', onPress: () => {} }}>
+          <SummaryRow
+            name="Builder, Offline, needs attention. Runtime offline, 2 tasks waiting, 12 min."
+            title="Builder"
+            lead={<AgentAvatar size="row" />}
+            state={<StatusLabel status="offline" />}
+            line={{ kind: 'warning', text: 'Runtime offline · 2 tasks waiting', aside: '12 min' }}
+            last={false}
+            onPress={() => {}}
+          />
+          <SummaryRow
+            name="Tester, Failed, needs attention."
+            title="Tester"
+            lead={<AgentAvatar size="row" />}
+            state={<StatusLabel status="failed" />}
+            last
+            onPress={() => {}}
+          />
+        </SummaryGroup>
+        <SummaryGroup title="Computers offline" count={1}>
+          <SummaryRow
+            name="Studio Mac, Offline. Last seen 09:12, 2 agents cannot start."
+            title="Studio Mac"
+            lead={<ComputerMark />}
+            state={<StateLabel state="offline" />}
+            line={{ kind: 'saved', text: 'Last seen 09:12 · 2 agents cannot start' }}
+            last
+            onPress={() => {}}
+          />
+        </SummaryGroup>
+        <SummaryNote
+          kind="clear"
+          title="Nothing needs attention"
+          body="No agent is working · 4 computers online"
+        />
+        <SummaryNote kind="saved" title="Nothing needs attention" />
+        <SummaryNote kind="unsure" title="Some agents or computers could not be shown" />
       </Section>
 
       <Section title="Computers">

@@ -1,11 +1,12 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Children, createContext, type ReactNode, useContext } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { type ComputerState, computerState } from './computer-card';
+import { computerState } from './computer-card';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Bot, Monitor, Settings } from './icons';
+import { Bot, Monitor, Settings, Team } from './icons';
 import { minimumTarget, radius, space } from './space';
+import { messageKind } from './status';
 import { Text, textStyles } from './text';
 import { useTheme } from './theme';
 import { type TilePlace, tileGap, tilePlaces } from './tile-layout';
@@ -14,9 +15,13 @@ const symbols = {
   agents: Bot,
   runtimes: Monitor,
   settings: Settings,
+  team: Team,
 } as const satisfies {
   readonly [symbol: string]: LucideIcon;
 };
+
+/** The marks a state can start with. */
+const marks = { offline: computerState.offline, attention: messageKind.warning } as const;
 
 /**
  * The state of what a tile opens: its words in parts, which the tile separates, and a mark before them that they say
@@ -25,7 +30,7 @@ const symbols = {
 export type TileState =
   | {
       readonly parts: readonly [string, ...ReadonlyArray<string>];
-      readonly mark?: ComputerState | undefined;
+      readonly mark?: keyof typeof marks | undefined;
     }
   | 'unknown';
 
@@ -33,18 +38,21 @@ const PlaceContext = createContext<TilePlace>({ paired: false, beside: true });
 
 /**
  * A menu of tiles in two columns, or in one where two have no room for their words (adr-016 decision 8b). `width` is
- * what the menu has, so the first frame is already in its final form.
+ * what the menu has, so the first frame is already in its final form. Each of the first `groups` tiles opens a group of
+ * views and takes a whole row.
  */
 export const MenuTiles = ({
   width,
+  groups = 0,
   children,
 }: {
   readonly width: number;
+  readonly groups?: number;
   readonly children: ReactNode;
 }) => {
   const { fontScale } = useWindowDimensions();
   const tiles = Children.toArray(children);
-  const places = tilePlaces(tiles.length, { width, fontScale });
+  const places = tilePlaces(tiles.length, { width, fontScale, groups });
   return (
     <View style={styles.tiles}>
       {places.map((place, index) => (
@@ -108,12 +116,7 @@ const StateLine = ({ state, lines }: { readonly state: TileState; readonly lines
       {parts.map((part, index) => (
         <View key={part} style={styles.part}>
           {index > 0 || mark === undefined ? null : (
-            <Icon
-              icon={computerState[mark].icon}
-              size={16}
-              scale={fontScale}
-              color={computerState[mark].color}
-            />
+            <Icon icon={marks[mark].icon} size={16} scale={fontScale} color={marks[mark].color} />
           )}
           <Text variant="subhead" color="textSecondary" style={styles.partWords}>
             {index < parts.length - 1 ? `${part} ·` : part}
