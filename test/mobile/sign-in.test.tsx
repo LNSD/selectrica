@@ -1794,6 +1794,8 @@ describe('signing out', () => {
   ])('changes nothing when the person closes the prompt with %s', async (_, close) => {
     await signedIn();
     await open('/account');
+    // The list of the start is saved in real time, and is no change of the prompt's.
+    await waitFor(async () => expect(await stored()).toContain('account-1/workspaces'));
     const before = await stored();
     await press('Sign out');
     expect(await screen.findByRole('heading', { name: 'Sign out?' })).toBeOnTheScreen();

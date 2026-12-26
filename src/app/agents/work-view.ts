@@ -1,5 +1,4 @@
 import { Effect, Option, Stream } from 'effect';
-import type { Failure } from '../../client/failure';
 import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
@@ -8,6 +7,7 @@ import type { Computer } from '../../services/computers';
 import { TaskList } from '../../services/tasks';
 import { useComputersOf } from '../computers/view';
 import { makeListHook } from '../request-state/list-view';
+import { isRefused } from '../request-state/refusal';
 import { useMayBeStale } from '../request-state/saved-data';
 import { agentNow } from './standing';
 import { useAgentsOf } from './view';
@@ -22,9 +22,6 @@ export const refreshTasks = appRuntime.fn(() =>
     return yield* (yield* TaskList).refresh;
   }),
 );
-
-/** A server that will not tell this person what the agents work on, which is no failure to show them. */
-const refusals: ReadonlyArray<Failure['kind']> = ['not-allowed', 'not-found', 'feature-turned-off'];
 
 const noComputers: ReadonlyArray<Computer> = [];
 
@@ -41,9 +38,7 @@ export const useWork = (workspace: WorkspaceId | undefined) => {
   const tasksSaved = useMayBeStale(tasks.savedCopy) || tasks.ready?.refreshing === true;
   const computersSaved = useMayBeStale(computers.savedCopy) || computers.ready?.refreshing === true;
 
-  const refused = Option.exists(tasks.ready?.failure ?? Option.none<Failure>(), ({ kind }) =>
-    refusals.includes(kind),
-  );
+  const refused = isRefused(tasks.ready?.failure ?? Option.none());
   const copy =
     tasks.ready === undefined || refused ? undefined : Option.getOrUndefined(tasks.ready.copy);
   const listed = Option.match(computers.ready?.copy ?? Option.none(), {

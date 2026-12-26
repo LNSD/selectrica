@@ -17,6 +17,16 @@ interface PartTexts {
   readonly notOnPhone: string;
 }
 
+interface PartProps {
+  readonly failure: Option.Option<Failure>;
+  readonly loading: boolean;
+  readonly placeholder: ReactNode;
+  readonly texts: PartTexts;
+  readonly heldUntil: ReturnType<typeof heldTap>;
+  readonly onTryAgain: () => void;
+  readonly onSignInAgain: () => void;
+}
+
 /**
  * What stands in place of one part of a page while the rest shows, as `NotLoaded` does for a whole screen: a placeholder
  * while it loads, its failure with its own try again, or that it is not on this phone.
@@ -29,21 +39,20 @@ export const PartNotLoaded = ({
   heldUntil,
   onTryAgain,
   onSignInAgain,
-}: {
-  readonly failure: Option.Option<Failure>;
-  readonly loading: boolean;
-  readonly placeholder: ReactNode;
-  readonly texts: PartTexts;
-  readonly heldUntil: ReturnType<typeof heldTap>;
-  readonly onTryAgain: () => void;
-  readonly onSignInAgain: () => void;
-}) => {
+}: PartProps) => {
   const problem = useToldProblem();
   // A server that failed this read may have answered every other: then this part alone is missing, and is tried alone,
   // whatever the connection bar says of the server.
   const failedAlone =
     problem === 'server-problem' && Option.exists(failure, ({ kind }) => kind === problem);
-  if (problem !== undefined && !failedAlone && Option.isNone(leftToTell(failure, problem)))
+  // And it may yet answer this one, which another part's failure says nothing of.
+  const stillLoads = problem === 'server-problem' && loading && Option.isNone(failure);
+  if (
+    problem !== undefined &&
+    !failedAlone &&
+    !stillLoads &&
+    Option.isNone(leftToTell(failure, problem))
+  )
     return (
       <Text color="textSecondary">
         {problem === 'signed-out' ? texts.notYet : texts.notOnPhone}
@@ -63,4 +72,15 @@ export const PartNotLoaded = ({
       <HeldNotice until={heldUntil} />
     </ToldProblemContext>
   );
+};
+
+/**
+ * What stands under one part that loaded before and stays on screen: its failure with its own try again, or that it
+ * cannot be brought up to date now. Nothing while the server's only problem is with another part.
+ */
+export const PartNotUpdated = (props: Omit<PartProps, 'placeholder'>) => {
+  const problem = useToldProblem();
+  if (Option.isNone(props.failure) && (problem === undefined || problem === 'server-problem'))
+    return null;
+  return <PartNotLoaded {...props} placeholder={null} />;
 };

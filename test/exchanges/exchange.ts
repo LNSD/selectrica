@@ -21,7 +21,7 @@ export const Exchange = Schema.Struct({
     credential: CredentialKind,
     /** The triggering action, for an outcome that needs one. */
     action: Schema.optionalKey(Schema.String),
-    /** The workspace a request inside one names, as the agents, the runtimes and the tasks do by `X-Workspace-ID`. */
+    /** The workspace a request inside one names, by `X-Workspace-ID` or, for its members, in the path. */
     workspace: Schema.optionalKey(Schema.String),
   }),
   request: Schema.Struct({
@@ -34,6 +34,8 @@ export const Exchange = Schema.Struct({
   response: Schema.Struct({
     status: Schema.Number,
     contentType: Schema.String,
+    /** The cursor of the next page, on a route that answers in pages and has one. */
+    next: Schema.optionalKey(Schema.String),
     body: Schema.Unknown,
   }),
 });

@@ -69,7 +69,11 @@ const restart = async () => {
   await cleanup();
   await start();
 };
-const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+/** In steps: the phone's stores answer in real time, and one long step can end before they have. */
+const pass = async (milliseconds: number) => {
+  for (let left = milliseconds; left > 0; left -= 250)
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(left, 250)));
+};
 /** Lets a switch settle and its load end. */
 const settle = () => pass(1_000);
 /** Lets a failed attempt's repeats run out, as their delays pass. */

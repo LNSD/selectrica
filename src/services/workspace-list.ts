@@ -2,7 +2,6 @@ import {
   Cause,
   Clock,
   DateTime,
-  Duration,
   Effect,
   Fiber,
   FiberHandle,
@@ -21,7 +20,7 @@ import { DeviceSignals, networkReturns, returnsAfter } from '../client/signals';
 import type { WorkspaceId } from '../client/workspaces';
 import { Environments } from './environment/environments';
 import { LiveEvents } from './live-events';
-import { loadPolicy, loadsOnArrival, retryWhile } from './load-policy';
+import { loadPolicy, loadsOnArrival, reloadForAsks, retryWhile } from './load-policy';
 import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
 import { type Owner, WorkspaceChoice } from './workspace';
 
@@ -35,8 +34,8 @@ export interface Place {
   readonly generation: number;
 }
 
-/** A place's identity: its server, account, workspace and generation. */
-const placeKey = ({ owner, workspace, generation }: Place) =>
+/** A place's identity: its server, account, workspace and generation. Compared, never shown. */
+export const placeKey = ({ owner, workspace, generation }: Place) =>
   `${owner.environment}/${owner.account}/${workspace}/${generation}`;
 
 const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>
@@ -332,15 +331,7 @@ export const makeWorkspaceList = <C, L, I>({
           // A load left running by an earlier visit may lack what changed since, and its events went unheard.
           if (Option.isSome(yield* runningLoad(placeKey(of)))) yield* ask(of);
           yield* startLoad;
-          while (true) {
-            yield* Queue.take(asks);
-            const started = yield* Clock.currentTimeMillis;
-            yield* reload(of);
-            const spent = (yield* Clock.currentTimeMillis) - started;
-            yield* Effect.sleep(
-              Duration.millis(Duration.toMillis(loadPolicy.reloadSpacing) - spent),
-            );
-          }
+          yield* reloadForAsks(asks, reload(of));
         }),
       );
 

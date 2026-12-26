@@ -1,5 +1,5 @@
 import type { Access, Kept } from '../../services/agents';
-import { accessText, createdText, detailText } from './messages';
+import { accessText, createdText, detailText, limitText } from './messages';
 import type { RuntimeNow } from './standing';
 import { runtimeText } from './work-messages';
 
@@ -42,16 +42,17 @@ interface Fact {
 
 /**
  * The facts of an agent's About, in the order it shows them; one the server did not give is left out, as is a runtime this
- * person may not see. `saved` is whether the runtime's state may be out of date.
+ * person may not see and an `owner` whose name is not known. `saved` is whether the runtime's state may be out of date.
  */
 export const factsOf = (
-  { access, created }: Kept,
+  { access, created, limit = 0 }: Kept,
+  owner: string | undefined,
   runtime: RuntimeNow | undefined,
   saved: boolean,
 ): ReadonlyArray<Fact> => {
   const createdAt = new Date(created ?? '');
   return [
-    ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),
+    ...(owner === undefined ? [] : [{ label: detailText.owner, value: owner }]),
     ...(runtime?.seen === undefined
       ? []
       : [
@@ -61,6 +62,8 @@ export const factsOf = (
             tool: runtime.seen.kind,
           },
         ]),
+    ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),
+    ...(limit < 1 ? [] : [{ label: detailText.atOnce, value: limitText(limit) }]),
     ...(Number.isNaN(createdAt.getTime())
       ? []
       : [{ label: detailText.created, value: createdText(createdAt) }]),

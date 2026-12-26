@@ -28,6 +28,7 @@ import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
 import { PersonHeading } from '../../design/person';
+import { PlaceholderBar } from '../../design/placeholder-bar';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
@@ -915,6 +916,7 @@ const Catalogue = () => {
           ]}
         />
         <WorkCardLoading label="Loading work" />
+        <PlaceholderBar width="40%" variant="title" />
       </Section>
 
       <Section title="Steps">

@@ -7,6 +7,7 @@ import { Credential } from '../../src/client/credential';
 import type { ClientFailure } from '../../src/client/failure';
 import { type LogoClient, over as logoClientOver } from '../../src/client/logo';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
+import type { Part } from '../../src/client/paging';
 import { parameters } from '../../src/client/parameters';
 import type { ClientServices } from '../../src/client/services';
 import {
@@ -47,6 +48,9 @@ const serverUrl = 'https://bound.test';
 // A placeholder; the stored exchange names only the kind of credential it was sent under.
 const placeholderToken = 'mul_recorded';
 
+/** Where the next page of an agent's runs starts (adr-004 decision 35). */
+export const nextPageHeader = 'x-agent-tasks-next-cursor';
+
 /** A stored reply's body, as sent. One with no body, such as a 204, has none; an image is stored in Base64. */
 const bodyOf = ({ body, contentType }: Exchange['response']) => {
   if (body === null) return null;
@@ -63,7 +67,12 @@ const replay = (exchange: Exchange, call: Call) =>
       sent = request;
       return new Response(bodyOf(exchange.response), {
         status: exchange.response.status,
-        headers: { 'content-type': exchange.response.contentType },
+        headers: {
+          'content-type': exchange.response.contentType,
+          ...(exchange.response.next === undefined
+            ? {}
+            : { [nextPageHeader]: exchange.response.next }),
+        },
       });
     };
     const layer = Layer.merge(
@@ -138,6 +147,17 @@ const compareResult = (outcome: Outcome, exit: Exit.Exit<unknown, ClientFailure>
     const failure = Exit.findErrorOption(exit);
     return [
       `the reply does not decode: ${Option.match(failure, { onNone: () => 'defect', onSome: (error) => error.failure.kind })}`,
+    ];
+  }
+  if ('page' in outcome.expected) {
+    if (Exit.isFailure(exit)) return ['the page does not decode'];
+    const { items, next } = exit.value as Part<unknown, string>;
+    const read = Option.isSome(next) ? 'more' : 'last';
+    return [
+      ...(items.some(isUnreadable) ? ['an item of the reply does not decode'] : []),
+      ...(read === outcome.expected.page
+        ? []
+        : [`the page is read as ${read}, expected ${outcome.expected.page}`]),
     ];
   }
   if ('readiness' in outcome.expected) {

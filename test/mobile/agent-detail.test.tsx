@@ -18,7 +18,7 @@ import {
 import { phoneFiles } from './file-system.setup';
 import { openAccount, press, record, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
-import { signedIn } from './signed-in';
+import { signedIn, testAccount } from './signed-in';
 
 // Only the transport and the phone's stores are replaced: the list, the pictures and the screens run as they ship.
 const secret = 'Never mention project Heron.';
@@ -71,6 +71,10 @@ const stub = {
   /** Refused, unless a test is about what the agents work on. */
   tasks: (() => json(403, {})) as Answer,
   runtimes: [] as ReadonlyArray<unknown>,
+  /** Refused, unless a test is about how the agents have been doing. */
+  activity: (() => json(403, {})) as Answer,
+  runs: (() => json(403, {})) as Answer,
+  members: [] as ReadonlyArray<unknown>,
   image: (() => imageReply()) as Answer,
   api: [] as Array<string>,
   images: [] as Array<{ readonly url: string; readonly headers: Record<string, string> }>,
@@ -88,6 +92,9 @@ const stubClient = appClientLayer(
     if (pathname === '/api/workspaces') return json(200, stub.workspaces);
     if (pathname === '/api/agent-task-snapshot') return stub.tasks(request);
     if (pathname === '/api/runtimes') return json(200, stub.runtimes);
+    if (pathname === '/api/agent-activity-30d') return stub.activity(request);
+    if (/^\/api\/agents\/[^/]+\/tasks$/.test(pathname)) return stub.runs(request);
+    if (pathname === '/api/workspaces/a/members') return json(200, stub.members);
     return pathname === '/api/agents' ? json(200, stub.agents) : json(404, {});
   },
   {
@@ -164,6 +171,9 @@ beforeEach(async () => {
   stub.agents = [builder, critic];
   stub.tasks = () => json(403, {});
   stub.runtimes = [];
+  stub.activity = () => json(403, {});
+  stub.runs = () => json(403, {});
+  stub.members = [];
   stub.image = () => imageReply();
   stub.api = [];
   stub.images = [];
@@ -306,16 +316,17 @@ describe('an agent’s detail', () => {
     expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
   };
 
-  test('opens whole from its row with no request, online', async () => {
+  test('opens whole from its row and asks for its recent work alone, online', async () => {
     await start();
     await row(/^Builder/);
     await settle();
-    const before = [stub.api.length, stub.images.length];
+    const [sent, images] = [stub.api.length, stub.images.length];
 
     await open(/^Builder/);
     expectWhole();
     await settle();
-    expect([stub.api.length, stub.images.length]).toEqual(before);
+    expect(stub.api.slice(sent)).toEqual(['/api/agents/builder/tasks']);
+    expect(stub.images).toHaveLength(images);
   });
 
   test('opens whole offline after a restart, with the date of the list', async () => {
@@ -355,8 +366,11 @@ describe('an agent’s detail', () => {
 
   test('shows a guest the avatar and the name, and nothing as not set', async () => {
     stub.agents = [guestEntry];
+    stub.members = [{ user_id: 'dana', name: 'Dana Reyes' }];
     await start();
     await open(/^Lens/);
+    await settle();
+    expect(stub.api).not.toContain('/api/agents/lens/tasks');
     expect(detail().getByRole('heading', { name: 'Lens' })).toBeOnTheScreen();
     expect(detail().getByText('🐧', { includeHiddenElements: true })).toBeOnTheScreen();
     expect(textsIn(screen.getByTestId('agent-detail'))).toEqual(['🐧', 'Lens']);
@@ -370,6 +384,7 @@ describe('an agent’s detail', () => {
     stub.agents = [{ ...builder, ...fields }];
     await start();
     await open(/^Builder/);
+    await settle();
     const texts = textsIn(screen.getByTestId('agent-detail'));
     expect(texts.slice(0, texts.indexOf('About'))).toEqual([
       'Builder',
@@ -541,7 +556,7 @@ describe('a list saved by the build before details', () => {
     await open(/^Old hand/);
     expect(detail().getByRole('heading', { name: 'Old hand, Working' })).toBeOnTheScreen();
     expect(
-      detail().queryByText(/effort|About|Access|Created|Skills|Instructions|Not set/),
+      detail().queryByText(/effort|About|Owner|At once|Access|Created|Skills|Instructions|Not set/),
     ).not.toBeOnTheScreen();
   });
 
@@ -600,10 +615,15 @@ describe('what an agent is doing now', () => {
     last_seen_at: minutes(39),
   });
   const placed = { ...builder, runtime_id: 'studio' };
-  /** What the page says from its description to About. */
+  /** What the page says from its description to the end of Now. */
   const between = () => {
     const texts = textsIn(screen.getByTestId('agent-detail'));
-    return texts.slice(texts.indexOf('Writes the code\nand ships it') + 1, texts.indexOf('About'));
+    const rest = texts.slice(texts.indexOf('Writes the code\nand ships it') + 1);
+    // How it has been doing comes between Now and About, for a reader the phone does not know to be refused.
+    return rest.slice(
+      0,
+      rest.findIndex((text) => /^(This week’s runs|Recent work|About)/.test(text)),
+    );
   };
 
   test('comes after the description, what runs before what waits, with its computer in About', async () => {
@@ -816,5 +836,266 @@ describe('what an agent is doing now', () => {
     await signOut();
     await settle();
     expect(await storedText()).not.toContain('Title 1');
+  });
+});
+
+describe('how an agent has been doing', () => {
+  const hours = (ago: number) => new Date(Date.now() - ago * 3_600_000).toISOString();
+  const today = () => `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
+  const day = (fields: Record<string, unknown> = {}) => ({
+    agent_id: 'builder',
+    bucket_at: today(),
+    task_count: 42,
+    completed_count: 38,
+    failed_count: 2,
+    cancelled_count: 2,
+    duration_ms: 40 * 480_000,
+    duration_count: 40,
+    ...fields,
+  });
+  /** A run that ended a minute more than `ago` hours ago, after six minutes. */
+  const run = (name: string, ago: number, fields: Record<string, unknown> = {}) => ({
+    id: `run-${name}`,
+    agent_id: 'builder',
+    status: 'completed',
+    issue_id: '',
+    kind: 'comment',
+    trigger_summary: `Do ${name}`,
+    created_at: hours(ago + 7 / 60),
+    started_at: hours(ago + 7 / 60),
+    completed_at: hours(ago + 1 / 60),
+    ...fields,
+  });
+  const failed = {
+    status: 'failed',
+    failure_reason: 'runtime_offline',
+    error: 'raw server text',
+  };
+  /** What the page says of a part, from its heading to the next one. */
+  const under = (heading: string, next: string) => {
+    const texts = textsIn(screen.getByTestId('agent-detail'));
+    return texts.slice(texts.indexOf(heading) + 1, texts.indexOf(next));
+  };
+  const recent = () => under('Recent work', 'About');
+  const bars = () => detail().queryByRole('img', { name: /^Runs on each of the last 7 days/ });
+  const nowEnds = 'Nothing running or waiting.';
+
+  beforeEach(() => {
+    stub.tasks = () => json(200, []);
+    stub.activity = () => json(200, [day()]);
+    stub.runs = () =>
+      json(200, [run('one', 2), run('two', 5), run('three', 50, failed), run('four', 60)]);
+  });
+
+  test('is told under Now: its week, then the runs that ended with why one failed', async () => {
+    stub.tasks = () =>
+      json(200, [
+        {
+          id: 'waits',
+          agent_id: 'critic',
+          status: 'queued',
+          issue_id: 'issue-7',
+          issue_identifier: 'APP-7',
+          issue_title: 'Title 7',
+        },
+      ]);
+    stub.runs = () =>
+      json(200, [run('one', 2, { issue_id: 'issue-7' }), run('two', 5), run('three', 50, failed)]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(under(nowEnds, 'Recent work')).toEqual([
+      expect.stringContaining('runs this week'),
+      '95% succeeded · 8 min on average',
+      'last 7 days',
+    ]);
+    expect(detail().getByText('42 runs this week')).toBeOnTheScreen();
+    expect(bars()?.props.accessibilityLabel).toMatch(/0, 42 with 2 failed$/);
+    expect(recent()).toEqual([
+      ...['APP-7 · Completed', '2 h ago · 6 min', 'Title 7'],
+      ...['Completed', '5 h ago · 6 min', 'Do two'],
+      ...['Failed', '2 d ago · 6 min', 'Do three', 'The runtime went offline'],
+    ]);
+    expect(await storedText()).not.toMatch(/raw server text|Do two|Do three/);
+  });
+
+  test('says that no run ended in the week, with no share and no bars', async () => {
+    stub.activity = () => json(200, [day({ agent_id: 'critic' })]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(under(nowEnds, 'Recent work')).toEqual(['No runs this week']);
+    expect(bars()).toBeNull();
+  });
+
+  test('shows more runs once asked, and those of each agent on its own page alone', async () => {
+    const late = Promise.withResolvers<void>();
+    stub.runs = ({ url }) =>
+      url.includes('/critic/')
+        ? json(200, [run('of-critic', 1)])
+        : Effect.as(
+            Effect.promise(() => late.promise),
+            json(200, [run('of-builder', 1)]),
+          );
+    await start();
+    await open(/^Builder/);
+    await pass(100);
+    await act(() => navigation.goBack());
+    await open(/^Critic/);
+    await act(async () => late.resolve());
+    await settle();
+    expect(detail().getByText('Do of-critic')).toBeOnTheScreen();
+    expect(screen.queryByText('Do of-builder')).not.toBeOnTheScreen();
+
+    stub.runs = () =>
+      json(
+        200,
+        [1, 2, 3, 4, 5].map((ago) => run(`${ago}`, ago)),
+      );
+    await act(() => navigation.goBack());
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getAllByText(/^Do /)).toHaveLength(3);
+    await press('Show more');
+    await settle();
+    expect(detail().getAllByText(/^Do /)).toHaveLength(5);
+    expect(detail().queryByRole('button', { name: 'Show more' })).not.toBeOnTheScreen();
+  });
+
+  test('loads, fails and is tried again part by part, each with the rest in place', async () => {
+    let answer: Answer = () => Effect.never;
+    stub.activity = (request) => answer(request);
+    stub.runs = (request) => answer(request);
+    await start();
+    await open(/^Builder/);
+    expect(detail().getByLabelText('Loading this week’s runs…')).toBeOnTheScreen();
+    expect(detail().getByLabelText('Loading recent work…')).toBeOnTheScreen();
+    expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
+
+    answer = () => json(500, {});
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText('Couldn’t load this week’s runs.')).toBeOnTheScreen();
+    expect(detail().getByText('Couldn’t load recent work.')).toBeOnTheScreen();
+    expect(detail().getByRole('heading', { name: 'Now' })).toBeOnTheScreen();
+
+    stub.activity = () => json(200, [day()]);
+    const tries = detail().getAllByRole('button', { name: 'Try again' });
+    expect(tries).toHaveLength(2);
+    if (tries[0] !== undefined) await userEvent.press(tries[0]);
+    await pass(3_000);
+    expect(bars()).toBeOnTheScreen();
+    expect(detail().getByText('Couldn’t load recent work.')).toBeOnTheScreen();
+
+    stub.runs = () => json(200, [run('one', 2)]);
+    await userEvent.press(detail().getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(recent()).toEqual(['Completed', '2 h ago · 6 min', 'Do one']);
+  });
+
+  test('still says the week loads while recent work has failed', async () => {
+    stub.activity = () => Effect.never;
+    stub.runs = () => json(500, {});
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText('Couldn’t load recent work.')).toBeOnTheScreen();
+    expect(detail().getByLabelText('Loading this week’s runs…')).toBeOnTheScreen();
+    expect(detail().queryByText(/^This week’s runs are not saved/)).not.toBeOnTheScreen();
+  });
+
+  test('gives no sum when an entry of the week cannot be read, and says when nothing has finished', async () => {
+    stub.activity = () => json(200, [day(), day({ bucket_at: 'yesterday' })]);
+    stub.runs = () => json(200, []);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText(/^This week’s runs could not be shown/)).toBeOnTheScreen();
+    expect(detail().queryByText(/succeeded/)).not.toBeOnTheScreen();
+    expect(recent()).toEqual(['No finished work yet.']);
+  });
+
+  test('that loaded says nothing under it when only the week has failed', async () => {
+    stub.activity = () => json(500, {});
+    stub.runs = () => json(200, [run('one', 2)]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText('Couldn’t load this week’s runs.')).toBeOnTheScreen();
+    expect(recent()).toEqual(['Completed', '2 h ago · 6 min', 'Do one']);
+  });
+
+  test('is absent, with no error, for a reader the server refuses', async () => {
+    stub.activity = () => json(403, {});
+    stub.runs = () => json(403, {});
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(under(nowEnds, 'About')).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+  });
+
+  test('offline after a restart, shows the saved week with its time, and says recent work is not saved', async () => {
+    await start();
+    await open(/^Builder/);
+    await settle();
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(bars()).toBeOnTheScreen();
+    const week = under('Now', 'Recent work');
+    expect(week).toContain('95% succeeded · 8 min on average');
+    expect(week.at(-2)).toMatch(/^saved /);
+    expect(recent()).toEqual([
+      'Not saved on this phone. Recent work loads when you are back online.',
+    ]);
+    expect(detail().queryByText('Do one')).not.toBeOnTheScreen();
+  });
+
+  test('that was loaded stays readable when the connection drops, and says it is not saved', async () => {
+    stub.runs = () => {
+      const page = json(200, [run('one', 2), run('two', 3), run('three', 4), run('four', 5)]);
+      page.headers.set('X-Agent-Tasks-Next-Cursor', 'older');
+      return page;
+    };
+    await start();
+    await open(/^Builder/);
+    await settle();
+    stub.offline = true;
+    await act(() => stub.sockets.at(-1)?.drop());
+    await press('Show more');
+    for (let waited = 0; waited < 3; waited += 1) await settle();
+    expect(detail().getByText('Do one')).toBeOnTheScreen();
+    expect(recent().at(-1)).toBe(
+      'Recent work is not saved on this phone. It updates when you are back online.',
+    );
+  });
+});
+
+describe('whose an agent is', () => {
+  const owned = (owner_id: string) => ({ ...builder, owner_id, max_concurrent_tasks: 3 });
+
+  test.each([
+    ['another member', 'dana', ['Owner, Dana Reyes']],
+    ['a person whose name is not known', 'someone', []],
+    ['the person signed in', testAccount.id, ['Owner, You']],
+  ])('is told for %s, and never by an ID', async (_, owner, labels) => {
+    stub.agents = [owned(owner)];
+    stub.members = [
+      { user_id: 'dana', name: 'Dana Reyes', email: 'dana@example.test', role: 'admin' },
+    ];
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(
+      detail()
+        .queryAllByLabelText(/^Owner/)
+        .map((row) => row.props.accessibilityLabel),
+    ).toEqual(labels);
+    expect(detail().getByLabelText('At once, Up to 3 tasks')).toBeOnTheScreen();
+    expect(screen.queryByText(owner)).not.toBeOnTheScreen();
+    expect(await storedText()).not.toMatch(/dana@|admin/);
   });
 });

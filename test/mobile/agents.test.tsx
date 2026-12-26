@@ -50,6 +50,8 @@ const stubClient = appClientLayer(
     if (stub.offline) return transportFailure(request);
     if (stub.failing !== undefined && request.url.endsWith(stub.failing)) return json(500, {});
     if (request.url.endsWith('/api/agent-task-snapshot')) return stub.tasks(request);
+    if (request.url.endsWith('/api/agent-activity-30d')) return json(200, []);
+    if (request.url.endsWith('/members')) return json(200, []);
     if (request.url.endsWith('/api/runtimes')) return json(200, stub.runtimes);
     if (!request.url.endsWith('/api/agents')) return json(200, [acme]);
     stub.agentRequests += 1;
@@ -95,7 +97,7 @@ const restart = async () => {
   await start();
 };
 /** Lets a failed attempt's repeats run out, as their delays pass. */
-const repeatsPass = () => act(() => vi.advanceTimersByTimeAsync(5_000));
+const repeatsPass = () => pass(Duration.seconds(5));
 /** Waits until the agent's row shows `status`, and returns the row. */
 const row = (name: string, status: string) =>
   waitFor(() => {
@@ -103,8 +105,23 @@ const row = (name: string, status: string) =>
     expect(within(shown).getByText(status)).toBeOnTheScreen();
     return shown;
   });
-const pass = (duration: Duration.Duration) =>
-  act(() => vi.advanceTimersByTimeAsync(Duration.toMillis(duration)));
+/** In steps: the phone's stores answer in real time, and one long step can end before they have. */
+const pass = async (duration: Duration.Duration) => {
+  const step = Math.ceil(Duration.toMillis(duration) / 10);
+  for (let left = Duration.toMillis(duration); left > 0; left -= step)
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(left, step)));
+};
+/** Waits until every list of the start is saved: one still on its way when the phone goes offline fails, and offers a try again. */
+const listsSaved = async () => {
+  const lists = ['agents', 'tasks', 'runtimes', 'week', 'members'];
+  const missing = async () => {
+    const keys = await AsyncStorage.getAllKeys();
+    return lists.filter((list) => !keys.some((key) => key.endsWith(`/${list}`)));
+  };
+  for (let turn = 0; turn < 50 && (await missing()).length > 0; turn += 1)
+    await pass(Duration.millis(10));
+  expect(await missing()).toEqual([]);
+};
 const event = (type: string) => act(() => stub.sockets.at(-1)?.receive({ type }));
 const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
 const date = () => screen.queryByText(/^Updated /);
@@ -452,6 +469,7 @@ describe('the date of a saved copy', () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
+    await listsSaved();
 
     stub.offline = true;
     await act(() => stub.sockets.at(-1)?.drop());
@@ -539,6 +557,8 @@ describe('a failed reload', () => {
     stub.agents = () => Effect.never;
     await event('agent:status');
     await pass(parameters.waitLimit);
+    // The request can start a step after the event.
+    await pass(Duration.seconds(1));
     expect(date()).toBeOnTheScreen();
     expect(controls()).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();

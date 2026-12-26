@@ -1,9 +1,12 @@
-import type { Redacted } from 'effect';
+import { Option, type Redacted } from 'effect';
 import type { AccountId } from '../../src/client/account';
-import { readAgents } from '../../src/client/agents';
+import { readActivity } from '../../src/client/agent-activity';
+import { type AgentId, readAgents } from '../../src/client/agents';
 import { readRuntimes } from '../../src/client/computers';
 import type { IssuedCredential } from '../../src/client/credential';
 import type { LiveConnection } from '../../src/client/live';
+import { readMembers } from '../../src/client/members';
+import { readRuns } from '../../src/client/runs';
 import { readTasks } from '../../src/client/tasks';
 import { deleteToken, type TokenId } from '../../src/client/tokens';
 import { inWorkspace } from '../../src/client/workspace';
@@ -31,6 +34,7 @@ export const wrongIds = (
   generation: number,
   signIn: SignInId,
   secret: Redacted.Redacted<string>,
+  agent: AgentId,
 ) => {
   environments.clearWorkspace({ environment, account, workspace });
   // @ts-expect-error: an account is not a server.
@@ -97,6 +101,21 @@ export const wrongIds = (
   readTasks(workspace);
   // @ts-expect-error: an account is not a workspace.
   readTasks(account);
+
+  readActivity(workspace);
+  // @ts-expect-error: an account is not a workspace.
+  readActivity(account);
+
+  readMembers(workspace);
+  // @ts-expect-error: an account is not a workspace.
+  readMembers(account);
+
+  const page = { limit: 1, before: Option.none<string>() };
+  readRuns(workspace, agent, page);
+  // @ts-expect-error: an agent is not a workspace.
+  readRuns(agent, agent, page);
+  // @ts-expect-error: a workspace is not an agent.
+  readRuns(workspace, workspace, page);
 
   inWorkspace(workspace);
   // @ts-expect-error: an account is not a workspace.

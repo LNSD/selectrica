@@ -1,12 +1,13 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { type DimensionValue, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { CircleQuestionMark, Hourglass } from './icons';
 import type { Member } from './palette';
 import { Panel } from './panel';
-import { radius, space } from './space';
+import { PlaceholderBar } from './placeholder-bar';
+import { space } from './space';
 import { agentStatus } from './status';
-import { Text, textStyles } from './text';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 /** Whether the work goes on, waits for its turn, or stands in a way the app does not know. */
@@ -69,16 +70,6 @@ export const WorkCard = ({
   );
 };
 
-/** A bar where words will stand, as tall as their line. */
-const Bar = ({ width, height }: { readonly width: DimensionValue; readonly height: number }) => {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.line, { height }]}>
-      <View style={[styles.bar, { width, backgroundColor: colors.selected }]} />
-    </View>
-  );
-};
-
 /** A card of one piece of work while it loads, as large as the card it stands for. `label` says what loads. */
 export const WorkCardLoading = ({ label }: { readonly label: string }) => {
   const { colors } = useTheme();
@@ -88,9 +79,9 @@ export const WorkCardLoading = ({ label }: { readonly label: string }) => {
         <View style={styles.item}>
           <View style={styles.mark} />
           <View style={styles.words}>
-            <Bar width="40%" height={textStyles.footnoteStrong.lineHeight} />
-            <Bar width="80%" height={textStyles.subhead.lineHeight} />
-            <Bar width="30%" height={textStyles.footnote.lineHeight} />
+            <PlaceholderBar width="40%" variant="footnoteStrong" />
+            <PlaceholderBar width="80%" variant="subhead" />
+            <PlaceholderBar width="30%" variant="footnote" />
           </View>
         </View>
       </Panel>
@@ -106,6 +97,4 @@ const styles = StyleSheet.create({
   next: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space[3] },
   // As far down as the words of an item that a line parts from the one above.
   lower: { paddingTop: space[3] },
-  line: { justifyContent: 'center' },
-  bar: { height: space[3], borderRadius: radius.tile },
 });

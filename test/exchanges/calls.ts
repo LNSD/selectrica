@@ -1,11 +1,14 @@
 import { Effect, Option, Result } from 'effect';
 import { readAccountWith } from '../../src/client/account';
-import { readAgents } from '../../src/client/agents';
+import { readActivity } from '../../src/client/agent-activity';
+import { AgentId, readAgents } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
 import { readCapabilities } from '../../src/client/capabilities';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
 import { type ImageLoad, type LogoFailed, logoLoad, pictureLoad } from '../../src/client/logo';
+import { readMembers } from '../../src/client/members';
+import { readRuns } from '../../src/client/runs';
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
@@ -57,6 +60,17 @@ export const calls: RouteCalls = {
   agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   runtimes: (exchange) => readRuntimes(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   tasks: (exchange) => readTasks(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  activity: (exchange) => readActivity(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  // The page the exchange was recorded for: as many entries, and the same cursor.
+  runs: ({ inputs, request }) => {
+    const query = new URLSearchParams(request.query);
+    return readRuns(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      AgentId.make(request.path.split('/')[3] ?? ''),
+      { limit: Number(query.get('limit')), before: Option.fromNullOr(query.get('before')) },
+    );
+  },
+  members: (exchange) => readMembers(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };
