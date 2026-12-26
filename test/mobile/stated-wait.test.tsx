@@ -91,6 +91,8 @@ test.each([
   'a try again of %s at the stated time loads it',
   async (_, path, refused, answer, openAgents) => {
     //* Given
+    // Live updates would load the agents by themselves at the stated time.
+    phone.reconnect({ live: false });
     await refused();
     await press('Try again');
     await screen.findByText(notSentYet(statedTime));

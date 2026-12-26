@@ -407,7 +407,10 @@ export const makeWorkspaceList = <C, L, I>({
       Stream.runForEach(
         Stream.merge(
           Stream.filter(live.events(...reloadKinds), ({ type }) => !quietTypes.includes(type)),
-          Stream.tap(live.resumed, () => follows.mayWorkAgain),
+          // The first acceptance too: the list may have loaded before it, and a change in between has no event.
+          Stream.tap(live.accepted, ({ afterGap }) =>
+            afterGap ? follows.mayWorkAgain : Effect.void,
+          ),
         ).pipe(
           // Live updates may be stopped, so a network that is back asks too.
           Stream.merge(networkReturns(signals.networkChanges)),

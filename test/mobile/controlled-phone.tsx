@@ -39,6 +39,7 @@ export const controlledPhone = (now: Date) => {
   const sent: Array<string> = [];
   let connected = true;
   let liveAllowed = true;
+  let acceptDelay = 0;
   let waiting = 0;
   let sockets: Array<FakeSocket> = [];
 
@@ -49,7 +50,9 @@ export const controlledPhone = (now: Date) => {
     setTimeout(() => {
       if (!connected || !liveAllowed) return socket.drop();
       socket.open();
-      socket.receive({ type: 'auth_ack' });
+      const accept = () => socket.receive({ type: 'auth_ack' });
+      if (acceptDelay === 0) accept();
+      else setTimeout(accept, acceptDelay);
     });
     return socket;
   });
@@ -139,6 +142,10 @@ export const controlledPhone = (now: Date) => {
       connected = true;
       liveAllowed = live;
     },
+    /** The server accepts every later dial only this long after it opens. */
+    acceptAfter: (delay: Duration.Input) => {
+      acceptDelay = Duration.toMillis(delay);
+    },
     /** The server sends a live event of `type`. */
     event: (type: string) => act(async () => sockets.at(-1)?.receive({ type })),
     /** The phone reports this network, `none` in flight mode. It changes nothing of what a request meets. */
@@ -181,6 +188,7 @@ export const controlledPhone = (now: Date) => {
         sockets = [];
         connected = true;
         liveAllowed = true;
+        acceptDelay = 0;
         vi.useRealTimers();
       }
     },

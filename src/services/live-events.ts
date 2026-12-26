@@ -1,5 +1,10 @@
 import { Context, Effect, Layer, Option, PubSub, Schema, Stream } from 'effect';
-import { layer as connectionLayer, LiveConnection, LiveUpdates } from '../client/live';
+import {
+  type Acceptance,
+  layer as connectionLayer,
+  LiveConnection,
+  LiveUpdates,
+} from '../client/live';
 
 /** One live event: its `type`, such as `agent:status`, and the whole frame, which only its subscriber reads. */
 export interface LiveEvent {
@@ -23,6 +28,11 @@ export class LiveEvents extends Context.Service<
   {
     /** The events of the given kinds, in the order they arrive. */
     readonly events: (...kinds: ReadonlyArray<string>) => Stream.Stream<LiveEvent>;
+    /**
+     * One element each time the connection is accepted, the first time for a workspace included: a list loaded before
+     * it may lack a change whose event was sent to nobody.
+     */
+    readonly accepted: Stream.Stream<Acceptance>;
     /** One element each time the connection is accepted again after a gap, whose events are lost. */
     readonly resumed: Stream.Stream<void>;
   }
@@ -42,10 +52,11 @@ export const layer = Layer.unwrap(
     });
     const events = Layer.effect(
       LiveEvents,
-      Effect.map(LiveConnection, ({ resumed }) =>
+      Effect.map(LiveConnection, ({ accepted, resumed }) =>
         LiveEvents.of({
           events: (...kinds) =>
             Stream.filter(Stream.fromPubSub(received), (event) => kinds.includes(kindOf(event))),
+          accepted,
           resumed,
         }),
       ),

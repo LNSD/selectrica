@@ -65,6 +65,11 @@ interface Control {
   readonly outageRecorded: boolean;
 }
 
+/** The server accepted a connection for the open workspace. `afterGap` is whether an earlier one was dialled for it. */
+export interface Acceptance {
+  readonly afterGap: boolean;
+}
+
 /** A connection the server accepted, as the rest of the client may touch it. */
 interface Link {
   /** Stops the regular pings (decision 23). */
@@ -99,6 +104,11 @@ export class LiveConnection extends Context.Service<
     /** The state shown, or none while no workspace is open. */
     readonly shown: Effect.Effect<Option.Option<LiveState>>;
     readonly changes: Stream.Stream<Option.Option<LiveState>>;
+    /**
+     * One element each time the server accepts a connection for the open workspace, the first one included. What was
+     * read before it may lack a change whose event was sent while nothing was connected.
+     */
+    readonly accepted: Stream.Stream<Acceptance>;
     /**
      * One element each time the server accepts a connection for the open workspace after an earlier dial for it, so
      * events may have been missed. The first dial for a newly opened workspace gives none.
@@ -318,7 +328,7 @@ export const layer = Layer.effect(
     const backgroundAt = yield* Ref.make(0);
     const graceTimer = yield* FiberHandle.make<void, never>();
     const probing = yield* FiberHandle.make<void, never>();
-    const resumed = yield* PubSub.unbounded<void>();
+    const acceptances = yield* PubSub.unbounded<Acceptance>();
 
     const add = (activity: Activity, reason: LiveEndReason) =>
       Effect.flatMap(DateTime.now, (at) =>
@@ -429,9 +439,10 @@ export const layer = Layer.effect(
             url: dialUrl(session.url, workspaceId, identity),
             token: secret,
             consumer,
-            onAccepted: dialled
-              ? Effect.andThen(accepted, PubSub.publish(resumed, undefined))
-              : accepted,
+            onAccepted: Effect.andThen(
+              accepted,
+              PubSub.publish(acceptances, { afterGap: dialled }),
+            ),
             link,
             inForeground: Ref.get(foreground),
           }).pipe(
@@ -585,7 +596,11 @@ export const layer = Layer.effect(
     return LiveConnection.of({
       shown: SubscriptionRef.get(shown),
       changes: SubscriptionRef.changes(shown),
-      resumed: Stream.fromPubSub(resumed),
+      accepted: Stream.fromPubSub(acceptances),
+      resumed: Stream.fromPubSub(acceptances).pipe(
+        Stream.filter(({ afterGap }) => afterGap),
+        Stream.map(() => undefined),
+      ),
       open: (workspaceId) =>
         transition('open', (c) => ({
           ...c,

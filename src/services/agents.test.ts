@@ -624,17 +624,25 @@ describe('the agent list', () => {
     ),
   );
 
-  /** The app with one workspace, its first load done and its live connection accepted; answers count the requests. */
+  /**
+   * The app with one workspace, its first load done and its live connection accepted. The reload the acceptance asks
+   * for is over too, brought the first list again and is not counted; answers count the other requests.
+   */
   const live = (agents?: Parameters<typeof server>[1]) =>
     Effect.gen(function* () {
       const signals = yield* fakeSignals;
       const sockets = fakeSockets(AnsweringSocket);
       const asked = yield* Ref.make<ReadonlyArray<string>>([]);
+      let first: Response | undefined;
+      let opening = true;
       const answer = server([workspace('a'), workspace('b')], (id, request) =>
         Effect.gen(function* () {
+          if (opening && first !== undefined) return first.clone();
           const n = (yield* Ref.updateAndGet(asked, (all) => [...all, id])).length;
           const reply = agents?.(id, request) ?? json(200, [agent(`list-${n}`)]);
-          return Effect.isEffect(reply) ? yield* reply : reply;
+          const answered = Effect.isEffect(reply) ? yield* reply : reply;
+          first ??= answered.clone();
+          return answered;
         }),
       );
       const app = yield* start(answer, signals.layer, sockets);
@@ -655,8 +663,54 @@ describe('the agent list', () => {
       yield* accept;
       const advance = (duration: Duration.Duration) =>
         Effect.andThen(TestClock.adjust(duration), settle);
+      yield* advance(loadPolicy.reloadSpacing);
+      opening = false;
       return { ...app, signals, sockets, asked: Ref.get(asked), accept, advance };
     });
+
+  it.effect.each([
+    { dial: 'the first dial', drops: 0 },
+    { dial: 'a dial after two that dropped', drops: 2 },
+  ])('loads once more, for what no event told, when $dial is accepted', ({ drops }) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const signals = yield* fakeSignals;
+        const sockets = fakeSockets(AnsweringSocket);
+        const asked: Array<string> = [];
+        let held = [agent('before')];
+        const answer = server([workspace('a')], (id) => {
+          asked.push(id);
+          return json(200, held);
+        });
+        const app = yield* start(answer, signals.layer, sockets);
+        yield* until(app.agents, loaded);
+        yield* settle;
+        for (let dropped = 0; dropped < drops; dropped++) {
+          sockets.last().drop();
+          yield* settle;
+          yield* TestClock.adjust(Duration.seconds(3));
+          yield* settle;
+        }
+        held = [agent('changed')];
+        const whileDialling = asked.length;
+
+        //* When
+        sockets.last().open();
+        yield* settle;
+        sockets.last().receive({ type: 'auth_ack' });
+        yield* settle;
+        yield* TestClock.adjust(Duration.minutes(5));
+        yield* settle;
+
+        //* Then
+        expect(sockets.all).toHaveLength(1 + drops);
+        expect(whileDialling).toBe(1);
+        expect(names(yield* until(app.agents, () => true))).toEqual(Option.some(['changed']));
+        expect(asked).toHaveLength(2);
+      }),
+    ),
+  );
 
   it.effect.each(['agent:status', 'daemon:register'])('loads the list again on %s', (type) =>
     run(

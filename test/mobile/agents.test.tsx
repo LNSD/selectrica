@@ -122,6 +122,13 @@ const listsSaved = async () => {
     await pass(Duration.millis(10));
   expect(await missing()).toEqual([]);
 };
+/** Waits until the agents have loaded again for the accepted connection, and the next reload need not wait its turn. */
+const caughtUp = async () => {
+  for (let turn = 0; turn < 50 && stub.agentRequests < 2; turn += 1)
+    await pass(Duration.millis(10));
+  expect(stub.agentRequests).toBe(2);
+  await pass(loadPolicy.reloadSpacing);
+};
 const event = (type: string) => act(() => stub.sockets.at(-1)?.receive({ type }));
 const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
 const date = () => screen.queryByText(/^Updated /);
@@ -282,7 +289,8 @@ describe('while live', () => {
     await pass(Duration.minutes(5));
     expect(date()).not.toBeOnTheScreen();
     expect(stub.sockets).toHaveLength(1);
-    expect(stub.agentRequests).toBe(1);
+    // The first load, and the one after the connection was accepted.
+    expect(stub.agentRequests).toBe(2);
   });
 
   test('a change arrives in its row and moves it to its group, with no word of a refresh', async () => {
@@ -455,6 +463,7 @@ describe('the date of a saved copy', () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
+    await caughtUp();
 
     await act(() => stub.sockets.at(-1)?.drop());
     for (let waited = 0; waited < 8; waited++) {
@@ -462,7 +471,7 @@ describe('the date of a saved copy', () => {
       expect(date()).not.toBeOnTheScreen();
     }
     expect(stub.sockets).toHaveLength(2);
-    expect(stub.agentRequests).toBe(2);
+    expect(stub.agentRequests).toBe(3);
   });
 
   test('shows with nothing to press once live updates stay down, and goes when they are back', async () => {
@@ -489,6 +498,7 @@ describe('the date of a saved copy', () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
+    await caughtUp();
 
     stub.agents = () => Effect.never;
     await event('agent:status');
@@ -517,6 +527,7 @@ describe('the date of a saved copy', () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
+    await caughtUp();
 
     stub.agents = () => json(401, {});
     await event('agent:status');
@@ -533,6 +544,7 @@ describe('a failed reload', () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
+    await caughtUp();
 
     stub.agents = (request) => transportFailure(request);
     await event('agent:status');
@@ -553,6 +565,7 @@ describe('a failed reload', () => {
     agents(agent('Builder'));
     await start();
     await row('Builder', 'Idle');
+    await caughtUp();
 
     stub.agents = () => Effect.never;
     await event('agent:status');

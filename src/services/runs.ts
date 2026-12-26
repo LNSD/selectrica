@@ -269,7 +269,7 @@ export const openRuns = ({ place, workspace, agent }: RunsOf) =>
         Stream.mergeAll(
           [
             Stream.map(Stream.filter(live.events('task'), isEndOf(agent)), () => undefined),
-            live.resumed,
+            Stream.map(live.accepted, () => undefined),
             networkReturns(signals.networkChanges),
             returnsAfter(signals.appPhases, loadPolicy.awayLimit),
           ],

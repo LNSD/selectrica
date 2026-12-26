@@ -140,6 +140,7 @@ const start = (
         settle,
       ),
       advance: (duration: Duration.Duration) => Effect.andThen(TestClock.adjust(duration), settle),
+      countAsOpened: Ref.update(asked, (all) => [...new Set(all)]),
       /** How often each list was asked for, of any workspace. */
       requests: Effect.map(Ref.get(asked), (all) => ({
         tasks: all.filter((line) => line.startsWith('/api/agent-task-snapshot')).length,
@@ -153,7 +154,8 @@ const start = (
     };
   });
 
-/** The app as `start` gives it, on the server and signed in, its first lists shown and its live connection open. */
+/** The app as `start` gives it, on the server and signed in, its first lists shown and its live connection open. `requests` counts each
+ * list once so far, without the reload that the acceptance asked for. */
 const opened = (...args: Parameters<typeof start>) =>
   Effect.gen(function* () {
     const app = yield* start(...args);
@@ -162,6 +164,7 @@ const opened = (...args: Parameters<typeof start>) =>
     yield* app.signIn(alice);
     yield* until(app.tasks, loaded);
     yield* app.accept;
+    yield* app.countAsOpened;
     return app;
   });
 type App = Effect.Success<ReturnType<typeof opened>>;
@@ -273,7 +276,7 @@ describe('the tasks of a workspace', () => {
           asked.push(headers['cache-control']);
           return json(200, [task('1')]);
         });
-        expect(asked).toEqual(['no-store']);
+        expect(new Set(asked)).toEqual(new Set(['no-store']));
       }),
     ),
   );

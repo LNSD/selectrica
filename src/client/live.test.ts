@@ -376,6 +376,10 @@ describe('the live connection', () => {
         //* Given
         const t = yield* setup();
         let resumed = 0;
+        let accepted = 0;
+        yield* Effect.forkScoped(
+          Stream.runForEach(t.live.accepted, () => Effect.sync(() => (accepted += 1))),
+        );
         yield* Effect.forkScoped(
           Stream.runForEach(t.live.resumed, () => Effect.sync(() => (resumed += 1))),
         );
@@ -392,6 +396,8 @@ describe('the live connection', () => {
         //* Then
         expect(yield* recordOf(t)).toMatchObject([{ redials: 0 }, { redials: 0 }]);
         expect(resumed).toBe(0);
+        // `ws-2` was never accepted.
+        expect(accepted).toBe(2);
       }).pipe(jitterAt('high'), Effect.scoped),
     );
 
