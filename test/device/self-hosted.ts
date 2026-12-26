@@ -26,6 +26,7 @@ import {
   shell,
   step,
   tap,
+  tapTile,
   typeText,
   waitForText,
 } from './screen';
@@ -108,7 +109,7 @@ const heldLogo = async (earlier?: string) => {
 /** Opens the agents from Home, through Team home. */
 export const openAgents = async () => {
   await tap(teamTitle);
-  await tap(agentsTitle);
+  await tapTile(agentsTitle);
   await waitForText(noAgents.body);
 };
 

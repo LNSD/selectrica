@@ -48,24 +48,26 @@ how the connection stands.
 
 Team opens Team home: first the agents that need attention, those at work and the computers that are offline, at most
 three, two and one, each opening its own page, and a group with more opens its list there. When there is nothing to
-act on it says so. Under that, one tile per view, Agents and Runtimes, each with a line of state that helps decide
-whether to open it. They stand in two columns, or in one where the text is too large for two, and no name or state is
-cut. Team home asks the server for nothing of its own. Its rows change in place and move only once the new lists are
-in. Each view is one tap further, and Back returns to Team home, then to Home. Name the workspace above them all and
-put the switcher one tap away, with the current choice marked. Page long lists without duplicates. Keep loaded rows if
-the next page fails and offer retry there. List every agent once, in three groups with their counts: those that need
-attention, those at work and the idle ones. An agent needs attention when it failed or is blocked, has no runtime, or
-has tasks waiting while its runtime is not online. An empty group is left out. Show working, idle, blocked, failed
-(the agent error state) or offline in words. Label unfamiliar states as unknown. Beside the name each row shows the
-state, and under it the mark of its tool, the model and the effort. A third line says what an agent at work is on and
-for how long, or why one needs attention. A row opens the agent's own page, to read only: its state, model and effort,
-its description, what it is doing now, how its last seven days went, its recent work, whose it is, its runtime, who
-may use it, how many tasks it may run at once and when it was created, its skills and its instructions. When it needs
-attention, the page says why and what ends it, above what it is doing. The week tells how many runs ended, the share
-that succeeded, their average time and the days on which some failed. Recent work lists the latest runs that ended,
-three at first and ten more each time, and a failed one says why in the app's own words, never the server's. What it
-is doing, its week and its recent work each load, fail and are tried again apart from the rest of the page. A person
-the server refuses one of them does not see that part. Leave out what is not set or what the server did not send.
+act on it says so. Under that, one tile per view, each with a line of state that helps decide whether to open it, in
+sections under a short title: Agents holds Agents, and Resources holds Runtimes. A section with no view is not shown.
+The tiles of a section stand in two columns, or in one where the text is too large for two, a tile alone takes the
+full row, and no name or state is cut. Team home asks the server for nothing of its own. Its rows change in place and
+move only once the new lists are in. Each view is one tap further, and Back returns to Team home, then to Home. Name
+the workspace above them all and put the switcher one tap away, with the current choice marked. Page long lists
+without duplicates. Keep loaded rows if the next page fails and offer retry there. List every agent once, in three
+groups with their counts: those that need attention, those at work and the idle ones. An agent needs attention when it
+failed or is blocked, has no runtime, or has tasks waiting while its runtime is not online. An empty group is left
+out. Show working, idle, blocked, failed (the agent error state) or offline in words. Label unfamiliar states as
+unknown. Beside the name each row shows the state, and under it the mark of its tool, the model and the effort. A
+third line says what an agent at work is on and for how long, or why one needs attention. A row opens the agent's own
+page, to read only: its state, model and effort, its description, what it is doing now, how its last seven days went,
+its recent work, whose it is, its runtime, who may use it, how many tasks it may run at once and when it was created,
+its skills and its instructions. When it needs attention, the page says why and what ends it, above what it is doing.
+The week tells how many runs ended, the share that succeeded, their average time and the days on which some failed.
+Recent work lists the latest runs that ended, three at first and ten more each time, and a failed one says why in the
+app's own words, never the server's. What it is doing, its week and its recent work each load, fail and are tried
+again apart from the rest of the page. A person the server refuses one of them does not see that part. Leave out what
+is not set or what the server did not send.
 
 ### See which computers are up
 

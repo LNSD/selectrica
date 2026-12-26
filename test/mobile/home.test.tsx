@@ -172,8 +172,6 @@ describe('the Agents button', () => {
 });
 
 describe('the tiles of Team home', () => {
-  const half = '40%';
-  const row = '100%';
   const tiles = async () => {
     await agentsButton();
     return ['Agents', 'Runtimes'].map((name) =>
@@ -181,8 +179,12 @@ describe('the tiles of Team home', () => {
     );
   };
   const styles = async () => (await tiles()).map(({ props }) => StyleSheet.flatten(props.style));
-  /** How much of its row each tile takes, in order. */
-  const shares = async () => (await styles()).map(({ width }) => width);
+  /** Where each tile, which takes the whole row of its section, has its icon: beside its words or above them. */
+  const icons = async () =>
+    (await styles()).map(({ width, padding }) => {
+      expect(width).toBe('100%');
+      return padding === 16 ? 'beside' : 'above';
+    });
   /** The room kept for the state of the agents, as lines of text. */
   const lines = async () => {
     const [first] = within(await agentsButton())
@@ -197,37 +199,38 @@ describe('the tiles of Team home', () => {
   afterEach(() => resetAllMocks());
 
   test.each([
-    ['two columns at the default text size', 360, 1, [half, half]],
-    ['two columns with text at 115%', 360, 1.15, [half, half]],
-    ['one column with text at 130%', 360, 1.3, [row, row]],
-    ['one column with text at 200%', 360, 2, [row, row]],
-    ['two columns beside the summary on a phone on its side', 800, 1, [half, half]],
-  ])('stand in %s', async (_name, width, fontScale, expected) => {
+    ['beside their words at the default text size', 360, 1, 'beside'],
+    ['beside their words with text at 115%', 360, 1.15, 'beside'],
+    ['above their words with text at 130%', 360, 1.3, 'above'],
+    ['above their words with text at 200%', 360, 2, 'above'],
+    ['beside their words next to the summary on a phone on its side', 800, 1, 'beside'],
+  ])('take a row each, with their icons %s', async (_name, width, fontScale, expected) => {
     await phoneOf(width, fontScale);
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    expect(await shares()).toEqual(expected);
+    expect(await icons()).toEqual([expected, expected]);
   });
 
   test.each(['left', 'right'])('count what the camera takes at the %s', async (side) => {
+    // Wide enough for an icon beside its words, but for the camera.
     await phoneOf(320);
     phoneInsets({ [side]: 24 });
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    expect(await shares()).toEqual([row, row]);
+    expect(await icons()).toEqual(['above', 'above']);
   });
 
-  test('keep room for two lines of state side by side, from before the first list to a longer state', async () => {
+  test('keep room for one line of state, from before the first list to a longer state', async () => {
     await phoneOf(360);
     const list = phone.hold(agents);
     await phone.start('/workspace/team');
     await act(() => list.asked);
     expect(await line()).toBe('Agents, Loading agents…');
-    expect(await lines()).toBe(2);
+    expect(await lines()).toBe(1);
     await list.release(() => json(200, five));
     await phone.pass('1 second');
     expect(await line()).toBe('Agents, 5 agents · 2 working');
-    expect(await lines()).toBe(2);
+    expect(await lines()).toBe(1);
   });
 
   test.each([

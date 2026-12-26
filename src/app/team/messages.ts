@@ -7,6 +7,9 @@ import { launcherParts as computerParts } from '../computers/messages';
 /** The screen's title, and the name of the tile that opens it. */
 export const teamTitle = 'Team';
 
+/** The titles over the tiles of Team home, by what the views behind them hold. */
+export const sectionTitles = { agents: 'Agents', resources: 'Resources' } as const;
+
 export const attentionText = (count: number) =>
   `${count} ${count === 1 ? 'needs' : 'need'} attention`;
 export const computersOfflineText = (count: number) =>

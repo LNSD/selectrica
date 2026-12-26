@@ -7,7 +7,7 @@ import { agentsTitle, detailText } from '../../src/app/agents/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
 import { makeWorkspace, post } from '../bounds/server';
-import { boundsOf, keep, readTree, shell, tap, waitForText } from './screen';
+import { boundsOf, keep, readTree, shell, tap, tapTile, waitForText } from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
 
 const name = 'Release notes and changelog coordinator for mobile';
@@ -66,7 +66,7 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
       await tap(noWorkspace.checkAgain);
       await waitForText('Acme Mobile');
       await tap(teamTitle);
-      await tap(agentsTitle);
+      await tapTile(agentsTitle);
       await waitForText(name);
       keep('agent-row');
 
