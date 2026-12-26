@@ -8,7 +8,7 @@ import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { press } from './helpers';
+import { press, scrollerOf, titleBarShows } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
@@ -34,6 +34,14 @@ const five = [
   { ...agent('Nightly QA'), runtime_availability: 'offline' },
 ];
 
+/** The space the views around `inside` keep above it. */
+const spaceAbove = (inside: ReturnType<typeof screen.getByText>) => {
+  let total = 0;
+  for (let view = inside.parent; view !== null; view = view.parent)
+    total += Number(StyleSheet.flatten(view.props.style)?.paddingTop ?? 0);
+  return total;
+};
+
 const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const agentsButton = () => screen.findByRole('button', { name: /^Agents/ });
 const line = async () => (await agentsButton()).props.accessibilityLabel;
@@ -51,7 +59,7 @@ describe('a start, signed in', () => {
   test('opens Home alone, with the Team tile over Auto and Settings', async () => {
     await phone.start();
     await phone.pass('1 second');
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    expect(titleBarShows('Home')).toBe(false);
     expect(screen.queryByText(/selectrica/i)).not.toBeOnTheScreen();
     const tiles = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
     expect(tiles.slice(-3)).toEqual(['Team, 5 agents', 'Auto, None yet', 'Settings, Connected']);
@@ -97,6 +105,37 @@ describe('a start, signed in', () => {
     await phone.pass(dateDelay);
     expect(await teamLine()).toMatch(/^Team, Updated \d\d:10/);
     expect(routes()).toEqual(['Home']);
+  });
+});
+
+describe('Home, with no title bar', () => {
+  test('starts under the status bar, with the workspace first', async () => {
+    //* Given
+    phoneInsets({ top: 52 });
+
+    //* When
+    await phone.start();
+    await phone.pass('1 second');
+
+    //* Then
+    const bar = screen.getByRole('button', { name: 'Workspace: Acme. Switch workspace' });
+    expect(screen.getAllByRole('button')[0]).toBe(bar);
+    expect(spaceAbove(scrollerOf(bar))).toBe(52);
+  });
+
+  test('has none either after Back from a screen that has one', async () => {
+    //* Given
+    await phone.start();
+    await phone.pass('1 second');
+    await press(/^Team/);
+    const onTeam = titleBarShows('Team');
+
+    //* When
+    await act(async () => navigation.goBack());
+
+    //* Then
+    expect(onTeam).toBe(true);
+    expect(titleBarShows('Home')).toBe(false);
   });
 });
 

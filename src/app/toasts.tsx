@@ -2,6 +2,7 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { useIsFocused } from '@react-navigation/native';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../design/space';
 import { ToastHost } from '../design/toast';
 import { useAnnounceBar } from './connection/announce';
@@ -58,7 +59,9 @@ export const Toasts = ({ children }: { readonly children: ReactNode }) => {
 /** Wraps every screen of the stack, and tells the host the edges of the one in front. */
 export const ScreenEdgesReport = ({ children }: { readonly children: ReactNode }) => {
   const report = useContext(ReportEdgesContext);
-  const titleBar = useHeaderHeight();
+  const { top } = useSafeAreaInsets();
+  // A screen without a title bar still has the status bar at its top.
+  const titleBar = Math.max(useHeaderHeight(), top);
   const [pinned, setPinned] = useState(0);
   const [bar, setBar] = useState<Bar>();
   const focused = useIsFocused();

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, transportFailure } from '../../src/client/test-transport';
-import { record } from './helpers';
+import { record, titleBarShows } from './helpers';
 import { navigation, openUrl, renderApp } from './render-app';
 import { remembered, signedIn } from './signed-in';
 
@@ -32,6 +32,7 @@ describe('a selectrica:// link', () => {
   ])('to %s opens %s', async (path, route, title) => {
     await openAt(path);
     expect(await screen.findByRole('heading', { name: title })).toBeOnTheScreen();
+    expect(titleBarShows(title)).toBe(true);
     expect(navigation.getCurrentRoute()?.name).toBe(route);
   });
 

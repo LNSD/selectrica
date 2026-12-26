@@ -1,4 +1,5 @@
 import { useAtomSet } from '@effect/atom-react';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useIsFocused } from '@react-navigation/native';
 import { Cause, Effect } from 'effect';
 import { Component, type ReactNode } from 'react';
@@ -22,7 +23,7 @@ const recordFailure = appRuntime.fn(
 );
 
 /**
- * Shows a message in place of a screen that throws while rendering, which would otherwise close the app. The title bar
+ * Shows a message in place of a screen that throws while rendering, which would otherwise close the app. A title bar
  * and Back stay. "Try again" renders the screen afresh, and so does coming back to it from a screen opened over it.
  */
 export const ScreenBoundary = ({
@@ -72,9 +73,16 @@ class Boundary extends Component<BoundaryProps, { readonly failed: boolean }> {
 }
 
 const Failed = ({ onRetry }: { readonly onRetry: () => void }) => {
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
+  // The title bar covers the top inset, on a screen that has one.
+  const uncovered = useHeaderHeight() > 0 ? 0 : top;
   return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + space[4] }]}>
+    <ScrollView
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: uncovered + space[4], paddingBottom: bottom + space[4] },
+      ]}
+    >
       <Message
         kind="error"
         title="Couldn't show this screen"

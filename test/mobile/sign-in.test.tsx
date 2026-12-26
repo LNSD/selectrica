@@ -33,6 +33,7 @@ import {
   scrollerOf,
   signInAgainOnAccount,
   signOut,
+  titleBarShows,
 } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation, openUrl, renderApp } from './render-app';
@@ -1340,8 +1341,8 @@ describe('a sign-in that ends after the person left it', () => {
 
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    // With a token, the same Home held Welcome, with its title, until now.
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    // With a token, the same Home held Welcome, with its title bar, until now.
+    expect(titleBarShows('Home')).toBe(false);
     expect(screen.queryByText('Selectrica')).not.toBeOnTheScreen();
   });
 

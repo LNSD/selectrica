@@ -3,6 +3,8 @@ import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/na
 import { Effect } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cloudUrl } from '../client/server';
 import { appRuntime } from '../runtime/runtime';
 import { type LeftOff, leftOff } from '../services/server-choice';
@@ -13,7 +15,7 @@ import { pagesOf } from './sign-in/pages';
 import { SignedIn } from './signed-in';
 import { Launcher } from './workspace/launcher';
 
-/** Its title in the app bar while it is the launcher. */
+/** Its name in the navigator while it is the launcher, which has no app bar to show it in. */
 export const homeTitle = 'Home';
 
 /**
@@ -22,13 +24,19 @@ export const homeTitle = 'Home';
  * restart, over the ones that lead to it; Welcome when there is none. A sign-out runs behind Welcome.
  */
 export default function Home() {
+  const { top } = useSafeAreaInsets();
   return (
     <SignedIn
       otherwise={(session) => (
         <Resume connected={!holdsWelcome(session)} signingOut={session.status === 'signing-out'} />
       )}
     >
-      {(shown) => <Launcher {...shown} />}
+      {(shown) => (
+        // With no app bar, this keeps what scrolls clear of the status bar.
+        <View style={[styles.launcher, { paddingTop: top }]}>
+          <Launcher {...shown} />
+        </View>
+      )}
     </SignedIn>
   );
 }
@@ -70,11 +78,11 @@ const Resume = ({
 }) => {
   const navigation = useNavigation();
   const focused = useIsFocused();
-  // The app bar names Home only for the launcher: Welcome, drawn here in place, has its own page's title.
+  // Only the launcher goes without the app bar: Welcome, drawn here in place, has its own page's bar and title.
   // The launcher can take its place on this same screen, as when a sign-in ends after the person went back.
   useLayoutEffect(() => {
-    navigation.setOptions({ title: welcomeTitle });
-    return () => navigation.setOptions({ title: homeTitle });
+    navigation.setOptions({ title: welcomeTitle, headerShown: true });
+    return () => navigation.setOptions({ title: homeTitle, headerShown: false });
   }, [navigation]);
   const [atOpening] = useState(() => ({
     connected,
@@ -100,3 +108,5 @@ const Resume = ({
   }, [navigation, left, atOpening, focused]);
   return left?.at === 'welcome' ? <WelcomeScreen /> : <NothingYet />;
 };
+
+const styles = StyleSheet.create({ launcher: { flex: 1 } });

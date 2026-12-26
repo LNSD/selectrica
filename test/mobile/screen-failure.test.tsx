@@ -1,10 +1,22 @@
 /** @module-tag integration */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { useReducer } from 'react';
+import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Text } from '../../src/design/text';
 import { writeTo } from '../../src/trace/trace';
+import { scrollerOf } from './helpers';
+import { phoneInsets } from './phone-insets';
 import { navigation, renderApp } from './render-app';
+import { signedIn } from './signed-in';
+
+/** Home's own content, which only the test of Home draws. */
+vi.mock('../../src/app/workspace/launcher', () => ({
+  Launcher: () => {
+    throw new TypeError('the launcher failed');
+  },
+}));
 
 // A screen that throws while rendering, in the app's own stack. That the app stays open on a phone is the device's to
 // show.
@@ -47,6 +59,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  await AsyncStorage.clear();
   writeTo(previous);
   vi.restoreAllMocks();
 });
@@ -60,6 +73,19 @@ describe('a screen that throws while rendering', () => {
     expect(await screen.findByText(title)).toBeOnTheScreen();
     expect(screen.getByText(/What's saved on this phone was not changed\./)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+
+  test('says so under the status bar on Home, which has no title bar', async () => {
+    //* Given
+    phoneInsets({ top: 52 });
+    await signedIn();
+
+    //* When
+    await renderApp({ initialUrl: '/' });
+
+    //* Then
+    const { contentContainerStyle } = scrollerOf(await screen.findByText(title)).props;
+    expect(StyleSheet.flatten(contentContainerStyle).paddingTop).toBe(52 + 16);
   });
 
   test('leaves Back to the screen beneath', async () => {

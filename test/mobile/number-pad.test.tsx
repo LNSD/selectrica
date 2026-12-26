@@ -14,7 +14,7 @@ import { DeviceEventEmitter, Dimensions, StyleSheet, View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { promptIntro, promptTitle } from '../../src/app/sign-in/messages';
 import { appClientLayer, json } from '../../src/client/test-transport';
-import { press, scrollerOf } from './helpers';
+import { press, scrollerOf, titleBarShows } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { renderApp } from './render-app';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -130,14 +130,6 @@ describe.each([
   },
   { name: 'Signing in again', title: promptTitle, openPage: openSignInAgain, pinsButton: false },
 ])('$name, with the number pad open', ({ title, openPage, pinsButton }) => {
-  /** Whether the navigator shows the title bar. The renderer draws the title of a hidden one too, as the phone does not. */
-  const titleBarShows = () => {
-    let part = screen.getByRole('heading', { name: title }).parent;
-    while (part !== null && part.props.hidden === undefined) part = part.parent;
-    if (part === null) throw new Error('The title is in no title bar.');
-    return !part.props.hidden;
-  };
-
   const openCodeEntry = async () => {
     await openPage();
     await userEvent.type(await screen.findByLabelText('Email'), testAccount.email);
@@ -256,21 +248,21 @@ describe.each([
     await userEvent.type(field, '4183');
     // Typing in a test ends by leaving the field, where a person stays in it.
     await fireEvent(field, 'focus');
-    expect(titleBarShows()).toBe(true);
+    expect(titleBarShows(title)).toBe(true);
 
     //* When
     await openPadLeaving(63);
 
     //* Then
     // Without the title bar there is room for both, which must not bring it back.
-    expect(titleBarShows()).toBe(false);
+    expect(titleBarShows(title)).toBe(false);
     expect(screen.getByLabelText(codeField)).toHaveDisplayValue('4183');
 
     //* When
     await closePad();
 
     //* Then
-    expect(titleBarShows()).toBe(true);
+    expect(titleBarShows(title)).toBe(true);
     expect(screen.getByLabelText(codeField)).toHaveDisplayValue('4183');
   });
 
@@ -285,7 +277,7 @@ describe.each([
     await openPadLeaving(64);
 
     //* Then
-    expect(titleBarShows()).toBe(true);
+    expect(titleBarShows(title)).toBe(true);
   });
 
   test('scrolls to the boxes of an empty field once the title bar is away', async () => {
