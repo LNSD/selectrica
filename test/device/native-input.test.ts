@@ -20,9 +20,21 @@ import {
 } from '../../src/app/sign-in/messages';
 import { barName, switchText, switchToText } from '../../src/app/workspace/messages';
 import { fresh, makeWorkspace, signInAs } from '../bounds/server';
-import { evidence, keep, placeOf, readTree, shell, tap, typeText, waitForText } from './screen';
+import {
+  evidence,
+  keep,
+  placeOf,
+  readTree,
+  shell,
+  tap,
+  typeText,
+  waitForNoText,
+  waitForText,
+} from './screen';
 import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
 
+/** The title of the sign-in pages of a self-hosted server. */
+const titleBar = 'Self-hosted';
 const notACode = "That isn't a 6-digit code.";
 
 /** Where `text` is drawn, in pixels. A control's name comes first: a field's label is a separate element above it. */
@@ -40,11 +52,15 @@ const boundsOf = (tree: string, text: string) => {
   return { left, top, right, bottom, height: bottom - top };
 };
 
-/** The top edge of the open keyboard, in pixels. */
-const keyboardTop = () => {
-  const frame = /type=ime frame=\[-?\d+,(\d+)\]\[\d+,\d+\][^\n]*visible=true/.exec(
+const keyboardFrame = () =>
+  /type=ime frame=\[-?\d+,(\d+)\]\[\d+,\d+\][^\n]*visible=true/.exec(
     shell('dumpsys window displays'),
   );
+const keyboardIsOpen = () => keyboardFrame() !== null;
+
+/** The top edge of the open keyboard, in pixels. */
+const keyboardTop = () => {
+  const frame = keyboardFrame();
   if (frame === null) throw new Error('the keyboard is not open');
   return Number(frame[1]);
 };
@@ -89,9 +105,15 @@ const boxHeight = 56;
 // `go` is where the emulator's keyboard draws the pad's go key. An Enter sent by adb is a hardware key instead, for which
 // Android closes the pad.
 const layouts = [
-  { name: 'upright, 360 wide', rotation: 0, id: 'portrait', go: '940 2110', boxesFit: true },
-  // Too low on its side for whole boxes, a known limit. The two lines must still be readable.
-  { name: 'on its side, 360 tall', rotation: 1, id: 'landscape', go: '2062 874', boxesFit: false },
+  { name: 'upright, 360 wide', rotation: 0, id: 'portrait', go: '940 2110', titleBarStays: true },
+  // Too low on its side for the boxes under the title bar, which gives way to them.
+  {
+    name: 'on its side, 360 tall',
+    rotation: 1,
+    id: 'landscape',
+    go: '2062 874',
+    titleBarStays: false,
+  },
 ];
 
 const measured: Record<string, object> = {};
@@ -101,6 +123,7 @@ describe('native input', { tags: 'functional' }, () => {
 
   // Runs before the hook of `selfHosted`, so the emulator is still there.
   afterAll(() => {
+    shell('cmd uimode night no');
     shell('settings put system user_rotation 0');
     shell('wm size reset; wm density reset');
     writeFileSync(join(evidence, 'bounds.json'), `${JSON.stringify(measured, null, 2)}\n`);
@@ -126,25 +149,37 @@ describe('native input', { tags: 'functional' }, () => {
     stepTimeout,
   );
 
-  for (const { name, rotation, id, go, boxesFit } of layouts)
+  for (const { name, rotation, id, go, titleBarStays } of layouts)
     it(
-      `keeps both error lines readable above the number pad, ${name}`,
+      `keeps the boxes and both error lines whole above the number pad, ${name}`,
       step(async () => {
         shell(`settings put system user_rotation ${rotation}`);
         await sleep(2000);
+        const expectWholeBoxes = (tree: string) => {
+          const boxes = boundsOf(tree, codeLabel);
+          expect(boxes.height).toBeGreaterThanOrEqual(boxHeight * pixelsPerUnit);
+          expect(boxes.bottom).toBeLessThanOrEqual(keyboardTop());
+        };
         const expectReadable = async (line: string, problem: string) => {
           // UIAutomator writes an apostrophe as it is, which `waitForText` does not look for.
           await expect.poll(readTree, { timeout: 20_000 }).toContain(`text="${line}"`);
           const tree = await readTree();
           const text = boundsOf(tree, line);
-          const boxes = boundsOf(tree, codeLabel);
           const pad = keyboardTop();
           keep(`${id}-${problem}`);
-          measured[`${id}-${problem}`] = { text, boxes, pad };
+          measured[`${id}-${problem}`] = { text, boxes: boundsOf(tree, codeLabel), pad };
           expect(text.bottom).toBeLessThanOrEqual(pad);
           expect(text.height).toBeGreaterThanOrEqual(lineHeight * pixelsPerUnit);
-          if (boxesFit) expect(boxes.height).toBeGreaterThanOrEqual(boxHeight * pixelsPerUnit);
+          expectWholeBoxes(tree);
         };
+
+        await emptyWith('input keyevent KEYCODE_DEL');
+        // A busy emulator takes a moment to drop the title from the tree after the bar is gone from the screen.
+        await (titleBarStays ? waitForText : waitForNoText)(titleBar);
+        const empty = await readTree();
+        keep(`${id}-empty`);
+        measured[`${id}-empty`] = { boxes: boundsOf(empty, codeLabel), pad: keyboardTop() };
+        expectWholeBoxes(empty);
 
         await replaceText('41');
         paste();
@@ -153,9 +188,48 @@ describe('native input', { tags: 'functional' }, () => {
         await replaceText('000000');
         shell(`input tap ${go}`);
         await expectReadable(refusedCode, 'refused-code');
+
+        // Back closes the pad first, which brings the title bar back, and stays on the page.
+        shell('input keyevent KEYCODE_BACK');
+        await waitForText(titleBar);
+        await waitForText(refusedCode);
+        keep(`${id}-pad-closed`);
+
+        // The pad opening on an empty field, with no key pressed since: a key makes Android scroll to the field.
+        const openPad = async () => {
+          await tap(codeLabel);
+          await expect.poll(keyboardIsOpen, { timeout: 20_000 }).toBe(true);
+        };
+        await openPad();
+        await emptyWith('input keyevent KEYCODE_DEL');
+        shell('input keyevent KEYCODE_BACK');
+        await waitForText(titleBar);
+        await openPad();
+        await (titleBarStays ? waitForText : waitForNoText)(titleBar);
+        const justOpened = await readTree();
+        keep(`${id}-pad-just-opened`);
+        measured[`${id}-pad-just-opened`] = {
+          boxes: boundsOf(justOpened, codeLabel),
+          pad: keyboardTop(),
+        };
+        expectWholeBoxes(justOpened);
       }),
       stepTimeout,
     );
+
+  // Only Android lays the title bar out, so no host test can show it back without a height.
+  it(
+    'brings the title bar back when the phone went dark while it was away',
+    step(async () => {
+      await waitForNoText(titleBar);
+      shell('cmd uimode night yes');
+      await sleep(2000);
+      shell('input keyevent KEYCODE_BACK');
+      await waitForText(titleBar);
+      keep('landscape-dark-pad-closed');
+    }),
+    stepTimeout,
+  );
 
   it(
     'signs in with a code pasted from the clipboard with a space in it',

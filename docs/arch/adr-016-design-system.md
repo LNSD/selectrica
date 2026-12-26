@@ -74,7 +74,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.
    It reports what was entered and never submits by itself. While it is disabled by a running check it keeps its
    focus and the keyboard. Its error is told under the boxes, or beside them where there is room, as in
-   landscape, where the keyboard leaves no height below.
+   landscape, where the keyboard leaves no height below. Where the screen is too
+   short for the page's header and the code field's boxes above the keyboard, the header gives way while the keyboard is
+   open, and the boxes stay whole.
 
 7. **Busy controls.** A control bound to a running action shows its busy state at once. Its label stays and a
    busy indicator appears at its leading edge. From one second, the task text replaces the label.

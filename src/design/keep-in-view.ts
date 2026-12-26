@@ -9,3 +9,12 @@ import type { View } from 'react-native';
 export const KeepInViewContext = createContext<
   (part: ComponentRef<typeof View> | null, least?: ComponentRef<typeof View> | null) => void
 >(() => {});
+
+/** The part of a field that is drawn whole while the person types in it, and how tall it is. */
+export type WholePart = { readonly view: ComponentRef<typeof View>; readonly height: number };
+
+/**
+ * Tells the page around a control which part has to show whole above the keyboard, so the page can make room for it; none
+ * lets go of it. A page that has nothing to give way ignores it.
+ */
+export const KeepWholeContext = createContext<(part: WholePart | null) => void>(() => {});
