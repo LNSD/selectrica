@@ -17,7 +17,7 @@ import { agentWord } from './word';
 import { reasonLine, workingLine } from './work-messages';
 
 /** A row's third line: what the agent is on, or why it needs a person; none when there is nothing to say. */
-const lineOf = ({ standing, work, saved }: AgentNow, now: number) => {
+export const lineOf = ({ standing, work, saved }: AgentNow, now: number) => {
   if (standing.group === 'attention')
     return { kind: 'warning', ...reasonLine(standing.reason, work, now, saved) } as const;
   const line = standing.group === 'idle' || !work ? undefined : workingLine(work, now, saved);

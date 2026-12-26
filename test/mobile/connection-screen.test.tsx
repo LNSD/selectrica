@@ -11,7 +11,7 @@ import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, pullToRefresh, signOut } from './helpers';
+import { openTeamView, press, pullToRefresh, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -25,8 +25,8 @@ const agents = '/api/agents';
 const config = '/api/config';
 const me = '/api/me';
 const [agent] = agentsReply.response.body;
-/** Home's way to the agents, once it has their state to tell. */
-const agentsButton = { name: /^Agents, / };
+/** Home's way to the team, once it has a state to tell. */
+const teamButton = { name: /^Team, / };
 
 const repeatsPass = () => phone.pass('5 seconds');
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
@@ -56,7 +56,7 @@ const showingHome = async (url?: string) => {
   phone.answer('/readyz', () => json(200, { status: 'ok' }));
   phone.answer(me, () => json(200, testAccount));
   await phone.start();
-  await screen.findByRole('button', agentsButton);
+  await screen.findByRole('button', teamButton);
 };
 const openedFromSettings = async () => {
   await press(/^Settings/);
@@ -107,7 +107,7 @@ describe('the Connection screen with the server out of reach', () => {
     expect(step('Sign-in')).toBe(`Accepted. ${testAccount.name}`);
     await back();
     await back();
-    await press(agentsButton.name);
+    await openTeamView(/^Agents, /);
     expect(await screen.findByTestId('agent Renamed')).toBeOnTheScreen();
   });
 
@@ -261,7 +261,7 @@ describe('the sign-in step', () => {
       throw new Error('locked');
     });
     await phone.start();
-    await screen.findByRole('button', agentsButton);
+    await screen.findByRole('button', teamButton);
     await openedFromSettings();
 
     //* When
@@ -491,7 +491,7 @@ describe('the Connection screen', () => {
 
     //* When
     await phone.start();
-    await screen.findByRole('button', agentsButton);
+    await screen.findByRole('button', teamButton);
     await openedFromSettings();
 
     //* Then

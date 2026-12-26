@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { press, scrollerOf } from './helpers';
+import { openTeamView, press, scrollerOf } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -67,7 +67,7 @@ const line = () => screen.getByRole('button', { name: /^Runtimes/ }).props.acces
 const open = async () => {
   await phone.start();
   await phone.pass('1 second');
-  await press(/^Runtimes/);
+  await openTeamView(/^Runtimes/);
 };
 
 beforeEach(async () => {
@@ -88,13 +88,13 @@ const offlineBox =
 const onlineBox = 'build-box, You, Online, Claude 2.1.340, Codex 0.180.0, 0 working · 2 agents';
 const studioCard = 'studio-mac, Online, Claude 2.1.358, 1 working · 2 agents';
 
-describe('Runtimes, opened from Home', () => {
-  test('shows which computer is down, and Back returns to the same Home', async () => {
+describe('Runtimes, opened from Team home', () => {
+  test('shows which computer is down, and Back returns to Team home and the same Home', async () => {
     await phone.start();
     await phone.pass('1 second');
     const home = navigation.getRootState()?.routes[0]?.key;
     const before = phone.sent().length;
-    await press(/^Runtimes/);
+    await openTeamView(/^Runtimes/);
 
     expect(screen.getByRole('heading', { name: 'Runtimes' })).toBeOnTheScreen();
     expect(
@@ -107,19 +107,20 @@ describe('Runtimes, opened from Home', () => {
     expect(phone.sent()).toHaveLength(before);
 
     await act(async () => navigation.goBack());
+    expect(routes()).toEqual(['Home', 'Team']);
+    await act(async () => navigation.goBack());
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([home]);
   });
 
-  test('draws the state as a word, and the button between Agents and Settings', async () => {
-    await phone.start();
+  test('draws the state as a word, and the button after that of Agents', async () => {
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     const names = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(names.slice(-3)).toEqual([
+    expect(names.slice(-2)).toEqual([
       expect.stringMatching(/^Agents, /),
       expect.stringMatching(/^Runtimes, /),
-      'Settings, Connected',
     ]);
 
     await press(/^Runtimes/);
@@ -253,7 +254,7 @@ describe('Runtimes without the network or a list', () => {
     expect(cards()).toEqual([expect.stringMatching(offlineBox), studioCard]);
     await phone.pass(dateDelay);
     expect(date()).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home', 'Runtimes']);
+    expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
   });
 
   test('dates the saved list when its first load after a restart is refused', async () => {
@@ -323,7 +324,7 @@ describe('Runtimes without the network or a list', () => {
     await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
     await press('Switch to Beta');
     await phone.pass('2 seconds');
-    expect(routes()).toEqual(['Home', 'Runtimes']);
+    expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
     expect(cards()).toEqual([]);
     await list.release(() => json(200, [studio]));
     await phone.pass('1 second');
@@ -331,9 +332,9 @@ describe('Runtimes without the network or a list', () => {
   });
 });
 
-describe('the line on Home’s Runtimes button', () => {
+describe('the line on Team home’s Runtimes button', () => {
   const start = async () => {
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
   };
 
@@ -394,7 +395,7 @@ describe('the line on Home’s Runtimes button', () => {
   });
 
   test('gives the date, with no mark, once a load is refused while live updates run', async () => {
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('5 minutes');
     expect(line()).toBe('Runtimes, 1 offline · 2 computers');
     const before = requests(runtimes);
@@ -413,7 +414,7 @@ describe('the line on Home’s Runtimes button', () => {
 
   test('says that a first list loads, then that none is loaded, never a number', async () => {
     const list = phone.hold(runtimes);
-    await phone.start();
+    await phone.start('/workspace/team');
     await act(() => list.asked);
     expect(line()).toBe('Runtimes, Loading runtimes…');
     phone.answer(runtimes, () => json(503, {}));
@@ -443,7 +444,7 @@ describe('One computer, opened from its card', () => {
     ]);
     await open();
     const before = phone.sent().length;
-    const list = navigation.getRootState()?.routes[1]?.key;
+    const list = navigation.getRootState()?.routes.at(-1)?.key;
     await press(/^build-box, /);
 
     expect(screen.getByRole('heading', { name: 'Runtime' })).toBeOnTheScreen();
@@ -507,7 +508,7 @@ describe('One computer, opened from its card', () => {
     await phone.pass('1 second');
     expect(screen.getByText('This computer is no longer in this workspace.')).toBeOnTheScreen();
     await press('Back to runtimes');
-    expect(routes()).toEqual(['Home', 'Runtimes']);
+    expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
   });
 
   test('leaves out what it cannot say, and tells a tool that is down from its computer', async () => {
@@ -586,7 +587,7 @@ describe('One computer, opened from its card', () => {
     expect(screen.getByText('build-box is no longer in this workspace.')).toBeOnTheScreen();
     expect(status()).toEqual([]);
     await press('Back to runtimes');
-    expect(routes()).toEqual(['Home', 'Runtimes']);
+    expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
     expect(cards()).toEqual([studioCard]);
   });
 
@@ -643,7 +644,7 @@ describe('One computer, opened from its card', () => {
   test('opens an agent of the computer, and Back returns to it', async () => {
     await opened();
     await press('Nightly QA, Offline, Claude');
-    expect(routes()).toEqual(['Home', 'Runtimes', 'Runtime', 'Agent']);
+    expect(routes()).toEqual(['Home', 'Team', 'Runtimes', 'Runtime', 'Agent']);
     expect(screen.getByRole('heading', { name: /^Nightly QA/ })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
     expect(status()).toEqual([expect.stringMatching(heldBack)]);

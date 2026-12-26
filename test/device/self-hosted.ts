@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { agentsTitle, noAgents } from '../../src/app/agents/messages';
+import { teamTitle } from '../../src/app/team/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import {
   type BoundServer,
@@ -104,8 +105,9 @@ const heldLogo = async (earlier?: string) => {
   throw new Error('the app holds no new logo within 60s');
 };
 
-/** Opens the agents from Home. */
+/** Opens the agents from Home, through Team home. */
 export const openAgents = async () => {
+  await tap(teamTitle);
   await tap(agentsTitle);
   await waitForText(noAgents.body);
 };

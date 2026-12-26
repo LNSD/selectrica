@@ -13,10 +13,11 @@ import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
+import { PagePart } from '../workspace/page';
 import { loadingAgentsText, noAgents, notLoadedText } from './messages';
 import { AgentRow } from './row';
 import { SavedCopyLine } from './saved-copy';
-import { inGroups } from './standing';
+import { type Group, inGroups } from './standing';
 import { refreshAgents, useAgentsOf } from './view';
 import { groupTitle } from './work-messages';
 import { useWork, type WorkView } from './work-view';
@@ -64,12 +65,15 @@ const useOpenAgent = () => {
 export const AgentsSection = ({
   workspace,
   now,
+  openAt,
   onTryAgain,
   onSignInAgain,
 }: {
   /** The workspace the screen names; another's agents are never shown under it, not even while a switch lands. */
   readonly workspace: WorkspaceId;
   readonly now: number;
+  /** The group the list opens at; the top when undefined. */
+  readonly openAt?: Group | undefined;
   /** The next step of a first load that failed. */
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
@@ -107,7 +111,7 @@ export const AgentsSection = ({
           </View>
         ) : (
           <View testID="agent-rows">
-            <Groups agents={copy.agents} view={view} open={open} rowRef={rowRef} />
+            <Groups agents={copy.agents} view={view} openAt={openAt} open={open} rowRef={rowRef} />
             {Array.from({ length: copy.unreadable }, (_, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
               <Text key={index} style={styles.unreadable}>
@@ -131,14 +135,22 @@ const shownTasks = ({ ready, savedCopy, copy }: WorkView['tasks']) =>
 const Groups = ({
   agents,
   view,
+  openAt,
   open,
   rowRef,
-}: { readonly agents: ReadonlyArray<Kept>; readonly view: WorkView } & ReturnType<
-  typeof useOpenAgent
->) => {
+}: {
+  readonly agents: ReadonlyArray<Kept>;
+  readonly view: WorkView;
+  readonly openAt: Group | undefined;
+} & ReturnType<typeof useOpenAgent>) => {
   const now = useClock();
   return inGroups(agents.map(view.of)).map(({ group, items }, place) => (
-    <View key={group} testID={`group ${group}`} style={place === 0 ? undefined : styles.group}>
+    <PagePart
+      key={group}
+      opensHere={group === openAt}
+      testID={`group ${group}`}
+      style={place === 0 ? undefined : styles.group}
+    >
       <View
         accessible
         role="heading"
@@ -162,7 +174,7 @@ const Groups = ({
           onPress={() => open(shown.agent.id)}
         />
       ))}
-    </View>
+    </PagePart>
   ));
 };
 

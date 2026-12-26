@@ -6,7 +6,7 @@ import { shortDelay } from '../../src/design/delay';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, press } from './helpers';
+import { inBar, openTeamView, press } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -30,7 +30,7 @@ describe.each([
   {
     name: 'the workspace list',
     failing: workspaces,
-    openAgents: () => press(/^Agents/),
+    openAgents: () => openTeamView(/^Agents/),
   },
   { name: 'the agents', failing: agents, openAgents: async () => {} },
 ])('$name, never loaded and tried again', ({ failing, openAgents }) => {
@@ -66,6 +66,7 @@ describe.each([
     expect(phone.sent().filter((path) => path === failing.path)).toHaveLength(before + 1);
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
       'Home',
+      'Team',
       'Agents',
     ]);
   });

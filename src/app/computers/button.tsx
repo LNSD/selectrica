@@ -33,9 +33,8 @@ const stateLine = (
   });
 
 /**
- * Home's way to the runtimes, with their state in one line. It reads what the Runtimes screen reads and asks for nothing.
- * The line stays empty while the workspace's own copy is read, never another's. The launch screen does not wait for that
- * copy, so Home opens no later for it.
+ * Team home's way to the runtimes, with their state in one line. It reads what the Runtimes screen reads and asks for nothing.
+ * The line stays empty while the workspace's own copy is read, never another's.
  */
 export const RuntimesButton = ({
   workspace,

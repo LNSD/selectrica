@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 
 import { noAgents } from '../../src/app/agents/messages';
+import { runtimesTitle } from '../../src/app/computers/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
 import { groupTitles, settingsTitle } from '../../src/app/settings/messages';
@@ -228,13 +229,16 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'home-back: returns from the agents to the one Home by Back and by a link, and leaves the app by Back from it',
+    'home-back: returns from the agents through Team home to the one Home by Back, and by a link, and leaves the app by Back from it',
     step({ needs: 'workspace' }, async () => {
       const bar = barName(workspaceName);
       const back = () => shell('input keyevent KEYCODE_BACK');
       launch();
       await placeOf(bar);
       await openAgents();
+      back();
+      await waitForText(runtimesTitle);
+      keep('team-by-back');
       back();
       await waitForText(settingsTitle);
       await openAgents();

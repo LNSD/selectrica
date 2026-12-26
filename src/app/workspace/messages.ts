@@ -6,7 +6,7 @@ import { timeOrDay, timeOrDayAndTime } from '../when';
 export const loadedText = (loadedAt: number, now: number) =>
   `Updated ${timeOrDayAndTime(loadedAt, now)}`;
 
-/** The same on a tile of Home, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or "Updated 14 Dec". */
+/** The same on a menu tile, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or "Updated 14 Dec". */
 export const tileLoadedText = (loadedAt: number, now: number) =>
   `Updated ${timeOrDay(loadedAt, now)}`;
 

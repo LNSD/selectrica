@@ -584,7 +584,7 @@ test('signing out leaves neither instructions nor a picture on the phone', async
   expect(await storedText()).not.toContain('agent-avatars');
   expect(heldImages()).toHaveLength(1);
 
-  await act(() => navigation.goBack());
+  await act(() => navigation.navigate('Home', undefined, { pop: true }));
   await openAccount();
   await signOut();
   await screen.findByText('Multica Cloud');
@@ -831,7 +831,7 @@ describe('what an agent is doing now', () => {
     await settle();
     expect(await storedText()).toContain('Title 1');
 
-    await act(() => navigation.goBack());
+    await act(() => navigation.navigate('Home', undefined, { pop: true }));
     await openAccount();
     await signOut();
     await settle();
