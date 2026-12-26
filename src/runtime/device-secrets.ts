@@ -27,12 +27,12 @@ const readIds = Effect.gen(function* () {
   const raw = yield* attempt(() => SecureStore.getItemAsync(idsKey, options));
   if (raw === null) return Option.some<ReadonlyArray<string>>([]);
   const ids = decodeIds(raw);
-  if (Option.isNone(ids)) yield* Effect.logWarning('unreadable list of secret IDs kept');
+  if (Option.isNone(ids)) yield* Effect.logWarning('unreadable list of secret IDs');
   return ids;
 });
 
-// An unreadable list fails and is never written over: a new one would leave the secrets it named where no cleanup
-// finds them.
+// An unreadable list fails, and only `relist` writes over it: a new one has to name the secret in use, which this store
+// does not know.
 const knownIds = Effect.flatMap(
   readIds,
   Option.match({
@@ -70,5 +70,13 @@ export const layer = Layer.succeed(
           yield* writeIds(ids.value.filter((each) => each !== id));
       }),
     ids: knownIds,
+    // One write, so the phone holds the old list or the new one. An interrupted write could still land after the next
+    // one and undo it, so it is not interruptible.
+    relist: (inUse) =>
+      Effect.gen(function* () {
+        if (Option.isSome(yield* readIds)) return;
+        yield* writeIds(yield* inUse);
+        yield* Effect.logWarning('list of secret IDs replaced');
+      }).pipe(Effect.uninterruptible),
   }),
 );

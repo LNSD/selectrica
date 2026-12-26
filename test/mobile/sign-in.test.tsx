@@ -75,6 +75,10 @@ const secrets = Layer.effect(
       set: (id, secret) => unlessLocked(store.set(id, secret)),
       remove: (id) => unlessLocked(store.remove(id)),
       ids: unlessLocked(store.ids),
+      relist: (inUse) =>
+        protectedStore.locked
+          ? Effect.fail(new SecretFailure({ cause: 'locked' }))
+          : store.relist(inUse),
     });
   }),
 ).pipe(Layer.provide(DeviceSecrets.layer));
@@ -780,6 +784,24 @@ describe('signing in with a pasted token', () => {
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(sentTo('GET', '/api/me')[0]?.headers.authorization).toBe('Bearer mul_pasted0123');
+    expect([...secureStore.values()]).toContain('mul_pasted0123');
+  });
+
+  test('is saved, and kept by a restart, on a phone whose list of secret IDs is unreadable', async () => {
+    await remembered();
+    secureStore.set('secret-ids', 'not a list');
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await open('/sign-in');
+    await choose('Access token');
+
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(screen.queryByText('This phone could not save your sign-in.')).not.toBeOnTheScreen();
+    await restart();
+    await open('/account');
+    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
     expect([...secureStore.values()]).toContain('mul_pasted0123');
   });
 
@@ -1865,6 +1887,44 @@ describe('signing out', () => {
     ).toBeOnTheScreen();
     expect(routeNames()).toEqual(['Home']);
     expect([...secureStore.values()]).not.toContain('mul_test');
+  });
+
+  test('ends, and the person can sign in again, on a phone whose list of secret IDs is unreadable', async () => {
+    await signedIn({ kind: 'session' });
+    secureStore.set('secret-ids', 'not a list');
+    stub.answers.set('GET /api/me', () => json(200, testAccount));
+    await open('/account');
+    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
+
+    await signOut();
+
+    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect([...secureStore]).toEqual([['secret-ids', '[]']]);
+    await restart();
+    await remembered();
+    await open('/sign-in');
+    await choose('Access token');
+    await type('Personal access token', 'mul_pasted0123');
+    await press('Sign in');
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+  });
+
+  test('that the phone cannot finish on an unreadable list removes the secret by trying again', async () => {
+    await signedIn({ kind: 'session' });
+    secureStore.set('secret-ids', 'not a list');
+    await open('/account');
+    expect(await screen.findByText(testAccount.name)).toBeOnTheScreen();
+    vi.spyOn(secureStore, 'delete').mockImplementationOnce(() => {
+      throw new Error('the phone refused the removal');
+    });
+    await signOut();
+    expect(await screen.findByText('Signing out is not finished.')).toBeOnTheScreen();
+    expect([...secureStore.values()]).toContain('mul_test');
+
+    await press('Try again');
+
+    expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect([...secureStore]).toEqual([['secret-ids', '[]']]);
   });
 
   test('that the locked phone cannot end is finished by trying again', async () => {

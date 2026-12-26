@@ -20,7 +20,16 @@ export class SecretStore extends Context.Service<
       secret: Redacted.Redacted<string>,
     ) => Effect.Effect<void, SecretFailure>;
     readonly remove: (id: string) => Effect.Effect<void, SecretFailure>;
+    /** The IDs of the secrets held. It fails when the store's list of them cannot be read. */
     readonly ids: Effect.Effect<ReadonlyArray<string>, SecretFailure>;
+    /**
+     * Replaces a list of IDs that is there and is unreadable with one naming `inUse`, which is asked for only then. `set`
+     * and `ids` work again after it. A list that is readable or missing stays as it is, and one the phone refuses to read
+     * fails: it may be healthy (adr-014 decision 1).
+     */
+    readonly relist: <E>(
+      inUse: Effect.Effect<ReadonlyArray<string>, E>,
+    ) => Effect.Effect<void, SecretFailure | E>;
   }
 >()('environment/SecretStore') {}
 
@@ -31,6 +40,7 @@ export const layerMemory = Layer.sync(SecretStore, () => {
     set: (id, secret) => Effect.sync(() => void secrets.set(id, secret)),
     remove: (id) => Effect.sync(() => void secrets.delete(id)),
     ids: Effect.sync(() => [...secrets.keys()]),
+    relist: () => Effect.void,
   });
 });
 
@@ -44,4 +54,5 @@ export const tracedSecrets = (store: SecretStore['Service']): SecretStore['Servi
     set: (id, secret) => Effect.withSpan(store.set(id, secret), 'secrets.set'),
     remove: (id) => Effect.withSpan(store.remove(id), 'secrets.remove'),
     ids: Effect.withSpan(store.ids, 'secrets.ids'),
+    relist: (inUse) => Effect.withSpan(store.relist(inUse), 'secrets.relist'),
   });
