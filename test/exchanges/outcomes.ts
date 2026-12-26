@@ -17,6 +17,7 @@ export type RouteId =
   | 'delete-token'
   | 'agents'
   | 'runtimes'
+  | 'skills'
   | 'tasks'
   | 'activity'
   | 'runs'
@@ -40,6 +41,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
     agents: { method: 'GET', path: '/api/agents' },
     runtimes: { method: 'GET', path: '/api/runtimes' },
+    skills: { method: 'GET', path: '/api/skills' },
     tasks: { method: 'GET', path: '/api/agent-task-snapshot' },
     activity: { method: 'GET', path: '/api/agent-activity-30d' },
     runs: { method: 'GET', path: '/api/agents/{id}/tasks' },
@@ -309,6 +311,12 @@ export const outcomes: ReadonlyArray<Outcome> = [
   },
   { id: 'OUT-065', route: 'squads', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-066', route: 'squads', expected: { decodes: true }, lower: owed, upper: owed },
+  // The skill list, a route added after decision 30 and listed here only for the same reason, to an owner, a plain
+  // member and a guest. OUT-067: the agent of OUT-035 has a skill of its own and one turned off. OUT-068 and OUT-069: the
+  // same list to the member of OUT-038, and refused to the guest of OUT-004.
+  { id: 'OUT-067', route: 'skills', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-068', route: 'skills', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-069', route: 'skills', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
 ];
 
 /**
@@ -338,6 +346,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
     routes: [
       'agents',
       'runtimes',
+      'skills',
       'tasks',
       'activity',
       'runs',

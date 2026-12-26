@@ -272,6 +272,7 @@ describe('a link to a signed-in screen during a first sign-in', () => {
 describe.each([
   ['Agents', /^Agents/, '/workspace'],
   ['Runtimes', /^Runtimes/, '/workspace/runtimes'],
+  ['Skills', /^Skills/, '/workspace/skills'],
 ] as const)('a link with %s open', (route, button, path) => {
   test('to it or to Home returns to the one already open', async () => {
     await states['signed in']();

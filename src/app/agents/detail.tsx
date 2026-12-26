@@ -180,7 +180,8 @@ const Details = ({
 }) => {
   const now = useClock();
   const { runtime, work, standing, saved } = view.of(agent);
-  const { skills, instructions } = agent;
+  const { instructions } = agent;
+  const skills = agent.skills?.filter(({ enabled }) => enabled);
   const { model, effort } = setupOf(agent);
   const description = (agent.description ?? '').trim();
   const tool = runtime?.seen?.tool;
@@ -227,7 +228,7 @@ const Details = ({
             <Text color="textSecondary">{detailText.noSkills}</Text>
           ) : (
             <Chips>
-              {skills.map((name, index) => (
+              {skills.map(({ name }, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: two skills can share a name
                 <Chip key={index} kind="outlined" label={name} />
               ))}

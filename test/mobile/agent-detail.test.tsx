@@ -93,6 +93,7 @@ const stubClient = appClientLayer(
     if (pathname === '/api/workspaces') return json(200, stub.workspaces);
     if (pathname === '/api/agent-task-snapshot') return stub.tasks(request);
     if (pathname === '/api/runtimes') return json(200, stub.runtimes);
+    if (pathname === '/api/skills') return json(200, []);
     if (pathname === '/api/agent-activity-30d') return stub.activity(request);
     if (/^\/api\/agents\/[^/]+\/tasks$/.test(pathname)) return stub.runs(request);
     if (pathname === '/api/workspaces/a/members') return json(200, stub.members);
@@ -589,7 +590,12 @@ test('signing out leaves neither instructions nor a picture on the phone', async
 });
 
 describe('what an agent is doing now', () => {
-  const minutes = (ago: number) => new Date(Date.now() - ago * 60_000).toISOString();
+  // Counted from the start of the test, not from each request, which the page's own clock can be behind.
+  let started = 0;
+  beforeEach(() => {
+    started = Date.now();
+  });
+  const minutes = (ago: number) => new Date(started - ago * 60_000).toISOString();
   const task = (number: number, status: string, fields: Record<string, unknown> = {}) => ({
     id: `task-${number}`,
     agent_id: 'builder',

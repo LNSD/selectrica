@@ -4,6 +4,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { AgentList } from '../../services/agents';
 import { ComputerList } from '../../services/computers';
+import { useAgentsOf } from '../agents/view';
 import { makeListHook } from '../request-state/list-view';
 
 const list = Effect.gen(function* () {
@@ -32,24 +33,17 @@ export const refreshComputers = appRuntime.fn(() =>
   }),
 );
 
-/** The list the Agents screen shows, from the same service. */
-const useAgents = makeListHook(
-  appRuntime.atom(
-    Stream.unwrap(
-      Effect.gen(function* () {
-        return (yield* AgentList).view;
-      }),
-    ),
-  ),
-);
-
 /** The agents on a workspace's computers as the phone has them, whether that is a saved copy, and how their load stands. */
 export const useWorkspaceAgents = (workspace: WorkspaceId) => {
-  const { ready, savedCopy } = useAgents(workspace);
+  const { ready, savedCopy } = useAgentsOf(workspace);
   return {
+    /** The list itself, none until the phone's own copy has been read, held or not. */
+    ready,
     copy: Option.flatMap(Option.fromUndefinedOr(ready), ({ copy }) => copy),
     failure: Option.flatMap(Option.fromUndefinedOr(ready), ({ failure }) => failure),
     refreshing: ready?.refreshing === true,
+    /** Whether the app knows of a change that the copy may not have yet. */
+    behind: ready?.behind === true,
     savedCopy,
   };
 };

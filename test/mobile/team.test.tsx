@@ -147,6 +147,7 @@ describe('a link', () => {
     ['/workspace', ['Home', 'Team', 'Agents']],
     ['/workspace/agent/Builder', ['Home', 'Team', 'Agent']],
     ['/workspace/runtimes', ['Home', 'Team', 'Runtimes']],
+    ['/workspace/skills', ['Home', 'Team', 'Skills']],
     [attic, ['Home', 'Team', 'Runtime']],
   ])('to %s has Team home and Home on its way back, once each', async (path, stack) => {
     await open(path);
@@ -181,11 +182,12 @@ describe('the summary', () => {
     const buttons = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(buttons.slice(-5)).toEqual([
+    expect(buttons.slice(-6)).toEqual([
       builderRow,
       criticRow,
       expect.stringMatching(/^attic, Offline\. Last seen \d\d:12.*, 1 agent cannot start\.$/),
       'Agents, 3 agents · 1 working',
+      'Skills, No skills',
       'Runtimes, 1 offline · 2 computers',
     ]);
     // What a row draws, not only its label.

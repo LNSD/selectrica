@@ -4,6 +4,7 @@
 // `src/design/tile-layout.test.ts` and `test/mobile/team.test.tsx`.
 import { afterAll, describe, expect, it } from 'vitest';
 import { runtimesTitle } from '../../src/app/computers/messages';
+import { skillsTitle } from '../../src/app/skills/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { keep, launch, readTree, shell, tap, waitForText } from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
@@ -56,10 +57,10 @@ const expectHome = (side: Side) =>
     arranged: 'side by side',
     besideTheSummary: false,
   });
-/** Agents and Runtimes each take the row of their section, under the summary or, with the phone on its side, beside it. */
+/** Skills and Runtimes share the row of their section, under the summary or, with the phone on its side, beside it. */
 const expectTeam = (side: Side) =>
-  expectLayout(side, ['Agents', 'Runtimes'], {
-    arranged: 'one under the other',
+  expectLayout(side, [skillsTitle, runtimesTitle], {
+    arranged: 'side by side',
     besideTheSummary: side === 'on its side',
   });
 

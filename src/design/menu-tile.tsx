@@ -5,7 +5,7 @@ import { autopilotMark } from './autopilot-row';
 import { computerState } from './computer-card';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Auto, Bot, Monitor, Settings, Team } from './icons';
+import { Auto, BookOpen, Bot, Monitor, Settings, Team } from './icons';
 import { minimumTarget, radius, space } from './space';
 import { messageKind } from './status';
 import { Text, textStyles } from './text';
@@ -17,6 +17,7 @@ const symbols = {
   autopilots: Auto,
   runtimes: Monitor,
   settings: Settings,
+  skills: BookOpen,
   team: Team,
 } as const satisfies {
   readonly [symbol: string]: LucideIcon;

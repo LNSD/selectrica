@@ -31,6 +31,7 @@ export type RequestName =
   | 'load workspaces'
   | 'load agents'
   | 'load runtimes'
+  | 'load skills'
   | 'load tasks'
   | 'load activity'
   | 'load runs'

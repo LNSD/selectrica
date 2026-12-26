@@ -16,7 +16,7 @@ import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { PagePart } from '../workspace/page';
 import { loadingAgentsText, noAgents, notLoadedText } from './messages';
 import { AgentRow } from './row';
-import { SavedCopyLine } from './saved-copy';
+import { SavedCopyLine, shownTasks } from './saved-copy';
 import { type Group, inGroups } from './standing';
 import { refreshAgents, useAgentsOf } from './view';
 import { groupTitle } from './work-messages';
@@ -126,10 +126,6 @@ export const AgentsSection = ({
 
   return <View style={styles.section}>{body}</View>;
 };
-
-/** The tasks as one more list the date speaks for, while the rows show any of it. */
-const shownTasks = ({ ready, savedCopy, copy }: WorkView['tasks']) =>
-  ready === undefined || copy === undefined ? [] : [{ ready, savedCopy, loadedAt: copy.loadedAt }];
 
 /** The agents under a heading for each group that has any, with how many it has. */
 const Groups = ({

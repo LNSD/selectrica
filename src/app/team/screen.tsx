@@ -8,6 +8,7 @@ import { AgentsButton } from '../agents/button';
 import { RuntimesButton } from '../computers/button';
 import { NothingYet } from '../launch-screen';
 import { SignedIn } from '../signed-in';
+import { SkillsButton } from '../skills/button';
 import { HomeView } from '../workspace/home-view';
 import { useContentWidth } from '../workspace/page';
 import type { Under } from '../workspace/under';
@@ -58,6 +59,11 @@ const Content = ({ workspace, now }: { readonly workspace: WorkspaceId; readonly
         </MenuSection>
         {/* The section of the squads goes here. */}
         <MenuSection title={sectionTitles.resources} width={menu}>
+          <SkillsButton
+            workspace={workspace}
+            now={now}
+            onPress={() => navigation.navigate('Skills')}
+          />
           <RuntimesButton
             workspace={workspace}
             now={now}

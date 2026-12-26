@@ -35,6 +35,8 @@ import { PlaceholderBar } from '../../design/placeholder-bar';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
+import { SkillCard, type SkillCardProps } from '../../design/skill-card';
+import { SkillHeading } from '../../design/skill-heading';
 import { space } from '../../design/space';
 import { StatTiles } from '../../design/stat-tiles';
 import { StateRow } from '../../design/state-row';
@@ -66,6 +68,55 @@ const Section = ({ title, children }: { readonly title: string; readonly childre
     {children}
   </View>
 );
+
+const skillUser = (name: string) => ({
+  id: name,
+  name,
+  picture: <AgentAvatar size="line" />,
+});
+const longDescription =
+  'Write and validate conventional commit messages that record the intent of a change and what it means for the people who use the project, rather than its diff.';
+const skillCards: ReadonlyArray<Omit<SkillCardProps, 'onPress'> & { readonly state: string }> = [
+  {
+    state: 'Used by one',
+    name: 'stall-recovery',
+    description: 'Recover stalled work.',
+    usedBy: { agents: [skillUser('Watchdog')], more: 0 },
+  },
+  {
+    state: 'Pressed',
+    name: 'dispatch',
+    description: 'Work out the next move on an issue.',
+    usedBy: { agents: [skillUser('Dev Dispatcher')], more: 0 },
+    heldAs: 'pressed',
+  },
+  {
+    state: 'Focused',
+    name: 'qa-dispatch',
+    description: 'Choose the next action on a report.',
+    usedBy: { agents: [skillUser('QA Dispatcher')], more: 0 },
+    heldAs: 'focused',
+  },
+  {
+    state: 'Long name',
+    name: 'release-notes-and-changelog-from-merged-pull-requests',
+    description: 'Write the release notes from what merged since the last tag.',
+    usedBy: { agents: [skillUser('Builder')], more: 0 },
+  },
+  {
+    state: 'Long description, used by two',
+    name: 'commit',
+    description: longDescription,
+    usedBy: { agents: [skillUser('Builder'), skillUser('Chief')], more: 0 },
+  },
+  {
+    state: 'Used by many',
+    name: 'verification-plan',
+    description: 'Select and monitor checks.',
+    usedBy: { agents: [skillUser('Builder'), skillUser('Coverage Reviewer')], more: 2 },
+  },
+  { state: 'Used by none, no description', name: 'scratch-notes', usedBy: 'Not used by any agent' },
+];
 
 const styleNames = Object.keys(textStyles) as ReadonlyArray<TextStyleName>;
 
@@ -925,9 +976,9 @@ const Catalogue = () => {
               onPress={() => {}}
             />
             <MenuTile
-              symbol="settings"
-              title="Another view"
-              state={{ parts: ['10 items'] }}
+              symbol="skills"
+              title="Skills"
+              state={{ parts: ['10 skills'] }}
               onPress={() => {}}
             />
           </MenuSection>
@@ -1079,6 +1130,18 @@ const Catalogue = () => {
           <FactTile about="version" label="Multica version" value="0.17.3" />
           <FactTile about="owner" label="Owner" value="You" />
         </FactTiles>
+      </Section>
+
+      <Section title="Skills">
+        <SkillHeading name="commit" line="Skill · 3 agents" />
+        {skillCards.map(({ state, ...card }) => (
+          <View key={state} style={styles.section}>
+            <Text variant="footnote" color="textSecondary">
+              {state}
+            </Text>
+            <SkillCard {...card} onPress={() => {}} />
+          </View>
+        ))}
       </Section>
 
       <Section title="Statuses">

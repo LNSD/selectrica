@@ -17,6 +17,7 @@ import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
+import { readSkills } from '../../src/client/skills';
 import { readSquads } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import {
@@ -327,6 +328,46 @@ const makeAutopilots = async (
   });
   await make(`/api/autopilots/${once.id}/trigger`, {});
   return { squad: String(squad.id), daily: String(daily.id), once: String(once.id) };
+};
+
+/**
+ * The setup of OUT-067: the owner makes two skills, one of them as if imported, gives both to the agent and turns the
+ * second off. Returns their IDs.
+ */
+const makeSkills = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  agent: string,
+) => {
+  const inside = { 'x-workspace-id': workspace };
+  const make = async (skill: object) =>
+    String((await post(server.url, '/api/skills', skill, ownerToken, inside)).id);
+  const used = await make({
+    name: 'recording-review',
+    description: 'Review a change before it merges',
+    content: '# Review',
+    config: { origin: { type: 'github', source_url: 'https://github.com/example/skills' } },
+  });
+  const off = await make({ name: 'recording-triage', description: '', content: '# Triage' });
+  await post(
+    server.url,
+    `/api/agents/${agent}/skills/add`,
+    { skill_ids: [used, off] },
+    ownerToken,
+    inside,
+  );
+  const turned = await fetch(`${server.url}/api/agents/${agent}/skills/${off}/enabled`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      ...inside,
+    },
+    body: JSON.stringify({ enabled: false }),
+  });
+  if (!turned.ok) throw new Error(`turn a skill off: ${turned.status} ${await turned.text()}`);
+  return { used, off };
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -954,6 +995,42 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          // The skill list, joined to the agents by the IDs their entries carry.
+          const { used, off } = await makeSkills(server, first, signIn, agent);
+          const skilled = agentEntry(await sendCall(server.url, readAgents(first), signIn), agent)
+            ?.skills as Array<Entry>;
+          const isOn = (id: string) => skilled.find((skill) => skill.id === id)?.enabled;
+          for (const [outcome, who, action] of [
+            [
+              'OUT-067',
+              signIn,
+              'after OUT-061, a skill the agent of OUT-035 uses and one turned off for it',
+            ],
+            ['OUT-068', outsider, 'the member of OUT-038, after OUT-067'],
+          ] as const) {
+            const skills = await sendCall(server.url, readSkills(first), who);
+            await record(
+              outcome,
+              skills,
+              'sign-in token',
+              skills.decoded &&
+                ids(skills).join() === [used, off].join() &&
+                isOn(used) === true &&
+                isOn(off) === false,
+              action,
+              first,
+            );
+          }
+          const noSkills = await sendCall(server.url, readSkills(first), guest.token);
+          await record(
+            'OUT-069',
+            noSkills,
+            'sign-in token',
+            refusedGuest(noSkills),
+            'the guest of OUT-004, after OUT-067',
+            first,
+          );
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -981,6 +1058,9 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-064',
             'OUT-065',
             'OUT-066',
+            'OUT-067',
+            'OUT-068',
+            'OUT-069',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

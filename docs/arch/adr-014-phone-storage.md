@@ -160,6 +160,22 @@ The implementation and server evidence remain open.
       after that is not saved (decision 14). The next save replaces each whole.
     - Both formats are version 1, and a build without these copies ignores the records.
 
+    Keep one dated copy of the skills per workspace beside them, by the same rules, in a record of its own.
+
+    - It holds, for each skill the reader may see, in the server's order: its ID, its name, its description, when it was
+      last changed, and the kind of place it was imported from. **No content, file, author, address it was imported from
+      or list of who may see it** is decoded, so none can be kept.
+    - Which agents use a skill is worked out from the agents copy when it is read, and never stored here. The two copies
+      load apart: an agents copy older than the skills can name the agents it knows of, and never says that there are
+      none.
+    - Whatever removes the agents copy removes it, a copy set aside as unreadable included, and a reply that arrives after
+      that is not saved (decision 14). The next save replaces it whole.
+    - The format is version 1, and a build without this copy ignores the record.
+    - The agents copy keeps, for each skill of an agent, its ID, its name, whether the agent uses it, and whether the
+      reader may not open it. The format stays at version 1. A copy from an earlier build, which held the names alone,
+      opens: its skills count as used, and are matched by name until the next load. An earlier build that meets the new
+      form sets the agents copy aside and loads the list again.
+
     **An agent's run history is not kept.** Its texts are the start of what people wrote. They are held in memory while the
     agent's page is open, and offline the page says that they are not saved on this phone.
 16. Persist the initial address until cleared or remembered, and email and code-request time per

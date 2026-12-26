@@ -55,6 +55,9 @@ import { promptTitle } from './sign-in/messages';
 import { pagesOf } from './sign-in/pages';
 import SignInToReplacement, { SignInToReplacementCode } from './sign-in/replacement';
 import SignIn, { SignInCode } from './sign-in/screen';
+import SkillDetail from './skills/detail';
+import { skillsTitle, skillTitle } from './skills/messages';
+import Skills from './skills/screen';
 import { StartupGate } from './startup-gate';
 import { teamTitle } from './team/messages';
 import Team from './team/screen';
@@ -149,6 +152,12 @@ const screens = {
     options: { title: autopilotsTitle },
     linking: 'workspace/autopilots',
   },
+  Skills: { screen: Skills, options: { title: skillsTitle }, linking: 'workspace/skills' },
+  Skill: {
+    screen: SkillDetail,
+    options: { title: skillTitle },
+    linking: 'workspace/skills/:skill',
+  },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
   // Home in its place.
@@ -233,7 +242,8 @@ export const linking = {
       name === 'Team' ||
       name === 'Agents' ||
       name === 'Runtimes' ||
-      name === 'Autopilots'
+      name === 'Autopilots' ||
+      name === 'Skills'
       ? CommonActions.navigate({ name, pop: true })
       : getActionFromState(state, options);
   },

@@ -139,6 +139,8 @@ describe('a check that runs', () => {
     //* Given
     await showingHome();
     await openedFromSettings();
+    // The lists load once more when the live connection is accepted.
+    await repeatsPass();
     const asked = phone.hold(config);
     const loads = sentTo(agents);
 

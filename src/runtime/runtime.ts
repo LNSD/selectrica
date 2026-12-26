@@ -27,6 +27,7 @@ import type * as PersonPicture from '../services/person-picture';
 import type * as AgentPictures from '../services/pictures';
 import * as Recovery from '../services/recovery';
 import * as Session from '../services/session';
+import * as SkillList from '../services/skills';
 import * as SquadList from '../services/squads';
 import * as TaskList from '../services/tasks';
 import * as WeekList from '../services/week';
@@ -52,6 +53,7 @@ export type AppServices =
   | LiveEvents.LiveEvents
   | AgentList.AgentList
   | ComputerList.ComputerList
+  | SkillList.SkillList
   | TaskList.TaskList
   | WeekList.WeekList
   | MemberList.MemberList
@@ -78,8 +80,8 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the person signed in and
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
- * their pictures, tasks, week and owners, its computers, its autopilots with their allowance and squads and when they
- * were last shown, what all of them say of the connection, and what runs again once it may be back.
+ * their pictures, tasks, week and owners, its computers and skills, its autopilots with their allowance and squads and
+ * when they were last shown, what all of them say of the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -103,6 +105,7 @@ export const appServices = (
         Layer.mergeAll(
           AgentList.layer,
           ComputerList.layer,
+          SkillList.layer,
           TaskList.layer,
           WeekList.layer,
           MemberList.layer,
