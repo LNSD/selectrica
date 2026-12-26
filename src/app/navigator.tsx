@@ -35,7 +35,7 @@ import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
 import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
-import Catalogue, { catalogueIncluded } from './dev/catalogue';
+import { Catalogue, catalogueIncluded } from './dev/catalogue-gate';
 import DiagnosticsEntry from './diagnostics/entry';
 import { diagnosticsTitle } from './diagnostics/messages';
 import Diagnostics from './diagnostics/screen';

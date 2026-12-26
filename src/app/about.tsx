@@ -4,7 +4,7 @@ import { Linking } from 'react-native';
 import { Link } from '../design/link';
 import { DetailRow, NavigationRow } from '../design/rows';
 import { Text } from '../design/text';
-import { catalogueIncluded } from './dev/catalogue';
+import { catalogueIncluded } from './dev/catalogue-gate';
 import { ScreenScroll } from './screen-scroll';
 
 const releasesUrl = 'https://github.com/LNSD/selectrica/releases';
