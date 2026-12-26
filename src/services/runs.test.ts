@@ -6,6 +6,7 @@ import {
   Effect,
   Layer,
   Option,
+  PubSub,
   Schema,
   Scope,
   Stream,
@@ -15,7 +16,7 @@ import { UrlParams } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { AccountId } from '../client/account';
 import { AgentId } from '../client/agents';
-import { LiveConnection, type LiveState } from '../client/live';
+import { type Acceptance, LiveConnection, type LiveState } from '../client/live';
 import { Run } from '../client/runs';
 import { fakeSignals } from '../client/test-signals';
 import { type Answer, clientLayer, fixedCredential, json } from '../client/test-transport';
@@ -80,6 +81,7 @@ const start = (answer: Answer, live = Option.none<LiveState>()) =>
     const asked: Array<string> = [];
     const agents = yield* SubscriptionRef.make<AgentsView>(shownAt(place));
     const events = yield* SubscriptionRef.make<Option.Option<LiveEvent>>(Option.none());
+    const acceptances = yield* PubSub.unbounded<Acceptance>();
     const signals = yield* fakeSignals;
     const services = yield* Layer.build(
       Layer.mergeAll(
@@ -108,6 +110,7 @@ const start = (answer: Answer, live = Option.none<LiveState>()) =>
                 onSome: (sent) => Stream.make(sent),
               }),
             ),
+          accepted: Stream.fromPubSub(acceptances),
           resumed: Stream.never,
         }),
       ),
@@ -143,6 +146,8 @@ const start = (answer: Answer, live = Option.none<LiveState>()) =>
           events,
           Option.some({ type, frame: agent === undefined ? {} : { payload: { agent_id: agent } } }),
         ).pipe(Effect.andThen(settle)),
+      /** The server accepts the live connection. */
+      accept: Effect.andThen(PubSub.publish(acceptances, { afterGap: false }), settle),
       advance: (duration: Duration.Input) => Effect.andThen(TestClock.adjust(duration), settle),
     };
   });
@@ -245,6 +250,26 @@ describe('the recent work of an agent', () => {
       yield* app.event(type, agent);
       yield* app.advance('5 seconds');
       expect(app.asked).toHaveLength(times);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('has a run that ended before the live connection was accepted, with no event', () =>
+    Effect.gen(function* () {
+      //* Given
+      let ended = runs(1, 1);
+      const app = yield* start(() => reply(ended));
+      const page = yield* app.open('builder');
+      const before = idsOf(yield* page.now);
+      ended = runs(2, 1);
+
+      //* When
+      yield* app.accept;
+      yield* app.advance('1 minute');
+
+      //* Then
+      expect(before).toEqual(['1']);
+      expect(idsOf(yield* page.now)).toEqual(['2', '1']);
+      expect(app.asked).toHaveLength(2);
     }).pipe(Effect.scoped),
   );
 

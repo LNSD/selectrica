@@ -428,7 +428,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       it is set; above it, the socket fails and closes with 1008 (Contract), which counts as a drop.
     - Frames other than `auth_ack`, `pong` and an error frame go to the consumer of live updates, one shared service
       outside the client. It reads a frame's `type` alone and offers any feature the events of a kind and a signal
-      each time the connection is accepted again after a gap, since the server does not replay missed events.
+      each time the connection is accepted, since the server does not replay missed events. The first acceptance for a
+      workspace counts: a list can load before it, and a change in between reaches nobody.
 19. **The connection has four states, and only the server's acceptance makes it running**.
 
     | State | Entered when | Shown as |

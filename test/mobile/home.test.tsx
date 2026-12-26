@@ -60,6 +60,31 @@ describe('a start, signed in', () => {
     expect(navigation.canGoBack()).toBe(false);
   });
 
+  test.each([
+    ['the server is slow to accept', () => phone.acceptAfter('3 seconds')],
+    ['drops at first', () => phone.reconnect({ live: false })],
+  ])(
+    'catches up with a change made before a connection that %s, with no event',
+    async (_, delay) => {
+      //* Given
+      answerAgents(agent('Triage'));
+      delay();
+      await phone.start();
+      await phone.pass('1 second');
+      const loaded = await teamLine();
+      answerAgents(agent('Triage'), agent('Scribe', 'blocked'));
+
+      //* When
+      phone.reconnect();
+      await phone.pass('30 seconds');
+
+      //* Then
+      expect(loaded).toBe('Team, 1 agent');
+      expect(await teamLine()).toBe('Team, 1 needs attention · 2 agents');
+      expect(phone.sent().filter((path) => path === agents)).toHaveLength(2);
+    },
+  );
+
   test('offline opens Home from what is saved, dated once the list is not current', async () => {
     await phone.start();
     await phone.pass('1 second');
