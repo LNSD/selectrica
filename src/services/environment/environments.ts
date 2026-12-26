@@ -18,7 +18,13 @@ import { AgentId } from '../../client/agents';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
 import { randomHex } from '../../client/transport';
 import { WorkspaceId } from '../../client/workspaces';
-import { credentialsIn, type KeptSecrets, type SignInDetails, SignInId } from './credentials';
+import {
+  credentialsIn,
+  type KeptSecrets,
+  type SecretName,
+  type SignInDetails,
+  SignInId,
+} from './credentials';
 import { folderName, type HeldImage, idOfFolder, LogoFiles, picturesFolder } from './logo-files';
 import {
   clearEnvironment,
@@ -194,9 +200,9 @@ export class Environments extends Context.Service<
       signIn: SignInId,
     ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
     /**
-     * The last step of a sign-out: removes whatever sign-in the server still has, one that cannot be read included,
-     * then every secret no sign-in refers to, as an `endSignIn` that failed after its first step leaves. It fails when
-     * either store does, so a sign-out never counts as finished while a secret may still be there.
+     * Removes the active server's sign-in for a sign-out, one that cannot be read included, then every secret no sign-in
+     * refers to, as an `endSignIn` that failed after its first step leaves. It fails when either store does, so a
+     * sign-out never counts as finished while a secret the phone can still name may be there.
      */
     readonly removeSignIn: (
       environment: EnvironmentKey,
@@ -396,21 +402,32 @@ export const layer = Layer.effect(
         Effect.catch((failure) => Effect.logWarning('cleanup postponed', Cause.fail(failure))),
       );
 
-    // Removes every secret but the active sign-in's. With a reference that cannot be decoded, any secret of the active
-    // server may be that one, so all of them stay. A staged server never has a sign-in of its own: its secret is
-    // written in the same locked step that makes it active, so one found here was never committed.
-    const discardOrphans = Effect.gen(function* () {
-      const current = yield* Ref.get(index);
-      let kept = Option.none<KeptSecrets>();
-      if (Option.isSome(current.active)) {
-        const environment = current.active.value.key;
-        const reference = yield* credentials.reference(environment);
-        if (reference._tag === 'Found')
-          kept = Option.some({ environment, signIn: reference.value.id });
-        if (reference._tag === 'Unreadable') kept = Option.some({ environment });
+    // The active sign-in's secret. With a reference that cannot be decoded, any secret of the active server may be that
+    // one, so all of them count. A staged server never has a sign-in of its own: its secret is written in the same locked
+    // step that makes it active, so one found outside that step was never committed.
+    const secretsInUse = Effect.gen(function* () {
+      const { active } = yield* Ref.get(index);
+      if (Option.isNone(active)) return Option.none<KeptSecrets>();
+      const environment = active.value.key;
+      const reference = yield* credentials.reference(environment);
+      switch (reference._tag) {
+        case 'Found':
+          return Option.some<KeptSecrets>({ environment, signIn: reference.value.id });
+        case 'Unreadable':
+          return Option.some<KeptSecrets>({ environment });
+        case 'Absent':
+          return Option.none<KeptSecrets>();
       }
-      yield* credentials.removeSecretsExcept(kept);
     });
+
+    // Removes every secret but the active sign-in's.
+    const discardOrphans = Effect.flatMap(secretsInUse, credentials.removeSecretsExcept);
+
+    // An unreadable list of secret IDs would refuse every new secret and every cleanup, for good. The new one names the
+    // active sign-in; what only the old one named stays on the phone (adr-014 decision 1).
+    const relistSecrets = credentials.relistSecrets(secretsInUse);
+    const setSecret = (name: SecretName, secret: Redacted.Redacted<string>) =>
+      Effect.andThen(relistSecrets, credentials.setSecret(name, secret));
 
     // Removes retired keys' secrets, which are orphans by now, then their data, then drops them from the index. The
     // index is written last, so an interruption leaves them listed and the next start finishes the job. It fails
@@ -589,7 +606,7 @@ export const layer = Layer.effect(
             if (Option.isNone(staged) || staged.value.server !== issuer) return false;
             const environment = staged.value.environment.key;
             const id = SignInId.make(yield* randomHex);
-            yield* credentials.setSecret({ environment, signIn: id }, secret);
+            yield* setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
             yield* switchTo(current, staged.value);
             return true;
@@ -619,7 +636,7 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             if (!isActive(environment, yield* Ref.get(index))) return Option.none();
             const id = SignInId.make(yield* randomHex);
-            yield* credentials.setSecret({ environment, signIn: id }, secret);
+            yield* setSecret({ environment, signIn: id }, secret);
             yield* credentials.setReference(environment, { id, ...details });
             yield* setLife({ environment, account: { id: details.account } }, (life) => ({
               ...life,
@@ -635,7 +652,7 @@ export const layer = Layer.effect(
             if (!isActive(environment, yield* Ref.get(index))) return false;
             const reference = yield* credentials.reference(environment);
             if (reference._tag !== 'Found' || reference.value.id !== signIn) return false;
-            yield* credentials.setSecret({ environment, signIn }, secret);
+            yield* setSecret({ environment, signIn }, secret);
             return true;
           }),
         ),
@@ -651,7 +668,12 @@ export const layer = Layer.effect(
         ),
       removeSignIn: (environment) =>
         lock.withPermits(1)(
-          Effect.andThen(credentials.removeReference(environment), discardOrphans),
+          Effect.gen(function* () {
+            // While the reference still says which secret to list: closed after it is gone, the next try finds the secret.
+            yield* relistSecrets;
+            yield* credentials.removeReference(environment);
+            yield* discardOrphans;
+          }),
         ),
       generation: ({ environment, account, workspace }) =>
         Effect.map(Ref.get(lives), (all) =>

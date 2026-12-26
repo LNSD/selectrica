@@ -72,6 +72,13 @@ interface Credentials {
   readonly removeSecretsExcept: (
     kept: Option.Option<KeptSecrets>,
   ) => Effect.Effect<void, SecretFailure>;
+  /**
+   * Replaces the protected store's list of IDs, only when it is unreadable, with one naming the sign-in `kept`. A server
+   * whose sign-in is not known adds none: its secret cannot be named.
+   */
+  readonly relistSecrets: (
+    kept: Effect.Effect<Option.Option<KeptSecrets>, StorageFailure>,
+  ) => Effect.Effect<void, StorageFailure | SecretFailure>;
 }
 
 const referenceKey = 'sign-in';
@@ -100,5 +107,11 @@ export const credentialsIn = (
           if (!Option.exists(kept, (these) => isKept(these, id))) yield* secrets.remove(id);
         }
       }),
+    relistSecrets: (kept) =>
+      secrets.relist(
+        Effect.map(kept, (these) =>
+          Option.isSome(these) && 'signIn' in these.value ? [secretId(these.value)] : [],
+        ),
+      ),
   };
 };

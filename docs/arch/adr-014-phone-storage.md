@@ -23,6 +23,13 @@ The implementation and server evidence remain open.
    reference in app storage. Discard orphaned secrets on startup. A missing secret opens signed-out
    recovery. A failed read leaves the session intact. Show dated data, withhold authenticated calls
    and retry on start or foreground return.
+
+   - The protected store cannot list what it holds, so it also keeps the IDs of its secrets as one entry. When that
+     list is there and cannot be read, the app replaces it by itself before it next saves a secret or signs out. The
+     new list names the active sign-in, if there is one.
+   - **One exception to discarding orphans:** secrets named only by the replaced list stay on the phone, where the app
+     can no longer find them. One left by an interrupted sign-in can be a session the server still accepts.
+   - A list the phone refuses to read, as while it is locked, may be healthy. It is never replaced.
 2. Keep the session returned for an email code. Never mint a personal token. For a closed server,
    explain that sign-up is unavailable only if its reply establishes that.
 3. On start and foreground return, try renewal with the session as the `multica_auth` cookie on

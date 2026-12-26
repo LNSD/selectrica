@@ -433,9 +433,6 @@ export const layer = Layer.effectContext(
             if (withdrawal === 'unconfirmed') yield* addresses.set(tokenMayWorkKey, server.url);
             else yield* addresses.remove(tokenMayWorkKey);
           }
-          // By its own ID first: that removes the secret even when the protected store's list of IDs cannot be read, which
-          // `removeSignIn` needs. That one then takes what this could not name.
-          yield* environments.endSignIn(environment, signIn.value.id);
         }
         yield* environments.removeSignIn(environment);
         // What follows is a first connection. Before the server goes, while the marker still covers a restart.

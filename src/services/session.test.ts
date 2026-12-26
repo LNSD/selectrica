@@ -218,6 +218,7 @@ const faultyPhone = Effect.gen(function* () {
       set: (id, secret) => (faults.secrets.set ?? secrets.set)(id, secret),
       remove: (id) => (faults.secrets.remove ?? secrets.remove)(id),
       ids: Effect.suspend(() => faults.secrets.ids ?? secrets.ids),
+      relist: secrets.relist,
     }),
     Layer.succeed(KeyValueStore.KeyValueStore, {
       ...store,
@@ -1683,6 +1684,7 @@ describe('signing out when the app is closed part-way', () => {
           set: (id, secret) => change(secrets.set(id, secret)),
           remove: (id) => change(secrets.remove(id)),
           ids: alive(secrets.ids),
+          relist: (inUse) => alive(secrets.relist(inUse)),
         }),
         Layer.succeed(KeyValueStore.KeyValueStore, {
           ...store,
