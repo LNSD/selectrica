@@ -1,4 +1,5 @@
-import { fireEvent, screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 
 /** A stored record, in the format the app writes (adr-014 decision 17). */
 export const record = (value: unknown) => JSON.stringify({ version: 1, value });
@@ -6,6 +7,23 @@ export const record = (value: unknown) => JSON.stringify({ version: 1, value });
 /** Presses the button named `name`, once it shows. */
 export const press = async (name: string | RegExp) =>
   userEvent.press(await screen.findByRole('button', { name }));
+
+const realTimeout = globalThis.setTimeout;
+/** Waits in real time, as the phone's storage answers, and leaves the app's clock where it is. */
+const moment = () => act(() => new Promise<void>((done) => realTimeout(done, 10)));
+/**
+ * Waits until the first load of the workspace list has ended. The list shows before it is saved, and a picker opened
+ * meanwhile joins that load instead of asking the server.
+ */
+export const listLoaded = async () => {
+  for (let n = 0; n < 400; n++) {
+    const saved = (await AsyncStorage.getAllKeys()).some((key) => key.endsWith('/workspaces'));
+    // What the load does after its save needs no more than this.
+    await moment();
+    if (saved) return;
+  }
+  throw new Error('The workspace list was not saved.');
+};
 
 /** Opens one of the team's views from Home, by way of Team home. */
 export const openTeamView = async (tile: RegExp) => {

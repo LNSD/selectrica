@@ -22,6 +22,8 @@ import * as LiveEvents from '../services/live-events';
 import * as LiveWorkspace from '../services/live-workspace';
 import type * as WorkspaceLogos from '../services/logos';
 import * as MemberList from '../services/members';
+import * as Person from '../services/person';
+import type * as PersonPicture from '../services/person-picture';
 import type * as AgentPictures from '../services/pictures';
 import * as Recovery from '../services/recovery';
 import * as Session from '../services/session';
@@ -44,6 +46,7 @@ export type AppServices =
   | Session.Session
   | WorkspaceChoice.WorkspaceChoice
   | WorkspaceLogos.WorkspaceLogos
+  | PersonPicture.PersonPicture
   | AgentPictures.AgentPictures
   | LiveConnection
   | LiveEvents.LiveEvents
@@ -73,10 +76,10 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 
 /**
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the
- * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the workspace chosen, the
- * logos of its list, the live connection held open for it, its agents with their pictures, tasks, week and owners,
- * its computers, its autopilots with their allowance and squads and when they were last shown, what all of them say of
- * the connection, and what runs again once it may be back.
+ * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the person signed in and
+ * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
+ * their pictures, tasks, week and owners, its computers, its autopilots with their allowance and squads and when they
+ * were last shown, what all of them say of the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -89,7 +92,12 @@ export const appServices = (
   const services: Layer.Layer<AppServices, StorageFailure | Environments.UnreadableServerList> =
     Recovery.layer.pipe(
       Layer.provideMerge(
-        Layer.mergeAll(LiveWorkspace.layer, PhoneEvents.layer, ConnectionStatus.layer),
+        Layer.mergeAll(
+          LiveWorkspace.layer,
+          Person.layer,
+          PhoneEvents.layer,
+          ConnectionStatus.layer,
+        ),
       ),
       Layer.provideMerge(
         Layer.mergeAll(

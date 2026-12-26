@@ -1,5 +1,5 @@
 /** @module-tag integration */
-import { screen, userEvent, within } from '@testing-library/react-native';
+import { act, screen, userEvent, within } from '@testing-library/react-native';
 import { DateTime } from 'effect';
 import { afterEach, expect, test, vi } from 'vitest';
 import { notSentYet } from '../../src/app/request-state/messages';
@@ -23,6 +23,15 @@ const now = new Date(2026, 11, 21, 9, 0);
 const phone = controlledPhone(now);
 afterEach(() => phone.reset());
 
+const realTimeout = globalThis.setTimeout;
+/** Lets replies land: their bodies arrive in real time, which the app's clock does not wait for. */
+const landed = () => act(() => new Promise<void>((done) => realTimeout(done, 100)));
+/** Opens the app. A reply to its start that landed after a later failure would say that the server answers. */
+const open = async () => {
+  await phone.start('/workspace');
+  await landed();
+};
+
 let refusedAt = now.getTime();
 const refusal = () => {
   refusedAt = Date.now();
@@ -37,7 +46,7 @@ const refusedWorkspaces = async () => {
   await signedIn();
   phone.answer(workspaces, refusal);
   phone.answer(agents, () => json(200, [builder]));
-  await phone.start('/workspace');
+  await open();
   await screen.findByText('The server refused: too many requests.');
 };
 
@@ -46,7 +55,7 @@ const refusedAgents = async () => {
   await signedIn();
   phone.answer(workspaces, () => json(200, [acme]));
   phone.answer(agents, refusal);
-  await phone.start('/workspace');
+  await open();
   await screen.findByText('The server refused: too many requests.');
 };
 
@@ -55,10 +64,11 @@ const refusedPicker = async () => {
   await signedIn();
   phone.answer(workspaces, () => json(200, [acme]));
   phone.answer(agents, () => json(200, [builder]));
-  await phone.start('/workspace');
+  await open();
   await screen.findByTestId('agent Builder');
   phone.answer(workspaces, refusal);
   await press('Workspace: Acme. Switch workspace');
+  await landed();
   await screen.findByRole('button', { name: 'Try again' });
 };
 
@@ -144,7 +154,7 @@ test('an early try again on an account with no workspace says until when', async
   //* Given
   await signedIn();
   phone.answer(workspaces, () => json(200, []));
-  await phone.start('/workspace');
+  await open();
   await screen.findByText('No workspace on this server');
   phone.answer(workspaces, refusal);
   await press('Check again');
@@ -166,7 +176,7 @@ test('what an early try again said of one workspace is gone over the agents of a
   phone.answer(agents, (request) =>
     request.headers['x-workspace-id'] === 'a' ? refusal() : json(200, [builder]),
   );
-  await phone.start('/workspace');
+  await open();
   await press('Try again');
   await screen.findByText(notSentYet(statedTime));
   await press('Workspace: Acme. Switch workspace');

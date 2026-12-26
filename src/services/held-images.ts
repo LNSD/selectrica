@@ -21,6 +21,13 @@ import {
 import type { HeldImage } from './environment/logo-files';
 import { type ImageKind, ImageSlots } from './image-slots';
 
+/** The record's entry for the loads of one list, by what the images are for. */
+const entryTag = {
+  logo: 'LogosLoaded',
+  'person-picture': 'PersonPictureLoaded',
+  picture: 'PicturesLoaded',
+} as const satisfies Record<ImageKind, string>;
+
 /** Whose images these are: an account or one of its workspaces, in one life of its data. */
 export type ImageOwner = (AccountOwner | WorkspaceOwner) & { readonly generation: number };
 
@@ -146,8 +153,8 @@ const decide = <Id, Of>(
 };
 
 /**
- * Keeps one image for each item of a list the app loads, on the phone and in the files a screen draws. Logos
- * (adr-019) and agent pictures (adr-020) differ only by their `Rules`.
+ * Keeps one image for each item of a list the app loads, on the phone and in the files a screen draws. Logos and the
+ * person's own picture (adr-019) and agent pictures (adr-020) differ only by their `Rules`.
  */
 export const makeHeldImages = <Id extends string, Of extends ImageOwner>(rules: Rules<Id, Of>) =>
   Effect.gen(function* () {
@@ -325,7 +332,7 @@ export const makeHeldImages = <Id extends string, Of extends ImageOwner>(rules: 
                   exit._tag === 'Failure'
                     ? Effect.void
                     : activity.add({
-                        _tag: rules.kind === 'logo' ? 'LogosLoaded' : 'PicturesLoaded',
+                        _tag: entryTag[rules.kind],
                         ...times,
                         loaded: exit.value.filter((end) => end === 'loaded').length,
                         failed: failures(exit.value),

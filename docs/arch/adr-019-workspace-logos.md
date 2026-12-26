@@ -1,6 +1,6 @@
 ---
 name: "adr-019-workspace-logos"
-description: "Load a workspace's logo without the sign-in, over https or from the person's own server, and keep one image per workspace. Load when fetching, storing, removing or logging a workspace logo."
+description: "Load a workspace's logo without the sign-in, over https or from the person's own server, and keep one image per workspace; the signed-in person's own picture loads from the server alone. Load when fetching, storing, removing or logging a workspace logo or the person's own picture."
 type: "adr"
 status: "proposed"
 ---
@@ -38,7 +38,7 @@ form 1 from an `https` address in form 4, because it does not know which storage
 
 ## Decision
 
-Every decision here is proposed for the owner to accept.
+Every decision here is proposed for the owner to accept, except decision 13, which the owner has made.
 
 ### Loading
 
@@ -144,6 +144,41 @@ Every decision here is proposed for the owner to accept.
 12. **The saved workspace list does not change.** A list saved by an earlier build opens with initials until the next
     refresh, and an earlier build can read one saved by this build.
 
+### The person's own picture
+
+13. **The signed-in person's own picture loads only from the server the phone is connected to, and is kept on the
+    phone.** The owner decided this on 2026-12-26.
+
+    `GET /api/me` gives the person an `avatar_url`, in the forms in Context. For a person who signed in with Google it is
+    an address on a Google host. **The app sends a request for the picture to the active server's own origin and to no
+    other**, a redirect's target included. Decision 2 comes first, so a signed path behind the server's public address
+    is asked for at the active server. An address on any other host is no usable address (decision 4): nothing is sent,
+    a held picture is removed and the initials show. A redirect that leaves the server is a failed load. Workspace logos
+    keep decision 3, and agent pictures keep adr-020.
+
+    **The picture is saved like a logo (decision 7).** It shows offline and once the sign-in has ended with no new
+    request, is loaded again only when its address changes, and leaves the phone at sign-out, when another account signs
+    in, and when the server is forgotten or replaced.
+
+    Otherwise decisions 1 to 10 apply, with the logo's limits and these readings:
+
+    | In decisions 1 to 10 | For the person's picture |
+    |---|---|
+    | The workspace list, and its refresh | The account, read when the app starts, after a sign-in and on each return to the foreground |
+    | One image per workspace (7) | One per account, in a folder of its own beside the account's workspaces |
+    | A lost workspace (9) | Does not arise. The other rows of decision 9 apply |
+    | One diagnostics entry per refresh (10) | An entry of its own, by the same rules |
+
+    **The saved account gains three optional values:** the linked GitHub login, when the account was made, and what
+    agents are told about the person. A value the server does not give is absent. The picture's address is not among
+    them, by decision 7. An account saved by an earlier build opens without them until the next read, and an earlier
+    build can read one saved by this build.
+
+    A read of the account replaces the saved one only while that account is still signed in on that server
+    (adr-014 decisions 13 and 14). A refused read ends the sign-in, as for any request. Any other failure changes
+    nothing saved, the picture included. Every request for the account asks the platform's HTTP cache to keep nothing
+    of the reply, since no sign-out reaches that cache.
+
 ## What This Changes in Other Records
 
 | Record | Effect |
@@ -158,6 +193,7 @@ Every decision here is proposed for the owner to accept.
 | adr-014 decision 1 | **Extended.** Image files are a third store, outside backup. The protected store still holds only the credential |
 | adr-014 decision 6 | **Extended.** It left open whether the app loads images from another host. For workspace logos it does, without the sign-in, and that is still not a second server connection |
 | adr-014 decision 7 | Applied, not changed |
+| adr-014 decision 13 | **Extended** by decision 13. The saved account holds more, and is read again after sign-in |
 | adr-014 decisions 9 to 14 | **Extended** to the image, by decisions 7 to 9 |
 
 ## Consequences
@@ -182,6 +218,12 @@ Every decision here is proposed for the owner to accept.
 - **Accepted limit: an image replaced behind an unchanged address does not update.** Every upload gets a new address,
   so a logo changed in Multica's settings is loaded after the next successful refresh. Only a form 4 address, or a file
   an operator overwrites in storage, can change unseen.
+- **Accepted cost: a person whose picture is on another host shows as initials.** That is everyone whose picture comes
+  from a Google sign-in, until they upload one, and everyone on a server that hands uploads out from a separate storage
+  host, by address or by redirect. In exchange no other host learns the phone's IP address from the person's picture.
+  Whether Multica Cloud serves uploads itself is an open point below.
+- A person's picture is deleted at the next start if no workspace list was ever saved for the account, since startup then
+  finds nothing else of it. The read at that start loads it again.
 - An `https` address set by an admin can name a device on the phone's own network. The app would send it a bare `GET`.
 - A server that changes its signing secret, public address or storage gives every logo a new address, at the cost of
   one more download each.
@@ -241,6 +283,10 @@ Read in `multica-ai/multica`, not run, at `bfdc2dcd86e9fbc7831f6d7e42c570aa1a876
 - Search the console, traces, errors and copied diagnostics of these runs for each logo address and redirect target:
   none is found. With 30 failing logos, one refresh adds one diagnostics entry.
 - Open a list saved by the build before this one, offline: every workspace shows its initial.
+- Repeat the checks on requests, failures, removal and logs with the person's own picture. List one on another host, then
+  one that redirects there: initials show, and nothing is sent to that host.
+- Open an account saved by the build before this one, offline: initials, and no details. Fail the next read: the saved
+  account is unchanged. Hold a read, sign out or sign in as someone else, then let it answer: nothing of it is saved.
 
 ## Open Points
 

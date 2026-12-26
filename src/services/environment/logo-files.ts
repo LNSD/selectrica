@@ -14,10 +14,16 @@ export interface HeldImage {
 export const picturesFolder = 'agents';
 
 /**
- * The phone's files for workspace logos and agent pictures, its third store beside app storage and the protected one,
- * and outside backup like them (adr-019 decision 7). A folder is a relative path whose names are `picturesFolder` or
- * made by `folderName`. It holds one image at most, and the folders of the agents, workspaces, accounts or servers
- * under it.
+ * The folder beside an account's workspaces that holds the person's own picture (adr-019 decision 13), so whatever
+ * removes the account's folder removes it too. `folderName` makes no such name, so no workspace's folder is ever it.
+ */
+export const personFolder = '_person';
+
+/**
+ * The phone's files for workspace logos, agent pictures and the person's own, its third store beside app storage and
+ * the protected one, and outside backup like them (adr-019 decision 7). A folder is a relative path whose names are
+ * `picturesFolder`, `personFolder` or made by `folderName`. It holds one image at most, and the folders of the agents,
+ * workspaces, accounts or servers under it.
  */
 export class LogoFiles extends Context.Service<
   LogoFiles,

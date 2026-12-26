@@ -16,13 +16,14 @@ import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
 import { EntryRows, NameMark } from '../../design/entry-rows';
 import { ExitButton } from '../../design/exit-button';
-import { FactCard } from '../../design/fact-card';
+import { FactCard, FactRows } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Info, Server } from '../../design/icons';
 import { Link, TextAction } from '../../design/link';
+import { LongText } from '../../design/long-text';
 import { MenuSection, MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
@@ -48,6 +49,13 @@ import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
+
+/** A drawn face, 64 pixels wide, for the parts that show a picture. */
+const samplePicture =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAACVBMVEXP4to/TIy+glqoMMPEAAAAcUlEQVR42u3UMQ6AMAwEQe/9/9F0SBTIkC0Ikre/qRJXTdM09eVMzteIxAmJExIpWCCRggUSKQywA/D9Q9rgM/l74C+Sv4n+Kk9VXHLrtwa32f0jgSa77wRwAjgBnABOACeAFCwAUrAASOH/AEhhHTgAUt8G1zHV4BEAAAAASUVORK5CYII=';
+
+const longText =
+  'Backend lead on the payments team. Reviews from a phone between meetings, so keep summaries short and lead with what changed. Flag anything that touches billing or a migration before starting.';
 
 // The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
 // light or dark appearance, so the design-system checks run on one screen. `catalogue-gate.tsx` says which builds have it.
@@ -741,13 +749,13 @@ const Catalogue = () => {
         </View>
         <Group title="Account">
           <NavigationRow
-            lead={{ initials: 'Ada Moreno' }}
+            lead={{ person: 'Ada Moreno', image: samplePicture }}
             title="Ada Moreno"
             below="ada@example.org"
             onPress={() => {}}
           />
           <NavigationRow
-            lead={{ initials: 'Ada Moreno' }}
+            lead={{ person: 'Ada Moreno' }}
             title="Ada Moreno"
             below="ada@example.org"
             state="signed-out"
@@ -771,6 +779,7 @@ const Catalogue = () => {
         </View>
         <DetailRow label="Server version" value="v0.4.2" />
         <PersonHeading name="Ada Moreno" email="ada@example.org" />
+        <PersonHeading name="Ada Moreno" email="ada@example.org" image={samplePicture} />
         <Group title="Sign-in">
           <StateRow mark="connected" title="Signed in" line="With an emailed code" />
           <StateRow mark="sign-in-not-checked" title="Signed in" />
@@ -779,6 +788,20 @@ const Catalogue = () => {
             title="Your sign-in has ended"
             line="What was loaded stays readable."
           />
+        </Group>
+        <Group title="Details">
+          <FactRows
+            facts={[
+              { label: 'GitHub', value: 'ada-moreno' },
+              { label: 'Joined', value: 'Mar 14, 2026' },
+            ]}
+          />
+        </Group>
+        <Group title="A short text">
+          <LongText text="Backend lead on the payments team." />
+        </Group>
+        <Group title="A long text">
+          <LongText text={longText} />
         </Group>
         <ExitButton label="Leave" taskText="Leaving…" onPress={() => {}} />
         <ExitButton label="Leave, running" taskText="Leaving…" busy onPress={() => {}} />

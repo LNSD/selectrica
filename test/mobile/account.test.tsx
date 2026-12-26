@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, signInAgainOnAccount } from './helpers';
+import { press, signInAgainOnAccount, textsInFront } from './helpers';
 import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -99,6 +99,102 @@ describe('the Account screen', () => {
     //* Then
     expect(await screen.findByLabelText(/^Signed in/)).toBeOnTheScreen();
     expect(screen.queryByLabelText(ended)).not.toBeOnTheScreen();
+  });
+});
+
+describe('what the server knows of the person', () => {
+  const about = 'Backend lead. '.repeat(12).trim();
+  const known = {
+    ...testAccount,
+    github_login: 'test-person',
+    created_at: '2026-03-14T12:00:00Z',
+    profile_description: about,
+  };
+  const joined = new Date(known.created_at).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  /** The words of the page's groups and its last row, in the order drawn. */
+  const order = () =>
+    textsInFront().filter((text) =>
+      ['Sign-in', 'Details', 'What agents are told about you', 'Sign out'].includes(text),
+    );
+  const opened = async (account: object) => {
+    await prepared('session');
+    phone.answer(me, () => json(200, account));
+    await phone.start('/account');
+    await phone.pass('1 second');
+  };
+
+  test('shows between how they signed in and signing out, with nothing to edit', async () => {
+    await opened(known);
+
+    expect(order()).toEqual(['Sign-in', 'Details', 'What agents are told about you', 'Sign out']);
+    expect(screen.getByLabelText('GitHub, test-person')).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Joined, ${joined}`)).toBeOnTheScreen();
+    expect(screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
+      'Show all',
+      'Sign out',
+    ]);
+    expect(screen.root?.queryAll(({ type }) => type === 'TextInput')).toEqual([]);
+    expect(phone.sent().filter((path) => path === me).length).toBeGreaterThan(0);
+  });
+
+  test('is cut at three lines until the whole text is asked for', async () => {
+    await opened(known);
+    expect(screen.getByText(about).props.numberOfLines).toBe(3);
+
+    await press('Show all');
+
+    expect(screen.getByText(about).props.numberOfLines).toBeUndefined();
+    expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeOnTheScreen();
+    expect(order().at(-1)).toBe('Sign out');
+  });
+
+  test('offers nothing more of a short text', async () => {
+    await opened({ ...known, profile_description: 'Backend lead.' });
+
+    expect(screen.getByText('Backend lead.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ['only a GitHub account', { github_login: 'test-person' }, ['GitHub']],
+    ['only a day', { github_login: null, created_at: known.created_at }, ['Joined']],
+    ['a day it cannot read', { github_login: 'test-person', created_at: 'soon' }, ['GitHub']],
+  ])('leaves out the row with no value when there is %s', async (_, fields, rows) => {
+    await opened({ ...testAccount, ...fields });
+
+    expect(textsInFront().filter((text) => ['GitHub', 'Joined'].includes(text))).toEqual(rows);
+    expect(order()).toEqual(['Sign-in', 'Details', 'Sign out']);
+  });
+
+  test('has no empty group when the server gives nothing', async () => {
+    await opened({
+      ...testAccount,
+      github_login: null,
+      created_at: null,
+      profile_description: ' ',
+    });
+
+    expect(order()).toEqual(['Sign-in', 'Sign out']);
+  });
+
+  test('stays once the sign-in has ended, under the way to sign in again', async () => {
+    await opened(known);
+    phone.answer('/api/workspaces', () => json(401, { error: 'invalid token' }));
+    phone.answer(me, () => json(401, { error: 'invalid token' }));
+    await phone.restart({ at: '/account' });
+    await screen.findByRole('heading', { name: 'Sign in again' });
+    await vi.waitFor(() => navigation.goBack());
+    await vi.waitFor(isFor('Account'));
+
+    expect(await screen.findByLabelText(ended)).toBeOnTheScreen();
+    expect(screen.getByLabelText('GitHub, test-person')).toBeOnTheScreen();
+    const texts = textsInFront();
+    expect(texts.indexOf('Sign in again')).toBeLessThan(texts.indexOf('Details'));
+    expect(order().at(-1)).toBe('Sign out');
   });
 });
 

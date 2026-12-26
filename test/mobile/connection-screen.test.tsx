@@ -57,6 +57,8 @@ const showingHome = async (url?: string) => {
   phone.answer(me, () => json(200, testAccount));
   await phone.start();
   await screen.findByRole('button', teamButton);
+  // The start's own requests are over, the read of the account among them.
+  await phone.pass('1 second');
 };
 const openedFromSettings = async () => {
   await press(/^Settings/);
@@ -116,7 +118,7 @@ describe('the Connection screen with the server out of reach', () => {
     await openedUnreachable();
     // The app's own reload after its live connection failed to come back is over by then.
     await repeatsPass();
-    const loads = [sentTo(workspaces), sentTo(agents)];
+    const loads = [sentTo(workspaces), sentTo(agents), sentTo(me)];
     const before = announced().length;
 
     //* When
@@ -127,9 +129,8 @@ describe('the Connection screen with the server out of reach', () => {
     expect(step('Reachability')).toBe('Failed. No answer from the server');
     expect(step('Connection security')).toBe('Not run');
     expect(step('Sign-in')).toBe('Not run. Still signed in on this phone');
-    expect(sentTo(me)).toBe(0);
     expect(announced().slice(before)).toEqual([status()]);
-    expect([sentTo(workspaces), sentTo(agents)]).toEqual(loads);
+    expect([sentTo(workspaces), sentTo(agents), sentTo(me)]).toEqual(loads);
   });
 });
 
@@ -257,6 +258,7 @@ describe('the sign-in step', () => {
     //* Given
     await showingHome();
     await phone.stop();
+    const asked = sentTo(me);
     const read = vi.spyOn(secureStore, 'get').mockImplementation(() => {
       throw new Error('locked');
     });
@@ -269,7 +271,7 @@ describe('the sign-in step', () => {
 
     //* Then
     await stepSays('Multica identity', 'Passed. Multica v0.17.0');
-    expect(sentTo(me)).toBe(0);
+    expect(sentTo(me)).toBe(asked);
     expect(status()).toMatch(/^multica\.test, sign-in not checked/);
     expect(step('Sign-in')).toMatch(/^Not run\. .*still signed in$/);
     read.mockRestore();

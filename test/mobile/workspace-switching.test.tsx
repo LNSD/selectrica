@@ -14,9 +14,9 @@ import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { colorsOf } from '../../src/design/palette';
-import { inBar, press, touchEvent } from './helpers';
+import { inBar, listLoaded, press, touchEvent } from './helpers';
 import { navigation, renderApp } from './render-app';
-import { signedIn } from './signed-in';
+import { signedIn, testAccount } from './signed-in';
 
 // Only the transport is replaced. Each workspace answers with one agent named after it, so a row tells whose it is.
 const named = (id: string, name: string) => ({ id, name, slug: id });
@@ -47,6 +47,7 @@ const stub = {
 };
 const stubClient = appClientLayer((request) => {
   if (stub.offline) return transportFailure(request);
+  if (request.url.endsWith('/api/me')) return json(200, testAccount);
   if (request.url.endsWith('/api/runtimes'))
     return json(
       200,
@@ -201,6 +202,7 @@ const onAcme = async () => {
   await start();
   await bar('Acme');
   await screen.findByTestId(agentOf('acme'));
+  await listLoaded();
 };
 
 describe('the workspace bar', () => {

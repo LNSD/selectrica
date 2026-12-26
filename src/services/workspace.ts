@@ -117,7 +117,7 @@ const ownerOf = (session: SessionView): Option.Option<AccountOwner> => {
 };
 
 /** An owner's identity: its server, account and generation, whether or not its sign-in can send requests. */
-const ownerKey = ({ environment, account, generation }: Owner) =>
+export const ownerKey = ({ environment, account, generation }: Owner) =>
   `${environment}/${account}/${generation}`;
 
 export const sameOwner = (a: Option.Option<Owner>, b: Option.Option<Owner>) =>

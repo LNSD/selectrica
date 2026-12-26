@@ -3,6 +3,7 @@ import {
   Context,
   Data,
   Effect,
+  Equal,
   Equivalence,
   Fiber,
   Layer,
@@ -26,6 +27,7 @@ import {
 import { type Server, Server as ServerService, type ServerSession } from '../client/server';
 import { appMoves, DeviceSignals } from '../client/signals';
 import {
+  type AccountOwner,
   type ActiveSession,
   Environments as EnvironmentsService,
   type SignIn,
@@ -43,11 +45,20 @@ import type { SecretFailure } from './environment/secrets';
 import { clearTypedAddress } from './typed-address';
 import { withdraw } from './withdrawal';
 
-/** The account last signed in on a server, kept until sign-out so its copy can be restored (adr-014 decision 13). */
+/**
+ * The account last signed in on a server, kept until sign-out so its copy can be restored (adr-014 decision 13). A
+ * detail the server gave no value for is absent, as every one is in a record of a build that kept none.
+ */
 const AccountRecord = Schema.Struct({
   id: AccountId,
   name: Schema.String,
   email: Schema.String,
+  /** The linked GitHub account's name. */
+  github: Schema.optionalKey(Schema.String),
+  /** When the account was made, as the server sent it. */
+  created: Schema.optionalKey(Schema.String),
+  /** What agents are told about the person. */
+  about: Schema.optionalKey(Schema.String),
 });
 export type AccountRecord = typeof AccountRecord.Type;
 
@@ -196,6 +207,15 @@ export class Session extends Context.Service<
       account: Account,
       issuer: ServerSession,
     ) => Effect.Effect<Completion, SignInNotSaved>;
+    /**
+     * Saves the account as the server has it now, read for `of`. Returns whether it is saved: not when the reply is of
+     * another account, or when the account was signed out, cleared or left for another server since (adr-014 decisions
+     * 13 and 14). It signs nothing in.
+     */
+    readonly saveAccount: (
+      of: AccountOwner & { readonly generation: number },
+      account: Account,
+    ) => Effect.Effect<boolean, StorageFailure>;
     /**
      * Signs out and removes the server with everything loaded from it, or finishes a sign-out that could not end
      * (adr-014 decision 11). Success means that neither is on the phone any more, at most a record that a next start
@@ -530,7 +550,43 @@ export const layer = Layer.effectContext(
         yield* Ref.set(offered, Option.none());
       });
 
-    const recordOf = ({ id, name, email }: Account): AccountRecord => ({ id, name, email });
+    /** What is kept of an account. Its picture's address is kept only with the image (adr-019 decision 13). */
+    const recordOf = (account: Account): AccountRecord => {
+      const { id, name, email } = account;
+      const github = account.github_login?.trim();
+      const created = account.created_at?.trim();
+      const about = account.profile_description?.trim();
+      return {
+        id,
+        name,
+        email,
+        ...(github ? { github } : {}),
+        ...(created ? { created } : {}),
+        ...(about ? { about } : {}),
+      };
+    };
+
+    const saveAccount: Session['Service']['saveAccount'] = (of, account) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          const { environment, generation } = of;
+          if (account.id !== of.account) return false;
+          const active = yield* activeServer;
+          if (!Option.exists(active, ({ key }) => key === environment)) return false;
+          // A started sign-out may not have removed the account yet.
+          if (Option.isSome(yield* markerOf(environment).get(signOutKey))) return false;
+          if (!Option.contains(yield* environments.generation(of), generation)) return false;
+          const saved = yield* accountOf(environment).get(accountKey);
+          if (Option.isNone(saved) || saved.value.id !== account.id) return false;
+          const record = recordOf(account);
+          if (Equal.equals(saved.value, record)) return true;
+          yield* accountOf(environment).set(accountKey, record);
+          // A refresh of the view already running may have read the old account: this makes it read again.
+          yield* forget;
+          yield* refreshView;
+          return true;
+        }).pipe(Effect.uninterruptible),
+      );
 
     /** Saves a sign-in on the active server. */
     const completeActive = (
@@ -673,6 +729,7 @@ export const layer = Layer.effectContext(
           if (Option.isSome(key)) yield* draftOf(key.value).set(draftKey, draft);
         }).pipe(Effect.ignore),
       complete,
+      saveAccount,
       // In the service's scope, so leaving the screen never stops a sign-out halfway.
       signOut: Effect.flatMap(Effect.forkIn(signOut, scope), Fiber.join),
       forgetTokenWarning: Effect.gen(function* () {

@@ -1,11 +1,12 @@
 import { Context, Deferred, Effect, Layer } from 'effect';
 import { parameters } from '../client/parameters';
 
-/** What an image is for. A waiting logo goes before every waiting picture (adr-020 decision 7). */
-export type ImageKind = 'logo' | 'picture';
+/** What an image is for, in the order those that wait go: agents' pictures last (adr-020 decision 7). */
+const kinds = ['logo', 'person-picture', 'picture'] as const;
+export type ImageKind = (typeof kinds)[number];
 
 /**
- * The places logos and agent pictures share to load in: `imagesAtOnce` at a time over both, so more agents never take
+ * The places all images share to load in: `imagesAtOnce` at a time over every kind, so more agents never take
  * the connection from the lists (adr-020 decision 8).
  */
 export class ImageSlots extends Context.Service<
@@ -21,10 +22,17 @@ export class ImageSlots extends Context.Service<
 export const layer = Layer.sync(ImageSlots, () => {
   // Changed only in single synchronous steps. While a place is free nobody waits.
   let free: number = parameters.imagesAtOnce;
-  const waiting: Record<ImageKind, Array<Deferred.Deferred<void>>> = { logo: [], picture: [] };
+  const waiting: Record<ImageKind, Array<Deferred.Deferred<void>>> = {
+    logo: [],
+    'person-picture': [],
+    picture: [],
+  };
 
   const release = Effect.suspend(() => {
-    const next = waiting.logo.shift() ?? waiting.picture.shift();
+    const next = kinds
+      .map((kind) => waiting[kind])
+      .find((turns) => turns.length > 0)
+      ?.shift();
     if (next !== undefined) return Effect.asVoid(Deferred.succeed(next, undefined));
     free += 1;
     return Effect.void;

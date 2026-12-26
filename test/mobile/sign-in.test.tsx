@@ -118,6 +118,10 @@ const passSeconds = async (seconds: number) => {
 const sentTo = (method: string, path: string) =>
   stub.sent.filter((request) => request.method === method && request.path === path);
 
+/** The requests for the account sent under a token: its check and, once it is signed in, the read that follows. */
+const askedUnder = (token: string) =>
+  sentTo('GET', '/api/me').filter(({ headers }) => headers.authorization === `Bearer ${token}`);
+
 /** Picks one side of a page's two-way control. */
 const choose = async (name: string) => userEvent.press(await screen.findByRole('radio', { name }));
 
@@ -783,7 +787,10 @@ describe('signing in with a pasted token', () => {
     await press('Sign in');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(sentTo('GET', '/api/me')[0]?.headers.authorization).toBe('Bearer mul_pasted0123');
+    const [check] = sentTo('GET', '/api/me');
+    expect(check?.headers.authorization).toBe('Bearer mul_pasted0123');
+    // Sign-out does not reach the platform's HTTP cache.
+    expect(check?.headers['cache-control']).toBe('no-store');
     expect([...secureStore.values()]).toContain('mul_pasted0123');
   });
 
@@ -1291,7 +1298,7 @@ describe('a sign-in that ends after the person left it', () => {
     stub.answers.set('GET /api/me', checking.answer);
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
-    expect(sentTo('GET', '/api/me')).toHaveLength(1);
+    expect(askedUnder('mul_pasted0123')).toHaveLength(1);
     return async () => {
       await checking.give(json(200, testAccount));
       await pause(1_000);
@@ -1375,6 +1382,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     method: 'an emailed code',
     request: 'POST /auth/verify-code',
     sent: () => sentTo('POST', '/auth/verify-code'),
+    tries: () => sentTo('POST', '/auth/verify-code').length,
     refused: () => json(400, { error: 'invalid code' }),
     field: 'Code from the email',
     another: '654321',
@@ -1400,7 +1408,9 @@ describe('a sign-in page left while its request runs, and opened again', () => {
   const pastedToken = {
     method: 'a pasted token',
     request: 'GET /api/me',
-    sent: () => sentTo('GET', '/api/me'),
+    sent: () => askedUnder('mul_pasted0123'),
+    // Each token is checked, and the one accepted then reads the account.
+    tries: () => new Set(sentTo('GET', '/api/me').map(({ headers }) => headers.authorization)).size,
     refused: () => json(401, { error: 'invalid token' }),
     field: 'Personal access token',
     another: 'mul_second0123',
@@ -1468,7 +1478,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
 
       //* Then
       expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-      expect(method.sent()).toHaveLength(2);
+      expect(method.tries()).toBe(2);
     },
   );
 
@@ -1491,8 +1501,10 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     const checking = held();
     await signedIn();
     stub.answers.set('GET /api/workspaces', () => json(401, { error: 'invalid token' }));
-    stub.answers.set('GET /api/me', checking.answer);
     await open('/');
+    await screen.findByText('Sign in again');
+    // Only now, so the account read at the start is not held too.
+    stub.answers.set('GET /api/me', checking.answer);
     await press('Use a personal access token instead');
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
@@ -1506,7 +1518,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     await press('Checking the token…');
 
     //* Then
-    expect(sentTo('GET', '/api/me')).toHaveLength(1);
+    expect(askedUnder('mul_pasted0123')).toHaveLength(1);
     stub.answers.set('GET /api/workspaces', () => json(200, []));
     await checking.give(json(200, testAccount));
     await pause(1_000);
@@ -1547,8 +1559,8 @@ describe('a refused credential', () => {
         ? json(200, [{ id: 'w1', name: 'Acme', slug: 'acme' }])
         : json(401, { error: 'invalid token' }),
     );
-    stub.answers.set('GET /api/me', () => {
-      accepted = true;
+    stub.answers.set('GET /api/me', ({ headers }) => {
+      if (headers.authorization === 'Bearer mul_again00000') accepted = true;
       return json(200, testAccount);
     });
     await open('/');

@@ -5,7 +5,7 @@ import { Control } from './control';
 import { Icon } from './icon';
 import { Check, ChevronRight } from './icons';
 import { useNarrow } from './narrow';
-import { Initials } from './person';
+import { PersonAvatar } from './person';
 import { space } from './space';
 import { type CardState, cardState, StateMark } from './status-card';
 import { Text } from './text';
@@ -65,8 +65,8 @@ export const SelectableRow = ({
 /** What leads a navigation row. It is decoration, and only says again what the row's words do. */
 export type RowLead =
   | { readonly icon: LucideIcon }
-  /** The initials of this name. */
-  | { readonly initials: string };
+  /** The person of this name: their picture, or their initials without one. */
+  | { readonly person: string; readonly image?: string | undefined };
 
 /** A state of the connection in one line: its mark in the state's colour, then its word. */
 const StateLine = ({ state }: { readonly state: CardState }) => (
@@ -80,7 +80,7 @@ const StateLine = ({ state }: { readonly state: CardState }) => (
 
 /**
  * A row that opens another screen, with a trailing `chevron-right`. `below` may be a status label. Where width is short
- * the words take all of it: a leading icon goes, and initials move above the title.
+ * the words take all of it: a leading icon goes, and a person moves above the title.
  */
 export const NavigationRow = ({
   lead,
@@ -100,8 +100,10 @@ export const NavigationRow = ({
   readonly onPress: () => void;
 }) => {
   const narrow = useNarrow();
-  const initials =
-    lead !== undefined && 'initials' in lead ? <Initials name={lead.initials} /> : null;
+  const person =
+    lead !== undefined && 'person' in lead ? (
+      <PersonAvatar name={lead.person} image={lead.image} />
+    ) : null;
   return (
     <Control
       role="button"
@@ -111,12 +113,12 @@ export const NavigationRow = ({
       style={styles.row}
     >
       <View style={styles.line}>
-        {narrow ? null : initials}
+        {narrow ? null : person}
         {lead !== undefined && 'icon' in lead && !narrow ? (
           <Icon icon={lead.icon} size={24} color="textPrimary" />
         ) : null}
         <View style={styles.text}>
-          {narrow && initials !== null ? <View style={styles.above}>{initials}</View> : null}
+          {narrow && person !== null ? <View style={styles.above}>{person}</View> : null}
           <RowText title={title} below={below} />
           {state === undefined ? null : <StateLine state={state} />}
         </View>

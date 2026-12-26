@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { initialOf } from './avatar';
+import { initialOf, TileImage } from './avatar';
 import { space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -17,15 +18,21 @@ const sizes = {
   heading: { side: 80, variant: 'title' },
 } as const;
 
-/** A person's initials in a circle. Decoration: the name beside it says the same. */
-export const Initials = ({
+/**
+ * A person's picture in a circle, or their initials. The picture takes the initials' place once it is drawn, so one that
+ * is missing or cannot be drawn leaves them. Decoration: the name beside it says the same.
+ */
+export const PersonAvatar = ({
   name,
+  image,
   size = 'row',
 }: {
   readonly name: string;
+  readonly image?: string | undefined;
   readonly size?: keyof typeof sizes;
 }) => {
   const { colors } = useTheme();
+  const [drawn, setDrawn] = useState<string>();
   const { side, variant } = sizes[size];
   return (
     <View
@@ -33,28 +40,36 @@ export const Initials = ({
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
       style={[
-        styles.initials,
+        styles.circle,
         { width: side, height: side, borderRadius: side / 2 },
         { backgroundColor: colors.pressed, borderColor: colors.separator },
       ]}
     >
-      <Text variant={variant} color="textSecondary" allowFontScaling={false}>
-        {initialsOf(name)}
-      </Text>
+      {image !== undefined && drawn === image ? null : (
+        <Text variant={variant} color="textSecondary" allowFontScaling={false}>
+          {initialsOf(name)}
+        </Text>
+      )}
+      {image === undefined ? null : (
+        // Inside the border, whose inner corner is one point tighter.
+        <TileImage key={image} uri={image} corner={side / 2 - 1} onDrawn={() => setDrawn(image)} />
+      )}
     </View>
   );
 };
 
-/** Who an account belongs to, at the head of its screen: the initials, the name and the email, read as one. */
+/** Who an account belongs to, at the head of its screen: the picture or initials, name and email, read as one. */
 export const PersonHeading = ({
   name,
   email,
+  image,
 }: {
   readonly name: string;
   readonly email: string;
+  readonly image?: string | undefined;
 }) => (
   <View accessible accessibilityLabel={`${name}, ${email}`} style={styles.person}>
-    <Initials name={name} size="heading" />
+    <PersonAvatar name={name} image={image} size="heading" />
     <Text variant="heading" style={[styles.words, styles.name]}>
       {name}
     </Text>
@@ -72,7 +87,7 @@ export const PersonHeading = ({
 
 const styles = StyleSheet.create({
   person: { alignItems: 'center', gap: space[1] },
-  initials: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  circle: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   words: { textAlign: 'center' },
   name: { marginTop: space[2] },
 });

@@ -14,10 +14,10 @@ export const initialOf = (name: string) =>
   [...([...name.trim().normalize()][0] ?? '').toLocaleUpperCase()][0] ?? '';
 
 /**
- * The image over the tile, hidden from a screen reader as decoration. It is decoded at the tile's size, and drawn at once
- * instead of faded in, so a swipe between workspaces does not flash.
+ * An image over the tile or circle that holds it, hidden from a screen reader as decoration. It is decoded at that
+ * size, and drawn at once instead of faded in, so a swipe between workspaces does not flash.
  */
-const TileImage = ({
+export const TileImage = ({
   uri,
   corner,
   onDrawn,

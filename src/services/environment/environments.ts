@@ -25,7 +25,14 @@ import {
   type SignInDetails,
   SignInId,
 } from './credentials';
-import { folderName, type HeldImage, idOfFolder, LogoFiles, picturesFolder } from './logo-files';
+import {
+  folderName,
+  type HeldImage,
+  idOfFolder,
+  LogoFiles,
+  personFolder,
+  picturesFolder,
+} from './logo-files';
 import {
   clearEnvironment,
   Environment,
@@ -68,8 +75,9 @@ export interface WorkspaceOwner extends AccountOwner {
 }
 
 /**
- * The images the phone holds for the items of one owner: an account's workspaces or a workspace's agents. A change is
- * dropped once the owner's data has been cleared or its server retired, as a record's write is (adr-019 decision 8).
+ * The images the phone holds for the items of one owner: an account's workspaces, its own person or a workspace's
+ * agents. A change is dropped once the owner's data has been cleared or its server retired, as a record's write is
+ * (adr-019 decision 8).
  */
 export interface Images<Id> {
   /** The items the phone has a folder for, whether or not it holds an image that can be read. */
@@ -244,6 +252,10 @@ export class Environments extends Context.Service<
     readonly logos: (of: AccountOwner & { readonly generation: number }) => Images<WorkspaceId>;
     /** The pictures of a workspace's agents, in the life of its data that `generation` names. */
     readonly pictures: (of: WorkspaceOwner & { readonly generation: number }) => Images<AgentId>;
+    /** The picture of the account's own person, in the life of its data that `generation` names. */
+    readonly personPicture: (
+      of: AccountOwner & { readonly generation: number },
+    ) => Images<AccountId>;
     /**
      * The value, unless its server is neither active nor staged by the time it arrives. Only the server is compared;
      * the sign-in and workspace comparisons of decision 14 come with sign-in.
@@ -529,7 +541,8 @@ export const layer = Layer.effect(
     ): Images<Id> => {
       const folderOf = (id: Id) => `${folder}/${folderName(id)}`;
       const ids = Effect.map(logoFiles.folders(folder), (names) =>
-        names.map((name) => make(idOfFolder(name))),
+        // The person's own picture lies beside the workspaces' logos and has no ID to make from its folder's name.
+        names.filter((name) => name !== personFolder).map((name) => make(idOfFolder(name))),
       );
       return {
         ids,
@@ -724,6 +737,12 @@ export const layer = Layer.effect(
           { environment, account: { id, workspace, generation } },
           `${logoFolder({ environment, account: { id, workspace } })}/${picturesFolder}`,
           AgentId.make,
+        ),
+      personPicture: ({ environment, account: id, generation }) =>
+        imagesIn(
+          { environment, account: { id, generation } },
+          `${logoFolder({ environment, account: { id } })}/${personFolder}`,
+          AccountId.make,
         ),
       keepIfActiveOrStaged: (environment, value) =>
         Effect.map(Ref.get(index), (current) =>
