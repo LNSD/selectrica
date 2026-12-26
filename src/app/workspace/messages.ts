@@ -1,10 +1,14 @@
-import { timeOrDayAndTime } from '../when';
+import { timeOrDay, timeOrDayAndTime } from '../when';
 
 // Every text of workspace selection, in one place so a later change can revise the wording at once.
 
 /** When the shown list loaded: "Updated 09:10", "Updated yesterday, 18:02" or "Updated 14 Dec, 18:02". */
 export const loadedText = (loadedAt: number, now: number) =>
   `Updated ${timeOrDayAndTime(loadedAt, now)}`;
+
+/** The same on a tile of Home, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or "Updated 14 Dec". */
+export const tileLoadedText = (loadedAt: number, now: number) =>
+  `Updated ${timeOrDay(loadedAt, now)}`;
 
 export const loadingWorkspacesText = 'Loading your workspaces…';
 

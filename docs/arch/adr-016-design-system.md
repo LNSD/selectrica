@@ -99,7 +99,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    takes all of it, and no placeholder is drawn. Tiles of one row are equally tall. A tile of at least 280 units, multiplied
    by the text scale, has its icon beside its words, a narrower one above them. A state wraps between its parts, then
    between words, and is never cut. Of two tiles side by side with the icon above, each keeps room for two lines of state, so
-   neither grows when a state that long arrives. An outcome strip draws one block
+   neither grows when a state that long arrives. For a saved copy that is not current, a menu tile says when it loaded: the
+   time of a copy from today, and the day alone of an older one, whose time is in the view it opens. An outcome strip draws one block
    for each outcome, the oldest first; a failure differs in height as well as colour. A duration bar shows the part
    of a limit something took, with the value in words beside it. A screen reader skips both, since the words say the
    same. A timeline row is one button and one spoken sentence, and something that only happened has a smaller mark.

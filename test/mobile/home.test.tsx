@@ -218,6 +218,38 @@ describe('the tiles', () => {
     },
   );
 
+  test.each([
+    ['yesterday', '1 day', 'yesterday'],
+    ['an older day', '7 days', '(21 Dec|Dec 21)'],
+  ] as const)(
+    'name only the day of a copy saved %s, and the views they open its time too',
+    async (_name, later, day) => {
+      //* Given
+      phone.answer('/api/runtimes', () => json(200, []));
+      await phone.start();
+      await phone.pass('1 second');
+      await phone.stop();
+      await phone.disconnect();
+      await phone.pass(later);
+
+      //* When
+      await phone.start();
+      await phone.pass(dateDelay);
+
+      //* Then
+      for (const name of ['Agents', 'Runtimes']) {
+        const tile = await screen.findByRole('button', { name: new RegExp(`^${name}`) });
+        expect(tile.props.accessibilityLabel).toMatch(new RegExp(`^${name}, Updated ${day}$`));
+        expect(within(tile).getByText(new RegExp(`^Updated ${day}$`))).toBeOnTheScreen();
+        await press(new RegExp(`^${name}`));
+        expect(screen.getByText(/^Updated /)).toHaveTextContent(
+          new RegExp(`^Updated ${day}, \\d\\d:10`),
+        );
+        await act(async () => navigation.goBack());
+      }
+    },
+  );
+
   test('never limit their words to a number of lines, as with a saved date from yesterday', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 21, 23, 50));
@@ -226,7 +258,7 @@ describe('the tiles', () => {
     await phone.pass('1 second');
     await phone.disconnect();
     await phone.pass('20 minutes');
-    expect(await line()).toMatch(/^Agents, Updated yesterday, /);
+    expect(await line()).toBe('Agents, Updated yesterday');
     for (const tile of await tiles())
       for (const words of within(tile).getAllByText(/./))
         expect(words.props.numberOfLines).toBeUndefined();

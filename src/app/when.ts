@@ -22,6 +22,12 @@ export const timeOrDayAndTime = (at: number, now: number) => {
   return day === 'today' ? time : `${day}, ${time}`;
 };
 
+/** The time alone when it was today, else its day alone: "09:10", "yesterday" or "14 Dec". */
+export const timeOrDay = (at: number, now: number) => {
+  const { day, time } = dayAndTime(at, now);
+  return day === 'today' ? time : day;
+};
+
 /** "today at 09:41", "yesterday at 18:02" or "14 Dec at 18:02". */
 export const dayAtTime = (at: number, now: number) => {
   const { day, time } = dayAndTime(at, now);

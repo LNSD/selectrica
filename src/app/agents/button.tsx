@@ -4,7 +4,7 @@ import { MenuTile, type TileState } from '../../design/menu-tile';
 import type { AgentsView } from '../../services/agents';
 import { NothingYet } from '../launch-screen';
 import { useMayBeStale } from '../request-state/saved-data';
-import { loadedText, notLoadedYetText } from '../workspace/messages';
+import { notLoadedYetText, tileLoadedText } from '../workspace/messages';
 import { wordCounts } from './counts';
 import {
   agentsTitle,
@@ -24,7 +24,7 @@ const stateLine = (
   Option.match(copy, {
     onNone: (): TileState => ({ parts: [refreshing ? loadingAgentsText : notLoadedYetText] }),
     onSome: ({ agents, unreadable, loadedAt }): TileState => {
-      if (savedCopy) return { parts: [loadedText(loadedAt, now)] };
+      if (savedCopy) return { parts: [tileLoadedText(loadedAt, now)] };
       if (agents.length > 0) return { parts: launcherParts(agents.length, wordCounts(agents)) };
       return { parts: [unreadable > 0 ? unreadableAgentsText : noAgents.title] };
     },
