@@ -59,10 +59,11 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
    too.
 
-5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come
-   from one open-licence set and take a named member that meets the non-text target. Spacing comes from one scale. Paddings are
-   fixed steps, and heights follow from content and padding. Every touch target is at least 48 units square,
-   including where its visible box is smaller. Outlines are drawn inside the box edge.
+5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come from one
+   open-licence set and take a named member that meets the non-text target. One glyph is composed from two icons of
+   that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. Spacing comes from
+   one scale. Paddings are fixed steps, and heights follow from content and padding. Every touch target is at least 48
+   units square, including where its visible box is smaller. Outlines are drawn inside the box edge.
 
 6. **What every control guarantees.** Each control kind has a form for every state it can be in: default,
    pressed, disabled and busy. Every control has a name and a role, which tests find it by, and its visible
@@ -84,25 +85,30 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 8. **Busy indicators and progress.** A busy indicator is drawn at a fixed size for its place, and a known
    progress value shows a determinate bar. No task in the first release reports progress.
 
-8b. **Display elements.** Each display element kind has its own form. A dated line gives the load time, and
-   the task text, when present, joins that line only after the short delay. The load time is never moved or
-   hidden. A step line says where the person is in a flow of a few pages: the steps by name and the count, on one
-   line of small text under the app bar. The active step is bold, a finished one has a tick before it, and one to
-   come has neither. It is an indicator, not navigation: nothing in it can be tapped. A flow's first question, asked
-   before the steps are known, has no step line. A status card says one verdict in a symbol and words, with why and the
-   one next step under it, and at most one quieter action below that, for when the next step does not help. Its leading edge and symbol take the state's colour, its text never does, and a screen
-   reader reads the verdict as one element. A stepper says of each step in order whether it ran and what it found, with
-   a solid line to a step that ran and a dotted one to a step that did not. A fact tile holds one fact. Tiles stand side
-   by side while each has room for its words, and one under another where it has not. A menu tile is one button that opens a
-   view: its icon, its name and a line of its state, with no chevron. Tiles stand in two columns while each has at least 132 units of
-   width, multiplied by the text scale, with 12 between them; under that in one, and never in three. A last tile alone on its row
-   takes all of it, and no placeholder is drawn. Tiles of one row are equally tall. A tile of at least 280 units, multiplied
-   by the text scale, has its icon beside its words, a narrower one above them. A state wraps between its parts, then
-   between words, and is never cut. Of two tiles side by side with the icon above, each keeps room for two lines of state, so
-   neither grows when a state that long arrives. An outcome strip draws one block
-   for each outcome, the oldest first; a failure differs in height as well as colour. A duration bar shows the part
-   of a limit something took, with the value in words beside it. A screen reader skips both, since the words say the
-   same. A timeline row is one button and one spoken sentence, and something that only happened has a smaller mark.
+8b. **Display elements.** Each display element kind has its own form. A dated line gives the load time, and the task
+   text, when present, joins that line only after the short delay. The load time is never moved or hidden. A step line
+   says where the person is in a flow of a few pages: the steps by name and the count, on one line of small text under
+   the app bar. The active step is bold, a finished one has a tick before it, and one to come has neither. It is an
+   indicator, not navigation: nothing in it can be tapped. A flow's first question, asked before the steps are known,
+   has no step line. A status card says one verdict in a symbol and words, with why and the one next step under it,
+   and at most one quieter action below that, for when the next step does not help. Its leading edge and symbol take
+   the state's colour, its text never does, and a screen reader reads the verdict as one element. A stepper says of
+   each step in order whether it ran and what it found, with a solid line to a step that ran and a dotted one to a
+   step that did not. A fact tile holds one fact. Tiles stand side by side while each has room for its words, and one
+   under another where it has not. A menu tile is one button that opens a view: its icon, its name and a line of its
+   state, with no chevron. Tiles stand in two columns while each has at least 132 units of width, multiplied by the
+   text scale, with 12 between them; under that in one, and never in three. A last tile alone on its row takes all of
+   it, and no placeholder is drawn. The tile of a group, which opens more than one view, always takes a full row,
+   before the others. Tiles of one row are equally tall. A tile of at least 280 units, multiplied by the text scale,
+   has its icon beside its words, a narrower one above them. A state wraps between its parts, then between words, and
+   is never cut. Of two tiles side by side with the icon above, each keeps room for two lines of state, so neither
+   grows when a state that long arrives. A state that asks for a person has a warning or offline symbol before its
+   first part. The summary of a group is a heading with its count over a few rows, each one button; a group that lists
+   only some of its items has a button for all of them in place of the count. The summary and the menu under it stand
+   side by side where each has 280 units, multiplied by the text scale. An outcome strip draws one block for each
+   outcome, the oldest first; a failure differs in height as well as colour. A duration bar shows the part of a limit
+   something took, with the value in words beside it. A screen reader skips both, since the words say the same. A
+   timeline row is one button and one spoken sentence, and something that only happened has a smaller mark.
 
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.

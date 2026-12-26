@@ -6,7 +6,7 @@ import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, openAccount, press, record, signOut } from './helpers';
+import { inBar, openAccount, openTeamView, press, record, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -107,9 +107,9 @@ describe('a screen opened by its link', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    // A view Home opens has Home under it; any other screen a link opens has nothing.
+    // A view Team home opens has it and Home under it; any other screen a link opens has nothing.
     const isView = route === 'Agents' || route === 'Runtimes';
-    expect(routes()).toEqual(isView ? ['Home', route] : [route]);
+    expect(routes()).toEqual(isView ? ['Home', 'Team', route] : [route]);
     const found = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(found).not.toHaveLength(0);
   });
@@ -276,13 +276,13 @@ describe.each([
   test('to it or to Home returns to the one already open', async () => {
     await states['signed in']();
     await phone.start('/');
-    await press(button);
+    await openTeamView(button);
     const keys = () => navigation.getRootState()?.routes.map(({ key }) => key);
     const open = keys();
     await act(async () => navigation.navigate('About'));
     await act(async () => openUrl(path));
     expect(keys()).toEqual(open);
-    expect(routes()).toEqual(['Home', route]);
+    expect(routes()).toEqual(['Home', 'Team', route]);
     await act(async () => openUrl(''));
     expect(keys()).toEqual(open?.slice(0, 1));
     expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
@@ -290,12 +290,14 @@ describe.each([
 });
 
 describe('a link to the agents over a screen with no Home', () => {
-  test('puts Home under them', async () => {
+  test('puts Home and Team home under them', async () => {
     await states['signed in']();
     await phone.start('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/workspace'));
-    expect(routes()).toEqual(['About', 'Home', 'Agents']);
+    expect(routes()).toEqual(['About', 'Home', 'Team', 'Agents']);
+    await act(async () => navigation.goBack());
+    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
     expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
   });

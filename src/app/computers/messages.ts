@@ -39,6 +39,9 @@ export const ownText = 'You';
 /** When an offline computer was last seen: "last seen 09:12" or "last seen yesterday, 18:02". */
 export const lastSeenText = (at: number, now: number) => `last seen ${timeOrDayAndTime(at, now)}`;
 
+/** The same where it starts a line: "Last seen 09:12". */
+export const seenLineText = (at: number, now: number) => `Last seen ${timeOrDayAndTime(at, now)}`;
+
 const agentsText = (count: number) => `${count} ${count === 1 ? 'agent' : 'agents'}`;
 
 export const noAgentsText = 'No agents';

@@ -39,7 +39,7 @@ export const agentsHere = (
 };
 
 /** What a computer's agents are doing, in one line. */
-const agentsLine = (computer: Computer, agents: AgentsShown) =>
+export const agentsLine = (computer: Computer, agents: AgentsShown) =>
   Result.match(agentsHere(computer, agents), {
     onFailure: (why) => why,
     onSuccess: (here) => {

@@ -8,8 +8,6 @@ import { MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
-import { AgentsButton } from '../agents/button';
-import { RuntimesButton } from '../computers/button';
 import {
   FailureNotice,
   HeldNotice,
@@ -22,6 +20,7 @@ import { openPrompt } from '../session';
 import { SettingsButton, SettingsTile } from '../settings/button';
 import { signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import type { SignedInShown } from '../signed-in';
+import { TeamButton } from '../team/button';
 import {
   loadingWorkspacesText,
   notLoadedText,
@@ -33,8 +32,8 @@ import { DatedRow } from './parts';
 import { tryWorkspacesAgain, useSavedList } from './view';
 
 /**
- * What Home shows a signed-in person (prd-007, "Choose a workspace and read its agents"): the chosen workspace, and one
- * tile per view with the state that helps decide whether to open it, Settings last. It draws what the phone holds at
+ * What Home shows a signed-in person (prd-007, "Choose a workspace and read its agents"): the chosen workspace, the
+ * tile of its Team with the state that helps decide whether to open it, and Settings last. It draws what the phone holds at
  * once, online or offline, and never waits for the network.
  */
 export const Launcher = (shown: SignedInShown) => {
@@ -46,17 +45,8 @@ export const Launcher = (shown: SignedInShown) => {
       without={(view, lost) => <NoWorkspace {...shown} view={view} lost={lost} />}
     >
       {({ id }) => (
-        <MenuTiles width={width}>
-          <AgentsButton
-            workspace={id}
-            now={shown.now}
-            onPress={() => navigation.navigate('Agents')}
-          />
-          <RuntimesButton
-            workspace={id}
-            now={shown.now}
-            onPress={() => navigation.navigate('Runtimes')}
-          />
+        <MenuTiles width={width} groups={1}>
+          <TeamButton workspace={id} now={shown.now} onPress={() => navigation.navigate('Team')} />
           <SettingsTile />
         </MenuTiles>
       )}

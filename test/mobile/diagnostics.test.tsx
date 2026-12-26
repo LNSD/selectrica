@@ -39,7 +39,7 @@ const onConnection = async () => {
       : json(401, { error: replyWords }),
   );
   await phone.start();
-  await screen.findByRole('button', { name: /^Agents, / });
+  await screen.findByRole('button', { name: /^Team, / });
   await press(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');

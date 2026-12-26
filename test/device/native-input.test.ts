@@ -18,6 +18,7 @@ import {
   sendCodeLabel,
   sentTo,
 } from '../../src/app/sign-in/messages';
+import { teamTitle } from '../../src/app/team/messages';
 import { barName, switchText, switchToText } from '../../src/app/workspace/messages';
 import { fresh, makeWorkspace, signInAs } from '../bounds/server';
 import {
@@ -254,6 +255,7 @@ describe('native input', { tags: 'functional' }, () => {
         await tap(switchText);
         await tap('Beta');
         await tap(switchToText('Beta'));
+        await tap(teamTitle);
         await tap(agentsTitle);
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();

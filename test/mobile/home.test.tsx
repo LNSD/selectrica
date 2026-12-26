@@ -37,6 +37,8 @@ const five = [
 const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const agentsButton = () => screen.findByRole('button', { name: /^Agents/ });
 const line = async () => (await agentsButton()).props.accessibilityLabel;
+const teamLine = async () =>
+  (await screen.findByRole('button', { name: /^Team/ })).props.accessibilityLabel;
 
 beforeEach(async () => {
   await signedIn();
@@ -46,12 +48,14 @@ beforeEach(async () => {
 afterEach(() => phone.reset());
 
 describe('a start, signed in', () => {
-  test('opens Home alone, with the agents’ count and first status', async () => {
+  test('opens Home alone, with the Team tile over Settings', async () => {
     await phone.start();
     await phone.pass('1 second');
     expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
     expect(screen.queryByText(/selectrica/i)).not.toBeOnTheScreen();
-    expect(await line()).toBe('Agents, 5 agents · 2 working');
+    const tiles = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
+    expect(tiles.slice(-2)).toEqual(['Team, 5 agents', 'Settings, Connected']);
+    expect(screen.queryByRole('button', { name: /^(Agents|Runtimes)/ })).not.toBeOnTheScreen();
     expect(routes()).toEqual(['Home']);
     expect(navigation.canGoBack()).toBe(false);
   });
@@ -64,29 +68,29 @@ describe('a start, signed in', () => {
     expect(
       await screen.findByRole('button', { name: 'Workspace: Acme. Switch workspace' }),
     ).toBeOnTheScreen();
-    expect(await line()).toMatch(/^Agents, /);
+    expect(await teamLine()).toMatch(/^Team, /);
     await phone.pass(dateDelay);
-    expect(await line()).toMatch(/^Agents, Updated \d\d:10/);
+    expect(await teamLine()).toMatch(/^Team, Updated \d\d:10/);
     expect(routes()).toEqual(['Home']);
   });
 });
 
 describe('the Agents button', () => {
-  test('opens the agents, and Back returns to the same Home', async () => {
-    await phone.start();
+  test('opens the agents, and Back returns to the same Team home', async () => {
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
-    const home = navigation.getRootState()?.routes[0]?.key;
+    const home = navigation.getRootState()?.routes.map(({ key }) => key);
     await press(/^Agents/);
     expect(await screen.findByTestId('agent Triage')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Home', 'Agents']);
+    expect(screen.queryByRole('button', { name: /^Runtimes/ })).not.toBeOnTheScreen();
+    expect(routes()).toEqual(['Home', 'Team', 'Agents']);
     await act(async () => navigation.goBack());
-    expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([home]);
+    expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(home);
     expect(await line()).toBe('Agents, 5 agents · 2 working');
   });
 
   test('follows a live change, with one request for both screens', async () => {
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     const before = phone.sent().filter((path) => path === agents).length;
     answerAgents(agent('Triage'), agent('Docs writer'));
@@ -97,7 +101,7 @@ describe('the Agents button', () => {
   });
 
   test('is dated at the same moment as the agents opened during a drop', async () => {
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     await phone.disconnect();
     await phone.pass(Duration.sum(parameters.pauseDelay, Duration.millis(4_000)));
@@ -112,7 +116,7 @@ describe('the Agents button', () => {
 
   test('says that a first list loads, then that none is loaded, never a number', async () => {
     const list = phone.hold(agents);
-    await phone.start();
+    await phone.start('/workspace/team');
     await act(() => list.asked);
     expect(await line()).toBe('Agents, Loading agents…');
     phone.answer(agents, () => json(503, {}));
@@ -127,13 +131,13 @@ describe('the Agents button', () => {
     ['one agent', [agent('Triage', 'blocked')], 'Agents, 1 agent · 1 blocked'],
   ])('says what %s holds', async (_name, list, said) => {
     answerAgents(...list);
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     expect(await line()).toBe(said);
   });
 
   test('is one control, with its line drawn inside it', async () => {
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     const button = await agentsButton();
     expect(within(button).getByText('5 agents ·')).toBeOnTheScreen();
@@ -142,12 +146,12 @@ describe('the Agents button', () => {
   });
 });
 
-describe('the tiles', () => {
+describe('the tiles of Team home', () => {
   const half = '40%';
   const row = '100%';
   const tiles = async () => {
     await agentsButton();
-    return ['Agents', 'Runtimes', 'Settings'].map((name) =>
+    return ['Agents', 'Runtimes'].map((name) =>
       screen.getByRole('button', { name: new RegExp(`^${name}`) }),
     );
   };
@@ -168,14 +172,14 @@ describe('the tiles', () => {
   afterEach(() => resetAllMocks());
 
   test.each([
-    ['two columns at the default text size', 360, 1, [half, half, row]],
-    ['two columns with text at 115%', 360, 1.15, [half, half, row]],
-    ['one column with text at 130%', 360, 1.3, [row, row, row]],
-    ['one column with text at 200%', 360, 2, [row, row, row]],
-    ['two columns, never three, on a phone on its side', 800, 1, [half, half, row]],
+    ['two columns at the default text size', 360, 1, [half, half]],
+    ['two columns with text at 115%', 360, 1.15, [half, half]],
+    ['one column with text at 130%', 360, 1.3, [row, row]],
+    ['one column with text at 200%', 360, 2, [row, row]],
+    ['two columns beside the summary on a phone on its side', 800, 1, [half, half]],
   ])('stand in %s', async (_name, width, fontScale, expected) => {
     await phoneOf(width, fontScale);
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     expect(await shares()).toEqual(expected);
   });
@@ -183,15 +187,15 @@ describe('the tiles', () => {
   test.each(['left', 'right'])('count what the camera takes at the %s', async (side) => {
     await phoneOf(320);
     phoneInsets({ [side]: 24 });
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
-    expect(await shares()).toEqual([row, row, row]);
+    expect(await shares()).toEqual([row, row]);
   });
 
   test('keep room for two lines of state side by side, from before the first list to a longer state', async () => {
     await phoneOf(360);
     const list = phone.hold(agents);
-    await phone.start();
+    await phone.start('/workspace/team');
     await act(() => list.asked);
     expect(await line()).toBe('Agents, Loading agents…');
     expect(await lines()).toBe(2);
@@ -201,28 +205,11 @@ describe('the tiles', () => {
     expect(await lines()).toBe(2);
   });
 
-  test.each([
-    ['upright', 800, 360, [16, 16, 16], [12, 12, 16]],
-    ['to its side', 360, 800, [12, 12, 16], [16, 16, 16]],
-  ])(
-    'take the form of their new width when the phone is turned %s',
-    async (_to, from, to, before, after) => {
-      /** The padding of each tile: 12 with its icon above its words, 16 with it beside them. */
-      const paddings = async () => (await styles()).map(({ padding }) => padding);
-      await phoneOf(from);
-      await phone.start();
-      await phone.pass('1 second');
-      expect(await paddings()).toEqual(before);
-      await phoneOf(to);
-      expect(await paddings()).toEqual(after);
-    },
-  );
-
   test('never limit their words to a number of lines, as with a saved date from yesterday', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 21, 23, 50));
     await phoneOf(360);
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     await phone.disconnect();
     await phone.pass('20 minutes');

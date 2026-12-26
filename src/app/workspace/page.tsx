@@ -2,7 +2,15 @@ import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react';
+import {
+  type ComponentProps,
+  type ComponentRef,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
 import { type ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../../design/space';
@@ -26,6 +34,28 @@ export const useContentWidth = () => {
 /** The workspaces of an account none of which can be shown: no list yet, an empty one, or only unreadable entries. */
 export type NoneChosen = Extract<WorkspaceView, { status: 'ready' }>;
 
+type Part = ComponentRef<typeof View>;
+
+const OpenAtContext = createContext<(part: Part) => void>(() => {});
+
+/** A part of the page that it opens at, just under the bar, while `opensHere` says so. The page moves there once only. */
+export const PagePart = ({
+  opensHere,
+  ...view
+}: { readonly opensHere: boolean } & Omit<ComponentProps<typeof View>, 'ref' | 'onLayout'>) => {
+  const part = useRef<Part>(null);
+  const openAt = useContext(OpenAtContext);
+  return (
+    <View
+      {...view}
+      ref={part}
+      onLayout={() => {
+        if (opensHere && part.current !== null) openAt(part.current);
+      }}
+    />
+  );
+};
+
 /**
  * A screen about the chosen workspace (prd-007, "Choose a workspace and read its agents"): the bar that names it, pinned
  * while `children` scroll, with the others one tap or one swipe away. The session's `notice` and a lost workspace are
@@ -44,6 +74,9 @@ export const WorkspacePage = ({
   const result = useAtomValue(workspaceView);
   const choose = useAtomSet(chooseWorkspace);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const above = useRef<Part>(null);
+  const content = useRef<Part>(null);
+  const opened = useRef(false);
 
   const view =
     AsyncResult.isSuccess(result) && result.value.status === 'ready' ? result.value : undefined;
@@ -59,6 +92,17 @@ export const WorkspacePage = ({
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [shownId]);
 
+  const openAt = (part: Part) => {
+    if (opened.current || content.current === null) return;
+    opened.current = true;
+    part.measureLayout(content.current, (_x, y) => {
+      // The bar stays in view, so what is above it is all that has to scroll away before the content does.
+      const to = (height: number) => scroll.current?.scrollTo({ y: height + y, animated: false });
+      if (above.current === null) to(0);
+      else above.current.measure((_left, _top, _width, height) => to(height));
+    });
+  };
+
   if (view === undefined) return <NothingYet />;
 
   const lost = Option.match(view.lost, {
@@ -69,7 +113,7 @@ export const WorkspacePage = ({
 
   const notices =
     notice === null && lost === null ? null : (
-      <View key="notices" style={styles.notices}>
+      <View key="notices" ref={above} style={styles.notices}>
         {notice}
         {lost}
       </View>
@@ -90,8 +134,8 @@ export const WorkspacePage = ({
         onPress={() => navigation.navigate('SwitchWorkspace')}
         onShow={(id) => choose(id)}
       />
-      <View key="content" style={styles.content}>
-        {children(chosen)}
+      <View key="content" ref={content} style={styles.content}>
+        <OpenAtContext value={openAt}>{children(chosen)}</OpenAtContext>
       </View>
     </ScreenScroll>
   );

@@ -13,7 +13,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import { inBar, openAccount, press, signOut } from './helpers';
+import { inBar, openAccount, openTeamView, press, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -177,7 +177,7 @@ describe('a start, signed in', () => {
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(screen.getByText(/Ask a workspace owner to invite you/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /^Agents|server/ })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Team|server/ })).not.toBeOnTheScreen();
 
     listing(acme);
     await press('Check again');
@@ -315,7 +315,7 @@ describe('a switch', () => {
         ? json(200, [agent(request.headers['x-workspace-id'] === 'a' ? 'Builder' : 'Critic')])
         : json(200, [acme, beta]);
     await start();
-    await press(/^Agents/);
+    await openTeamView(/^Agents/);
     await switchTo('Beta');
     await screen.findByTestId('agent Critic');
     await switchTo('Acme');

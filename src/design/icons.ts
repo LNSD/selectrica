@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native';
+import type { LucideIcon, LucideProps } from 'lucide-react-native';
 import ActivityModule from 'lucide-react-native/icons/activity';
 import ArrowLeftModule from 'lucide-react-native/icons/arrow-left';
 import BotModule from 'lucide-react-native/icons/bot';
@@ -36,6 +36,8 @@ import UserModule from 'lucide-react-native/icons/user';
 import WifiModule from 'lucide-react-native/icons/wifi';
 import WifiOffModule from 'lucide-react-native/icons/wifi-off';
 import XModule from 'lucide-react-native/icons/x';
+import { createElement } from 'react';
+import { Path } from 'react-native-svg';
 
 // The Lucide icons the design system draws (adr-016 decision 5), each imported from its own file. The package's
 // index holds every icon, which the test transform compiles slowly enough to time out on a busy CI runner.
@@ -78,6 +80,14 @@ export const Smartphone = icon(SmartphoneModule);
 export const Tag = icon(TagModule);
 export const TriangleAlert = icon(TriangleAlertModule);
 export const User = icon(UserModule);
+/** The one glyph Lucide does not draw as it is: its `copy`, two tiles, with the eyes of its `bot` on the front one. */
+export const Team = ((props: LucideProps) =>
+  createElement(
+    Copy,
+    props,
+    createElement(Path, { key: 'left eye', d: 'M12.5 14v2' }),
+    createElement(Path, { key: 'right eye', d: 'M17.5 14v2' }),
+  )) as unknown as LucideIcon;
 export const Wifi = icon(WifiModule);
 export const WifiOff = icon(WifiOffModule);
 export const X = icon(XModule);
