@@ -2,11 +2,12 @@ import { Layer } from 'effect';
 import * as ImageSlots from './image-slots';
 import * as WorkspaceLogos from './logos';
 import * as PersonPicture from './person-picture';
-import * as AgentPictures from './pictures';
+import * as Pictures from './pictures';
 
-/** The logos, the person's picture and the agent pictures, loading in one set of places (adr-020 decision 8). */
-export const layer = Layer.mergeAll(
-  WorkspaceLogos.layer,
-  PersonPicture.layer,
-  AgentPictures.layer,
-).pipe(Layer.provide(ImageSlots.layer));
+/**
+ * The logos, the person's picture and the pictures of agents and squads, loading in one set of places (adr-020
+ * decision 8).
+ */
+export const layer = Layer.mergeAll(WorkspaceLogos.layer, PersonPicture.layer, Pictures.layer).pipe(
+  Layer.provide(ImageSlots.layer),
+);

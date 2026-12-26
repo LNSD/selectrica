@@ -36,24 +36,26 @@ const useSquads = makeListHook(
   appRuntime.atom(Stream.unwrap(Effect.map(SquadList, ({ view }) => view))),
 );
 
-/**
- * Loads the autopilots again, with their allowance and squads. Its result is the time that held the autopilots back,
- * if any.
- */
+/** Loads the autopilots again, with their allowance. Its result is the time that held the autopilots back, if any. */
 const loadAgain = Effect.gen(function* () {
   const autopilots = yield* AutopilotList;
   const allowance = yield* AutopilotAllowance;
-  const squads = yield* SquadList;
-  const [held] = yield* Effect.all([autopilots.refresh, allowance.refresh, squads.refresh], {
+  const [held] = yield* Effect.all([autopilots.refresh, allowance.refresh], {
     concurrency: 'unbounded',
   });
   return held;
 });
 
-/** The same because the person asks, which also dials at once when live updates are waiting to reconnect. */
+/**
+ * The same because the person asks, which also loads the squads that name who runs one, and dials at once when live
+ * updates are waiting to reconnect. The squads keep themselves current otherwise, and each costs a request.
+ */
 const loadAsked = Effect.gen(function* () {
   yield* (yield* LiveConnection).reconnectNow;
-  return yield* loadAgain;
+  const [held] = yield* Effect.all([loadAgain, (yield* SquadList).refresh], {
+    concurrency: 'unbounded',
+  });
+  return held;
 });
 
 /** What the list does by itself, when it opens and when a run it does not know of came due. */

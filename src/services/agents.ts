@@ -18,8 +18,8 @@ const Access = Schema.Struct({
 });
 export type Access = typeof Access.Type;
 
-/** In place of instructions the server gave and this copy could not hold. */
-const LeftOut = Schema.TaggedStruct('LeftOut', {});
+/** In place of instructions the server gave and a stored copy could not hold. */
+export const LeftOut = Schema.TaggedStruct('LeftOut', {});
 
 /** One of an agent's skills. `id` is absent when the server gave none and in a copy an earlier build saved. */
 const AgentSkill = Schema.Struct({
@@ -92,8 +92,8 @@ export type Copy = typeof Copy.Type;
  */
 export const storedCopyLimit = 512 * 1024;
 
-/** Whose pictures a place's agents have. */
-const pictureOwner = ({ owner, workspace, generation }: Place) => ({
+/** Whose pictures a place's agents and squads have. */
+export const pictureOwner = ({ owner, workspace, generation }: Place) => ({
   environment: owner.environment,
   account: owner.account,
   workspace,
@@ -180,19 +180,19 @@ const keep = (agent: Agent): Kept => {
   };
 };
 
-/** Whether a copy is small enough to be stored whole and read back. */
-const fits = (copy: Copy) =>
+/** Whether a list's copy is small enough to be stored whole and read back. */
+export const fits = (copy: unknown) =>
   new TextEncoder().encode(JSON.stringify(copy)).length <= storedCopyLimit;
 
-/** The copy without any instructions, which it says were left out where there were some. */
-const withoutInstructions = (copy: Copy): Copy => ({
-  ...copy,
-  agents: copy.agents.map((agent) =>
-    agent.instructions === undefined || agent.instructions === ''
-      ? agent
-      : { ...agent, instructions: LeftOut.make({}) },
-  ),
-});
+/** An item of a copy without its instructions, which it says were left out where there were some. */
+export const withoutInstructions = <
+  A extends { readonly instructions?: string | typeof LeftOut.Type | undefined },
+>(
+  item: A,
+): A =>
+  item.instructions === undefined || item.instructions === ''
+    ? item
+    : { ...item, instructions: LeftOut.make({}) };
 
 /** The rows of a successful list, each agent once, and how many entries could not be read. */
 export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt: number): Copy => {
@@ -222,8 +222,10 @@ export const layer = Layer.effect(
           key: 'agents',
           schema: Copy,
           // Instructions that are too long, or that make the save fail, never cost the list (adr-018 decision 4).
-          forms: (copy) =>
-            fits(copy) ? [copy, withoutInstructions(copy)] : [withoutInstructions(copy)],
+          forms: (copy) => {
+            const smaller = { ...copy, agents: copy.agents.map(withoutInstructions) };
+            return fits(copy) ? [copy, smaller] : [smaller];
+          },
         },
         read: readAgents,
         toCopy,

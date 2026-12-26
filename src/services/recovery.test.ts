@@ -92,6 +92,7 @@ const start = Effect.gen(function* () {
           Layer.succeed(SquadList, {
             view: Stream.never,
             refresh: Effect.as(note('squads'), Option.none()),
+            opened: Effect.succeedNone,
           }),
         ),
       ),

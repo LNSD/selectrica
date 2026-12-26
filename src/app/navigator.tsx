@@ -58,6 +58,9 @@ import SignIn, { SignInCode } from './sign-in/screen';
 import SkillDetail from './skills/detail';
 import { skillsTitle, skillTitle } from './skills/messages';
 import Skills from './skills/screen';
+import SquadDetail from './squads/detail';
+import { squadsTitle } from './squads/messages';
+import Squads from './squads/screen';
 import { StartupGate } from './startup-gate';
 import { teamTitle } from './team/messages';
 import Team from './team/screen';
@@ -160,6 +163,13 @@ const screens = {
     options: { title: skillTitle },
     linking: 'workspace/skills/:skill',
   },
+  Squads: { screen: Squads, options: { title: squadsTitle }, linking: 'workspace/squads' },
+  // As an agent's: its title is the list it belongs to.
+  Squad: {
+    screen: SquadDetail,
+    options: { title: squadsTitle },
+    linking: 'workspace/squads/:squad',
+  },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
   // Home in its place.
@@ -245,7 +255,8 @@ export const linking = {
       name === 'Agents' ||
       name === 'Runtimes' ||
       name === 'Autopilots' ||
-      name === 'Skills'
+      name === 'Skills' ||
+      name === 'Squads'
       ? CommonActions.navigate({ name, pop: true })
       : getActionFromState(state, options);
   },

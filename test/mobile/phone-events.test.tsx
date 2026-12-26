@@ -25,7 +25,10 @@ vi.mock('expo-network', () => ({
   },
 }));
 
-/** The record, live updates, the workspaces, agents, tasks, week, members, computers, skills, autopilots, allowance and squads, and the connection status listen to the network. */
+/**
+ * The record, live updates, the workspaces, agents, tasks, week, members, computers, skills, autopilots, allowance and
+ * squads, and the connection status listen to the network.
+ */
 const networkReaders = 13;
 
 describe('the app’s record', () => {

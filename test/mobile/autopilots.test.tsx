@@ -109,7 +109,12 @@ beforeEach(async () => {
       })),
     ),
   );
-  phone.answer(squads, () => json(200, [{ id: 'triage', name: 'Triage squad' }]));
+  phone.answer(squads, () =>
+    json(200, [{ id: 'triage', name: 'Triage squad', leader_id: 'builder', member_count: 1 }]),
+  );
+  phone.answer('/api/squads/triage/members', () =>
+    json(200, [{ member_type: 'agent', member_id: 'builder', role: 'leader' }]),
+  );
   answer(resting, skipped, stopped, failed);
 });
 afterEach(() => phone.reset());
@@ -351,13 +356,17 @@ describe('the Autopilots list, kept current', () => {
   test('loads again when it opens, on a pull and on a live message', async () => {
     await start();
     const before = requests(autopilots);
+    const squadsBefore = requests(squads);
     await press(/^Auto/);
     await phone.pass('2 seconds');
     expect(requests(autopilots)).toBe(before + 1);
+    // The squads name who runs one, and keep themselves current without the list.
+    expect(requests(squads)).toBe(squadsBefore);
 
     await pullToRefresh(screen.getByText('Needs you · 2'));
     await phone.pass('2 seconds');
     expect(requests(autopilots)).toBe(before + 2);
+    expect(requests(squads)).toBe(squadsBefore + 1);
 
     answer(triage);
     await phone.event('autopilot:run_done');
@@ -399,7 +408,7 @@ describe('the Autopilots list, kept current', () => {
   test('stores nothing of the autopilots on the phone', async () => {
     await open();
     const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
-    expect(JSON.stringify(stored)).not.toMatch(/Dependency audit|the prompt|Triage squad/);
+    expect(JSON.stringify(stored)).not.toMatch(/Dependency audit|the prompt/);
   });
 });
 

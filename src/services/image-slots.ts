@@ -1,12 +1,12 @@
 import { Context, Deferred, Effect, Layer } from 'effect';
 import { parameters } from '../client/parameters';
 
-/** What an image is for, in the order those that wait go: agents' pictures last (adr-020 decision 7). */
+/** What an image is for, in the order those that wait go: pictures of agents and squads last (adr-020 decision 7). */
 const kinds = ['logo', 'person-picture', 'picture'] as const;
 export type ImageKind = (typeof kinds)[number];
 
 /**
- * The places all images share to load in: `imagesAtOnce` at a time over every kind, so more agents never take
+ * The places all images share to load in: `imagesAtOnce` at a time over every kind, so more agents or squads never take
  * the connection from the lists (adr-020 decision 8).
  */
 export class ImageSlots extends Context.Service<

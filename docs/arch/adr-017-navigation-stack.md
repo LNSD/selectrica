@@ -90,17 +90,20 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Autopilots | Home |
    | Agents | Team home |
    | Runtimes | Team home |
+   | Squads | Team home |
    | Skills | Team home |
    | Agent | The screen that opened it, or Team home from a link |
    | Runtime | The screen that opened it, or Team home from a link |
+   | Squad | The screen that opened it, or Team home from a link |
    | Skill | The screen that opened it, or Team home from a link |
 
    Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace/team` opens Team home and
-   `/workspace/autopilots` the autopilots, each with Home under it. `/workspace` opens the agents, `/workspace/runtimes`
-   the runtimes and `/workspace/skills` the skills, each with Team home and Home under it, as a page of one agent, one
-   computer or one skill has when a link opens it over nothing. A link never adds a second Home or Team home.
-   `/workspace/runtimes/<computer>` opens one computer of them, named by the key the app groups its tools under, and
-   `/workspace/skills/<skill>` one skill, named by its ID.
+   `/workspace/autopilots` the autopilots, each with Home under it. `/workspace` opens the agents, `/workspace/squads`
+   the squads, `/workspace/runtimes` the runtimes and `/workspace/skills` the skills, each with Team home and Home under
+   it, as a page of one agent, squad, computer or skill has when a link opens it over nothing. A link never adds a
+   second Home or Team home. `/workspace/runtimes/<computer>` opens one computer of them, named by the key the app
+   groups its tools under, and `/workspace/squads/<squad>` one squad and `/workspace/skills/<skill>` one skill, each
+   named by its ID.
 
    Signing in has two pages. `/sign-in` takes an email or a personal access token, which are two sides of one
    page, and `/sign-in/code` takes the emailed code. Signing in to a server chosen while another is in use has

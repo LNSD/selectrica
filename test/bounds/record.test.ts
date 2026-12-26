@@ -18,7 +18,7 @@ import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
 import { readSkills } from '../../src/client/skills';
-import { readSquads } from '../../src/client/squads';
+import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import {
   clientServices,
@@ -208,6 +208,46 @@ const makeComputer = async (server: BoundServer, workspace: string, ownerToken: 
   });
   if (!shared.ok) throw new Error(`share a runtime: ${shared.status} ${await shared.text()}`);
   return ids;
+};
+
+/**
+ * The setup of OUT-070 in adr-004 decision 37: the owner makes a squad that the agent leads, writes its instructions,
+ * and adds a person with a role. Returns the squad's ID.
+ */
+const makeSquad = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  { agent, person }: { readonly agent: string; readonly person: string },
+) => {
+  const inside = { 'x-workspace-id': workspace };
+  const squad = await post(
+    server.url,
+    '/api/squads',
+    { name: 'Review squad', description: 'What it is for', leader_id: agent },
+    ownerToken,
+    inside,
+  );
+  const id = String(squad.id);
+  const written = await fetch(`${server.url}/api/squads/${id}`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      ...inside,
+    },
+    body: JSON.stringify({ instructions: 'How it works' }),
+  });
+  if (!written.ok)
+    throw new Error(`write the instructions: ${written.status} ${await written.text()}`);
+  await post(
+    server.url,
+    `/api/squads/${id}/members`,
+    { member_type: 'member', member_id: person, role: 'Reviewer' },
+    ownerToken,
+    inside,
+  );
+  return id;
 };
 
 /**
@@ -1031,6 +1071,47 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'the guest of OUT-004, after OUT-067',
             first,
           );
+
+          // The squads and who is in each (adr-004 decision 37), beside the squad of OUT-061.
+          const person = String(
+            (
+              JSON.parse(
+                (await sendCall(server.url, readMembers(first), signIn)).body,
+              ) as Array<Entry>
+            ).find(({ role }) => role === 'member')?.user_id,
+          );
+          const squad = await makeSquad(server, first, signIn, { agent, person });
+          const newestSquad = (captured: Captured) => {
+            const entries = captured.decoded ? (JSON.parse(captured.body) as Array<Entry>) : [];
+            const newest = entries.at(-1);
+            return (
+              entries.length === 2 &&
+              newest?.id === squad &&
+              newest.leader_id === agent &&
+              newest.member_count === 2 &&
+              newest.instructions === 'How it works' &&
+              typeof newest.handoff_mode === 'string'
+            );
+          };
+          const leaderFirst = (captured: Captured) =>
+            captured.decoded &&
+            (JSON.parse(captured.body) as Array<Entry>)
+              .map(({ member_type, member_id, role }) => `${member_type} ${member_id} ${role}`)
+              .join() === `agent ${agent} leader,member ${person} Reviewer`;
+          const listed = readSquads(first);
+          const roster = readSquadMembers(first, SquadId.make(squad));
+          const squadMade = 'after OUT-066, a second squad led by the agent of OUT-035';
+          const memberInIt = 'the member of OUT-038, who is in the squad';
+          for (const [outcome, call, who, holds, action] of [
+            ['OUT-070', listed, signIn, newestSquad, squadMade],
+            ['OUT-071', listed, outsider, newestSquad, memberInIt],
+            ['OUT-072', roster, signIn, leaderFirst, squadMade],
+            ['OUT-073', roster, outsider, leaderFirst, memberInIt],
+            ['OUT-074', roster, guest.token, refusedGuest, 'the guest of OUT-004'],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1061,6 +1142,11 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-067',
             'OUT-068',
             'OUT-069',
+            'OUT-070',
+            'OUT-071',
+            'OUT-072',
+            'OUT-073',
+            'OUT-074',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

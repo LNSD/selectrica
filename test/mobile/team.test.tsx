@@ -182,11 +182,12 @@ describe('the summary', () => {
     const buttons = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(buttons.slice(-6)).toEqual([
+    expect(buttons.slice(-7)).toEqual([
       builderRow,
       criticRow,
       expect.stringMatching(/^attic, Offline\. Last seen \d\d:12.*, 1 agent cannot start\.$/),
       'Agents, 3 agents · 1 working',
+      'Squads, No squads',
       'Skills, No skills',
       'Runtimes, 1 offline · 2 computers',
     ]);
@@ -278,19 +279,22 @@ describe('the sections under the summary', () => {
     await open();
     const headings = screen.getAllByRole('heading').map((heading) => heading.props.children);
     // The renderer puts the app bar's title last.
-    expect(headings.slice(-6)).toEqual([
+    expect(headings.slice(-7)).toEqual([
       'Needs attention',
       'Working',
       'Computers offline',
       'Agents',
+      'Squads',
       'Resources',
       'Team',
     ]);
     // Every text in the order it is read: the heading, then the name of the tile under it.
-    const texts = screen.getAllByText(/^(Agents|Resources|Runtimes)$/);
+    const texts = screen.getAllByText(/^(Agents|Squads|Resources|Runtimes)$/);
     expect(texts.map(({ props }) => props.children)).toEqual([
       'Agents',
       'Agents',
+      'Squads',
+      'Squads',
       'Resources',
       'Runtimes',
     ]);

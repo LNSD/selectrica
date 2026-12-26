@@ -1,7 +1,8 @@
+import type { LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
-import { Bot } from './icons';
+import { Bot, UsersRound } from './icons';
 import { radius } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -73,30 +74,36 @@ export const Avatar = ({ name, image }: { readonly name: string; readonly image?
   );
 };
 
-/** An agent's circle beside its name in a line of text, in a list, then on its own screen, and the size of an emoji and of the robot in it. */
-const agentSizes = {
-  line: { side: 24, emoji: 14, robot: 16 },
-  row: { side: 40, emoji: 22, robot: 24 },
-  detail: { side: 56, emoji: 32, robot: 24 },
+/**
+ * The circle of an agent or a squad beside its name in a line of text, in a list, then on its own screen, and the size
+ * of an emoji and of the placeholder in it.
+ */
+const circleSizes = {
+  line: { side: 24, emoji: 14, symbol: 16 },
+  row: { side: 40, emoji: 22, symbol: 24 },
+  detail: { side: 56, emoji: 32, symbol: 24 },
 } as const;
 
+interface CircleProps {
+  readonly size: keyof typeof circleSizes;
+  readonly emoji?: string | undefined;
+  readonly image?: string | undefined;
+}
+
 /**
- * An agent's picture in a circle, hidden from a screen reader as decoration: its emoji, else its image, else a robot. An
- * image takes the robot's place in the same circle once it is drawn; one that cannot be drawn leaves the robot. The
+ * A picture in a circle, hidden from a screen reader as decoration: an emoji, else an image, else `placeholder`. An
+ * image takes the placeholder's place in the same circle once it is drawn; one that cannot be drawn leaves it. The
  * circle keeps its size at every text size.
  */
-export const AgentAvatar = ({
+const CircleAvatar = ({
   size,
   emoji,
   image,
-}: {
-  readonly size: keyof typeof agentSizes;
-  readonly emoji?: string | undefined;
-  readonly image?: string | undefined;
-}) => {
+  placeholder,
+}: CircleProps & { readonly placeholder: LucideIcon }) => {
   const { colors } = useTheme();
   const [drawn, setDrawn] = useState<string>();
-  const { side, emoji: fontSize, robot } = agentSizes[size];
+  const { side, emoji: fontSize, symbol } = circleSizes[size];
   const covered = image !== undefined && drawn === image;
   return (
     <View
@@ -113,7 +120,7 @@ export const AgentAvatar = ({
         </Text>
       ) : (
         <>
-          {covered ? null : <Icon icon={Bot} size={robot} color="textSecondary" />}
+          {covered ? null : <Icon icon={placeholder} size={symbol} color="textSecondary" />}
           {image === undefined ? null : (
             <TileImage key={image} uri={image} corner={side / 2} onDrawn={() => setDrawn(image)} />
           )}
@@ -122,6 +129,14 @@ export const AgentAvatar = ({
     </View>
   );
 };
+
+/** An agent's picture, a robot when it has none. */
+export const AgentAvatar = (props: CircleProps) => <CircleAvatar {...props} placeholder={Bot} />;
+
+/** A squad's picture, the squads' mark when it has none. */
+export const SquadAvatar = (props: CircleProps) => (
+  <CircleAvatar {...props} placeholder={UsersRound} />
+);
 
 const styles = StyleSheet.create({
   tile: {

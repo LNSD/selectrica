@@ -31,6 +31,15 @@ export const shownTasks = ({
 }: WorkView['tasks']): ReadonlyArray<ShownList> =>
   ready === undefined || copy === undefined ? [] : [{ ready, savedCopy, loadedAt: copy.loadedAt }];
 
+/** Those of the lists that are not current, and when the oldest of them loaded: undefined while all are current. */
+export const useStaleLists = (lists: ReadonlyArray<ShownList>) => {
+  const allStale = useMayBeStale(false);
+  const stale = lists.filter(({ savedCopy }) => allStale || savedCopy);
+  return stale.length === 0
+    ? undefined
+    : { lists: stale, loadedAt: Math.min(...stale.map(({ loadedAt }) => loadedAt)) };
+};
+
 /**
  * When the shown lists were loaded, only while one of them is a saved copy rather than the current list: the oldest of
  * those, so the date holds for all that is shown.
@@ -42,13 +51,12 @@ export const SavedCopyLine = ({
   readonly lists: ReadonlyArray<ShownList>;
   readonly now: number;
 }) => {
-  const allStale = useMayBeStale(false);
-  const stale = lists.filter(({ savedCopy }) => allStale || savedCopy);
+  const stale = useStaleLists(lists);
   return (
     <SavedDate
-      stale={stale.length > 0}
-      loadTime={loadedText(Math.min(...stale.map(({ loadedAt }) => loadedAt)), now)}
-      refreshing={stale.some(({ ready }) => ready.refreshing)}
+      stale={stale !== undefined}
+      loadTime={stale === undefined ? '' : loadedText(stale.loadedAt, now)}
+      refreshing={stale?.lists.some(({ ready }) => ready.refreshing) ?? false}
     />
   );
 };
