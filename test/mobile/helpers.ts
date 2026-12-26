@@ -13,6 +13,23 @@ export const openAccount = async () => {
   await press(/^Account, /);
 };
 
+/** Every text of About, in order, the same wherever it was opened from. The renderer puts the app bar's title last. */
+export const aboutTexts = (version: string, build: 'test' | 'store' = 'test') => [
+  'Version',
+  version,
+  'This app is an independent client for Multica. It is not affiliated with or endorsed by Index Labs.',
+  'Releases of this app',
+  'Multica on GitHub',
+  ...(build === 'test' ? ['Design system catalogue (test builds)'] : []),
+  'About this app',
+];
+
+/** Every text on the screen in front, in order. */
+export const textsInFront = () =>
+  screen
+    .getAllByText(/./)
+    .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
+
 /** The connection bar's own `words`. Home and Settings say the state on their buttons in the same ones. */
 export const inBar = (words: string) =>
   within(screen.getByTestId('connection-bar')).getByText(words);

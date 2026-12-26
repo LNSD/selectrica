@@ -117,11 +117,12 @@ The `LICENSE` text at `1d0a818` (`v0.17.0`) matches the text read at `be5fae2`, 
      signing in, because the statement is about the app and not about an account, and a person who stops at
      choosing a server or cannot connect would otherwise never see it. Where it sits is the 0.0.1 PRD's to state.
 
-7. **The statement says selectrica is built on Multica and is independent of it** (REQ-CLEANROOM-007).
-   **Proposed.** The wording is: "selectrica is an independent client built on Multica. It is not affiliated
-   with or endorsed by Index Labs." followed by a link to <https://github.com/multica-ai/multica>. "Built on
-   Multica" with the link meets licence Part I 1(c) if it applies, and the rest keeps the use of the name to
-   describing origin, as Part II section 6 allows. Whether 1(c) applies at all stays a reading.
+7. **The statement says the app is a client for Multica and is independent of it** (REQ-CLEANROOM-007).
+   **Proposed.** The wording is: "This app is an independent client for Multica. It is not affiliated with or
+   endorsed by Index Labs." with a link to <https://github.com/multica-ai/multica>. The app says "this app"
+   because its about screen does not carry the codename. The README names the project instead, and keeps
+   "built on Multica". That phrase with the link meets licence Part I 1(c) if it applies, and the rest keeps the
+   use of the name to describing origin, as Part II section 6 allows. Whether 1(c) applies at all stays a reading.
 
 ### What compatible means
 
