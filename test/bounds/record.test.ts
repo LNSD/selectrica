@@ -9,11 +9,19 @@ import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readActivity } from '../../src/client/agent-activity';
 import { AgentId, readAgents } from '../../src/client/agents';
-import { readAllowance, readAutopilots } from '../../src/client/autopilots';
+import {
+  AutopilotId,
+  readAllowance,
+  readAutopilot,
+  readAutopilotRuns,
+  readAutopilots,
+} from '../../src/client/autopilots';
 import { readRuntimes } from '../../src/client/computers';
 import { type ImageClient, overFetch } from '../../src/client/image';
+import { IssueId, readIssue } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
+import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
@@ -414,6 +422,45 @@ const makeSkills = async (
   return { used, off };
 };
 
+/**
+ * The setup of OUT-079, after `makeAutopilots`: the daily autopilot gets a prompt, a webhook and a private project.
+ * Returns the project's ID.
+ */
+const fillAutopilot = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  autopilot: string,
+) => {
+  const inside = { 'x-workspace-id': workspace };
+  const project = await post(
+    server.url,
+    '/api/projects',
+    { title: 'Autopilot project', visibility: 'private' },
+    ownerToken,
+    inside,
+  );
+  const changed = await fetch(`${server.url}/api/autopilots/${autopilot}`, {
+    method: 'PATCH',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      ...inside,
+    },
+    body: JSON.stringify({ description: 'Record the day.', project_id: project.id }),
+  });
+  if (!changed.ok)
+    throw new Error(`change an autopilot: ${changed.status} ${await changed.text()}`);
+  await post(
+    server.url,
+    `/api/autopilots/${autopilot}/triggers`,
+    { kind: 'webhook' },
+    ownerToken,
+    inside,
+  );
+  return String(project.id);
+};
+
 /** The reply's entry for the agent, when the client decoded the reply. */
 const agentEntry = (captured: Captured, agent: string) =>
   captured.response.status === 200 && captured.decoded
@@ -504,7 +551,7 @@ const bodyOf = ({ body, response }: Captured): unknown => {
 
 /**
  * The reply as recorded, with credentials and personal data replaced (adr-006 decision 4): a session, a token or its
- * prefix, and an email address. Everything else is kept as the server sent it.
+ * prefix, a webhook's token and address, and an email address. Everything else is kept as the server sent it.
  */
 const redact = (value: unknown): unknown => {
   if (typeof value === 'string')
@@ -514,7 +561,14 @@ const redact = (value: unknown): unknown => {
       .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'account at the test server');
   if (Array.isArray(value)) return value.map(redact);
   if (typeof value === 'object' && value !== null)
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, redact(inner)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [
+        key,
+        /^webhook_(token|path|url)$/.test(key) && inner !== null
+          ? 'recorded-webhook'
+          : redact(inner),
+      ]),
+    );
   return value;
 };
 
@@ -1159,6 +1213,85 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'an ID that no skill has',
             first,
           );
+
+          const project = await fillAutopilot(server, first, signIn, made.daily);
+          const daily = AutopilotId.make(made.daily);
+          const once = AutopilotId.make(made.once);
+          const hasTriggers = (captured: Captured) => {
+            if (!captured.decoded) return false;
+            const { autopilot, triggers } = JSON.parse(captured.body);
+            const kinds = (triggers as Array<Entry>).map(({ kind }) => kind);
+            const webhook = (triggers as Array<Entry>).find(({ kind }) => kind === 'webhook');
+            return (
+              autopilot.description === 'Record the day.' &&
+              kinds.toSorted().join() === 'schedule,webhook' &&
+              Boolean(webhook?.webhook_token)
+            );
+          };
+          const page = { limit: 20, offset: 0 };
+          const runs = await sendCall(server.url, readAutopilotRuns(first, once, page), signIn);
+          const issue = String(runs.decoded && JSON.parse(runs.body).runs[0]?.issue_id);
+          const oneRun = (captured: Captured) =>
+            captured.decoded && JSON.parse(captured.body).total === 1 && issue !== 'undefined';
+          const names = (key: string) => (captured: Captured) =>
+            captured.decoded && Boolean(JSON.parse(captured.body)[key]);
+          const isMissing = (captured: Captured) => captured.response.status === 404;
+          const filled = 'after OUT-066, an autopilot with a prompt, a project and a webhook';
+          for (const [outcome, call, who, holds, action] of [
+            ['OUT-079', readAutopilot(first, daily), signIn, hasTriggers, filled],
+            [
+              'OUT-080',
+              readAutopilot(first, daily),
+              guest.token,
+              refusedGuest,
+              'the guest of OUT-004',
+            ],
+            [
+              'OUT-081',
+              readAutopilotRuns(first, once, page),
+              signIn,
+              oneRun,
+              'the autopilot of OUT-061 that ran',
+            ],
+            [
+              'OUT-082',
+              readAutopilotRuns(first, once, page),
+              guest.token,
+              refusedGuest,
+              'the guest of OUT-004',
+            ],
+            [
+              'OUT-083',
+              readIssue(first, IssueId.make(issue)),
+              signIn,
+              names('identifier'),
+              'the issue of OUT-081',
+            ],
+            [
+              'OUT-084',
+              readIssue(first, IssueId.make(issue)),
+              guest.token,
+              isMissing,
+              'the guest of OUT-004',
+            ],
+            [
+              'OUT-085',
+              readProject(first, ProjectId.make(project)),
+              signIn,
+              names('title'),
+              'the project of OUT-079',
+            ],
+            [
+              'OUT-086',
+              readProject(first, ProjectId.make(project)),
+              guest.token,
+              isMissing,
+              'the guest of OUT-004',
+            ],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1198,6 +1331,14 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-076',
             'OUT-077',
             'OUT-078',
+            'OUT-079',
+            'OUT-080',
+            'OUT-081',
+            'OUT-082',
+            'OUT-083',
+            'OUT-084',
+            'OUT-085',
+            'OUT-086',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

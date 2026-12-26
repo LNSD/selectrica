@@ -195,11 +195,11 @@ describe('the Autopilots list, opened from Home', () => {
     expect(line(/^Updated /)).toBe('Updated 10:42');
   });
 
-  test('only reads: no row opens anything, and no control changes an autopilot', async () => {
+  test('has no control that changes an autopilot: each row only opens its page', async () => {
     await open();
     const names = (role: 'button' | 'radio') =>
-      screen.getAllByRole(role).map(({ props }) => props.accessibilityLabel);
-    expect(names('button')).toEqual(['Workspace: Acme. Switch workspace']);
+      screen.getAllByRole(role).map(({ props }) => plain(props.accessibilityLabel));
+    expect(names('button')).toEqual(['Workspace: Acme. Switch workspace', ...rows()]);
     expect(names('radio')).toEqual(['All 4', 'Active 2', 'Paused 2']);
   });
 
@@ -405,10 +405,18 @@ describe('the Autopilots list, kept current', () => {
     expect(rows()[0]).toMatch(/^Daily triage\. Late: was due /);
   });
 
-  test('stores nothing of the autopilots on the phone', async () => {
+  test('shows the list as saved after a restart offline, with no prompt ever stored', async () => {
+    answer(triage, failed);
     await open();
+    const before = rows();
     const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
-    expect(JSON.stringify(stored)).not.toMatch(/Dependency audit|the prompt/);
+    expect(JSON.stringify(stored)).toContain('Dependency audit');
+    expect(JSON.stringify(stored)).not.toContain('the prompt');
+
+    await phone.disconnect();
+    await phone.restart({ at: '/workspace/autopilots' });
+    await phone.pass('10 seconds');
+    expect(rows()).toEqual(before);
   });
 });
 

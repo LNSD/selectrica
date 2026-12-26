@@ -1,4 +1,5 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
+import { useNavigation } from '@react-navigation/native';
 import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
@@ -107,6 +108,7 @@ const Loaded = ({
 }) => {
   const { autopilots, unreadable, loadedAt } = copy;
   const { now, heldUntil } = reading;
+  const navigation = useNavigation();
   const [narrowing, setNarrowing] = useState<Narrowing>('all');
   const since = useLastVisit(ready, loadedAt);
   const runnerName = useRunnerName(ready.workspace);
@@ -171,6 +173,7 @@ const Loaded = ({
                 {...rowText(autopilot, runnerName(autopilot), reading)}
                 isNew={isNew(autopilot, since)}
                 last={index === items.length - 1}
+                onPress={() => navigation.navigate('Autopilot', { autopilot: autopilot.id })}
               />
             ))}
           </Group>

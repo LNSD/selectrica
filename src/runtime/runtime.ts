@@ -9,6 +9,7 @@ import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
 import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
+import * as AutopilotTriggers from '../services/autopilot-triggers';
 import * as AutopilotList from '../services/autopilots';
 import * as ComputerList from '../services/computers';
 import * as ConnectionStatus from '../services/connection-status';
@@ -62,6 +63,7 @@ export type AppServices =
   | MemberList.MemberList
   | AutopilotList.AutopilotList
   | AutopilotList.AutopilotAllowance
+  | AutopilotTriggers.AutopilotTriggers
   | SquadList.SquadList
   | LastShown.LastShown
   | ConnectionStatus.ConnectionStatus
@@ -84,8 +86,8 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the person signed in and
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
  * their pictures, tasks, week and owners, its squads, its computers, its skills with the texts of those opened, its
- * autopilots with their allowance and when they were last shown, what all of them say of the connection, and what runs
- * again once it may be back.
+ * autopilots with their allowance and triggers and when they were last shown, what all of them say of the connection,
+ * and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -116,6 +118,7 @@ export const appServices = (
           MemberList.layer,
           AutopilotList.layer,
           AutopilotList.allowanceLayer,
+          AutopilotTriggers.layer,
           SquadList.layer,
           LastShown.layer,
         ),

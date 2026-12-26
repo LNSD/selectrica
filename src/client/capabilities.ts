@@ -4,6 +4,7 @@ import { read } from './call';
 import type { ClientFailure } from './failure';
 import { Server, type ServerSession } from './server';
 import { appMoves, DeviceSignals } from './signals';
+import { tolerantOptional } from './tolerant';
 
 const flag = Schema.optionalKey(Schema.Boolean);
 
@@ -42,6 +43,8 @@ export interface Capabilities {
   readonly supports: Support;
   /** The version the server reports, for diagnostics only; support is never decided from it (FR-031). */
   readonly serverVersion: Option.Option<string>;
+  /** The address of the server's web app as sent, which `issueAddress` alone turns into a link. */
+  readonly webApp: Option.Option<string>;
 }
 
 /**
@@ -53,6 +56,14 @@ export interface Capabilities {
 export const ServerConfig = Schema.Struct({
   /** @server since Multica v0.4.2 */
   server_version: Schema.optionalKey(Schema.String),
+  /**
+   * Where the server's web app is. Multica Cloud leaves it out on purpose (upstream
+   * `server/internal/handler/config.go`, read at v0.17.0, `1d0a818`). One of another form reads as none, so it never
+   * costs the reply.
+   *
+   * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+   */
+  daemon_app_url: tolerantOptional(Schema.String),
   ...CapabilityFlags.fields,
 });
 
@@ -62,6 +73,7 @@ export const supportOf = (config: typeof ServerConfig.Type): Support =>
 const toCapabilities = (config: typeof ServerConfig.Type): Capabilities => ({
   supports: supportOf(config),
   serverVersion: Option.fromUndefinedOr(config.server_version),
+  webApp: Option.fromNullishOr(config.daemon_app_url),
 });
 
 /**

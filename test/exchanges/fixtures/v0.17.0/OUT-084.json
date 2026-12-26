@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-084",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-26T22:54:32.823Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the guest of OUT-004",
+    "workspace": "2c6fb41e-4c56-44bc-9a1f-568dec5f638e"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/issues/01a2b490-1a02-7dd2-88ad-b54a2b6c622d",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "2c6fb41e-4c56-44bc-9a1f-568dec5f638e"
+    }
+  },
+  "response": {
+    "status": 404,
+    "contentType": "application/json",
+    "body": {
+      "error": "issue not found"
+    }
+  }
+}

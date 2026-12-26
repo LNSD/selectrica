@@ -132,10 +132,20 @@ unknown. What ran since the list was last shown is marked and counted.
 
 The list loads again when it opens, on a live message about an autopilot and when the person pulls it down. The pull is
 kept because the server sends no message when it drops a run it reached too late. A guest is told that autopilots are
-not available to them. It is read-only: a row opens nothing yet, and nothing here changes an autopilot.
+not available to them. Nothing here changes an autopilot.
 
-The phone does not store the autopilots yet: they and the time they were last shown are held while the app runs. Offline
-after a start there is nothing to show, until adr-014 decision 15 names them.
+A row opens the page of one autopilot, which answers first why it last failed or what it made, and when it runs next. Each
+answer has at most one way on: a failure opens the agent, a skipped run opens Runtimes and an issue opens in the phone's
+browser. An issue opens only when the server names an `http` or `https` address for its web app, which Multica Cloud does
+not. Without one its key and title are words alone. Below are the prompt, the latest runs, the triggers and the properties.
+All the runs have a screen of their own, twenty at a time.
+
+The page says a schedule in words and in the phone's time zone, and adds what it is set as in another. A schedule it has no
+words for shows as written. It never shows the address or token of a webhook. The top comes from the list and shows at once.
+The prompt with the triggers, and the runs, load apart, so one that fails keeps the rest and has its own way to try again.
+
+Offline, the list and the triggers of each autopilot opened before show from the phone with their date. The prompt and the
+runs say that they are not saved on this phone. The time the list was last shown is held only while the app runs.
 
 ### See which squad needs you
 
@@ -159,8 +169,8 @@ changes and each time its page opens.
 
 Show the last successful workspace list and each workspace's agents, their tasks, squads, runtimes and skills
 immediately, and refresh them in the background on start, after an extended absence and each time a dropped connection
-returns. Every list catches up by itself, in place, and offers no refresh control. Only Autopilots, Squads and a squad's
-page can be pulled down.
+returns. Every list catches up by itself, in place, and offers no refresh control. Only Autopilots, the page of one and
+its runs, Squads and a squad's page can be pulled down.
 
 The open Agents screen, Team home and the Team line on Home update live: a run that starts or ends, an agent added or
 archived and a machine that goes offline or returns show within seconds of the server knowing, in place, with no date.

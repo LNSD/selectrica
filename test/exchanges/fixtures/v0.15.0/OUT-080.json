@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-080",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-26T22:54:20.286Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the guest of OUT-004",
+    "workspace": "3cd8d40c-4d1e-4541-9597-351caa7a233d"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/autopilots/a236f291-5363-4724-855b-15a143c63929",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "3cd8d40c-4d1e-4541-9597-351caa7a233d"
+    }
+  },
+  "response": {
+    "status": 403,
+    "contentType": "application/json",
+    "body": {
+      "error": "insufficient permissions"
+    }
+  }
+}

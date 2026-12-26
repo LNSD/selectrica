@@ -30,7 +30,10 @@ import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
+import AllRuns from './autopilots/all-runs';
+import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
+import { runsTitle } from './autopilots/page-messages';
 import Autopilots from './autopilots/screen';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
@@ -157,6 +160,17 @@ const screens = {
     screen: Autopilots,
     options: { title: autopilotsTitle },
     linking: 'workspace/autopilots',
+  },
+  // As an agent's page, under the title of its list.
+  Autopilot: {
+    screen: AutopilotDetail,
+    options: { title: autopilotsTitle },
+    linking: 'workspace/autopilots/:autopilot',
+  },
+  AutopilotRuns: {
+    screen: AllRuns,
+    options: { title: runsTitle },
+    linking: 'workspace/autopilots/:autopilot/runs',
   },
   Skills: { screen: Skills, options: { title: skillsTitle }, linking: 'workspace/skills' },
   Skill: {

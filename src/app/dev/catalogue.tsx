@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { AnswerPanel } from '../../design/answer-panel';
 import { type AutopilotMark, AutopilotRow, autopilotMark } from '../../design/autopilot-row';
 import { AgentAvatar, Avatar, SquadAvatar } from '../../design/avatar';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
+import { ActionRow, LabelledRow, MarkedRow, RowCard } from '../../design/card-rows';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
@@ -1198,6 +1200,7 @@ const Catalogue = () => {
             who="Builder"
             isNew
             last
+            onPress={() => {}}
           />
         </Group>
         <Group title="Every mark">
@@ -1210,9 +1213,47 @@ const Catalogue = () => {
               who="Triage squad"
               isNew={false}
               last={index === all.length - 1}
+              onPress={() => {}}
             />
           ))}
         </Group>
+        <AnswerPanel
+          answers={[
+            {
+              label: 'Last run',
+              mark: 'failed',
+              title: 'Failed today at 07:00',
+              note: 'Started by its schedule',
+              body: 'Builder’s runtime was offline.',
+              way: { label: 'Open Builder', opens: 'screen', onPress: () => {} },
+            },
+            {
+              label: 'Made an issue',
+              mark: 'ran',
+              title: 'Made an issue today at 09:00',
+              way: { label: 'Open ACME-41', opens: 'browser', onPress: () => {} },
+            },
+            { label: 'Next run', mark: 'next', title: 'Tomorrow at 07:00' },
+            { label: 'Held back', mark: 'held', title: 'Not before 1 Jan' },
+          ]}
+        />
+        <RowCard>
+          <MarkedRow
+            mark="ran"
+            when="Yesterday, 07:00 · schedule"
+            words="ACME-40 Dependency audit: 3 updates"
+            tap={{ opens: 'browser', onPress: () => {} }}
+          />
+          <MarkedRow
+            mark="skipped"
+            when="21 Dec to 24 Dec"
+            words="4 skipped"
+            quiet
+            tap={{ opens: 'more', onPress: () => {} }}
+          />
+          <LabelledRow label="Each run" value="Makes an issue" />
+          <ActionRow label="All 42 runs" opens="screen" onPress={() => {}} />
+        </RowCard>
         <View style={{ width: 328 }}>
           <MenuTiles width={328}>
             <MenuTile

@@ -121,7 +121,16 @@ const pass = async (duration: Duration.Duration) => {
 };
 /** Waits until every list of the start is saved: one still on its way when the phone goes offline fails, and offers a try again. */
 const listsSaved = async () => {
-  const lists = ['agents', 'tasks', 'runtimes', 'skills', 'week', 'members'];
+  const lists = [
+    'agents',
+    'tasks',
+    'runtimes',
+    'skills',
+    'week',
+    'members',
+    'autopilots',
+    'squads',
+  ];
   const missing = async () => {
     const keys = await AsyncStorage.getAllKeys();
     return lists.filter((list) => !keys.some((key) => key.endsWith(`/${list}`)));

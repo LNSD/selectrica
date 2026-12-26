@@ -15,6 +15,7 @@ import {
 import { LastShown } from '../../services/last-shown';
 import { SquadList } from '../../services/squads';
 import { type Place, placeKey } from '../../services/workspace-list';
+import { useMembersOf } from '../agents/owner';
 import { useClock } from '../clock';
 import { makeListHook } from '../request-state/list-view';
 import { isRefused } from '../request-state/refusal';
@@ -85,17 +86,31 @@ export const useAutopilotsOf = (workspace: WorkspaceId) => {
   };
 };
 
-/** Names who runs an autopilot, from the agents and the squads of its workspace. */
-export const useRunnerName = (workspace: WorkspaceId) => {
+/** Names an agent, a squad or a member of a workspace, by the kind the server gives it; undefined with no name known. */
+export const useNames = (workspace: WorkspaceId) => {
   const agents = useAgents(workspace).ready;
   const squads = useSquads(workspace).ready;
+  const members = useMembersOf(workspace).ready;
   const agentNames = Option.getOrUndefined(agents?.copy ?? Option.none())?.agents ?? [];
   const squadNames = Option.getOrUndefined(squads?.copy ?? Option.none())?.squads ?? [];
-  return ({ runner }: KeptAutopilot) => {
+  const memberNames = Option.getOrUndefined(members?.copy ?? Option.none())?.members ?? [];
+  return (of: { readonly kind?: string; readonly id: string } | undefined) => {
     const among: ReadonlyArray<{ readonly id: string; readonly name: string }> =
-      runner?.kind === 'squad' ? squadNames : runner?.kind === 'agent' ? agentNames : [];
-    return among.find(({ id }) => id === runner?.id)?.name ?? unnamedRunner(runner?.kind);
+      of?.kind === 'squad'
+        ? squadNames
+        : of?.kind === 'agent'
+          ? agentNames
+          : of?.kind === 'member'
+            ? memberNames
+            : [];
+    return among.find(({ id }) => id === of?.id)?.name;
   };
+};
+
+/** Names who runs an autopilot, in words when the phone has no name for them. */
+export const useRunnerName = (workspace: WorkspaceId) => {
+  const nameOf = useNames(workspace);
+  return ({ runner }: KeptAutopilot) => nameOf(runner) ?? unnamedRunner(runner?.kind);
 };
 
 const lastShown = appRuntime.atom(Stream.unwrap(Effect.map(LastShown, ({ shown }) => shown)));

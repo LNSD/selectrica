@@ -167,8 +167,11 @@ export const controlledPhone = (now: Date) => {
     acceptAfter: (delay: Duration.Input) => {
       acceptDelay = Duration.toMillis(delay);
     },
-    /** The server sends a live event of `type`. */
-    event: (type: string) => act(async () => sockets.at(-1)?.receive({ type })),
+    /** The server sends a live event of `type`, with a `payload` when the test is about what it names. */
+    event: (type: string, payload?: object) =>
+      act(async () =>
+        sockets.at(-1)?.receive(payload === undefined ? { type } : { type, payload }),
+      ),
     /** The phone reports this network, `none` in flight mode. It changes nothing of what a request meets. */
     network: (type: NetworkType) =>
       act(() => Effect.runPromise(signals.network({ type, online: Option.none() }))),

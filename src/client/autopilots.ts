@@ -1,6 +1,8 @@
 import { Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { readSignedIn } from './call';
+import { IssueId } from './issues';
+import { ProjectId } from './projects';
 import { tolerantArray, tolerantOptional } from './tolerant';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
@@ -39,6 +41,13 @@ export const Autopilot = Schema.Struct({
   next_run_at: tolerantOptional(Schema.String),
   /** The kinds of its enabled triggers; left out with none. */
   trigger_kinds: tolerantOptional(Schema.Array(Schema.String)),
+  /** What each run does, one word of an open set. */
+  execution_mode: tolerantOptional(Schema.String),
+  project_id: tolerantOptional(ProjectId),
+  /** `member` or `agent`, whose ID follows. */
+  created_by_type: tolerantOptional(Schema.String),
+  created_by_id: tolerantOptional(Schema.String),
+  created_at: tolerantOptional(Schema.String),
 });
 export type Autopilot = typeof Autopilot.Type;
 
@@ -55,6 +64,90 @@ export const readAutopilots = (workspaceId: WorkspaceId) =>
       headers: { 'cache-control': 'no-store' },
     }).pipe(inWorkspace(workspaceId)),
     Schema.Struct({ autopilots: tolerantArray(Autopilot) }),
+  );
+
+/**
+ * What starts an autopilot. A webhook's address, token and secret come in the same entry: they let anyone start it, so
+ * they are never named here, and the decode drops them.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const Trigger = Schema.Struct({
+  id: Schema.String,
+  /** `schedule`, `webhook` or `api`, one word of an open set. */
+  kind: Schema.String,
+  enabled: Schema.Boolean,
+  /** Five fields, of a schedule alone. */
+  cron_expression: tolerantOptional(Schema.String),
+  /** The IANA name of the zone the schedule is read in; UTC when the server gives none. */
+  timezone: tolerantOptional(Schema.String),
+  next_run_at: tolerantOptional(Schema.String),
+  last_fired_at: tolerantOptional(Schema.String),
+});
+export type Trigger = typeof Trigger.Type;
+
+/**
+ * `GET /api/autopilots/{id}`: the prompt and the triggers, which the list does not give. How it stands is left to the
+ * list, whose fields this reply lacks.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const AutopilotDetail = Schema.Struct({
+  autopilot: Schema.Struct({ description: tolerantOptional(Schema.String) }),
+  triggers: tolerantArray(Trigger),
+});
+export type AutopilotDetail = typeof AutopilotDetail.Type;
+
+/** @server present by Multica v0.15.0, unconfirmed (no release before it was searched) */
+export const readAutopilot = (workspaceId: WorkspaceId, id: AutopilotId) =>
+  readSignedIn(
+    'load autopilot',
+    HttpClientRequest.get(`/api/autopilots/${encodeURIComponent(id)}`, {
+      headers: { 'cache-control': 'no-store' },
+    }).pipe(inWorkspace(workspaceId)),
+    AutopilotDetail,
+  );
+
+/**
+ * One run of an autopilot. Its open values are kept as sent, as the list's are.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const AutopilotRun = Schema.Struct({
+  id: Schema.String,
+  status: Schema.String,
+  /** What started it. */
+  source: tolerantOptional(Schema.String),
+  triggered_at: tolerantOptional(Schema.String),
+  /** The issue it made, if any. */
+  issue_id: tolerantOptional(IssueId),
+  /** Why it failed or was skipped: one word of an open set, left out by some failures. */
+  reason_code: tolerantOptional(Schema.String),
+  /** The same in the server's own words. */
+  failure_reason: tolerantOptional(Schema.String),
+});
+export type AutopilotRun = typeof AutopilotRun.Type;
+
+/** The most runs the server gives at once. */
+export const mostRuns = 100;
+
+/**
+ * One part of an autopilot's runs, the last created first, and how many there are in all.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readAutopilotRuns = (
+  workspaceId: WorkspaceId,
+  id: AutopilotId,
+  { limit, offset }: { readonly limit: number; readonly offset: number },
+) =>
+  readSignedIn(
+    'load autopilot runs',
+    HttpClientRequest.get(`/api/autopilots/${encodeURIComponent(id)}/runs`, {
+      urlParams: { limit, offset },
+      headers: { 'cache-control': 'no-store' },
+    }).pipe(inWorkspace(workspaceId)),
+    Schema.Struct({ runs: tolerantArray(AutopilotRun), total: Schema.Number }),
   );
 
 /**
