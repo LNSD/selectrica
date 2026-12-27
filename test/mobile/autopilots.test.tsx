@@ -56,6 +56,12 @@ const triage = autopilot('Daily triage', { assignee_type: 'squad', assignee_id: 
 
 const answer = (...list: ReadonlyArray<unknown>) =>
   phone.answer(autopilots, () => json(200, { autopilots: list, total: list.length }));
+/** What the phone's one record whose key ends in `end` holds. */
+const stored = async (end: string) => {
+  const [key, ...others] = (await AsyncStorage.getAllKeys()).filter((key) => key.endsWith(end));
+  if (key === undefined || others.length > 0) throw new Error(`not one record ends in ${end}`);
+  return JSON.parse((await AsyncStorage.getItem(key)) ?? '');
+};
 const requests = (path: string) => phone.sent().filter((sent) => sent === path).length;
 const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 
@@ -405,18 +411,186 @@ describe('the Autopilots list, kept current', () => {
     expect(rows()[0]).toMatch(/^Daily triage\. Late: was due /);
   });
 
-  test('shows the list as saved after a restart offline, with no prompt ever stored', async () => {
-    answer(triage, failed);
+  test('stores what its rows say of each autopilot, and neither its prompt nor its webhook', async () => {
+    answer(
+      { ...triage, webhook_url: 'the webhook', webhook_token: 'the webhook' },
+      { ...stopped, trigger_kinds: ['webhook'] },
+    );
     await open();
-    const before = rows();
-    const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
-    expect(JSON.stringify(stored)).toContain('Dependency audit');
-    expect(JSON.stringify(stored)).not.toContain('the prompt');
+    expect(await stored('/a/autopilots')).toEqual({
+      version: 1,
+      value: {
+        autopilots: [
+          {
+            id: 'Daily triage',
+            title: 'Daily triage',
+            status: 'active',
+            runner: { kind: 'squad', id: 'triage' },
+            lastRunAt: Date.parse(dec(24, 9)),
+            lastRun: 'issue_created',
+            nextRunAt: Date.parse(dec(24, 18)),
+            triggers: ['schedule'],
+          },
+          {
+            id: 'Release notes',
+            title: 'Release notes',
+            status: 'paused',
+            stopReason: 'agent_runtime_required',
+            runner: { kind: 'agent', id: 'scribe' },
+            lastRunAt: Date.parse(dec(22, 16)),
+            lastRun: 'issue_created',
+            triggers: ['webhook'],
+          },
+        ],
+        unreadable: 0,
+        loadedAt: expect.any(Number),
+      },
+    });
+    expect(await stored('/a/autopilots-last-shown')).toEqual({
+      version: 1,
+      value: { loadedAt: expect.any(Number) },
+    });
+    const everything = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
+    expect(JSON.stringify(everything)).not.toMatch(/the prompt|the webhook/);
+  });
+});
 
+describe('the autopilots after a restart', () => {
+  test('open with no connection from the saved copy, dated, with "next was" and nothing late', async () => {
+    //* Given
+    answer(
+      failed,
+      { ...triage, next_run_at: dec(24, 10, 50) },
+      // Late when it was saved.
+      { ...skipped, next_run_at: dec(24, 10, 30) },
+    );
+    await open();
+    expect(rows().join()).toMatch(/Late: was due 10:30/);
     await phone.disconnect();
+
+    //* When
+    await phone.pass('18 minutes');
+    await phone.restart();
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(await tile()).toBe('Auto, 1 failed');
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(line(/^Updated /)).toBe('Updated 10:42');
+    expect(rows()).toEqual([
+      'Dependency audit. Failed 07:00 · next tomorrow, 07:00. Builder.',
+      'Stale PR sweep. Skipped 08:30 · next was 10:30. Builder.',
+      'Daily triage. Made an issue 09:00 · next was 10:50. Triage squad.',
+    ]);
+  });
+
+  test.each([
+    ['late', { next_run_at: dec(24, 10, 30) }, 'Auto, 1 late', 'Auto, All ran'],
+    ['running', { last_run_status: 'running' }, 'Auto, Running · Daily triage', 'Auto, 1 active'],
+  ])(
+    'never call one %s from the saved copy while the new list loads',
+    async (_, over, now, saved) => {
+      //* Given
+      answer({ ...triage, ...over });
+      await start();
+      expect(await tile()).toBe(now);
+      await phone.stop();
+      const list = phone.hold(autopilots);
+
+      //* When
+      await phone.start();
+      await act(() => list.asked);
+
+      //* Then
+      expect(await tile()).toBe(saved);
+      await list.release(() => json(200, { autopilots: [{ ...triage, ...over }], total: 1 }));
+      await phone.pass('1 second');
+      expect(await tile()).toBe(now);
+    },
+  );
+
+  test('mark what ran since the last visit, until the list has been shown', async () => {
+    //* Given
+    answer(triage, skipped);
+    await open();
+    await phone.stop();
+    answer({ ...triage, last_run_at: dec(24, 10, 45) }, skipped);
+
+    //* When
+    await phone.pass('10 minutes');
+    await start();
+    await phone.disconnect();
+    // Straight on the list, which can be drawn before the phone has read when it was last shown.
     await phone.restart({ at: '/workspace/autopilots' });
     await phone.pass('10 seconds');
-    expect(rows()).toEqual(before);
+
+    //* Then
+    expect(rows().filter((said) => said.includes(', new.'))).toEqual([
+      'Daily triage, new. Made an issue 10:45 · next 18:00. Triage squad.',
+    ]);
+    expect(line(/^Since /)).toBe('Since 10:42: 1 ran');
+    await phone.restart();
+    await phone.pass('10 seconds');
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText('New')).not.toBeOnTheScreen();
+    expect(line(/^Since /)).toBeUndefined();
+  });
+
+  test('mark what ran while the page of one autopilot was over the list', async () => {
+    //* Given
+    answer(triage, skipped);
+    await open();
+    await press(/^Daily triage/);
+    expect(routes()).toEqual(['Home', 'Autopilots', 'Autopilot']);
+    await phone.pass('5 minutes');
+
+    //* When
+    answer(triage, { ...skipped, last_run_at: dec(24, 10, 45) });
+    const before = requests(autopilots);
+    await phone.event('autopilot:run_done');
+    await phone.pass('10 seconds');
+    expect(requests(autopilots)).toBeGreaterThan(before);
+    await phone.restart({ at: '/workspace/autopilots' });
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(rows().filter((said) => said.includes(', new.'))).toEqual([
+      'Stale PR sweep, new. Skipped 10:45 · next 12:30. Builder.',
+    ]);
+  });
+
+  test('keep New after the page of one autopilot, and count what loaded under it as shown once back', async () => {
+    //* Given
+    answer(triage, skipped);
+    await open();
+    await back();
+    await phone.pass('10 minutes');
+    const ran = { ...triage, last_run_at: dec(24, 10, 45) };
+    answer(ran, { ...skipped, last_run_at: dec(24, 10, 46) });
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(screen.getAllByText('New')).toHaveLength(2);
+
+    //* When
+    await press(/^Daily triage/);
+    expect(routes()).toEqual(['Home', 'Autopilots', 'Autopilot']);
+    await phone.pass('5 minutes');
+    answer(ran, { ...skipped, last_run_at: dec(24, 10, 55) });
+    await phone.event('autopilot:run_done');
+    await phone.pass('10 seconds');
+    await back();
+    await phone.pass('1 second');
+
+    //* Then
+    expect(rows().join()).toMatch(/Skipped 10:55/);
+    expect(screen.getAllByText('New')).toHaveLength(2);
+    await phone.restart({ at: '/workspace/autopilots' });
+    await phone.pass('5 seconds');
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText('New')).not.toBeOnTheScreen();
   });
 });
 
@@ -500,7 +674,7 @@ describe('the Autopilots list without a list', () => {
     expect(await tile()).toBe('Auto, Not available to this account');
   });
 
-  test('marks nothing on a first visit to another workspace', async () => {
+  test('marks nothing on a first visit to another workspace, and what ran since on the next', async () => {
     phone.answer('/api/workspaces', () =>
       json(200, [
         { id: 'a', name: 'Acme', slug: 'acme' },
@@ -517,6 +691,14 @@ describe('the Autopilots list without a list', () => {
     await phone.pass('2 seconds');
     expect(rows()).toEqual(['Daily triage. Made an issue 10:50 · next 18:00. Triage squad.']);
     expect(line(/^Since /)).toBeUndefined();
+
+    // From then on that workspace has a last visit of its own.
+    await back();
+    await phone.pass('10 minutes');
+    answer({ ...triage, last_run_at: dec(24, 10, 57) });
+    await press(/^Auto/);
+    await phone.pass('1 second');
+    expect(rows()).toEqual(['Daily triage, new. Made an issue 10:57 · next 18:00. Triage squad.']);
   });
 
   test('never shows the previous workspace’s autopilots after a switch', async () => {

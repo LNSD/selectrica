@@ -133,7 +133,10 @@ export class AutopilotAllowance extends Context.Service<
   Pick<WorkspaceList<AllowanceCopy>, 'view' | 'refresh'>
 >()('autopilots/AutopilotAllowance') {}
 
-/** The allowance of the chosen workspace, a load of its own so that the autopilots never wait for it. */
+/**
+ * The allowance of the chosen workspace, a load of its own so that the autopilots never wait for it. It is held only
+ * while the app runs: adr-014 decision 15 keeps it off the phone.
+ */
 export const allowanceLayer = Layer.effect(
   AutopilotAllowance,
   makeWorkspaceList({

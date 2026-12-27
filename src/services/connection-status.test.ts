@@ -64,6 +64,7 @@ const listsOf = (
     refreshing: false,
     failure: Option.none(),
     behind: true,
+    restored: false,
   } as const;
   const workspaces: WorkspaceView = {
     ...shared,

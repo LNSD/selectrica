@@ -35,6 +35,8 @@ type Told = Omit<Answer, 'way'> & { readonly way?: { readonly label: string } & 
 export interface Page {
   readonly autopilot: KeptAutopilot;
   readonly reading: Reading;
+  /** Whether a new list is on its way. */
+  readonly checking: boolean;
   /** Undefined until they are known. */
   readonly triggers: ReadonlyArray<KeptTrigger> | undefined;
   readonly last: Last;
@@ -97,7 +99,7 @@ const lastAnswer = ({ last, missing, issue, address, runner, reading }: Page): T
   }
 };
 
-const nextAnswer = ({ autopilot, reading, triggers = [] }: Page): Told => {
+const nextAnswer = ({ autopilot, reading, checking, triggers = [] }: Page): Told => {
   const { now, stale, loadedAt } = reading;
   const label = answerLabel.next;
   if (!isActive(autopilot)) {
@@ -134,7 +136,7 @@ const nextAnswer = ({ autopilot, reading, triggers = [] }: Page): Told => {
         label,
         mark: 'next',
         title: nextText.passed(next.at, now),
-        note: stale ? nextText.passedSaved : nextText.passedLoading,
+        note: stale && !checking ? nextText.passedSaved : nextText.passedLoading,
       };
     case 'webhook': {
       const called = triggers

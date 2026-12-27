@@ -215,11 +215,17 @@ The implementation and server evidence remain open.
     agent's page is open, and offline the page says that they are not saved on this phone.
 
     Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
-    beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot.
+    beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot. Another
+    record holds the time the list of autopilots was last shown, as the owner settled on 2026-12-27 (Multica comment
+    `01a2b6fd-bab0-78dc-9118-cdc6317a37b7`).
 
     - The autopilots hold, for each: its ID, title, state and why the server stopped it, what each run does, the kinds of
       its enabled triggers, the IDs of who runs it, who made it and its project, when it was made, when it last ran and how,
-      and when it runs next.
+      and when it runs next. Its title is content, kept as an issue's is. No run allowance is kept.
+    - From this copy no autopilot is called late, not even while a load runs, and Home does not say that one runs. A next
+      run already past is told as when it was due.
+    - The time last shown is when the list last on screen had loaded. What ran after it is marked as new, after a restart
+      too.
     - The triggers hold, for each trigger of an opened autopilot: its ID, kind, whether it is on, its schedule and time
       zone, when it runs next and when it last fired. Those of an autopilot that a complete list no longer has leave with
       the next save.
@@ -227,8 +233,9 @@ The implementation and server evidence remain open.
       event filters are never decoded, so none can be kept, shown or logged.
     - **An autopilot's prompt and its runs are not kept**, nor the titles of the issues and the project they name. They
       are held in memory while its page is open, and offline the page says that they are not saved on this phone.
-    - Whatever removes the agents copy removes both, a copy set aside as unreadable included, and a reply that arrives
-      after that is not saved (decision 14). The formats are version 1, and a build without these copies ignores them.
+    - Whatever removes the agents copy removes all three, one set aside as unreadable included, and neither a reply nor a
+      time that arrives after that is saved (decision 14). The formats are version 1, and a build without these records
+      ignores them.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
     server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.

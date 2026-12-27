@@ -44,6 +44,7 @@ const shownAt = (of: Place): AgentsView => ({
   refreshing: false,
   failure: Option.none(),
   behind: false,
+  restored: false,
 });
 
 /** The run created `number` minutes after ten, as the server sends it, ended a minute later. */

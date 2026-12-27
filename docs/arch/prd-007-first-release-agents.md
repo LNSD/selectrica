@@ -145,7 +145,8 @@ words for shows as written. It never shows the address or token of a webhook. Th
 The prompt with the triggers, and the runs, load apart, so one that fails keeps the rest and has its own way to try again.
 
 Offline, the list and the triggers of each autopilot opened before show from the phone with their date. The prompt and the
-runs say that they are not saved on this phone. The time the list was last shown is held only while the app runs.
+runs say that they are not saved on this phone. From the saved list no autopilot reads as late. The time the list was last
+shown is kept too, so what ran since is still marked after a restart.
 
 ### See which squad needs you
 
@@ -167,10 +168,10 @@ changes and each time its page opens.
 
 ### Refresh and recover
 
-Show the last successful workspace list and each workspace's agents, their tasks, squads, runtimes and skills
-immediately, and refresh them in the background on start, after an extended absence and each time a dropped connection
-returns. Every list catches up by itself, in place, and offers no refresh control. Only Autopilots, the page of one and
-its runs, Squads and a squad's page can be pulled down.
+Show the last successful workspace list and each workspace's agents, their tasks, squads, runtimes, skills and
+autopilots immediately, and refresh them in the background on start, after an extended absence and each time a dropped
+connection returns. Every list catches up by itself, in place, and offers no refresh control. Only Autopilots, the page of
+one and its runs, Squads and a squad's page can be pulled down.
 
 The open Agents screen, Team home and the Team line on Home update live: a run that starts or ends, an agent added or
 archived and a machine that goes offline or returns show within seconds of the server knowing, in place, with no date.
