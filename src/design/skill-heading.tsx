@@ -1,12 +1,36 @@
-import { StyleSheet, View } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { StyleSheet, type TextStyle, View } from 'react-native';
 import { Icon } from './icon';
-import { BookOpen } from './icons';
+import { BookOpen, FileText } from './icons';
 import { radius, space } from './space';
-import { Text, textStyles } from './text';
+import { Text, type TextStyleName, textStyles } from './text';
 import { useTheme } from './theme';
 
+interface HeadingProps {
+  readonly name: string;
+  readonly line: string;
+}
+
 /** What heads the page of one skill: the mark all skills share, its name and a line of facts, read as one heading. */
-export const SkillHeading = ({ name, line }: { readonly name: string; readonly line: string }) => {
+export const SkillHeading = (props: HeadingProps) => (
+  <Heading {...props} icon={BookOpen} variant="headline" style={textStyles.heading} />
+);
+
+/** What heads one file of a skill, in the same form: its path in the code face, and the skill it is in. */
+export const SkillFileHeading = (props: HeadingProps) => (
+  <Heading {...props} icon={FileText} variant="code" />
+);
+
+const Heading = ({
+  name,
+  line,
+  icon,
+  ...words
+}: HeadingProps & {
+  readonly icon: LucideIcon;
+  readonly variant: TextStyleName;
+  readonly style?: TextStyle;
+}) => {
   const { colors } = useTheme();
   return (
     <View
@@ -16,12 +40,10 @@ export const SkillHeading = ({ name, line }: { readonly name: string; readonly l
       style={styles.heading}
     >
       <View style={[styles.mark, { backgroundColor: colors.pressed }]}>
-        <Icon icon={BookOpen} size={24} color="textPrimary" />
+        <Icon icon={icon} size={24} color="textPrimary" />
       </View>
       <View style={styles.words}>
-        <Text variant="headline" style={textStyles.heading}>
-          {name}
-        </Text>
+        <Text {...words}>{name}</Text>
         <Text variant="subhead" color="textSecondary">
           {line}
         </Text>

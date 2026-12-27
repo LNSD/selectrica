@@ -1,140 +1,160 @@
-import { useAtomValue } from '@effect/atom-react';
-import { StackActions, type StaticScreenProps, useNavigation } from '@react-navigation/native';
+import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option, Result } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { WorkspaceId } from '../../client/workspaces';
-import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
+import { FileRow } from '../../design/file-row';
 import { TextAction } from '../../design/link';
-import { Message } from '../../design/message';
+import { MarkdownBlock } from '../../design/markdown';
+import { type Block, blocksOf, withoutFrontMatter } from '../../design/markdown-blocks';
 import { SkillHeading } from '../../design/skill-heading';
+import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import type { SkillText } from '../../services/skill-texts';
 import type { SkillUse } from '../../services/skills';
 import { AgentRow } from '../agents/row';
 import { SavedCopyLine, shownList, shownTasks } from '../agents/saved-copy';
-import { Section } from '../agents/section';
+import { Section, SectionTitle } from '../agents/section';
 import { useWork, type WorkView } from '../agents/work-view';
 import { useClock } from '../clock';
 import { AgentsNotice } from '../computers/agents-notice';
 import { useWorkspaceAgents, type WorkspaceAgents } from '../computers/view';
 import { NothingYet } from '../launch-screen';
-import { ListNotLoaded } from '../request-state/list-not-loaded';
-import { ScreenScroll } from '../screen-scroll';
+import { unreadableItemText } from '../request-state/messages';
+import { ScreenList } from '../screen-scroll';
 import { SignedIn } from '../signed-in';
-import { underTeamViews, useUnder } from '../workspace/under';
-import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import {
-  backToSkillsLabel,
+  contentTexts,
   detailText,
   headingLine,
   importedText,
-  loadingSkillsText,
-  notLoadedText,
+  noContentText,
   notUsedText,
   showAllAgentsText,
   skillGoneText,
-  skillUnreadableText,
   turnedOffText,
   updatedText,
+  versionText,
 } from './messages';
+import { type ListedSkill, OneSkill, SkillGone } from './one-skill';
+import { shownText, TextState, useFileLinks, useOpenedSkill } from './opened';
 import { usageOf } from './usage';
-import { refreshSkills, useSkillsOf } from './view';
 
 /**
- * One skill, to read only (prd-007, "Read what the skills are for"): what the loaded lists say of it, so it opens with no
- * request and no wait, online or offline, and follows them while it is open.
+ * One skill, to read only (prd-007, "Read what the skills are for"). What the loaded lists say of it shows with no
+ * request and no wait, online or offline. Its content, files and version come under and beside that, from the phone or
+ * once the server answers, and all of it follows changes while it is open.
  */
 export default function SkillDetail({ route }: StaticScreenProps<{ readonly skill: string }>) {
   return (
     <SignedIn>
-      {({ notice, now }) => <Chosen skill={route.params.skill} notice={notice} now={now} />}
+      {({ notice, now }) => (
+        <OneSkill skill={route.params.skill} notice={notice}>
+          {(listed) => <Detail {...listed} notice={notice} now={now} />}
+        </OneSkill>
+      )}
     </SignedIn>
   );
 }
 
-interface Shown {
-  readonly skill: string;
-  readonly notice: ReactNode;
-  readonly now: number;
-}
+/** What is under the head of the page, each drawn by itself. */
+type Row =
+  | { readonly kind: 'title'; readonly title: string; readonly aside?: number }
+  | {
+      readonly kind: 'file';
+      readonly path: string;
+      readonly first: boolean;
+      readonly last: boolean;
+    }
+  | { readonly kind: 'note'; readonly text: string }
+  | { readonly kind: 'state' }
+  | { readonly kind: 'block'; readonly block: Block };
 
-/** Waits for the phone to say which workspace is chosen, whose skill this is. */
-const Chosen = (shown: Shown) => {
-  useUnder(underTeamViews);
-  const result = useAtomValue(workspaceView);
-  if (!AsyncResult.isSuccess(result) || result.value.status !== 'ready') return <NothingYet />;
-  const { snapshot, failure, refreshing } = result.value;
-  if (Option.isNone(snapshot))
-    return (
-      <ScreenScroll>
-        {shown.notice}
-        <ListNotLoaded
-          of={{ failure, refreshing }}
-          tryAgain={tryWorkspacesAgain}
-          loadingText={loadingSkillsText}
-          notLoadedText={notLoadedText}
-        />
-      </ScreenScroll>
-    );
-  return Option.match(snapshot.value.chosen, {
-    // The account has no workspace any more.
-    onNone: () => (
-      <ScreenScroll>
-        {shown.notice}
-        <Gone title={skillGoneText} />
-      </ScreenScroll>
+/** The files, then the content, which is last because it can be long. */
+const rowsOf = (text: SkillText | undefined): ReadonlyArray<Row> => {
+  const content: Row = { kind: 'title', title: detailText.content };
+  if (text === undefined) return [content, { kind: 'state' }];
+  const { files, unreadable } = text;
+  const count = files.length + unreadable;
+  const blocks = blocksOf(withoutFrontMatter(text.content));
+  return [
+    ...(count === 0 ? [] : [{ kind: 'title', title: detailText.files, aside: count } as const]),
+    ...files.map(
+      ({ path }, index): Row => ({
+        kind: 'file',
+        path,
+        first: index === 0,
+        last: index === files.length - 1,
+      }),
     ),
-    onSome: ({ id }) => <Detail key={id} workspace={id} {...shown} />,
-  });
+    ...Array.from({ length: unreadable }, (): Row => ({ kind: 'note', text: unreadableItemText })),
+    content,
+    { kind: 'state' },
+    ...blocks.map((block): Row => ({ kind: 'block', block })),
+    ...(blocks.length === 0 ? [{ kind: 'note', text: noContentText } as const] : []),
+  ];
 };
 
 const Detail = ({
-  skill: id,
-  workspace,
+  skill,
+  list,
+  place,
+  loadedAt,
   notice,
   now,
-}: Shown & { readonly workspace: WorkspaceId }) => {
-  const list = useSkillsOf(workspace);
-  const { ready } = list;
-  const agents = useWorkspaceAgents(workspace);
-  const work = useWork(workspace);
-  const copy = ready === undefined ? undefined : Option.getOrUndefined(ready.copy);
-  const skill = copy?.skills.find((listed) => listed.id === id);
-  // Whether it was ever listed while open, so that one which leaves is not taken for one still to come.
-  const [wasListed, setWasListed] = useState(skill !== undefined);
-  if (skill !== undefined && !wasListed) setWasListed(true);
-  if (ready === undefined || agents.ready === undefined || !work.isRead) return <NothingYet />;
+}: ListedSkill & { readonly notice: ReactNode; readonly now: number }) => {
+  const navigation = useNavigation();
+  const agents = useWorkspaceAgents(place.workspace);
+  const work = useWork(place.workspace);
+  const opened = useOpenedSkill(place, skill.id);
+  const text = opened === undefined ? undefined : Option.getOrUndefined(opened.text);
+  const rows = useMemo(() => rowsOf(text), [text]);
+  const openFile = useCallback(
+    (file: string) => navigation.navigate('SkillFile', { skill: skill.id, file }),
+    [navigation, skill.id],
+  );
+  const links = useFileLinks(text, undefined, openFile);
+  const drawRow = useCallback(
+    (row: Row) => {
+      switch (row.kind) {
+        case 'title':
+          return (
+            <View style={styles.title}>
+              <SectionTitle title={row.title} aside={row.aside} />
+            </View>
+          );
+        case 'file':
+          return <FileRow {...row} onPress={() => openFile(row.path)} />;
+        case 'note':
+          return (
+            <Text color="textSecondary" style={styles.note}>
+              {row.text}
+            </Text>
+          );
+        case 'state':
+          return <TextState opened={opened} isShown={text !== undefined} texts={contentTexts} />;
+        case 'block':
+          return <MarkdownBlock block={row.block} links={links} />;
+      }
+    },
+    [opened, text, links, openFile],
+  );
+  if (opened?.isGone) return <SkillGone title={skillGoneText} notice={notice} />;
+  if (agents.ready === undefined || !work.isRead) return <NothingYet />;
 
-  if (skill === undefined || copy === undefined)
-    return (
-      <ScreenScroll>
-        {notice}
-        {copy === undefined || (!wasListed && ready.refreshing) ? (
-          <ListNotLoaded
-            of={ready}
-            tryAgain={refreshSkills}
-            loadingText={loadingSkillsText}
-            notLoadedText={notLoadedText}
-          />
-        ) : (
-          <Gone title={copy.unreadable > 0 ? skillUnreadableText : skillGoneText} />
-        )}
-      </ScreenScroll>
-    );
-
-  const usage = usageOf(skill, copy.loadedAt, agents);
+  const usage = usageOf(skill, loadedAt, agents);
   const updated = Date.parse(skill.updated ?? '');
   const imported = importedText(skill.origin);
+  const version = opened === undefined ? undefined : Option.getOrUndefined(opened.version);
   const description = skill.description?.trim() ?? '';
-  return (
-    <ScreenScroll>
+  const top = (
+    <>
       {notice}
       <SkillHeading
         name={skill.name}
         line={headingLine(
           Result.match(usage, { onFailure: () => undefined, onSuccess: ({ on }) => on.length }),
+          text === undefined ? undefined : text.files.length + text.unreadable,
         )}
       />
       <SavedCopyLine
@@ -142,19 +162,22 @@ const Detail = ({
           ...shownList(list),
           ...shownList(agents),
           ...(Option.isNone(agents.copy) ? [] : shownTasks(work.tasks)),
+          ...shownText(opened, list),
         ]}
         now={now}
       />
-      {Number.isNaN(updated) && imported === undefined ? null : (
+      {Number.isNaN(updated) && imported === undefined && version === undefined ? null : (
         <Chips>
           {Number.isNaN(updated) ? null : <Chip kind="filled" label={updatedText(updated, now)} />}
           {imported === undefined ? null : <Chip kind="filled" label={imported} />}
+          {version === undefined ? null : <Chip kind="filled" label={versionText(version)} />}
         </Chips>
       )}
       {description === '' ? null : <Description text={description} />}
       <UsedBy usage={usage} agents={agents} work={work} />
-    </ScreenScroll>
+    </>
   );
+  return <ScreenList top={top} rows={rows} drawRow={drawRow} />;
 };
 
 /** A description longer than `whole` lines shows its first `start`, and the rest once asked for. */
@@ -240,27 +263,9 @@ const UsedBy = ({
   );
 };
 
-/** In place of a skill the list no longer has. The person goes back when they choose. */
-const Gone = ({ title }: { readonly title: string }) => {
-  const navigation = useNavigation();
-  return (
-    <View role="alert">
-      <Message
-        kind="notice"
-        title={title}
-        actions={
-          <Button
-            kind="secondary"
-            label={backToSkillsLabel}
-            onPress={() => navigation.dispatch(StackActions.popTo('Skills'))}
-          />
-        }
-      />
-    </View>
-  );
-};
-
 const styles = StyleSheet.create({
   // As wide as the text it measures, and never seen or laid out with it.
   measured: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
+  title: { paddingTop: space[6], paddingBottom: space[2] },
+  note: { paddingTop: space[3] },
 });

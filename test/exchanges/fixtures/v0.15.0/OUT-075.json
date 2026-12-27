@@ -1,0 +1,67 @@
+{
+  "outcome": "OUT-075",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-27T03:14:08.314Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-067, the skill the agent of OUT-035 uses, which has two files",
+    "workspace": "fc9690ac-482a-413a-baec-e70f820786dd"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/skills/8de5ea51-e51a-4acd-a4e2-bf5f330f2535",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "fc9690ac-482a-413a-baec-e70f820786dd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "id": "8de5ea51-e51a-4acd-a4e2-bf5f330f2535",
+      "workspace_id": "fc9690ac-482a-413a-baec-e70f820786dd",
+      "name": "recording-review",
+      "description": "Review a change before it merges",
+      "content": "# Review\nRead [the guide](references/guide.md) first.",
+      "config": {
+        "origin": {
+          "source_url": "https://github.com/example/skills",
+          "type": "github"
+        }
+      },
+      "revision": 1,
+      "created_by": "4092f401-623e-470f-a316-eea6c3f0d25a",
+      "created_at": "2026-12-27T03:14:08Z",
+      "updated_at": "2026-12-27T03:14:08Z",
+      "files": [
+        {
+          "id": "9f1d58e2-3c61-43de-af85-75b73dc1d016",
+          "skill_id": "8de5ea51-e51a-4acd-a4e2-bf5f330f2535",
+          "path": "references/guide.md",
+          "content": "# Guide",
+          "created_at": "2026-12-27T03:14:08Z",
+          "updated_at": "2026-12-27T03:14:08Z"
+        },
+        {
+          "id": "74ccf20e-007a-4a37-b9c1-ecc54246b49f",
+          "skill_id": "8de5ea51-e51a-4acd-a4e2-bf5f330f2535",
+          "path": "scripts/check.sh",
+          "content": "exit 0",
+          "created_at": "2026-12-27T03:14:08Z",
+          "updated_at": "2026-12-27T03:14:08Z"
+        }
+      ]
+    }
+  }
+}

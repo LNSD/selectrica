@@ -56,7 +56,8 @@ import { pagesOf } from './sign-in/pages';
 import SignInToReplacement, { SignInToReplacementCode } from './sign-in/replacement';
 import SignIn, { SignInCode } from './sign-in/screen';
 import SkillDetail from './skills/detail';
-import { skillsTitle, skillTitle } from './skills/messages';
+import SkillFile from './skills/file';
+import { skillFileTitle, skillsTitle, skillTitle } from './skills/messages';
 import Skills from './skills/screen';
 import SquadDetail from './squads/detail';
 import { squadsTitle } from './squads/messages';
@@ -169,6 +170,12 @@ const screens = {
     screen: SquadDetail,
     options: { title: squadsTitle },
     linking: 'workspace/squads/:squad',
+  },
+  // A file's path holds slashes, which the link escapes.
+  SkillFile: {
+    screen: SkillFile,
+    options: { title: skillFileTitle },
+    linking: 'workspace/skills/:skill/file/:file',
   },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
   // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens

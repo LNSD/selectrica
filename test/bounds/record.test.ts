@@ -17,7 +17,7 @@ import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
-import { readSkills } from '../../src/client/skills';
+import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import {
@@ -386,7 +386,11 @@ const makeSkills = async (
   const used = await make({
     name: 'recording-review',
     description: 'Review a change before it merges',
-    content: '# Review',
+    content: '# Review\nRead [the guide](references/guide.md) first.',
+    files: [
+      { path: 'references/guide.md', content: '# Guide' },
+      { path: 'scripts/check.sh', content: 'exit 0' },
+    ],
     config: { origin: { type: 'github', source_url: 'https://github.com/example/skills' } },
   });
   const off = await make({ name: 'recording-triage', description: '', content: '# Triage' });
@@ -1112,6 +1116,49 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          // What a skill's page reads beyond the list.
+          const usedSkill = SkillId.make(used);
+          const whole = await sendCall(server.url, readSkill(first, usedSkill), signIn);
+          await record(
+            'OUT-075',
+            whole,
+            'sign-in token',
+            whole.decoded &&
+              (JSON.parse(whole.body) as { files: Array<Entry> }).files
+                .map(({ path }) => path)
+                .join() === 'references/guide.md,scripts/check.sh',
+            'after OUT-067, the skill the agent of OUT-035 uses, which has two files',
+            first,
+          );
+          const history = await sendCall(server.url, readSkillVersions(first, usedSkill), signIn);
+          await record(
+            'OUT-076',
+            history,
+            'sign-in token',
+            history.response.status === 200 && history.decoded,
+            'the history of the skill of OUT-075',
+            first,
+          );
+          const refused = await sendCall(server.url, readSkill(first, usedSkill), guest.token);
+          await record(
+            'OUT-077',
+            refused,
+            'sign-in token',
+            refusedGuest(refused),
+            'the guest of OUT-004, after OUT-075',
+            first,
+          );
+          const nowhere = SkillId.make('00000000-0000-4000-8000-000000000000');
+          const missing = await sendCall(server.url, readSkill(first, nowhere), signIn);
+          await record(
+            'OUT-078',
+            missing,
+            'sign-in token',
+            missing.response.status === 404,
+            'an ID that no skill has',
+            first,
+          );
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1147,6 +1194,10 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-072',
             'OUT-073',
             'OUT-074',
+            'OUT-075',
+            'OUT-076',
+            'OUT-077',
+            'OUT-078',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

@@ -1,17 +1,13 @@
-import { DateTime, Effect, Option, Queue, Schema, Stream, SubscriptionRef } from 'effect';
+import { type DateTime, Effect, Option, Queue, Schema, Stream, SubscriptionRef } from 'effect';
 import type { AgentId } from '../client/agents';
 import type { Failure } from '../client/failure';
-import { LiveConnection } from '../client/live';
-import { canTryAgain, heldAt } from '../client/retry';
 import { type Run, readRuns } from '../client/runs';
-import { DeviceSignals, networkReturns, returnsAfter } from '../client/signals';
 import { type EndedState, isEnded, type TaskId } from '../client/tasks';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
 import { AgentList } from './agents';
 import { type LiveEvent, LiveEvents } from './live-events';
-import { loadPolicy, reloadForAsks, retryWhile } from './load-policy';
-import { placeKey } from './workspace-list';
+import { keepLoaded, type PageLoad, pageOpens } from './page-load';
 
 /** A run that is over, as an agent's page shows it. It is held in memory alone (adr-014 decision 15). */
 export interface EndedRun {
@@ -117,14 +113,11 @@ export interface RunsOf {
 }
 
 /** What is held for the page. */
-interface Held {
+interface Held extends PageLoad {
   readonly runs: Option.Option<ReadonlyArray<EndedRun>>;
   /** Whether every run the server has was read. */
   readonly isAll: boolean;
   readonly wanted: number;
-  readonly loading: boolean;
-  readonly failure: Option.Option<Failure>;
-  readonly heldUntil: Option.Option<DateTime.Utc>;
 }
 
 /** Whether more runs are wanted than are held, and the server may have them. */
@@ -160,77 +153,38 @@ const readEnded = (
   });
 
 /**
- * The recent work of one agent in one place, for as long as its scope is open, which is while its page shows it: closing
- * the page stops what is being read, so a late reply reaches no other agent's page. Nothing is stored.
- *
- * It loads once the place shown is this one with a sign-in that can send requests, again when a run of this agent ends,
- * and when the connection, the network or the person returns, and after a failure while live updates run or once the
- * agents have loaded again.
+ * The recent work of one agent in one place, kept current as every part of a page is while its scope is open, and again
+ * when a run of this agent ends. Nothing is stored.
  */
 export const openRuns = ({ place, workspace, agent }: RunsOf) =>
   Effect.gen(function* () {
     const agents = yield* AgentList;
     const live = yield* LiveEvents;
-    const connection = yield* LiveConnection;
-    const signals = yield* DeviceSignals;
 
     const held = yield* SubscriptionRef.make<Held>({
+      ...pageOpens,
       runs: Option.none(),
       isAll: false,
       wanted: firstShown,
-      loading: true,
-      failure: Option.none(),
-      heldUntil: Option.none(),
     });
     const update = (change: Partial<Held>) =>
       SubscriptionRef.update(held, (now) => ({ ...now, ...change }));
-    // Each holds one waiting ask at most, so a burst during a load costs one more.
-    const asks = yield* Queue.sliding<void>(1);
     const taps = yield* Queue.unbounded<'show more' | 'try again'>();
-    const ask = Effect.asVoid(Queue.offer(asks, undefined));
 
-    /** Whether this place is still the one shown and can send requests, and whether its agents failed to load. */
-    const standing = Stream.map(agents.view, (shown) => ({
-      canLoad: shown.status === 'ready' && placeKey(shown) === place && shown.owner.signedIn,
-      agentsFailed: shown.status === 'ready' && Option.isSome(shown.failure),
-    })).pipe(
-      Stream.changesWith((a, b) => a.canLoad === b.canLoad && a.agentsFailed === b.agentsFailed),
-    );
-    const canLoad = Stream.runHead(standing).pipe(Effect.map(Option.exists((now) => now.canLoad)));
-
-    /** The time the last refusal still holds a load until. */
-    const holdNow = Effect.gen(function* () {
-      const { failure } = yield* SubscriptionRef.get(held);
-      return heldAt(Option.getOrUndefined(failure), yield* DateTime.now);
-    });
-
-    const load = Effect.gen(function* () {
-      const hold = yield* holdNow;
-      if (Option.isSome(hold))
-        yield* Effect.sleep(DateTime.distance(yield* DateTime.now, hold.value));
-      if (!(yield* canLoad)) return yield* update({ loading: false });
-      yield* Queue.clear(asks);
-      yield* update({ loading: true, heldUntil: Option.none() });
-      const result = yield* Effect.result(
+    const tryNow = yield* keepLoaded({
+      place,
+      list: agents.view,
+      held,
+      isMissing: ({ runs }) => Option.isNone(runs),
+      events: Stream.filter(live.events('task'), isEndOf(agent)),
+      read: Effect.map(
         readEnded(
           { workspace, agent },
           Effect.map(SubscriptionRef.get(held), ({ wanted }) => wanted),
         ),
-      );
-      yield* update(
-        result._tag === 'Success'
-          ? {
-              runs: Option.some(result.success.runs),
-              isAll: result.success.isAll,
-              loading: false,
-              failure: Option.none(),
-            }
-          : { loading: false, failure: Option.some(result.failure.failure) },
-      );
+        ({ runs, isAll }) => ({ runs: Option.some(runs), isAll }),
+      ),
     });
-
-    // A tap that came during a load waits no longer than a live event would.
-    yield* Effect.forkScoped(reloadForAsks(asks, load));
 
     // The person asks, which dials for live updates too, as every try again does.
     yield* Effect.forkScoped(
@@ -244,51 +198,9 @@ export const openRuns = ({ place, workspace, agent }: RunsOf) =>
             yield* update({ wanted: more.wanted });
             if (!wantsMore(more)) continue;
           }
-          yield* connection.reconnectNow;
-          const hold = yield* holdNow;
-          if (Option.isSome(hold)) yield* update({ heldUntil: hold });
-          else {
-            yield* update({ loading: true });
-            yield* ask;
-          }
+          yield* tryNow;
         }
       }),
-    );
-
-    yield* Effect.forkScoped(
-      Stream.runForEach(standing, (now) =>
-        Effect.gen(function* () {
-          if (!now.canLoad) return yield* update({ loading: false });
-          const { runs, failure } = yield* SubscriptionRef.get(held);
-          if (Option.isNone(runs) || (!now.agentsFailed && Option.isSome(failure))) yield* ask;
-        }),
-      ),
-    );
-    yield* Effect.forkScoped(
-      Stream.runForEach(
-        Stream.mergeAll(
-          [
-            Stream.map(Stream.filter(live.events('task'), isEndOf(agent)), () => undefined),
-            Stream.map(live.accepted, () => undefined),
-            networkReturns(signals.networkChanges),
-            returnsAfter(signals.appPhases, loadPolicy.awayLimit),
-          ],
-          { concurrency: 'unbounded' },
-        ),
-        () => ask,
-      ),
-    );
-    yield* Effect.forkScoped(
-      retryWhile(
-        Stream.zipLatestWith(
-          SubscriptionRef.changes(held),
-          connection.changes,
-          ({ failure }, state) =>
-            Option.exists(failure, canTryAgain) &&
-            Option.exists(state, ({ state }) => state === 'running'),
-        ),
-        ask,
-      ),
     );
 
     const tapped = (tap: 'show more' | 'try again') => () => {

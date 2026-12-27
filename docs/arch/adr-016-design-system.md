@@ -59,8 +59,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
    too.
 
-5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Icons come from one
-   open-licence set and take a named member that meets the non-text target. One glyph is composed from two icons of
+5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Code, file paths
+   and files shown as written are the exception: they take the phone's own monospaced face, so none ships with the app.
+   Icons come from one open-licence set and take a named member that meets the non-text target. One glyph is composed from two icons of
    that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. One
    more is outside the set and drawn for this app: the mark of Auto, a turning arrow around a bolt, on the set's grid
    and with its stroke. No icon of the set says that an agent starts by itself, and Multica's own is not copied. Any

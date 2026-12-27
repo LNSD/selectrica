@@ -359,9 +359,9 @@ describe('One skill, opened from its card', () => {
     await fireEvent(measured, 'textLayout', { nativeEvent: { lines: Array(count).fill({}) } });
   };
 
-  test('says what it is, when it changed, where it is from and who uses it, and sends nothing', async () => {
+  test('says what it is, when it changed, where it is from and who uses it, before any reply', async () => {
     await open();
-    const before = phone.sent().length;
+    const text = phone.hold(`${skills}/id-commit`);
     await press(/^commit/);
     expect(screen.getByRole('heading', { name: 'commit, Skill, 3 agents' })).toBeOnTheScreen();
     expect(screen.getByText('Skill · 3 agents')).toBeOnTheScreen();
@@ -371,7 +371,7 @@ describe('One skill, opened from its card', () => {
     expect(rows()).toEqual(['Builder', 'Chief', 'Watchdog']);
     expect(screen.getByText('Turned off for Scout.')).toBeOnTheScreen();
     expect(screen.queryByText(/github\.test/)).not.toBeOnTheScreen();
-    expect(phone.sent()).toHaveLength(before);
+    await text.release(() => json(503, {}));
   });
 
   test('leaves out what it does not have, and says that no agent uses it', async () => {

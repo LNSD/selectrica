@@ -32,6 +32,8 @@ export type RequestName =
   | 'load agents'
   | 'load runtimes'
   | 'load skills'
+  | 'load skill'
+  | 'load skill version'
   | 'load tasks'
   | 'load activity'
   | 'load runs'

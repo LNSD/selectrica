@@ -27,6 +27,7 @@ import type * as PersonPicture from '../services/person-picture';
 import type * as Pictures from '../services/pictures';
 import * as Recovery from '../services/recovery';
 import * as Session from '../services/session';
+import * as SkillTexts from '../services/skill-texts';
 import * as SkillList from '../services/skills';
 import * as SquadList from '../services/squads';
 import * as TaskList from '../services/tasks';
@@ -55,6 +56,7 @@ export type AppServices =
   | AgentList.AgentList
   | ComputerList.ComputerList
   | SkillList.SkillList
+  | SkillTexts.SkillTexts
   | TaskList.TaskList
   | WeekList.WeekList
   | MemberList.MemberList
@@ -81,8 +83,9 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
  * The app's services from the client's, app storage, the protected store and the logo files: the servers kept on the
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the person signed in and
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
- * their pictures, tasks, week and owners, its squads, its computers and skills, its autopilots with their allowance and
- * when they were last shown, what all of them say of the connection, and what runs again once it may be back.
+ * their pictures, tasks, week and owners, its squads, its computers, its skills with the texts of those opened, its
+ * autopilots with their allowance and when they were last shown, what all of them say of the connection, and what runs
+ * again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -100,6 +103,7 @@ export const appServices = (
           Person.layer,
           PhoneEvents.layer,
           ConnectionStatus.layer,
+          SkillTexts.layer,
         ),
       ),
       Layer.provideMerge(

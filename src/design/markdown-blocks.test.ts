@@ -1,0 +1,142 @@
+/** @module-tag unit */
+import { describe, expect, test } from 'vitest';
+import { blocksOf, linesInParts, spansOf, withoutFrontMatter } from './markdown-blocks';
+
+/** The most characters one block holds. */
+const longest = 4000;
+
+const code = (text: string, depth = 0) => ({ kind: 'code', depth, text });
+const item = (marker: string, text: string, depth = 0) => ({ kind: 'item', marker, depth, text });
+const paragraph = (text: string) => ({ kind: 'paragraph', text });
+const heading = (level: number, text: string) => ({ kind: 'heading', level, text });
+
+describe('the blocks of a text', () => {
+  test.each([
+    [
+      'headings',
+      '# One #\n## Two\n#### C#\n#no',
+      [heading(1, 'One'), heading(2, 'Two'), heading(3, 'C#'), paragraph('#no')],
+    ],
+    ['underlined headings', 'One\n===\nTwo\n---', [heading(1, 'One'), heading(2, 'Two')]],
+    ['paragraphs, whose lines join', 'a\r\nb\n\nc', [paragraph('a b'), paragraph('c')]],
+    [
+      'lists, nested and numbered',
+      '- a\n  goes on\n  - b\n1. c\n* d',
+      [item('•', 'a goes on'), item('•', 'b', 1), item('1.', 'c'), item('•', 'd')],
+    ],
+    [
+      'an item that goes on after a break',
+      '- a\n\n  more\n\nafter',
+      [item('•', 'a'), item('', 'more'), paragraph('after')],
+    ],
+    [
+      'a code block, whose lines stay',
+      '```sh\n# a\n\n  - b\n```\nc',
+      [code('# a\n\n  - b'), paragraph('c')],
+    ],
+    [
+      'a code block in an item',
+      '- a\n  ```\n  x\n    y\n  ```\n- b',
+      [item('•', 'a'), code('x\n  y', 1), item('•', 'b')],
+    ],
+    ['a fence inside a longer one', '````\n```\nx\n```\n````', [code('```\nx\n```')]],
+    ['a code block never closed', '~~~\nx\n# y', [code('x\n# y')]],
+    [
+      'an indented code block',
+      'a\n\n    x\n\n    y\n\nb',
+      [paragraph('a'), code('x\n\ny'), paragraph('b')],
+    ],
+    ['a rule', 'a\n\n---\n* * *', [paragraph('a'), { kind: 'rule' }, { kind: 'rule' }]],
+    [
+      'a table as written',
+      '| a | b |\n|---|---|\n| 1 | 2 |',
+      [code('| a | b |\n|---|---|\n| 1 | 2 |')],
+    ],
+    [
+      'a quote and HTML as written',
+      '> a\n> *b*\n\n<img src="x">',
+      [
+        { kind: 'plain', text: '> a\n> *b*' },
+        { kind: 'plain', text: '<img src="x">' },
+      ],
+    ],
+    ['front matter as written', '---\nname: x\n---\n# A', [code('name: x'), heading(1, 'A')]],
+    ['nothing', ' \n\n', []],
+  ])('are %s', (_, text, blocks) => {
+    expect(blocksOf(text)).toEqual(blocks);
+  });
+
+  test('lose no word of a text too long for one block, and stay within the limit', () => {
+    const words = Array.from({ length: 3000 }, (_, index) => `word${index}`).join(' ');
+    const blocks = blocksOf(`${words}\n\n\`\`\`\n${'x\n'.repeat(250)}\`\`\``);
+    const texts = blocks.map((block) => ('text' in block ? block.text : ''));
+    expect(texts.every(({ length }) => length <= longest)).toBe(true);
+    expect(blocks.map(({ kind }) => kind)).toEqual([
+      ...Array(Math.ceil(words.length / longest)).fill('paragraph'),
+      'code',
+      'code',
+      'code',
+    ]);
+    expect(texts.slice(0, -3).join('')).toBe(words);
+  });
+
+  test('never part the two halves of one character', () => {
+    const [first, second] = linesInParts([`${'x'.repeat(longest - 1)}😀`]);
+    expect([first?.length, second]).toEqual([longest - 1, '😀']);
+  });
+
+  // Each takes seconds when a pattern goes back over what it has read. The limit is far above what they take.
+  test.each([
+    ['one line of a megabyte', 'x'.repeat(2 ** 20)],
+    ['a heading of spaces', `# ${' '.repeat(2 ** 20)}x`],
+    ['marks that open nothing', '*_`[<'.repeat(2 ** 20 / 5)],
+    ['lists', '- a **b** `c`\n'.repeat(2 ** 20 / 14)],
+  ])('are found soon in %s', (_, text) => {
+    const started = performance.now();
+    for (const block of blocksOf(text).slice(0, 20))
+      if ('text' in block) spansOf(block.text, () => false);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('the front matter of a skill', () => {
+  test.each([
+    ['is left out', '\uFEFF---\nname: a\n---\n# A', '# A'],
+    ['stays when it never ends', '---\nname: a\n# A', '---\nname: a\n# A'],
+    ['is not a rule further down', '# A\n---\nb\n---', '# A\n---\nb\n---'],
+  ])('%s', (_, text, rest) => {
+    expect(withoutFrontMatter(text)).toBe(rest);
+  });
+});
+
+describe('the words of a block', () => {
+  /** Each span as its text with the looks it has. */
+  const spans = (text: string) =>
+    spansOf(text, (address) => address.endsWith('.md')).map(
+      ({ text: words, strong, emphasis, code: isCode, link }) =>
+        [words, strong && 'strong', emphasis && 'emphasis', isCode && 'code', link]
+          .filter(Boolean)
+          .join(' | '),
+    );
+
+  test.each([
+    [
+      'a **b** *c* __d__ _e_',
+      ['a ', 'b | strong', ' ', 'c | emphasis', ' ', 'd | strong', ' ', 'e | emphasis'],
+    ],
+    [
+      '**a *b* `c*`**',
+      ['a  | strong', 'b | strong | emphasis', '  | strong', 'c* | strong | code'],
+    ],
+    ['`` a`b `` and `c', ['a`b | code', ' and `c']],
+    ['snake_case_name 2 * 3 * 4 \\*a\\*', ['snake_case_name 2 * 3 * 4 *a*']],
+    [
+      'see [the `a` file](x/a.md "A")',
+      ['see ', 'the  | x/a.md', 'a | code | x/a.md', ' file | x/a.md'],
+    ],
+    ['[site](https://a.test) ![alt](a.md)', ['[site](https://a.test) ![alt](a.md)']],
+    ['[](a.md) **', [' **']],
+  ])('of %s', (text, expected) => {
+    expect(spans(text)).toEqual(expected);
+  });
+});

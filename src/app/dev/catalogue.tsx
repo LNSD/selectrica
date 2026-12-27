@@ -18,12 +18,15 @@ import { EntryRows } from '../../design/entry-rows';
 import { ExitButton } from '../../design/exit-button';
 import { FactCard, FactRows } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
+import { FileRow } from '../../design/file-row';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Info, Server } from '../../design/icons';
 import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
+import { MarkdownBlock } from '../../design/markdown';
+import { blocksOf } from '../../design/markdown-blocks';
 import { MenuSection, MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
@@ -36,7 +39,7 @@ import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
-import { SkillHeading } from '../../design/skill-heading';
+import { SkillFileHeading, SkillHeading } from '../../design/skill-heading';
 import { type SkillRow, SkillRows } from '../../design/skill-rows';
 import { space } from '../../design/space';
 import { HandoffCard, MemberRow, SquadHeading, SquadRow } from '../../design/squad';
@@ -80,6 +83,26 @@ const skillUser = (name: string) => ({
 });
 const longDescription =
   'Write and validate conventional commit messages that record the intent of a change and what it means for the people who use the project, rather than its diff.';
+/** Every form a skill's text takes. */
+const skillText = blocksOf(`# A title
+Words that are **strong**, *stressed*, \`git commit\` and [a link](references/titles.md).
+## A part
+1. The first step
+   - What it needs
+2. The next one
+
+### A smaller part
+\`\`\`sh
+just check --every-file --with-a-line-that-is-wider-than-the-phone
+\`\`\`
+
+| Shown | As written |
+| --- | --- |
+
+---
+`);
+const skillLinks = { isLink: () => true, onPress: () => {} };
+
 const skillCards: ReadonlyArray<Omit<SkillCardProps, 'onPress'> & { readonly state: string }> = [
   {
     state: 'Used by one',
@@ -1317,6 +1340,17 @@ const Catalogue = () => {
 
       <Section title="Skills">
         <SkillHeading name="commit" line="Skill · 3 agents" />
+        <SkillFileHeading name="references/titles.md" line="In commit" />
+        <View>
+          <FileRow path="references/titles.md" first last={false} onPress={() => {}} />
+          <FileRow path="scripts/check.sh" first={false} last onPress={() => {}} />
+        </View>
+        <View>
+          {skillText.map((block, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text never move
+            <MarkdownBlock key={index} block={block} links={skillLinks} />
+          ))}
+        </View>
         {skillCards.map(({ state, ...card }) => (
           <View key={state} style={styles.section}>
             <Text variant="footnote" color="textSecondary">
