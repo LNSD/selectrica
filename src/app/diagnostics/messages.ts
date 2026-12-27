@@ -36,6 +36,7 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'load autopilot runs': 'Load autopilot runs',
   'load issue': 'Load issue',
   'load project': 'Load project',
+  'load squad work': 'Load a squad’s recent work',
 };
 
 export const serverCheckTitle = 'Server check';

@@ -1,0 +1,37 @@
+{
+  "outcome": "OUT-089",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-27T05:40:10.515Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the guest of OUT-004",
+    "workspace": "45d3f034-09fc-4106-bb62-33c4a1629e5f"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/issues",
+    "query": "assignee_filters=squad%3Af45bd1ff-6c44-436b-a637-a44d812b8c71&sort=updated_at&direction=desc&limit=5",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "45d3f034-09fc-4106-bb62-33c4a1629e5f"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "created_by_user_id": "",
+      "issues": [],
+      "total": 0
+    }
+  }
+}

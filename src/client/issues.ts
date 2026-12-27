@@ -1,6 +1,8 @@
-import { Option, Schema } from 'effect';
+import { Effect, Option, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { readSignedIn } from './call';
+import type { SquadId } from './squads';
+import { isUnreadable, tolerantArray, tolerantOptional } from './tolerant';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
@@ -34,6 +36,64 @@ export const readIssue = (workspaceId: WorkspaceId, id: IssueId) =>
       headers: { 'cache-control': 'no-store' },
     }).pipe(inWorkspace(workspaceId)),
     NamedIssue,
+  );
+
+/**
+ * One entry of `GET /api/issues`: only what a squad's recent work shows, and whose the issue is. Every other property,
+ * the description among them, is dropped here, so none reaches storage or a log.
+ * Read in `server/internal/handler/issue.go` at the same two releases.
+ *
+ * @server present by Multica v0.4.5, unconfirmed (no release before it takes the whole request)
+ */
+export const Issue = Schema.Struct({
+  /** Its key, such as `ACM-412`. */
+  identifier: Schema.String,
+  title: Schema.String,
+  /** The key of its status, such as `in_progress`. */
+  status: Schema.String,
+  /** What a workspace calls a status of its own; empty for a built-in one, which has its key alone. */
+  status_name: tolerantOptional(Schema.String),
+  updated_at: tolerantOptional(Schema.String),
+  assignee_type: tolerantOptional(Schema.String),
+  assignee_id: tolerantOptional(Schema.String),
+});
+export type Issue = typeof Issue.Type;
+
+/** @server present by Multica v0.4.5, unconfirmed (no release before it takes the whole request) */
+const IssuePage = Schema.Struct({ issues: tolerantArray(Issue) });
+
+/**
+ * The issues assigned to a squad, the last changed first; none from a server that does not know `assignee_filters`,
+ * which arrived in Multica v0.3.2. Such a server ignores it and answers with anyone's issues, so one that is not the
+ * squad's tells. `sort` takes `updated_at` from v0.4.5; the releases just before it refuse the request.
+ *
+ * `no-store` keeps the reply, which carries every description, out of the platform's HTTP cache, which sign-out would
+ * not reach.
+ *
+ * @server present by Multica v0.4.5, unconfirmed (`assignee_filters`, `sort` and `direction` read at every release tag)
+ */
+export const readSquadIssues = (workspaceId: WorkspaceId, squadId: SquadId, limit: number) =>
+  readSignedIn(
+    'load squad work',
+    HttpClientRequest.get('/api/issues', {
+      urlParams: {
+        assignee_filters: `squad:${squadId}`,
+        sort: 'updated_at',
+        direction: 'desc',
+        limit,
+      },
+      headers: { 'cache-control': 'no-store' },
+    }).pipe(inWorkspace(workspaceId)),
+    IssuePage,
+  ).pipe(
+    Effect.map(({ issues }) =>
+      issues.every(
+        (issue) =>
+          isUnreadable(issue) || (issue.assignee_type === 'squad' && issue.assignee_id === squadId),
+      )
+        ? Option.some(issues)
+        : Option.none(),
+    ),
   );
 
 /** The letters, a dash and the number an issue is known by. Anything else is not put in an address. */

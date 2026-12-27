@@ -10,10 +10,13 @@ import {
   Ref,
   type Scope,
   Stream,
+  SubscriptionRef,
 } from 'effect';
+import { UrlParams } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { TestClock } from 'effect/testing';
 import { AccountId } from '../client/account';
+import { SquadId } from '../client/squads';
 import { imageReply } from '../client/test-images';
 import { fakeSignals } from '../client/test-signals';
 import { AnsweringSocket, fakeSockets } from '../client/test-socket';
@@ -34,9 +37,11 @@ import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
 import { SquadPictures } from './pictures';
 import { Session, layer as sessionLayer } from './session';
+import { openSquadWork, type SquadWork } from './squad-work';
 import { SquadList, type SquadsView, layer as squadsLayer, wholeRoster } from './squads';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice } from './workspace';
+import { placeKey } from './workspace-list';
 
 // The squads as the app runs them, over a server whose replies each test gives by path and workspace.
 
@@ -139,11 +144,28 @@ const start = (reply: Reply, workspaces: () => ReadonlyArray<string> = () => ['a
         sockets.last().receive({ type: 'auth_ack' });
         yield* settle;
       }),
-      event: (type: string) =>
+      event: (type: string, payload?: object) =>
         Effect.andThen(
-          Effect.sync(() => sockets.last().receive({ type })),
+          Effect.sync(() => sockets.last().receive({ type, payload })),
           settle,
         ),
+      /** Opens the recent work of a squad's page, which closes with the scope, and gives how its read goes. */
+      openWork: (id: string) =>
+        Effect.gen(function* () {
+          const place = yield* until(Context.get(services, SquadList), loaded);
+          if (place.status !== 'ready') return yield* Effect.die('no place is shown');
+          const now = yield* SubscriptionRef.make<SquadWork | undefined>(undefined);
+          const work = yield* openSquadWork({
+            place: placeKey(place),
+            workspace: place.workspace,
+            squad: SquadId.make(id),
+          });
+          yield* Effect.forkScoped(
+            Stream.runForEach(work, (view) => SubscriptionRef.set(now, view)),
+          );
+          yield* settle;
+          return SubscriptionRef.get(now);
+        }).pipe(Effect.provide(services)),
       drop: Effect.andThen(
         Effect.sync(() => sockets.last().drop()),
         settle,
@@ -681,5 +703,255 @@ describe('the stored copy of the squads', () => {
         expect(left.join('\n')).not.toMatch(/marker/);
       }),
     ),
+  );
+});
+
+const issue = (key: string, fields: Record<string, unknown> = {}) => ({
+  id: `id-of-${key}`,
+  identifier: key,
+  title: `title of ${key}`,
+  description: 'marker-description',
+  status: 'in_progress',
+  status_name: '',
+  priority: 'marker-priority',
+  assignee_type: 'squad',
+  assignee_id: 'one',
+  creator_id: 'marker-creator',
+  updated_at: '2026-12-26T09:41:00Z',
+  ...fields,
+});
+const isWork = (path: string) => path === '/api/issues';
+const page = (...issues: ReadonlyArray<unknown>) => json(200, { issues, total: issues.length });
+/** Two squads, and what `work` answers for the issues of one. */
+const withWork =
+  (work: Reply): Reply =>
+  (path, ...rest) =>
+    isWork(path) ? work(path, ...rest) : two(path);
+const workOf = (copy: ReturnType<typeof copyOf>, id = 'one') =>
+  copy.squads.find((squad) => squad.id === id)?.work;
+const workRequests = (app: App) =>
+  Effect.map(app.asked, (asked) => asked.filter((line) => line.startsWith('/api/issues ')).length);
+
+describe('the recent work of a squad', () => {
+  it.effect('is kept with its squad, only what a row shows, and is there on the next start', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let query = '';
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const app = yield* opened(
+              withWork((_path, _workspace, { urlParams }) => {
+                query = UrlParams.toString(urlParams);
+                return page(
+                  issue('ACM-9'),
+                  issue('ACM-7', { status: 'custom_2', status_name: 'Waiting for design' }),
+                  { id: 'marker-unreadable' },
+                );
+              }),
+            );
+            yield* app.openWork('one');
+            // The reply holds every description, which the platform's HTTP cache would keep past sign-out.
+            expect(yield* app.asked).toContain('/api/issues no-store');
+            // A list loads after it, and tells nothing of it.
+            yield* app.squads.refresh;
+            yield* settle;
+          }),
+        );
+
+        //* When
+        const stored = yield* onPhone;
+        const app = yield* start(() => Effect.never);
+        const copy = copyOf(yield* until(app.squads, ({ status }) => status === 'ready'));
+
+        //* Then
+        expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
+          assignee_filters: 'squad:one',
+          sort: 'updated_at',
+          direction: 'desc',
+          limit: '5',
+        });
+        const changedAt = Date.UTC(2026, 11, 26, 9, 41);
+        expect(workOf(copy)).toEqual({
+          issues: [
+            {
+              key: 'ACM-9',
+              title: 'title of ACM-9',
+              status: { builtIn: 'in_progress' },
+              changedAt,
+            },
+            {
+              key: 'ACM-7',
+              title: 'title of ACM-7',
+              status: { name: 'Waiting for design' },
+              changedAt,
+            },
+          ],
+          unreadable: 1,
+        });
+        expect(workOf(copy, 'two')).toBeUndefined();
+        expect(stored).toMatch(/title of ACM-9/);
+        expect(stored).not.toMatch(/marker|id-of/);
+      }),
+    ),
+  );
+
+  it.live('stays when a list that was already on its way arrives after it', () =>
+    run(
+      Effect.gen(function* () {
+        const late = yield* Deferred.make<void>();
+        let holds = false;
+        const app = yield* start((path) => {
+          if (isWork(path)) return page(issue('ACM-9'));
+          const reply = two(path);
+          return holds ? Effect.as(Deferred.await(late), reply) : reply;
+        });
+        yield* app.environments.stage(testServerUrl);
+        yield* app.environments.commit;
+        yield* app.signIn(alice);
+        const before = copyOf(yield* until(app.squads, loaded));
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* app.openWork('one');
+            holds = true;
+            yield* Effect.forkScoped(app.squads.refresh);
+            yield* settle;
+            yield* Deferred.succeed(late, undefined);
+            yield* settle;
+          }),
+        );
+
+        const after = copyOf(yield* until(app.squads, loaded));
+
+        expect(after.loadedAt).toBeGreaterThan(before.loadedAt);
+        expect(workOf(after)?.issues).toHaveLength(1);
+        expect(yield* onPhone).toMatch(/title of ACM-9/);
+      }),
+    ),
+  );
+
+  it.effect('leaves the phone with a squad that leaves the workspace', () =>
+    run(
+      Effect.gen(function* () {
+        let squads = [squad('one'), squad('two')];
+        const app = yield* opened((path) => {
+          if (isWork(path)) return page(issue('ACM-9'));
+          return json(200, rosterOf(path) === undefined ? squads : [lead]);
+        });
+        yield* app.openWork('one');
+        expect(yield* onPhone).toMatch(/title of ACM-9/);
+
+        squads = [squad('two')];
+        yield* app.squads.refresh;
+        yield* settle;
+
+        expect(yield* onPhone).not.toMatch(/ACM-9/);
+      }),
+    ),
+  );
+
+  it.live.each([
+    ['the person signs out', (app: App) => app.session.signOut],
+    ['the workspace is no longer listed', (app: App) => app.choice.refresh],
+  ] as const)('is gone from the phone once %s, a late reply included', ([, end]) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const late = yield* Deferred.make<void>();
+        let holds = false;
+        let listed = ['a', 'b'];
+        const app = yield* start(
+          withWork(() => {
+            const reply = page(issue('ACM-9'));
+            return holds ? Effect.as(Deferred.await(late), reply) : reply;
+          }),
+          () => listed,
+        );
+        yield* app.environments.stage(testServerUrl);
+        yield* app.environments.commit;
+        yield* app.signIn(alice);
+        yield* until(app.squads, loaded);
+        const now = yield* app.openWork('one');
+        const before = yield* onPhone;
+        holds = true;
+        yield* Effect.map(now, (work) => work?.tryAgain());
+        yield* settle;
+
+        //* When
+        listed = ['b'];
+        yield* end(app as App);
+        yield* settle;
+        yield* Deferred.succeed(late, undefined);
+        yield* settle;
+
+        //* Then
+        expect(before).toMatch(/title of ACM-9/);
+        expect(yield* onPhone).not.toMatch(/ACM-9/);
+      }),
+    ),
+  );
+
+  it.effect.each([
+    [
+      'answers with the issues of anyone',
+      () => page(issue('ACM-9'), issue('ACM-8', { assignee_type: 'agent', assignee_id: 'lead' })),
+    ],
+    ['refuses the request', () => json(400, { error: 'invalid sort value' })],
+  ] as const)('is said to be unsupported, and none is kept, when the server %s', ([, answer]) =>
+    run(
+      Effect.gen(function* () {
+        const app = yield* opened(withWork(answer));
+
+        const now = yield* app.openWork('one');
+
+        expect((yield* now)?.isUnsupported).toBe(true);
+        expect(yield* onPhone).not.toMatch(/ACM-/);
+        expect(copyOf(yield* until(app.squads, loaded)).squads).toHaveLength(2);
+      }),
+    ),
+  );
+
+  it.effect('stays as it was when a read of it fails, and says why', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        let answer = () => page(issue('ACM-9'));
+        const app = yield* opened(withWork(() => answer()));
+        const now = yield* app.openWork('one');
+        answer = () => json(403, { error: 'no' });
+
+        //* When
+        yield* app.squads.refresh;
+        yield* app.advance(Duration.seconds(2));
+
+        //* Then
+        const failed = yield* now;
+        expect(Option.getOrUndefined(failed?.failure ?? Option.none())?.kind).toBe('not-allowed');
+        expect(workOf(copyOf(yield* until(app.squads, loaded)))?.issues).toHaveLength(1);
+      }),
+    ),
+  );
+
+  it.effect.each([
+    ['is given one', { issue: { assignee_id: 'one' } }, 1],
+    ['loses one', { issue: { assignee_id: 'lead' }, prev_assignee_id: 'one' }, 1],
+    ['may have lost one', { issue_id: 'some-issue' }, 1],
+    ['has no part in it', { issue: { assignee_id: 'two' }, prev_assignee_id: null }, 0],
+  ] as const)(
+    'is read again after a change of an issue only if the squad %s',
+    ([, payload, reads]) =>
+      run(
+        Effect.gen(function* () {
+          const app = yield* opened(withWork(() => page(issue('ACM-9'))));
+          yield* app.openWork('one');
+          yield* app.advance(Duration.seconds(2));
+          yield* app.asked;
+
+          yield* app.event('issue:updated', payload);
+          yield* app.advance(Duration.seconds(2));
+
+          expect(yield* workRequests(app)).toBe(reads);
+        }),
+      ),
   );
 });

@@ -32,6 +32,7 @@ export type RouteId =
   | 'autopilot-runs'
   | 'issue'
   | 'project'
+  | 'squad-issues'
   | 'avatar'
   | 'agent-picture';
 
@@ -63,6 +64,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'autopilot-runs': { method: 'GET', path: '/api/autopilots/{id}/runs' },
     issue: { method: 'GET', path: '/api/issues/{id}' },
     project: { method: 'GET', path: '/api/projects/{id}' },
+    'squad-issues': { method: 'GET', path: '/api/issues' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -370,6 +372,12 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-084', route: 'issue', expected: { kind: 'not-found' }, lower: owed, upper: owed },
   { id: 'OUT-085', route: 'project', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-086', route: 'project', expected: { kind: 'not-found' }, lower: owed, upper: owed },
+  // The issues assigned to a squad, the last changed first, a route added after decision 30 and listed here only for the
+  // same reason. The squad of OUT-070 has two, the first of which changed last, and its agent has others. OUT-087: to the
+  // owner. OUT-088: the same to the member of OUT-038. OUT-089: none to the guest of OUT-004, whose project has neither.
+  { id: 'OUT-087', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-088', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-089', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
 ];
 
 /**
@@ -413,6 +421,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'autopilot-runs',
       'issue',
       'project',
+      'squad-issues',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },
