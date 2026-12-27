@@ -1,6 +1,6 @@
 ---
 name: "adr-020-agent-pictures"
-description: "Load agent pictures by the workspace logo's rules, without the sign-in, and keep one per agent beside its workspace's copy, within tighter limits. Load when fetching, storing, removing or logging an agent's picture, or reading an agent's avatar_url."
+description: "Load agent and squad pictures by the workspace logo's rules, without the sign-in, and keep one per agent or squad beside its workspace's copy, within tighter limits. Load when fetching, storing, removing or logging an agent's or a squad's picture, or reading its avatar_url."
 type: "adr"
 status: "proposed"
 ---
@@ -157,6 +157,18 @@ any `https` host (decision 1), and each may take 2 MiB, stored as sent, with no 
 
 13. **adr-019 decision 10 applies: no picture address is ever logged**, the default path included, so there is one rule.
     Diagnostics get at most one entry for each list that started picture loads, with counts and reasons only.
+
+### Squads
+
+14. **A squad's picture follows every decision here, through the same code**, with "squad" in place of "agent".
+
+    - `avatar_url` of a squad ([adr-004](adr-004-multica-client.md) decision 37) has the forms of decision 2. In place of
+      the placeholder the app shows the squads' mark, never a letter or a part of the name.
+    - The phone keeps one image per squad, in a folder beside the agents', so a squad and an agent with one ID never share
+      an image. The squads copy holds the emoji, never an address.
+    - A picture leaves with its squad, and with everything its workspace's copy leaves with (decision 10).
+    - The slots of decision 8 are the same three. Any member who may manage a squad can set its picture, so the accepted
+      costs on hosts hold for squads too.
 
 ## What This Changes in Other Records
 

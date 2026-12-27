@@ -29,6 +29,7 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'load autopilots': 'Load autopilots',
   'load autopilot allowance': 'Load autopilot allowance',
   'load squads': 'Load squads',
+  'load squad members': 'Load a squad’s members',
 };
 
 export const serverCheckTitle = 'Server check';
@@ -39,7 +40,7 @@ export const appReturnedTitle = 'App returned from the background';
 export const liveLostTitle = 'Live updates lost';
 export const liveClosedTitle = 'Live updates closed';
 export const logosTitle = 'Load workspace logos';
-export const picturesTitle = 'Load agent pictures';
+export const picturesTitle = 'Load agent and squad pictures';
 export const personPictureTitle = 'Load your picture';
 
 export const answeredText = 'Answered';

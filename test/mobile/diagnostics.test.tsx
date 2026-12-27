@@ -43,6 +43,9 @@ const onConnection = async () => {
   await press(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');
+  // The start is over: its check, during which nothing can be copied, and the lists it loads once more when live updates
+  // are accepted, which a check would join.
+  await phone.pass('2 seconds');
 };
 
 /** The same, once a list has failed three times with the server's own words, sent with the token. */

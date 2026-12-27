@@ -1,0 +1,50 @@
+{
+  "outcome": "OUT-072",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-27T03:46:34.147Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-066, a second squad led by the agent of OUT-035",
+    "workspace": "2f8b6738-2ae4-4795-81f3-5aab9ae1e554"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/squads/09e02aed-4d14-4c20-9591-0fdcda6ff4fd/members",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "2f8b6738-2ae4-4795-81f3-5aab9ae1e554"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "e21d4166-75d4-4f65-b07b-2fc42400faaf",
+        "squad_id": "09e02aed-4d14-4c20-9591-0fdcda6ff4fd",
+        "member_type": "agent",
+        "member_id": "e0268dd5-4054-44c5-a8cd-a51be3f80e02",
+        "role": "leader",
+        "created_at": "2026-12-27T03:46:34Z"
+      },
+      {
+        "id": "5799d2c2-9933-4bad-b8d4-f94c34635345",
+        "squad_id": "09e02aed-4d14-4c20-9591-0fdcda6ff4fd",
+        "member_type": "member",
+        "member_id": "267c30d8-b899-4a34-97f6-010cb47b4755",
+        "role": "Reviewer",
+        "created_at": "2026-12-27T03:46:34Z"
+      }
+    ]
+  }
+}

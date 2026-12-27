@@ -50,7 +50,7 @@ how the connection stands.
 Team opens Team home: first the agents that need attention, those at work and the computers that are offline, at most
 three, two and one, each opening its own page, and a group with more opens its list there. When there is nothing to
 act on it says so. Under that, one tile per view, each with a line of state that helps decide whether to open it, in
-sections under a short title: Agents holds Agents, and Resources holds Skills and Runtimes.
+sections under a short title: Agents holds Agents, Squads holds Squads, and Resources holds Skills and Runtimes.
 A section with no view is not shown.
 The tiles of a section stand in two columns, or in one where the text is too large for two, a tile alone takes the
 full row, and no name or state is cut. Team home asks the server for nothing of its own. Its rows change in place and
@@ -127,11 +127,30 @@ not available to them. It is read-only: a row opens nothing yet, and nothing her
 The phone does not store the autopilots yet: they and the time they were last shown are held while the app runs. Offline
 after a start there is nothing to show, until adr-014 decision 15 names them.
 
+### See which squad needs you
+
+A person who hands work to squads asks first whether one of them is stuck. The line on Team home's Squads tile answers it: how
+many squads there are, and how many have a member that needs attention or, when none does, one at work. It counts squads and
+not members. It says "No squads" when there are none, and only its date while a list behind it is a saved copy.
+
+Squads lists them in the server's order, one row each: its picture, its whole name, the start of its description, who leads
+it and how many are in it, and what its members are doing when one needs attention or works. A row opens the squad's own
+page: the same, then its members with the leader first, how work moves in it, and its instructions. Each agent stands there
+with its role in the squad and in the words of the Agents list, and opens its own page. Back returns to the same place on
+the squad's. A person is named with a role and no state. An agent the person may not see is said not to be shown. How work
+moves is a statement of the mode in force, with the limits of a direct handoff.
+
+Both are read-only and open offline from their own dated copy, every squad once the list has loaded. A squad whose members
+could not be read says so, shows how many it has and claims nothing about what they do. One that leaves the workspace while
+its page is open is said to have left. A member's state updates live with the agents. Who is in a squad updates when it
+changes and each time its page opens.
+
 ### Refresh and recover
 
-Show the last successful workspace list and each workspace's agents, their tasks, runtimes and skills immediately,
-and refresh them in the background on start, after an extended absence and each time a dropped connection returns. Offer
-no refresh control: every list catches up by itself, in place. Only Autopilots can be pulled down.
+Show the last successful workspace list and each workspace's agents, their tasks, squads, runtimes and skills
+immediately, and refresh them in the background on start, after an extended absence and each time a dropped connection
+returns. Every list catches up by itself, in place, and offers no refresh control. Only Autopilots, Squads and a squad's
+page can be pulled down.
 
 The open Agents screen, Team home and the Team line on Home update live: a run that starts or ends, an agent added or
 archived and a machine that goes offline or returns show within seconds of the server knowing, in place, with no date.
@@ -147,7 +166,7 @@ Without a copy, distinguish loading, nothing loaded yet, a failed load and a gen
 From a saved copy nothing claims to be live: a task reads as running when last updated, with that time, and the week shows
 when it was saved. Recent work is not saved, and says so offline.
 
-Switch offline from the saved list. Never flash the previous workspace's agents, tasks, runtimes or skills. Recheck membership
+Switch offline from the saved list. Never flash the previous workspace's agents, tasks, squads, runtimes or skills. Recheck membership
 after an access error. Only a complete successful list can establish loss of access. Remove copies
 for missing workspaces, name a lost selection once and apply the same zero, one or many choices again.
 
@@ -186,7 +205,8 @@ with a stated reason.
 This release is read-only. The agents, the skills, the runtimes and the autopilots update live, on their screens, on
 Team home and on Home. Leave live updates elsewhere, live indicators, editing agents and managing multiple active servers
 for later. For runtimes, leave starting, renaming, sharing or removing one, usage limits, cost and queued work. For
-skills, leave adding, editing, removing, searching and sorting them.
+skills, leave adding, editing, removing, searching and sorting them. For squads, leave making or changing one, giving it
+work, its recent work and what its members are told.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the
 notice that a new build is needed, publishing from a version tag and uploading to the store. Until then

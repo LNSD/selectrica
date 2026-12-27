@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { type AutopilotMark, AutopilotRow, autopilotMark } from '../../design/autopilot-row';
-import { AgentAvatar, Avatar } from '../../design/avatar';
+import { AgentAvatar, Avatar, SquadAvatar } from '../../design/avatar';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
@@ -30,7 +30,7 @@ import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
-import { PersonHeading } from '../../design/person';
+import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
@@ -38,6 +38,7 @@ import { Segmented } from '../../design/segmented';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillHeading } from '../../design/skill-heading';
 import { space } from '../../design/space';
+import { HandoffCard, MemberRow, SquadHeading, SquadRow } from '../../design/squad';
 import { StatTiles } from '../../design/stat-tiles';
 import { StateRow } from '../../design/state-row';
 import { Checks, StatusLabel } from '../../design/status';
@@ -51,6 +52,7 @@ import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
+import { handoffText } from '../squads/messages';
 
 /** A drawn face, 64 pixels wide, for the parts that show a picture. */
 const samplePicture =
@@ -152,6 +154,149 @@ const Foundations = () => {
     </Section>
   );
 };
+
+// The squads list, a squad's page and each kind of member row (M1 to M9).
+const Squads = () => (
+  <>
+    <Section title="Squads list">
+      <View>
+        <SquadRow
+          name="Delivery in the list"
+          title="Delivery"
+          lead={<SquadAvatar size="row" emoji="🚚" />}
+          description="Implements and reviews the issues of the app, one pull request for each, and hands every one of them to the next squad."
+          about="Led by Dispatcher · 5 members"
+          state={{ kind: 'warning', text: '1 needs attention · 1 working' }}
+          last={false}
+          onPress={() => {}}
+        />
+        <SquadRow
+          name="Quality in the list"
+          title="Quality assurance and release verification of every platform"
+          lead={<SquadAvatar size="row" />}
+          about="Led by Checker · 1 member"
+          state={{ kind: 'working', text: '1 working' }}
+          last={false}
+          onPress={() => {}}
+        />
+        <SquadRow
+          name="Guides in the list"
+          title="Guides"
+          lead={<SquadAvatar size="row" />}
+          description="Keeps the guides in step with what shipped."
+          about="Led by Scribe · 3 members"
+          state={{ kind: 'saved', text: '2 working' }}
+          last
+          onPress={() => {}}
+        />
+      </View>
+    </Section>
+    <Section title="Squad page">
+      <SquadHeading
+        title="Delivery"
+        lead={<SquadAvatar size="detail" emoji="🚚" />}
+        about="Led by Dispatcher · 5 members"
+      />
+      <HandoffCard {...handoffText('direct', 'Dispatcher')} />
+      <HandoffCard {...handoffText('leader', 'Dispatcher')} />
+      <HandoffCard {...handoffText('a later mode', 'Dispatcher')} />
+    </Section>
+    <Section title="Squad members">
+      <View>
+        <MemberRow
+          name="M1, the leader"
+          title="Dispatcher"
+          lead={<AgentAvatar size="row" />}
+          status={<StatusLabel status="idle" />}
+          role={{ text: 'Leader', leads: true }}
+          last={false}
+          onPress={() => {}}
+        />
+        <MemberRow
+          name="M2, at work"
+          title="Maker"
+          lead={<AgentAvatar size="row" />}
+          status={<StatusLabel status="working" />}
+          role={{ text: 'implementer', leads: false }}
+          line={{
+            kind: 'working',
+            text: 'APP-31 · Show a tile for each new view on Home',
+            aside: '12 min',
+          }}
+          last={false}
+          onPress={() => {}}
+        />
+        <MemberRow
+          name="M3, needs a person"
+          title="Checker"
+          lead={<AgentAvatar size="row" />}
+          status={<StatusLabel status="offline" />}
+          role={{ text: 'correctness-reviewer', leads: false }}
+          line={{ kind: 'warning', text: 'Runtime offline · 2 tasks waiting', aside: '8 min' }}
+          last={false}
+          onPress={() => {}}
+        />
+        <MemberRow
+          name="M4, a long name"
+          title="Release and regression verification reviewer"
+          lead={<AgentAvatar size="row" />}
+          status={<StatusLabel status="blocked" />}
+          role={{ text: 'Leader · release-captain', leads: true }}
+          line={{ kind: 'warning', text: 'Cannot go on' }}
+          last={false}
+          onPress={() => {}}
+        />
+        <MemberRow
+          name="M5, a person"
+          title="Ada Moreno"
+          lead={<PersonAvatar name="Ada Moreno" />}
+          role={{ text: 'Person · approver', leads: false }}
+          last={false}
+        />
+        <MemberRow
+          name="M6, not shown"
+          title="Agent not shown"
+          unknown
+          lead={<AgentAvatar size="row" />}
+          role={{ text: 'quality-reviewer', leads: false }}
+          note="It may be archived or private."
+          last={false}
+        />
+        <MemberRow
+          name="M7, from a saved copy"
+          title="Maker"
+          lead={<AgentAvatar size="row" />}
+          status={<StatusLabel status="working" />}
+          role={{ text: 'implementer', leads: false }}
+          line={{
+            kind: 'saved',
+            text: 'APP-31 · Show a tile for each new view on Home',
+            aside: 'last known',
+          }}
+          last={false}
+          onPress={() => {}}
+        />
+        <MemberRow
+          name="M8, an emoji"
+          title="Night Watch"
+          lead={<AgentAvatar size="row" emoji="🦉" />}
+          status={<StatusLabel status="idle" />}
+          role={{ text: 'on-call', leads: false }}
+          last={false}
+          onPress={() => {}}
+        />
+        <MemberRow
+          name="M9, no picture"
+          title="Watchdog"
+          lead={<AgentAvatar size="row" />}
+          status={<StatusLabel status="idle" />}
+          last
+          onPress={() => {}}
+        />
+      </View>
+    </Section>
+  </>
+);
 
 // The code field in each state it can be put in. A tap on one shows it being edited, a double tap on its digits shows
 // them all selected.
@@ -1066,6 +1211,8 @@ const Catalogue = () => {
         <SummaryNote kind="saved" title="Nothing needs attention" />
         <SummaryNote kind="unsure" title="Some agents or computers could not be shown" />
       </Section>
+
+      <Squads />
 
       <Section title="Computers">
         <FactTiles>

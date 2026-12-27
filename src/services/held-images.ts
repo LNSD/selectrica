@@ -154,7 +154,7 @@ const decide = <Id, Of>(
 
 /**
  * Keeps one image for each item of a list the app loads, on the phone and in the files a screen draws. Logos and the
- * person's own picture (adr-019) and agent pictures (adr-020) differ only by their `Rules`.
+ * person's own picture (adr-019) and the pictures of agents and squads (adr-020) differ only by their `Rules`.
  */
 export const makeHeldImages = <Id extends string, Of extends ImageOwner>(rules: Rules<Id, Of>) =>
   Effect.gen(function* () {

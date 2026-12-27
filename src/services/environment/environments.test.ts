@@ -16,6 +16,7 @@ import { KeyValueStore } from 'effect/persistence';
 import { AccountId } from '../../client/account';
 import { AgentId } from '../../client/agents';
 import * as Server from '../../client/server';
+import { SquadId } from '../../client/squads';
 import { testRecording } from '../../client/test-transport';
 import { WorkspaceId } from '../../client/workspaces';
 import { Environments, layer, type Stamp, startOver } from './environments';
@@ -1550,19 +1551,29 @@ describe('the workspace logos on the phone', () => {
   );
 });
 
-describe('the agent pictures on the phone', () => {
+describe('the pictures of agents and squads on the phone', () => {
   const place = (environment: EnvironmentKey, workspace = 'w1') => ({
     environment,
     account: AccountId.make('user-1'),
     workspace: WorkspaceId.make(workspace),
     generation: 0,
   });
+  // An agent and a squad with the same ID, whose pictures must not take each other's place.
   const keep = (environments: Environments['Service'], of: ReturnType<typeof place>) =>
-    environments
-      .pictures(of)
-      .set(AgentId.make('agent'), 'https://cdn.test/a.png', new Uint8Array());
+    Effect.all([
+      environments
+        .pictures(of)
+        .set(AgentId.make('one'), 'https://cdn.test/a.png', new Uint8Array()),
+      environments
+        .squadPictures(of)
+        .set(SquadId.make('one'), 'https://cdn.test/s.png', new Uint8Array()),
+    ]);
   const heldBy = (environments: Environments['Service'], of: ReturnType<typeof place>) =>
-    Effect.map(environments.pictures(of).held, (held) => [...held.keys()]);
+    Effect.map(
+      Effect.all([environments.pictures(of).held, environments.squadPictures(of).held]),
+      (both) => both.map((held) => [...held.values()].map(({ address }) => address)),
+    );
+  const both = [['https://cdn.test/a.png'], ['https://cdn.test/s.png']];
 
   it.effect.each([
     [
@@ -1594,8 +1605,8 @@ describe('the agent pictures on the phone', () => {
         const late = yield* keep(environments, place(a.key));
 
         //* Then
-        expect(before).toEqual(['agent']);
-        expect(late).toEqual(Option.none());
+        expect(before).toEqual(both);
+        expect(late).toEqual([Option.none(), Option.none()]);
         const files = yield* LogoFiles;
         expect(
           yield* files.folders(`${a.key}/user-1`).pipe(Effect.orElseSucceed(() => [])),
@@ -1620,7 +1631,22 @@ describe('the agent pictures on the phone', () => {
 
         //* Then
         expect([...(yield* logos.held).keys()]).toEqual([]);
-        expect(yield* heldBy(environments, of)).toEqual(['agent']);
+        expect(yield* heldBy(environments, of)).toEqual(both);
+      }),
+    ),
+  );
+
+  it.effect('stay in another workspace when theirs is lost', () =>
+    run(
+      Effect.gen(function* () {
+        const { environments, a } = yield* withA;
+        yield* keep(environments, place(a.key, 'w1'));
+        yield* keep(environments, place(a.key, 'w2'));
+
+        yield* environments.clearWorkspace(place(a.key, 'w1'));
+
+        expect(yield* heldBy(environments, place(a.key, 'w1'))).toEqual([[], []]);
+        expect(yield* heldBy(environments, place(a.key, 'w2'))).toEqual(both);
       }),
     ),
   );

@@ -71,6 +71,8 @@ export interface WorkspaceList<C> {
    * leaves. The result is the time until which nothing is sent, when a refusal for too many requests stated one.
    */
   readonly refresh: Effect.Effect<Option.Option<DateTime.Utc>>;
+  /** The same as a screen that shows the list opens: no reason to expect that what failed works now. */
+  readonly opened: Effect.Effect<Option.Option<DateTime.Utc>>;
   /** Which of an account's workspaces have a copy of the list on this phone. */
   readonly kept: (
     owner: Owner,
@@ -116,7 +118,8 @@ interface ListSource<C, L, I> {
   /** How the phone stores it (adr-014 decision 15); absent for a list held only while the app runs. */
   readonly record?: ListRecord<C, I>;
   readonly read: (workspace: WorkspaceId) => Effect.Effect<L, ClientFailure, ClientServices>;
-  readonly toCopy: (list: L, loadedAt: number) => C;
+  /** `earlier` is the copy the list takes the place of, for what the list could not tell. */
+  readonly toCopy: (list: L, loadedAt: number, earlier: Option.Option<C>) => C;
   /** The kinds of live event after which the list may differ. */
   readonly reloadKinds: ReadonlyArray<string>;
   /** The types of those kinds that never change the list. */
@@ -262,7 +265,13 @@ export const makeWorkspaceList = <C, L, I = never>({
           return;
         }
         yield* loadEnded(placeKey(of), Option.none());
-        const copy = toCopy(result.success, yield* Clock.currentTimeMillis);
+        // No other load of this place runs, so the copy it shows is the one this list replaces.
+        const before = yield* SubscriptionRef.get(view);
+        const earlier =
+          before.status === 'ready' && samePlace(Option.some(before), Option.some(of))
+            ? before.copy
+            : Option.none<C>();
+        const copy = toCopy(result.success, yield* Clock.currentTimeMillis, earlier);
         const behind = askedBefore < (yield* Ref.get(asked));
         const isShown = yield* update(of, (shown) => ({
           ...shown,
@@ -449,6 +458,7 @@ export const makeWorkspaceList = <C, L, I = never>({
     const list: WorkspaceList<C> = {
       view: SubscriptionRef.changes(view),
       refresh: joinLoad(loadAgain),
+      opened: joinLoad(startLoad),
       kept: (owner, workspaces) =>
         Effect.map(
           Effect.filter(workspaces, (workspace) =>

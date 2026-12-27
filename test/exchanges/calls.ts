@@ -14,7 +14,7 @@ import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
 import { readSkills } from '../../src/client/skills';
-import { readSquads } from '../../src/client/squads';
+import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
@@ -79,6 +79,11 @@ export const calls: RouteCalls = {
   'autopilot-allowance': (exchange) =>
     readAllowance(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   squads: (exchange) => readSquads(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  'squad-members': ({ inputs, request }) =>
+    readSquadMembers(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      SquadId.make(request.path.split('/')[3] ?? ''),
+    ),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

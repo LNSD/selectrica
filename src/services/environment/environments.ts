@@ -16,6 +16,7 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import { AccountId } from '../../client/account';
 import { AgentId } from '../../client/agents';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
+import { SquadId } from '../../client/squads';
 import { randomHex } from '../../client/transport';
 import { WorkspaceId } from '../../client/workspaces';
 import {
@@ -32,6 +33,7 @@ import {
   LogoFiles,
   personFolder,
   picturesFolder,
+  squadPicturesFolder,
 } from './logo-files';
 import {
   clearEnvironment,
@@ -75,9 +77,9 @@ export interface WorkspaceOwner extends AccountOwner {
 }
 
 /**
- * The images the phone holds for the items of one owner: an account's workspaces, its own person or a workspace's
- * agents. A change is dropped once the owner's data has been cleared or its server retired, as a record's write is
- * (adr-019 decision 8).
+ * The images the phone holds for the items of one owner: an account's workspaces, its own person, or a workspace's
+ * agents or squads. A change is dropped once the owner's data has been cleared or its server retired, as a record's
+ * write is (adr-019 decision 8).
  */
 export interface Images<Id> {
   /** The items the phone has a folder for, whether or not it holds an image that can be read. */
@@ -90,9 +92,9 @@ export interface Images<Id> {
     address: string,
     image: Uint8Array,
   ) => Effect.Effect<Option.Option<HeldImage>, StorageFailure>;
-  /** Removes an item's image. A workspace's agents keep theirs. */
+  /** Removes an item's image. A workspace's agents and squads keep theirs. */
   readonly removeImage: (id: Id) => Effect.Effect<void, StorageFailure>;
-  /** Removes every image kept for an item that is gone, those of its agents included. */
+  /** Removes every image kept for an item that is gone, those of its agents and squads included. */
   readonly remove: (id: Id) => Effect.Effect<void, StorageFailure>;
 }
 
@@ -252,6 +254,10 @@ export class Environments extends Context.Service<
     readonly logos: (of: AccountOwner & { readonly generation: number }) => Images<WorkspaceId>;
     /** The pictures of a workspace's agents, in the life of its data that `generation` names. */
     readonly pictures: (of: WorkspaceOwner & { readonly generation: number }) => Images<AgentId>;
+    /** The pictures of a workspace's squads, in the same way. */
+    readonly squadPictures: (
+      of: WorkspaceOwner & { readonly generation: number },
+    ) => Images<SquadId>;
     /** The picture of the account's own person, in the life of its data that `generation` names. */
     readonly personPicture: (
       of: AccountOwner & { readonly generation: number },
@@ -737,6 +743,12 @@ export const layer = Layer.effect(
           { environment, account: { id, workspace, generation } },
           `${logoFolder({ environment, account: { id, workspace } })}/${picturesFolder}`,
           AgentId.make,
+        ),
+      squadPictures: ({ environment, account: id, workspace, generation }) =>
+        imagesIn(
+          { environment, account: { id, workspace, generation } },
+          `${logoFolder({ environment, account: { id, workspace } })}/${squadPicturesFolder}`,
+          SquadId.make,
         ),
       personPicture: ({ environment, account: id, generation }) =>
         imagesIn(

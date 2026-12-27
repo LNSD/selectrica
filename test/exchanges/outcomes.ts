@@ -25,6 +25,7 @@ export type RouteId =
   | 'autopilots'
   | 'autopilot-allowance'
   | 'squads'
+  | 'squad-members'
   | 'avatar'
   | 'agent-picture';
 
@@ -49,6 +50,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     autopilots: { method: 'GET', path: '/api/autopilots' },
     'autopilot-allowance': { method: 'GET', path: '/api/autopilots/usage' },
     squads: { method: 'GET', path: '/api/squads' },
+    'squad-members': { method: 'GET', path: '/api/squads/{id}/members' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -254,6 +256,18 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-058', route: 'members', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-059', route: 'members', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-060', route: 'members', expected: { decodes: true }, lower: owed, upper: owed },
+  // A squad and who is in it (decision 37), to an owner, a plain member and, for who is in it, a guest.
+  { id: 'OUT-070', route: 'squads', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-071', route: 'squads', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-072', route: 'squad-members', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-073', route: 'squad-members', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-074',
+    route: 'squad-members',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
   {
     // Never owed; stored at a bound only if OUT-008's run there gets this 500 instead.
     id: 'OUT-022',
@@ -353,6 +367,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'autopilots',
       'autopilot-allowance',
       'squads',
+      'squad-members',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

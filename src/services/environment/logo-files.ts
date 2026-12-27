@@ -12,6 +12,11 @@ export interface HeldImage {
  * workspace's folder removes them too.
  */
 export const picturesFolder = 'agents';
+/** The same for its squads' pictures. */
+export const squadPicturesFolder = 'squads';
+
+/** What is in a workspace's folder beside its own logo, and so is no image of the workspace. */
+export const besideLogo: ReadonlyArray<string> = [picturesFolder, squadPicturesFolder];
 
 /**
  * The folder beside an account's workspaces that holds the person's own picture (adr-019 decision 13), so whatever
@@ -20,10 +25,10 @@ export const picturesFolder = 'agents';
 export const personFolder = '_person';
 
 /**
- * The phone's files for workspace logos, agent pictures and the person's own, its third store beside app storage and
- * the protected one, and outside backup like them (adr-019 decision 7). A folder is a relative path whose names are
- * `picturesFolder`, `personFolder` or made by `folderName`. It holds one image at most, and the folders of the agents,
- * workspaces, accounts or servers under it.
+ * The phone's files for workspace logos, the pictures of agents and squads and the person's own, its third store beside
+ * app storage and the protected one, and outside backup like them (adr-019 decision 7). A folder is a relative path
+ * whose names are in `besideLogo`, `personFolder` or made by `folderName`. It holds one image at most, and the folders
+ * of the agents, squads, workspaces, accounts or servers under it.
  */
 export class LogoFiles extends Context.Service<
   LogoFiles,

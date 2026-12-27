@@ -385,8 +385,8 @@ describe('the connection bar with the phone offline', () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Team');
-    // The summary, then the agents, the skills and the runtimes, each on its button.
-    dated(4);
+    // The summary, then the agents, the squads, the skills and the runtimes, each on its button.
+    dated(5);
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Home');
     dated();

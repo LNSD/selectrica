@@ -281,7 +281,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     - The screen that met the refusal holds its end time. Until it passes, a refresh or try again on that screen
       is not sent and the time is shown again. When it passes, the screen offers try again and sends
       nothing by itself. With no time, try again is offered at once beside the advice to wait.
-    - The workspace list and the agents, once loaded, have no refresh control (prd-007) and are the exception. While
+    - The workspace list and the agents, once loaded, have no refresh control (prd-007) and are the exception. The autopilots
+      and the squads can be pulled down, and are sent again in the same way. While
       live updates run, a reload that failed in a way that trying again can mend is sent again by the app, after 30 s,
       then ever later up to 5 min, and never before a stated time.
 13. **A refused credential raises one sign-in prompt, and the screen is still there after it**.
@@ -749,7 +750,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     decision 13 has the feature's document list every outcome the feature relies on, failures included, the
     headers the check compares, and each outcome that is absent at the lower bound or cannot be produced at a
     bound, with a reason. For `GET /api/config` (decision 15), `GET /api/workspaces` (decision 28), `GET /readyz` (decision 1) and
-    `GET /api/agents` (decision 31), for `GET /api/runtimes`, `GET /api/agent-task-snapshot`, `GET /api/agent-activity-30d`, `GET /api/agents/{id}/tasks` and `GET /api/workspaces/{id}/members`, whose rows are in decisions 32 to 36, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
+    `GET /api/agents` (decision 31), for `GET /api/runtimes`, `GET /api/agent-task-snapshot`, `GET /api/agent-activity-30d`, `GET /api/agents/{id}/tasks`, `GET /api/workspaces/{id}/members`, `GET /api/squads` and `GET /api/squads/{id}/members`, whose rows are in decisions 32 to 37, for the sign-in routes of [adr-014](adr-014-phone-storage.md), and for the failures of the shared mapping
     (decision 11), that document is this record, and the list is this decision.
     Each statement below carries its basis: **Owner decision** or **Advisor-settled, accepted by the owner** where
     it restates a rule adr-006 already settled, **Proposed, adr-006 decision N** where it rests on a decision
@@ -965,7 +966,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | HDR-001 | `X-Client-Platform` | Yes | `mobile` | Decision 3 |
     | HDR-002 | `X-Client-OS` | Yes | The value stored with the exchange, `ios` or `android` | Decision 3 |
     | HDR-003 | `X-Client-Capabilities` | Yes | Absent while the list is empty, which it is today. Once a feature adds a token, the value the client builds from its list, matched in full | Decision 4 |
-    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, `GET /api/runtimes`, `GET /api/agent-task-snapshot`, `GET /api/agent-activity-30d` and `GET /api/agents/{id}/tasks`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5 and 31 to 35, and the rule below |
+    | HDR-004 | `X-Workspace-ID` | Yes | On `GET /api/agents`, `GET /api/runtimes`, `GET /api/agent-task-snapshot`, `GET /api/agent-activity-30d`, `GET /api/agents/{id}/tasks`, `GET /api/squads` and `GET /api/squads/{id}/members`, the workspace identifier stored with the exchange. On every other route of this list, absent, with or without a chosen workspace | Decisions 5, 31 to 35 and 37, and the rule below |
     | HDR-005 | `X-Workspace-Slug` | Yes | Absent: the client never sends it | Decision 5 |
     | HDR-006 | `Idempotency-Key` | Yes | Absent: every route of this list only reads | Decisions 8 and 9 |
     | HDR-007 | `traceparent`, `b3` | Yes | Absent: trace propagation is off | Decision 2 |
@@ -1368,6 +1369,63 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       | OUT-059 | `200` to a plain member | The member of OUT-038 | The same two |
       | OUT-060 | `200` to a guest | The guest of OUT-004 | The owner and the member among the entries |
 
+### Squads
+
+37. **The squads are one read of `GET /api/squads`, whole, then one of `GET /api/squads/{id}/members` for each squad in
+    it, all for the workspace named by `X-Workspace-ID`.** The grades are those of decision 32: **Reported**, read in
+    `multica-ai/multica` under `server/` at `2e230d5` (v0.15.0) and `1d0a818` (v0.17.0), in `cmd/server/router.go`,
+    `internal/handler/squad.go`, `internal/handler/squad_handoff.go`, `internal/service/squad_handoff.go` and
+    `internal/middleware/guest.go`; and **Observed**, seen on 2026-12-26 on the disposable server of adr-006 decision 22
+    at both bounds.
+    - **The requests.** The headers of decisions 3 to 5, no query and no body. Each reply is a bare JSON array with no
+      paging. The app asks the platform to keep no copy of either, since the list carries every squad's instructions. The
+      rosters follow the list, four at a time, so that every squad opens offline.
+    - **The order.** The list has the oldest squad first and leaves archived ones out. A roster is in the order its members
+      joined. The app shows the leader first and never sorts otherwise.
+    - **Who sees which entries.** A plain member gets the same as an owner (Observed). A guest gets an empty list, and `403`
+      for a roster (Observed). So the app tells a guest that there are no squads, and asks for no roster.
+    - **The entries the app reads.** Every other property is dropped, the list's preview of three members among them.
+
+      | Field | Type | Present by, unconfirmed (decision 29) |
+      |---|---|---|
+      | `id`, `name`, `leader_id` | string | Multica v0.3.0 |
+      | `member_count` | number | Multica v0.3.8 |
+      | `description`, `instructions` | string | Multica v0.3.0 |
+      | `handoff_mode` | string, open: `leader`, `direct` | Multica v0.13.0 |
+      | `avatar_url` | string or null, in the forms of [adr-020](adr-020-agent-pictures.md) decision 2 | Multica v0.3.0 |
+      | `member_type` | string: `agent`, `member` | Multica v0.3.0 |
+      | `member_id` | string, an agent's ID or a person's user ID | Multica v0.3.0 |
+      | `role` | string a person wrote, may be empty | Multica v0.3.0 |
+
+      The first two rows and a member's type and ID are needed. A member of another type cannot be read: it is counted, and
+      the app says nothing of the squad's state (decision 16). An unknown `handoff_mode` is said to be unknown.
+    - **The leader is always an agent** (Reported), and is a member with the role `leader` from the start (Observed).
+    - **The limits of a direct handoff are fixed in the server and sent by no route.** Two members pass an issue back and
+      forth 3 times at most, and an issue changes hands 20 times in 24 hours, present by Multica v0.13.0 (Reported). The app
+      states both, so they are checked again each time the range moves.
+    - **A roster the server refuses costs its own squad alone**, as with a `403` or a `404`. The list is saved with the
+      rosters that loaded. That squad keeps the last roster it had, with that one's date, or has none. A failure that may
+      pass, such as a lost connection, a time-out, a `429` or a `5xx`, ends the whole read, and so does a refused sign-in.
+      The earlier copy stays as it was, and the read is tried again as a failed list is (decision 12). So one roster that
+      keeps failing this way keeps every squad at the earlier copy, or unloaded when there is none.
+    - **When they are read.** Where the agents are, and again when the list or a squad opens, when either is pulled down,
+      when Autopilots, which names the squads that run them, is pulled down, when a connection returns, and on a message of
+      kind `squad`. Opening Autopilots sends no request for them. `squad:created`, `squad:updated` and `squad:deleted`
+      tell of a squad, and a member added, removed or given another role sends `squad:updated` (Reported).
+    - **What a member is doing comes from the agent list and the tasks** (decisions 31 and 33). A message about an agent or a
+      task sends no request for squads.
+    - **Feature-off replies and capability tokens.** None was found for either route (Reported).
+    - **Its outcomes**, which join the list of decision 30, each owed at both bounds. The list to a guest is OUT-066,
+      recorded for the autopilots:
+
+      | ID | Outcome | How it is produced | Criterion before storing |
+      |---|---|---|---|
+      | OUT-070 | `200` to an owner | After OUT-066, the owner makes a second squad led by the agent of OUT-035, writes its instructions and adds the member of OUT-038 with a role | The squad last, with 2 members, its leader, its instructions and a mode |
+      | OUT-071 | `200` to a plain member | The member of OUT-038 | The same squad last |
+      | OUT-072 | `200` to an owner, the roster | The squad of OUT-070 | The agent as `leader`, then the member with the role |
+      | OUT-073 | `200` to a plain member, the roster | The member of OUT-038 | The same two |
+      | OUT-074 | `403` to a guest, the roster | The guest of OUT-004 | `403` |
+
 ### Parameters
 
 Every number of this design is a named parameter, set in one place. None has a source beyond its rationale; each
@@ -1496,6 +1554,8 @@ no back-off delay exceeds 30 s. *Author's detail, not among the settled answers.
 - **The activity and the members are two more reads on every start and switch** (decisions 34 and 36), so an agent opened
   offline has its week and its owner. The activity is read again each time a run ends, at most once a second.
 - **Opening an agent sends a request**, for its runs alone (decision 35). The rest of its page never waits for it.
+- **The squads are one read and one more for each squad** (decision 37) on every start and switch, each time their list or
+  a squad opens, and on each `squad` event. A workspace with 30 squads costs 31 small requests, four at a time.
 - **The runtime list is one more read on every start, switch and `daemon` event** (decision 32), beside the agent list.
   An event of that kind asks for both. The replies are small, with no instructions in them.
 - **prd-007's blocked and failed have no server basis** (decision 31). The agent list cannot tell either state from
@@ -1718,6 +1778,11 @@ Each is open until LNSD or the review settles it. Decision 31 does not choose fo
 - **A cancelled run's message.** `task:cancelled` is Reported, not observed.
 - **A database whose time zone is not UTC.** The server cuts days in the zone of its database session. The published setup
   runs in UTC. Another zone would shift every day by the same hours.
+- **First releases.** Each entry is "present by" until the release before it is run.
+
+## Open Points of Decision 37
+
+- **The live messages.** `squad:created`, `squad:updated` and `squad:deleted` are Reported, not observed.
 - **First releases.** Each entry is "present by" until the release before it is run.
 
 ## Hypotheses to Confirm

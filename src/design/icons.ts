@@ -35,6 +35,7 @@ import SquareTerminalModule from 'lucide-react-native/icons/square-terminal';
 import TagModule from 'lucide-react-native/icons/tag';
 import TriangleAlertModule from 'lucide-react-native/icons/triangle-alert';
 import UserModule from 'lucide-react-native/icons/user';
+import UsersRoundModule from 'lucide-react-native/icons/users-round';
 import WifiModule from 'lucide-react-native/icons/wifi';
 import WifiOffModule from 'lucide-react-native/icons/wifi-off';
 import XModule from 'lucide-react-native/icons/x';
@@ -119,6 +120,7 @@ export const Auto = (({
     }),
   );
 }) as unknown as LucideIcon;
+export const UsersRound = icon(UsersRoundModule);
 export const Wifi = icon(WifiModule);
 export const WifiOff = icon(WifiOffModule);
 export const X = icon(XModule);

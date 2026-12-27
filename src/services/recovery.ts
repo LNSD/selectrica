@@ -17,8 +17,8 @@ export class Recovery extends Context.Service<
     /**
      * Brings the app up to date with the server, as the person's one try: it dials at once when live updates wait to
      * reconnect, and loads the workspace list and the shown workspace's agents, with their tasks, week and owners,
-     * computers, skills, and autopilots, with their allowance and squads. It does nothing while a try runs. A load
-     * already running is joined, and a list whose refusal stated a time still ahead is left out.
+     * squads, computers, skills, and autopilots, with their allowance. It does nothing while a try runs. A load already
+     * running is joined, and a list whose refusal stated a time still ahead is left out.
      */
     readonly recover: Effect.Effect<void>;
   }

@@ -2,7 +2,7 @@ import { Effect, Layer, Option } from 'effect';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { randomHex } from '../client/transport';
-import { LogoFiles, picturesFolder } from '../services/environment/logo-files';
+import { besideLogo, LogoFiles } from '../services/environment/logo-files';
 import { StorageFailure } from '../services/environment/record';
 
 /** The folder of every logo and picture. A later layout takes another name, as a record takes another version. */
@@ -26,7 +26,7 @@ const foldersIn = (parent: Directory) =>
 
 /** The folder's own images, one of which is whole: all in it but the pictures kept beside a workspace's logo. */
 const imagesOf = (folder: string) =>
-  foldersIn(directory(folder)).filter(({ name }) => name !== picturesFolder);
+  foldersIn(directory(folder)).filter(({ name }) => !besideLogo.includes(name));
 
 const discard = (folder: Directory) => {
   if (folder.exists) folder.delete();
@@ -36,7 +36,9 @@ const discard = (folder: Directory) => {
 const imageIn = (folder: Directory) => new File(folder, 'image');
 const addressIn = (folder: Directory) => new File(folder, 'address');
 
-/** Workspace logos and agent pictures as files in the app's private storage, over `expo-file-system`. */
+/**
+ * Workspace logos and the pictures of agents and squads as files in the app's private storage, over `expo-file-system`.
+ */
 export const layer = Layer.succeed(LogoFiles, {
   get: (folder) =>
     attempt(() => {

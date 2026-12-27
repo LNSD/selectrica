@@ -176,6 +176,22 @@ The implementation and server evidence remain open.
       opens: its skills count as used, and are matched by name until the next load. An earlier build that meets the new
       form sets the agents copy aside and loads the list again.
 
+    Keep one dated copy of the squads per workspace beside them, by the same rules, in a record of its own.
+
+    - It holds, for each squad: its ID, name, description and instructions, its leader's agent ID, how many members it has,
+      how work moves in it, and its emoji. A picture is a file ([adr-020](adr-020-agent-pictures.md) decision 14), and its
+      address is never kept.
+    - With each squad it holds who is in it, in the order they joined: whether each is an agent or a person, that one's ID
+      and the role somebody wrote. An ID finds a name in the agents and the members' copies and is never shown.
+    - **Who is in a squad has a date of its own.** A roster the server refused keeps its last good form and that one's
+      date, while the rest of the copy is renewed. A list that could not be read changes nothing, and neither does a roster
+      whose failure may pass ([adr-004](adr-004-multica-client.md) decision 37).
+    - **Instructions are content**, kept as an agent's are ([adr-018](adr-018-agent-detail-copy.md)). A copy too large to
+      save leaves them out, and them alone, and the page says so.
+    - Whatever removes the agents copy removes it, a copy set aside as unreadable included, and a reply that arrives after
+      that is not saved (decision 14).
+    - The format is version 1, and a build without this copy ignores the record.
+
     **An agent's run history is not kept.** Its texts are the start of what people wrote. They are held in memory while the
     agent's page is open, and offline the page says that they are not saved on this phone.
 16. Persist the initial address until cleared or remembered, and email and code-request time per

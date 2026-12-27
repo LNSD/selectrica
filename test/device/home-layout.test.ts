@@ -5,6 +5,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { runtimesTitle } from '../../src/app/computers/messages';
 import { skillsTitle } from '../../src/app/skills/messages';
+import { squadsTitle } from '../../src/app/squads/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { keep, launch, readTree, shell, tap, waitForText } from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
@@ -57,12 +58,21 @@ const expectHome = (side: Side) =>
     arranged: 'side by side',
     besideTheSummary: false,
   });
-/** Skills and Runtimes share the row of their section, under the summary or, with the phone on its side, beside it. */
-const expectTeam = (side: Side) =>
-  expectLayout(side, [skillsTitle, runtimesTitle], {
-    arranged: 'side by side',
+/**
+ * Agents and Squads each take the row of their section, under the summary or, with the phone on its side, beside it.
+ * Skills and Runtimes share the row under them, which is below the fold on its side.
+ */
+const expectTeam = async (side: Side) => {
+  await expectLayout(side, ['Agents', squadsTitle], {
+    arranged: 'one under the other',
     besideTheSummary: side === 'on its side',
   });
+  if (side === 'upright')
+    await expectLayout(side, [skillsTitle, runtimesTitle], {
+      arranged: 'side by side',
+      besideTheSummary: false,
+    });
+};
 
 describe('the layout of Home and of Team home', { tags: 'functional' }, () => {
   const step = selfHosted();
@@ -85,7 +95,7 @@ describe('the layout of Home and of Team home', { tags: 'functional' }, () => {
       turn(opened);
       await expectHome(opened);
       await tap(teamTitle);
-      await waitForText(runtimesTitle);
+      await waitForText(squadsTitle);
       await expectTeam(opened);
       turn(turned);
       try {

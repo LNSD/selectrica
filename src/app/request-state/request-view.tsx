@@ -138,6 +138,7 @@ export const ScreenRetry = ({
  * A failure, what failed and its next step, with the control for that step where one applies (FR-014). Given
  * `staleTitle`, it is a failed refresh over content still shown: a warning under that title, the failure its body.
  * Given `words`, they take the place of the shared ones for a failure that can be tried again.
+ * Without `onTryAgain`, the screen has its own way to try again and no control is drawn for it.
  * Given `retryingText`, the request runs again and its try again is busy with those words. While a problem of the
  * connection is told over the screen, a failure of it is neither told again nor tried again here. Any other failure keeps
  * its message and its next step.
@@ -151,7 +152,7 @@ export const FailureNotice = ({
   retryingText,
 }: {
   readonly failure: Failure;
-  readonly onTryAgain: () => void;
+  readonly onTryAgain?: () => void;
   readonly onSignInAgain: () => void;
   readonly staleTitle?: string;
   readonly words?: ((failure: Failure) => FailureMessage) | undefined;
@@ -167,7 +168,9 @@ export const FailureNotice = ({
       body={staleTitle === undefined ? next : `${what} ${next}`}
       actions={
         canTryAgain(failure) ? (
-          <Action label={tryAgainLabel} onPress={onTryAgain} busyText={retryingText} />
+          onTryAgain && (
+            <Action label={tryAgainLabel} onPress={onTryAgain} busyText={retryingText} />
+          )
         ) : failure.nextStep === 'sign-in-again' ? (
           <Action label={signInAgainLabel} onPress={onSignInAgain} />
         ) : undefined
