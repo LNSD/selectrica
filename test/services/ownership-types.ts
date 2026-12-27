@@ -7,6 +7,7 @@ import type { IssuedCredential } from '../../src/client/credential';
 import type { LiveConnection } from '../../src/client/live';
 import { readMembers } from '../../src/client/members';
 import { readRuns } from '../../src/client/runs';
+import { readSkills } from '../../src/client/skills';
 import { readTasks } from '../../src/client/tasks';
 import { deleteToken, type TokenId } from '../../src/client/tokens';
 import { inWorkspace } from '../../src/client/workspace';
@@ -97,6 +98,10 @@ export const wrongIds = (
   readRuntimes(workspace);
   // @ts-expect-error: an account is not a workspace.
   readRuntimes(account);
+
+  readSkills(workspace);
+  // @ts-expect-error: an account is not a workspace.
+  readSkills(account);
 
   readTasks(workspace);
   // @ts-expect-error: an account is not a workspace.

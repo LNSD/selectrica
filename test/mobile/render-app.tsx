@@ -10,6 +10,16 @@ const closeDelay = 500;
 
 // Taken before the timers are faked, so waiting on it takes real time.
 const realTimeout = setTimeout;
+const realImmediate = setImmediate;
+
+/**
+ * Lets what the clock just started end. Replies are read and saved in real time, so a test that only moves the clock runs
+ * ahead of the app, by more the busier the machine is.
+ */
+export const realWorkEnds = async () => {
+  for (let turn = 0; turn < 5; turn += 1)
+    await new Promise<void>((resolve) => void realImmediate(resolve));
+};
 
 interface RenderAppOptions {
   /** The path the app opens at, as a `selectrica://` link would give it: `/dev/catalogue`. Home when absent. A

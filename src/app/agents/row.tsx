@@ -42,7 +42,7 @@ export const AgentRow = ({
   /** The last of its group, which no line parts from the next heading. */
   readonly last: boolean;
   readonly onPress: () => void;
-  readonly ref: ComponentProps<typeof Control>['ref'];
+  readonly ref?: ComponentProps<typeof Control>['ref'];
 }) => {
   const { colors } = useTheme();
   const { agent, runtime } = shown;

@@ -13,6 +13,7 @@ import type { EnvironmentKey } from './environment/record';
 import { MemberList } from './members';
 import { layer, Recovery } from './recovery';
 import { Session, type SessionView } from './session';
+import { SkillList } from './skills';
 import { SquadList } from './squads';
 import { TaskList } from './tasks';
 import { WeekList } from './week';
@@ -64,6 +65,10 @@ const start = Effect.gen(function* () {
             view: Stream.never,
             refresh: Effect.as(note('computers'), Option.none()),
           }),
+          Layer.succeed(SkillList, {
+            view: Stream.never,
+            refresh: Effect.as(note('skills'), Option.none()),
+          }),
           Layer.succeed(TaskList, {
             view: Stream.never,
             refresh: Effect.as(note('tasks'), Option.none()),
@@ -102,6 +107,7 @@ const everything = [
   'computers',
   'live updates',
   'members',
+  'skills',
   'squads',
   'tasks',
   'week',

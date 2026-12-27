@@ -73,8 +73,12 @@ export const Avatar = ({ name, image }: { readonly name: string; readonly image?
   );
 };
 
-/** An agent's circle in a list, then on its own screen, and the size of an emoji in it. */
-const agentSizes = { row: { side: 40, emoji: 22 }, detail: { side: 56, emoji: 32 } } as const;
+/** An agent's circle beside its name in a line of text, in a list, then on its own screen, and the size of an emoji and of the robot in it. */
+const agentSizes = {
+  line: { side: 24, emoji: 14, robot: 16 },
+  row: { side: 40, emoji: 22, robot: 24 },
+  detail: { side: 56, emoji: 32, robot: 24 },
+} as const;
 
 /**
  * An agent's picture in a circle, hidden from a screen reader as decoration: its emoji, else its image, else a robot. An
@@ -92,7 +96,7 @@ export const AgentAvatar = ({
 }) => {
   const { colors } = useTheme();
   const [drawn, setDrawn] = useState<string>();
-  const { side, emoji: fontSize } = agentSizes[size];
+  const { side, emoji: fontSize, robot } = agentSizes[size];
   const covered = image !== undefined && drawn === image;
   return (
     <View
@@ -109,7 +113,7 @@ export const AgentAvatar = ({
         </Text>
       ) : (
         <>
-          {covered ? null : <Icon icon={Bot} size={24} color="textSecondary" />}
+          {covered ? null : <Icon icon={Bot} size={robot} color="textSecondary" />}
           {image === undefined ? null : (
             <TileImage key={image} uri={image} corner={side / 2} onDrawn={() => setDrawn(image)} />
           )}

@@ -1,8 +1,9 @@
-import { Context, Effect, Layer, Option, Schema } from 'effect';
+import { Context, Effect, Layer, Option, Schema, SchemaTransformation } from 'effect';
 import { AccountId } from '../client/account';
 import { type Agent, AgentId, readAgents } from '../client/agents';
 import { RuntimeId } from '../client/computers';
 import { emojiOf } from '../client/emoji';
+import { SkillId } from '../client/skills';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { AgentPictures } from './pictures';
 import { type ListView, makeWorkspaceList, type Place, type WorkspaceList } from './workspace-list';
@@ -20,13 +21,34 @@ export type Access = typeof Access.Type;
 /** In place of instructions the server gave and this copy could not hold. */
 const LeftOut = Schema.TaggedStruct('LeftOut', {});
 
+/** One of an agent's skills. `id` is absent when the server gave none and in a copy an earlier build saved. */
+const AgentSkill = Schema.Struct({
+  id: Schema.optionalKey(SkillId),
+  name: Schema.String,
+  /** Whether the agent uses it. */
+  enabled: Schema.Boolean,
+  /** Whether this person may not open it. */
+  restricted: Schema.Boolean,
+});
+
+/** The same as earlier builds saved it: the name alone, of an enabled skill. It is only ever read. */
+const SkillName = Schema.String.pipe(
+  Schema.decodeTo(
+    AgentSkill,
+    SchemaTransformation.transform({
+      decode: (name): typeof AgentSkill.Encoded => ({ name, enabled: true, restricted: false }),
+      encode: ({ name }) => name,
+    }),
+  ),
+);
+
 /**
  * An agent as the phone keeps it: what the server sent for its state, as it sent it, so the word it shows is decided
  * when it is drawn (`agentWord`). `availability` is absent when the server sent none.
  *
  * Its details follow (adr-018 decisions 2 and 3): each is absent when the server did not give it, or when an earlier
  * build saved the copy, and empty when the server says that nothing is set. Of the
- * other IDs only the runtime's and the owner's are kept, and never the picture's address.
+ * other IDs only the runtime's, the skills' and the owner's are kept, and never the picture's address.
  */
 const Kept = Schema.Struct({
   id: AgentId,
@@ -43,8 +65,8 @@ const Kept = Schema.Struct({
   model: Schema.optionalKey(Schema.String),
   thinking: Schema.optionalKey(Schema.String),
   access: Schema.optionalKey(Access),
-  /** The names of the enabled skills, in the server's order. */
-  skills: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** In the server's order, those turned off included. */
+  skills: Schema.optionalKey(Schema.Array(Schema.Union([AgentSkill, SkillName]))),
   instructions: Schema.optionalKey(Schema.Union([Schema.String, LeftOut])),
   owner: Schema.optionalKey(AccountId),
   /** How many tasks it may run at once. */
@@ -119,7 +141,16 @@ const detailsOf = (agent: Agent): Partial<Kept> => {
       ? {}
       : {
           skills: agent.skills.flatMap((skill) =>
-            isUnreadable(skill) || skill.enabled === false ? [] : [skill.name],
+            isUnreadable(skill)
+              ? []
+              : [
+                  {
+                    ...(skill.id ? { id: skill.id } : {}),
+                    name: skill.name,
+                    enabled: skill.enabled !== false,
+                    restricted: skill.restricted === true,
+                  },
+                ],
           ),
         }),
     ...(typeof instructions === 'string' ? { instructions } : {}),

@@ -27,6 +27,8 @@ export interface ControlProps {
   readonly onFocusChange?: (focused: boolean) => void;
   readonly disabled?: boolean;
   readonly busy?: boolean;
+  /** Draws it as it looks while pressed, for the catalogue. */
+  readonly heldPressed?: boolean;
   /** Whether it is the one chosen, for a control the person picks one of. */
   readonly checked?: boolean;
   /** The fill and outline shown while pressed; only the primary button differs from the defaults. */
@@ -49,6 +51,7 @@ export const Control = ({
   onFocusChange,
   disabled = false,
   busy = false,
+  heldPressed = false,
   checked,
   pressedFill = 'pressed',
   pressedOutline = 'textPrimary',
@@ -78,7 +81,7 @@ export const Control = ({
     >
       {({ pressed }) => (
         <>
-          {pressed && !busy ? (
+          {(pressed || heldPressed) && !busy ? (
             <View
               pointerEvents="none"
               style={[

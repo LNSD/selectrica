@@ -13,6 +13,7 @@ import { readRuns } from '../../src/client/runs';
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
+import { readSkills } from '../../src/client/skills';
 import { readSquads } from '../../src/client/squads';
 import { readTasks } from '../../src/client/tasks';
 import { onServerHere } from '../../src/client/test-transport';
@@ -61,6 +62,7 @@ export const calls: RouteCalls = {
   // The workspace the exchange was recorded in, as the app names the chosen one.
   agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   runtimes: (exchange) => readRuntimes(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  skills: (exchange) => readSkills(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   tasks: (exchange) => readTasks(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   activity: (exchange) => readActivity(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   // The page the exchange was recorded for: as many entries, and the same cursor.

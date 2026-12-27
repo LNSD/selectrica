@@ -112,14 +112,15 @@ describe('Runtimes, opened from Team home', () => {
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([home]);
   });
 
-  test('draws the state as a word, and the button after that of Agents', async () => {
+  test('draws the state as a word, and the button after those of Agents and Skills', async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
     const names = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(names.slice(-2)).toEqual([
+    expect(names.slice(-3)).toEqual([
       expect.stringMatching(/^Agents, /),
+      expect.stringMatching(/^Skills, /),
       expect.stringMatching(/^Runtimes, /),
     ]);
 

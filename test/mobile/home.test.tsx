@@ -174,17 +174,17 @@ describe('the Agents button', () => {
 describe('the tiles of Team home', () => {
   const tiles = async () => {
     await agentsButton();
-    return ['Agents', 'Runtimes'].map((name) =>
+    return ['Agents', 'Skills', 'Runtimes'].map((name) =>
       screen.getByRole('button', { name: new RegExp(`^${name}`) }),
     );
   };
   const styles = async () => (await tiles()).map(({ props }) => StyleSheet.flatten(props.style));
-  /** Where each tile, which takes the whole row of its section, has its icon: beside its words or above them. */
+  /** Whether each tile has a row to itself or shares one, and has its icon beside its words or above them. */
   const icons = async () =>
-    (await styles()).map(({ width, padding }) => {
-      expect(width).toBe('100%');
-      return padding === 16 ? 'beside' : 'above';
-    });
+    (await styles()).map(
+      ({ width, padding }) =>
+        `${width === '100%' ? 'row' : 'half'}, ${padding === 16 ? 'beside' : 'above'}`,
+    );
   /** The room kept for the state of the agents, as lines of text. */
   const lines = async () => {
     const [first] = within(await agentsButton())
@@ -199,16 +199,22 @@ describe('the tiles of Team home', () => {
   afterEach(() => resetAllMocks());
 
   test.each([
-    ['beside their words at the default text size', 360, 1, 'beside'],
-    ['beside their words with text at 115%', 360, 1.15, 'beside'],
-    ['above their words with text at 130%', 360, 1.3, 'above'],
-    ['above their words with text at 200%', 360, 2, 'above'],
-    ['beside their words next to the summary on a phone on its side', 800, 1, 'beside'],
-  ])('take a row each, with their icons %s', async (_name, width, fontScale, expected) => {
+    ['pair Skills and Runtimes at the default text size', 360, 1, 'row, beside', 'half, above'],
+    ['pair Skills and Runtimes with text at 115%', 360, 1.15, 'row, beside', 'half, above'],
+    ['take a row each with text at 130%', 360, 1.3, 'row, above', 'row, above'],
+    ['take a row each with text at 200%', 360, 2, 'row, above', 'row, above'],
+    [
+      'pair Skills and Runtimes next to the summary on a phone on its side',
+      800,
+      1,
+      'row, beside',
+      'half, above',
+    ],
+  ])('%s', async (_name, width, fontScale, alone, resource) => {
     await phoneOf(width, fontScale);
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    expect(await icons()).toEqual([expected, expected]);
+    expect(await icons()).toEqual([alone, resource, resource]);
   });
 
   test.each(['left', 'right'])('count what the camera takes at the %s', async (side) => {
@@ -217,7 +223,7 @@ describe('the tiles of Team home', () => {
     phoneInsets({ [side]: 24 });
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    expect(await icons()).toEqual(['above', 'above']);
+    expect(await icons()).toEqual(['row, above', 'row, above', 'row, above']);
   });
 
   test('keep room for one line of state, from before the first list to a longer state', async () => {

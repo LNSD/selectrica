@@ -50,7 +50,8 @@ how the connection stands.
 Team opens Team home: first the agents that need attention, those at work and the computers that are offline, at most
 three, two and one, each opening its own page, and a group with more opens its list there. When there is nothing to
 act on it says so. Under that, one tile per view, each with a line of state that helps decide whether to open it, in
-sections under a short title: Agents holds Agents, and Resources holds Runtimes. A section with no view is not shown.
+sections under a short title: Agents holds Agents, and Resources holds Skills and Runtimes.
+A section with no view is not shown.
 The tiles of a section stand in two columns, or in one where the text is too large for two, a tile alone takes the
 full row, and no name or state is cut. Team home asks the server for nothing of its own. Its rows change in place and
 move only once the new lists are in. Each view is one tap further, and Back returns to Team home, then to Home. Name
@@ -88,6 +89,23 @@ reads the same list as the screen.
 It is read-only and live, and it opens offline from its own dated copy, by the rules below. A computer that loses power or
 its connection shows offline a few minutes later, when the server notices.
 
+### Read what the skills are for
+
+Skills lists what the workspace's agents know how to do, one card per skill in the server's order: its whole name, two
+lines of what it is for, and the first two agents that use it, with how many more there are, or that no agent uses it.
+An agent that has a skill turned off does not count as using it.
+
+A card opens the skill's own page: how many agents use it, when it was last updated, where it was imported from if it
+was, its description, and each agent that uses it, which opens that agent's page. It names the agents that have it
+turned off. A long description and a long list of agents show their start, and the rest in place when asked. A skill
+that leaves the list while its page is open is said to be no longer available.
+
+The line on Team home's Skills tile says how many skills there are, "No skills", when the list loaded once it is not
+current, or that it is loading or not loaded yet. Who uses a skill comes from the agents the phone already has. Where
+that copy is too old to tell, the app says that it does not know yet, never that no agent uses the skill.
+
+It is read-only and live, and it opens offline from its own dated copy, by the rules below.
+
 ### Check the autopilots
 
 An autopilot starts an agent on a schedule, on a call from outside or on request. Away from their desk a person wants to
@@ -111,14 +129,14 @@ after a start there is nothing to show, until adr-014 decision 15 names them.
 
 ### Refresh and recover
 
-Show the last successful workspace list and each workspace's agents, their tasks and runtimes immediately, and refresh
-them in the background on start, after an extended absence and each time a dropped connection returns. Offer no
-refresh control: every list catches up by itself, in place. Only Autopilots can be pulled down.
+Show the last successful workspace list and each workspace's agents, their tasks, runtimes and skills immediately,
+and refresh them in the background on start, after an extended absence and each time a dropped connection returns. Offer
+no refresh control: every list catches up by itself, in place. Only Autopilots can be pulled down.
 
 The open Agents screen, Team home and the Team line on Home update live: a run that starts or ends, an agent added or
 archived and a machine that goes offline or returns show within seconds of the server knowing, in place, with no date.
-Runtimes updates live the same way. When a list stops being current, because live updates dropped or are not available
-or a reload failed, show when it loaded. The connection bar is the place to try again. A drop that recovers within a
+Runtimes and Skills update live the same way. When a list stops being current, because live updates dropped or are not
+available or a reload failed, show when it loaded. The connection bar is the place to try again. A drop that recovers within a
 few seconds shows nothing.
 
 The workspace list also loads each time the switcher opens, and shows its load time only while it is not
@@ -129,7 +147,7 @@ Without a copy, distinguish loading, nothing loaded yet, a failed load and a gen
 From a saved copy nothing claims to be live: a task reads as running when last updated, with that time, and the week shows
 when it was saved. Recent work is not saved, and says so offline.
 
-Switch offline from the saved list. Never flash the previous workspace's agents, tasks or runtimes. Recheck membership
+Switch offline from the saved list. Never flash the previous workspace's agents, tasks, runtimes or skills. Recheck membership
 after an access error. Only a complete successful list can establish loss of access. Remove copies
 for missing workspaces, name a lost selection once and apply the same zero, one or many choices again.
 
@@ -165,9 +183,10 @@ with a stated reason.
 
 ### What can wait
 
-This release is read-only. The agents, the runtimes and the autopilots update live, on their screens, on
-Team home and on Home. Leave live updates elsewhere, live indicators, editing agents and managing multiple active servers for later. For runtimes,
-leave starting, renaming, sharing or removing one, usage limits, cost and queued work.
+This release is read-only. The agents, the skills, the runtimes and the autopilots update live, on their screens, on
+Team home and on Home. Leave live updates elsewhere, live indicators, editing agents and managing multiple active servers
+for later. For runtimes, leave starting, renaming, sharing or removing one, usage limits, cost and queued work. For
+skills, leave adding, editing, removing, searching and sorting them.
 
 Over-the-air updates and release automation wait for a later release: updating without a reinstall, the
 notice that a new build is needed, publishing from a version tag and uploading to the store. Until then

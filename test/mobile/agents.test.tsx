@@ -16,7 +16,7 @@ import {
 } from '../../src/client/test-transport';
 import { loadPolicy } from '../../src/services/load-policy';
 import { press, record } from './helpers';
-import { closeApp, navigation, renderApp } from './render-app';
+import { closeApp, navigation, realWorkEnds, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
 // Only the transport is replaced: the session, the workspace choice, the agent list and the screens run as they ship.
@@ -57,6 +57,7 @@ const stubClient = appClientLayer(
     if (request.url.endsWith('/members')) return json(200, []);
     if (request.url.endsWith('/api/runtimes')) return json(200, stub.runtimes);
     if (request.url.endsWith('/api/me')) return json(200, testAccount);
+    if (request.url.endsWith('/api/skills')) return json(200, []);
     if (!request.url.endsWith('/api/agents')) return json(200, [acme]);
     stub.agentRequests += 1;
     return stub.agents(request);
@@ -109,15 +110,18 @@ const row = (name: string, status: string) =>
     expect(within(shown).getByText(status)).toBeOnTheScreen();
     return shown;
   });
-/** In steps: the phone's stores answer in real time, and one long step can end before they have. */
+/** In steps, each of which lets what it started end: one long step can end before the phone's stores have answered. */
 const pass = async (duration: Duration.Duration) => {
   const step = Math.ceil(Duration.toMillis(duration) / 10);
   for (let left = Duration.toMillis(duration); left > 0; left -= step)
-    await act(() => vi.advanceTimersByTimeAsync(Math.min(left, step)));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(left, step));
+      await realWorkEnds();
+    });
 };
 /** Waits until every list of the start is saved: one still on its way when the phone goes offline fails, and offers a try again. */
 const listsSaved = async () => {
-  const lists = ['agents', 'tasks', 'runtimes', 'week', 'members'];
+  const lists = ['agents', 'tasks', 'runtimes', 'skills', 'week', 'members'];
   const missing = async () => {
     const keys = await AsyncStorage.getAllKeys();
     return lists.filter((list) => !keys.some((key) => key.endsWith(`/${list}`)));
@@ -377,6 +381,7 @@ describe('the groups', () => {
     team();
     await start();
     await screen.findByText('APP-1 · Title of 1');
+    await listsSaved();
 
     stub.offline = true;
     await restart();
@@ -484,6 +489,7 @@ describe('the date of a saved copy', () => {
     await start();
     await row('Builder', 'Idle');
     await listsSaved();
+    await caughtUp();
 
     stub.offline = true;
     await act(() => stub.sockets.at(-1)?.drop());

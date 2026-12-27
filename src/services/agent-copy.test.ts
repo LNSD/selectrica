@@ -22,9 +22,9 @@ const wire = {
     { target_type: 'team', target_id: 'team-secret' },
   ],
   skills: [
-    { id: 'skill-id', name: 'Review', description: 'how to review', enabled: true },
-    { id: 'skill-id', name: 'Retired', enabled: false },
-    { id: 'skill-id', name: 'Deploy' },
+    { id: 'review-id', name: 'Review', description: 'how to review', enabled: true },
+    { id: 'retired-id', name: 'Retired', enabled: false },
+    { id: 'deploy-id', name: 'Deploy', restricted: true },
   ],
   instructions: 'Work carefully.',
 };
@@ -48,7 +48,11 @@ describe('the copy of an agent', () => {
       model: 'opus',
       thinking: 'high',
       access: { mode: 'public_to', targets: ['member', 'team'] },
-      skills: ['Review', 'Deploy'],
+      skills: [
+        { id: 'review-id', name: 'Review', enabled: true, restricted: false },
+        { id: 'retired-id', name: 'Retired', enabled: false, restricted: false },
+        { id: 'deploy-id', name: 'Deploy', enabled: true, restricted: true },
+      ],
       instructions: 'Work carefully.',
     });
   });
@@ -113,7 +117,7 @@ describe('the copy of an agent', () => {
 
   it('skips a skill that cannot be read and keeps the others', () => {
     expect(kept({ ...wire, skills: [{ name: 7 }, { name: 'Deploy' }] })).toMatchObject({
-      skills: ['Deploy'],
+      skills: [{ name: 'Deploy', enabled: true, restricted: false }],
     });
   });
 });

@@ -3,6 +3,7 @@ import { HttpClientRequest } from 'effect/http';
 import { AccountId } from './account';
 import { readSignedIn } from './call';
 import { RuntimeId } from './computers';
+import { SkillId } from './skills';
 import { openLiterals, tolerantArray, tolerantOptional } from './tolerant';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
@@ -34,9 +35,13 @@ export type MachineAvailability = typeof MachineAvailability.Type;
 
 /** @server since Multica v0.1.8 */
 const Skill = Schema.Struct({
+  /** As `GET /api/skills` lists it. */
+  id: tolerantOptional(SkillId),
   name: Schema.String,
   /** @server present by Multica v0.4.0, unconfirmed (adr-018 decision 8) */
   enabled: Schema.optionalKey(Schema.Boolean),
+  /** Whether this person may not open it. @server present by Multica v0.17.0, unconfirmed (adr-018 decision 8) */
+  restricted: tolerantOptional(Schema.Boolean),
 });
 
 /**

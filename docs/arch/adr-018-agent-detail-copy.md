@@ -38,7 +38,7 @@ screen belong to its build.
    is gone. Decision 4 protects the list instead.
 
 2. **Only what the detail shows is kept.** Everything else in the entry is dropped before storage, except the ID of the
-   agent's runtime, which adr-014 decision 15 keeps.
+   agent's runtime and what tells which agents use a skill, which adr-014 decision 15 keeps.
 
    | Detail | Read from the entry | Kept on the phone |
    |---|---|---|
@@ -48,14 +48,14 @@ screen belong to its build.
    | Model | `model` | The value as sent |
    | Thinking | `thinking_level` | The value as sent |
    | Access | `permission_mode`, and `target_type` of each `invocation_targets` item | The mode, and which kinds of target it has: workspace, member or team. **No target ID**, so no other member's user ID |
-   | Skills | `name` and `enabled` of each `skills` item | The names of enabled skills, in the order sent. **No description, ID or disabled skill** |
+   | Skills | `id`, `name`, `enabled` and `restricted` of each `skills` item | All four, in the order sent, for disabled skills too. **No description**. The detail shows the names of the enabled ones |
    | Instructions | `instructions` | The whole text, within decision 4 |
    | Owner | `owner_id` | The user ID, to find the name in the members copy (adr-014 decision 15) or to say "You". Never shown |
    | At once | `max_concurrent_tasks` | The number as sent |
 
-   A disabled skill is left out because its name alone would suggest that the agent uses it; the owner has yet to
-   confirm this (Open Points). The older `visibility` field is not read: it says `private` for an agent shared with
-   named people.
+   The detail leaves a disabled skill out because its name alone would suggest that the agent uses it; the owner has yet
+   to confirm this (Open Points). It is kept for the page of the skill, which names the agents that have it turned off.
+   The older `visibility` field is not read: it says `private` for an agent shared with named people.
 
 3. **Not given and not set stay different.** A value the server did not give this reader is absent from the copy. A
    value it gave as empty is kept as empty, so an empty `model` or `thinking_level` means that none was chosen.
@@ -63,7 +63,8 @@ screen belong to its build.
      its blanks are never read as "not set".
    - A new field that is missing or has an unexpected form counts as not given. It never makes the agent
      unreadable. An unfamiliar mode or kind of target is kept as sent and shown as unknown (adr-004 decision 16).
-   - A skill that cannot be read is skipped, and the others are kept. A skill with no `enabled` counts as enabled.
+   - A skill that cannot be read is skipped, and the others are kept. A skill with no `enabled` counts as enabled, and
+     one with no `restricted` as open to the reader.
    - If `invocation_targets` is missing, or any item in it cannot be read, access is kept as unknown. Skipping the
      item could make an agent look less widely shared than it is.
 
@@ -113,16 +114,18 @@ screen belong to its build.
    | `instructions` | string | Multica v0.1.9 |
    | `owner_id` | string or null | Multica v0.1.8 |
    | `max_concurrent_tasks` | number | Multica v0.1.8 |
+   | `skills[].id` | string | Multica v0.1.8 |
    | `skills[].name` | string | Multica v0.1.8 |
    | `skills[].enabled` | boolean | Multica v0.4.0 |
+   | `skills[].restricted` | boolean | Multica v0.17.0 |
    | `model` | string | Multica v0.2.8 |
    | `thinking_level` | string | Multica v0.3.4 |
    | `permission_mode` | string, open: `private`, `public_to` | Multica v0.3.36 |
    | `invocation_targets[].target_type` | string, open: `workspace`, `member`, `team` | Multica v0.3.36 |
 
-   All are at or before the lower bound of [adr-006](adr-006-multica-compatibility.md), v0.15.0. The one difference
-   between the bounds is `skills[].restricted`, new in v0.17.0. The app does not read it: a restricted skill still
-   carries its name.
+   All but one are at or before the lower bound of [adr-006](adr-006-multica-compatibility.md), v0.15.0. The one
+   difference between the bounds is `skills[].restricted`, new in v0.17.0. A restricted skill still carries its name, so
+   the app keeps the mark with it and no screen tells it apart yet.
 
 9. **A plain member gets every field in full, for any agent in their list**, instructions of agents they do not own
    included. Access decides which agents are listed, not which fields they carry: another member's private agent is
@@ -135,6 +138,10 @@ screen belong to its build.
     the next load. An earlier build, after a rollback, reads a new copy and ignores the added fields. Its next load
     saves a copy without them. This holds only while the version stays at 1 and the existing fields keep their names
     and types.
+
+    The skills changed their form within version 1, from names to entries. The names an earlier build saved still open,
+    each as an enabled skill with no ID. The other way, a build that knows only names cannot read a copy with entries:
+    it sets the copy aside and has no agents until its next load. Only going back to an older build meets this.
 
 ## Evidence
 
@@ -182,15 +189,15 @@ screen belong to its build.
 - Search the logs, traces and copied diagnostics of these runs for the instruction text: none is found.
 - Open an agent, then another before the first one's runs arrive: the second shows its own runs only.
 - Read runs with a trigger text and an error: neither is in app storage or in a log.
-- Inspect the stored copy: it holds no target ID, avatar address, skill description or disabled skill.
+- Inspect the stored copy: it holds no target ID, avatar address or skill description.
 
 ## Open Points
 
 For the owner to confirm:
 
 - **Disabled skills are left out.** The agreed design says "Skills by name" and makes no exception. Left out, an agent
-  with only disabled skills looks like one with none. The other choice is to keep every name with its `enabled` value
-  and mark the disabled ones on the screen.
+  with only disabled skills looks like one with none. The other choice is to mark the disabled ones on the screen, from
+  the `enabled` value the copy keeps.
 - **No time limit after access is lost** (decision 7). The other choice is an age limit after which an offline phone
   drops the instructions. That would be a new rule beside adr-014 decision 15, and would also take them from someone
   who still has access and is only offline for long.

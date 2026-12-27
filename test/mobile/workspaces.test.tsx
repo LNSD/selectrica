@@ -68,6 +68,18 @@ const repeatsPass = async () => {
 const bar = (name: string) =>
   screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });
 
+/** Waits until the choice of this workspace is saved: an app stopped before that opens on the one before it. */
+const choiceSaved = async (id: string) => {
+  const isSaved = async () => {
+    const keys = await AsyncStorage.getAllKeys();
+    const key = keys.find((name) => name.endsWith('/workspace/chosen'));
+    return key !== undefined && (await AsyncStorage.getItem(key))?.includes(`"${id}"`) === true;
+  };
+  for (let turn = 0; turn < 50 && !(await isSaved()); turn += 1)
+    await act(() => vi.advanceTimersByTimeAsync(10));
+  expect(await isSaved()).toBe(true);
+};
+
 /** In the open picker, selects a row, then presses the button that switches. */
 const selectAndSwitch = async (name: string) => {
   await userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
@@ -149,6 +161,7 @@ describe('a start, signed in', () => {
     await switchTo('Acme');
     expect(await bar('Acme')).toBeOnTheScreen();
 
+    await choiceSaved('a');
     offline();
     await restart();
     expect(await bar('Acme')).toBeOnTheScreen();
@@ -306,6 +319,7 @@ describe('a switch', () => {
 
     await switchTo('Beta');
     await bar('Beta');
+    await choiceSaved('b');
     expect(scrollTo.mock.calls.map(([, , y]) => y)).toEqual([0]);
   });
 
@@ -387,6 +401,7 @@ describe('the picker opened from a cold link', () => {
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(routes()).toEqual(['Home']);
 
+    await choiceSaved('b');
     offline();
     await restart();
     expect(await bar('Beta')).toBeOnTheScreen();
@@ -407,6 +422,7 @@ describe('a lost workspace', () => {
     await start();
     await switchTo('Beta');
     await bar('Beta');
+    await choiceSaved('b');
     listing(...workspaces);
     await restart();
   };
@@ -471,6 +487,7 @@ describe('a lost workspace', () => {
     listing(acme, beta);
     await start();
     await switchTo('Beta');
+    await choiceSaved('b');
     offline();
     await restart();
     await repeatsPass();
@@ -487,6 +504,7 @@ describe('a refresh that ends late', () => {
     await start();
     await switchTo('Beta');
     await bar('Beta');
+    await choiceSaved('b');
     listing(acme, gamma);
     await restart();
     const notice = '“Beta” is no longer available to you.';
@@ -516,6 +534,7 @@ describe('a refresh that ends late', () => {
     await start();
     await switchTo('Beta');
     await bar('Beta');
+    await choiceSaved('b');
     const saving = holdWrite('/workspace/chosen');
     await restart();
     await act(() => saving.held);

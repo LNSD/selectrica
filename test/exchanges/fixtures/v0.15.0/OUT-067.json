@@ -1,0 +1,61 @@
+{
+  "outcome": "OUT-067",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-26T22:35:26.879Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-061, a skill the agent of OUT-035 uses and one turned off for it",
+    "workspace": "dccf0c8b-a77f-4d7b-85e7-b49172e2c63b"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/skills",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "dccf0c8b-a77f-4d7b-85e7-b49172e2c63b"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "0fd047e1-7baf-41be-bbf3-f2f3a1b174bc",
+        "workspace_id": "dccf0c8b-a77f-4d7b-85e7-b49172e2c63b",
+        "name": "recording-review",
+        "description": "Review a change before it merges",
+        "config": {
+          "origin": {
+            "source_url": "https://github.com/example/skills",
+            "type": "github"
+          }
+        },
+        "created_by": "a14bf5ac-b454-42b6-af32-dffc364a0bc6",
+        "created_at": "2026-12-26T22:35:26Z",
+        "updated_at": "2026-12-26T22:35:26Z",
+        "labels": []
+      },
+      {
+        "id": "ab7813ab-357c-461e-a7d0-94e56f217f7f",
+        "workspace_id": "dccf0c8b-a77f-4d7b-85e7-b49172e2c63b",
+        "name": "recording-triage",
+        "description": "",
+        "config": {},
+        "created_by": "a14bf5ac-b454-42b6-af32-dffc364a0bc6",
+        "created_at": "2026-12-26T22:35:26Z",
+        "updated_at": "2026-12-26T22:35:26Z",
+        "labels": []
+      }
+    ]
+  }
+}

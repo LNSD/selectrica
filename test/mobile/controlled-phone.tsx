@@ -12,7 +12,7 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import { closeApp, renderApp } from './render-app';
+import { closeApp, realWorkEnds, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { testAccount } from './signed-in';
 
@@ -30,11 +30,12 @@ interface Held {
  * `pass`. Call `reset` after each test.
  */
 export const controlledPhone = (now: Date) => {
-  // Read on every start, whatever a test is about: the person signed in, and a workspace with no computers, tasks,
-  // activity, autopilots or squads unless the test answers otherwise.
+  // Read on every start, whatever a test is about: the person signed in, and a workspace with no computers, skills,
+  // tasks, activity, autopilots or squads unless the test answers otherwise.
   const quiet: ReadonlyArray<[string, Answer]> = [
     ['/api/me', () => json(200, testAccount)],
     ['/api/runtimes', () => json(200, [])],
+    ['/api/skills', () => json(200, [])],
     ['/api/agent-task-snapshot', () => json(200, [])],
     ['/api/agent-activity-30d', () => json(200, [])],
     ['/api/autopilots', () => json(200, { autopilots: [], total: 0 })],
@@ -78,12 +79,15 @@ export const controlledPhone = (now: Date) => {
   };
   const services = Layer.merge(appClientLayer(answered, { sockets: dialled }), signals.layer);
 
-  /** In steps: the phone's stores answer in real time, and one long step can end before they have. */
+  /** In steps, each of which lets what it started end: one long step can end before the phone's stores have answered. */
   const pass = async (duration: Duration.Input) => {
     const whole = Duration.toMillis(duration);
     const step = Math.max(1, Math.ceil(whole / 10));
     for (let left = whole; left > 0; left -= step)
-      await act(() => vi.advanceTimersByTimeAsync(Math.min(left, step)));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(left, step));
+        await realWorkEnds();
+      });
   };
 
   const start = async (initialUrl = '/') => {

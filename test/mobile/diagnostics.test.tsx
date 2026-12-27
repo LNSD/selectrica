@@ -49,6 +49,8 @@ const onConnection = async () => {
 const withFailure = async () => {
   await onConnection();
   await phone.network('wifi');
+  // The check would share a load of the start that is still running, and that one is answered.
+  await phone.pass('2 seconds');
   phone.answer(agents, () => json(503, { error: replyWords }));
   await press('Check connection');
   await phone.pass('5 seconds');

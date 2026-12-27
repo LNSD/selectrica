@@ -28,10 +28,11 @@ import { layer as liveEventsLayer } from './live-events';
 import { layer as liveWorkspaceLayer } from './live-workspace';
 import { loadPolicy } from './load-policy';
 import { Session, layer as sessionLayer } from './session';
+import { SkillList, layer as skillsLayer } from './skills';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice } from './workspace';
 
-// The computers beside the agents, as the app runs them: both lists follow the same workspace and live connection.
+// The computers beside the agents and the skills, as the app runs them: all three lists follow the same workspace and live connection.
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
 const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
@@ -51,7 +52,11 @@ const agent = { id: 'agent', name: 'agent', status: 'idle', runtime_bound: true 
 type Lists = (workspace: string) => ReturnType<Answer>;
 
 /** The app signed in as Alice, its live connection accepted once `accept` runs. */
-const start = (runtimes: Lists, workspaces: () => ReadonlyArray<string> = () => ['a', 'b']) =>
+const start = (
+  runtimes: Lists,
+  workspaces: () => ReadonlyArray<string> = () => ['a', 'b'],
+  skills: Lists = () => json(200, []),
+) =>
   Effect.gen(function* () {
     const asked = yield* Ref.make<ReadonlyArray<string>>([]);
     const signals = yield* fakeSignals;
@@ -68,13 +73,13 @@ const start = (runtimes: Lists, workspaces: () => ReadonlyArray<string> = () => 
       return Effect.gen(function* () {
         yield* Ref.update(asked, (all) => [...all, `${pathname} ${workspace}`]);
         if (pathname === '/api/agents') return json(200, [agent]);
-        const reply = runtimes(workspace);
+        const reply = (pathname === '/api/skills' ? skills : runtimes)(workspace);
         return Effect.isEffect(reply) ? yield* reply : reply;
       });
     };
     const client = appClientLayer(answer, { sockets: sockets.layer });
     const services = yield* Layer.build(
-      Layer.mergeAll(computersLayer, agentsLayer, liveWorkspaceLayer).pipe(
+      Layer.mergeAll(computersLayer, skillsLayer, agentsLayer, liveWorkspaceLayer).pipe(
         Layer.provideMerge(choiceLayer),
         Layer.provideMerge(liveEventsLayer),
         Layer.provideMerge(imagesLayer),
@@ -116,6 +121,7 @@ const start = (runtimes: Lists, workspaces: () => ReadonlyArray<string> = () => 
       choice: Context.get(services, WorkspaceChoice),
       computers: Context.get(services, ComputerList),
       agents: Context.get(services, AgentList),
+      skills: Context.get(services, SkillList),
       session: Context.get(services, Session),
     };
   });
@@ -325,7 +331,7 @@ describe('the stored copy of the computers', () => {
     ),
   );
 
-  // One reload is still on its way at the end, and must not bring a runtime back.
+  // One reload of each list is still on its way at the end, and must not bring an entry back.
   it.live.each([
     ['the person signs out', (app: App) => app.session.signOut],
     [
@@ -340,28 +346,36 @@ describe('the stored copy of the computers', () => {
           app.environments.forget(Option.getOrThrow(active).key),
         ),
     ],
-  ] as const)('leaves no runtime on the phone once %s', ([, end]) =>
+  ] as const)('and of the skills leaves nothing on the phone once %s', ([, end]) =>
     run(
       Effect.gen(function* () {
         //* Given
         const late = yield* Deferred.make<void>();
         let holds = false;
         let listed = ['a', 'b'];
+        const answer = (entry: object) => () => {
+          const reply = json(200, holds ? [entry] : [entry, { id: 7 }]);
+          return holds ? Effect.as(Deferred.await(late), reply) : reply;
+        };
         const app = yield* opened(
-          () => {
-            const reply = json(200, holds ? [runtime('marker')] : [runtime('marker'), { id: 7 }]);
-            return holds ? Effect.as(Deferred.await(late), reply) : reply;
-          },
+          answer(runtime('marker')),
           () => listed,
+          answer({ id: 'skill-marker', name: 'marker' }),
         );
         yield* settle;
         const store = yield* KeyValueStore.KeyValueStore;
-        const key = (yield* store.keys).find((stored) => stored.endsWith('/a/runtimes'));
-        if (key === undefined) throw new Error('no runtimes are stored');
-        yield* store.set(key.replace(/runtimes$/, 'unreadable/runtimes'), 'an older marker');
+        for (const list of ['runtimes', 'skills']) {
+          const key = (yield* store.keys).find((stored) => stored.endsWith(`/a/${list}`));
+          if (key === undefined) throw new Error(`no ${list} are stored`);
+          yield* store.set(
+            key.replace(new RegExp(`${list}$`), `unreadable/${list}`),
+            'an older marker',
+          );
+        }
         const before = yield* onPhone;
         holds = true;
         yield* Effect.forkScoped(app.computers.refresh);
+        yield* Effect.forkScoped(app.skills.refresh);
         yield* settle;
 
         //* When
@@ -374,6 +388,7 @@ describe('the stored copy of the computers', () => {
 
         //* Then
         expect(before).toContain('runtime-marker');
+        expect(before).toContain('skill-marker');
         expect(after).not.toMatch(/marker/);
         const lateOwner = (yield* onPhone).split('\n').filter((line) => line.includes('/a/'));
         expect(lateOwner.join('\n')).not.toMatch(/marker/);

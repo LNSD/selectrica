@@ -3,6 +3,7 @@ import { AccountId } from '../client/account';
 import { type Runtime, RuntimeId, readRuntimes } from '../client/computers';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { Kept as KeptAgent } from './agents';
+import { byName } from './by-name';
 import { type ListView, makeWorkspaceList, type WorkspaceList } from './workspace-list';
 
 /**
@@ -94,12 +95,6 @@ const splitName = (
   }
   return whole;
 };
-
-/** By name as a person reads it, then by ID, so two of one name keep their places. */
-const byName =
-  <A>(name: (item: A) => string, id: (item: A) => string) =>
-  (a: A, b: A) =>
-    name(a).localeCompare(name(b)) || (id(a) < id(b) ? -1 : 1);
 
 const seenAt = ({ lastSeen }: KeptRuntime) => {
   const at = lastSeen === undefined ? Number.NaN : Date.parse(lastSeen);
