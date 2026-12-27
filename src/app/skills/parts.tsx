@@ -15,7 +15,13 @@ import { useWorkspaceAgents, type WorkspaceAgents } from '../computers/view';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { loadingSkillsText, noSkills, notLoadedText, notUsedText } from './messages';
+import {
+  loadingSkillsText,
+  noSkills,
+  notLoadedText,
+  notUsedText,
+  shortDescription,
+} from './messages';
 import { usageOf } from './usage';
 import { refreshSkills, useSkillsOf } from './view';
 
@@ -74,8 +80,7 @@ export const SkillsSection = ({
           <SkillCard
             key={skill.id}
             name={skill.name}
-            // On two lines, a line break of its own would waste one.
-            description={skill.description?.replace(/\s+/g, ' ').trim() || undefined}
+            description={shortDescription(skill.description)}
             usedBy={usedBy(skill, loadedAt, agents)}
             onPress={() => navigation.navigate('Skill', { skill: skill.id })}
           />

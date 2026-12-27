@@ -73,6 +73,7 @@ const Kept = Schema.Struct({
   limit: Schema.optionalKey(Schema.Number),
 });
 export type Kept = typeof Kept.Type;
+export type KeptAgentSkill = typeof AgentSkill.Type;
 
 /**
  * The last successful agent list of one workspace and when it loaded: one copy per workspace, with no age expiry

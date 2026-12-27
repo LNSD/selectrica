@@ -30,6 +30,10 @@ export const notUsedText = 'Not used by any agent';
 /** In its place when the agents the phone holds are too old, or tell too little, to say so. */
 export const usersNotKnownText = 'Agents that use it are not known yet';
 
+/** What a skill is for, to draw on two lines, where a line break of its own would waste one; none when nobody wrote it. */
+export const shortDescription = (description: string | undefined) =>
+  description?.replace(/\s+/g, ' ').trim() || undefined;
+
 /** The parts of one skill's screen. */
 export const detailText = { usedBy: 'Used by', showAll: 'Show all' } as const;
 

@@ -67,6 +67,20 @@ export const detailText = {
     'The instructions are not saved on this phone. They show here after the agents next load.',
 } as const;
 
+/** Beside the title of an agent's skills: how many it uses, and how many it has turned off; nothing when it has none. */
+export const skillCountText = (on: number, off: number) => {
+  if (off > 0) return `${on} on · ${off} off`;
+  return on === 0 ? undefined : `${on}`;
+};
+export const showAllSkillsText = (count: number) => `Show all ${count} skills`;
+export const skillOffText = 'Turned off for this agent';
+
+/** Why one of an agent's skills cannot be opened. */
+export const skillClosedText = {
+  restricted: 'Shared with some members only. You cannot open it.',
+  gone: "Not in this workspace's skills any more.",
+} as const;
+
 /** How many tasks an agent may run at the same time. */
 export const limitText = (limit: number) => (limit === 1 ? '1 task' : `Up to ${limit} tasks`);
 

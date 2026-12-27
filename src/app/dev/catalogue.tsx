@@ -37,6 +37,7 @@ import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillHeading } from '../../design/skill-heading';
+import { type SkillRow, SkillRows } from '../../design/skill-rows';
 import { space } from '../../design/space';
 import { HandoffCard, MemberRow, SquadHeading, SquadRow } from '../../design/squad';
 import { StatTiles } from '../../design/stat-tiles';
@@ -52,6 +53,7 @@ import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
+import { skillClosedText, skillOffText } from '../agents/messages';
 import { handoffText } from '../squads/messages';
 
 /** A drawn face, 64 pixels wide, for the parts that show a picture. */
@@ -118,6 +120,40 @@ const skillCards: ReadonlyArray<Omit<SkillCardProps, 'onPress'> & { readonly sta
     usedBy: { agents: [skillUser('Builder'), skillUser('Coverage Reviewer')], more: 2 },
   },
   { state: 'Used by none, no description', name: 'scratch-notes', usedBy: 'Not used by any agent' },
+];
+
+const opens = (name: string, description?: string): SkillRow => ({
+  name,
+  state: { kind: 'opens', description, onPress: () => {} },
+});
+const skillRowCards: ReadonlyArray<{
+  readonly state: string;
+  readonly rows: ReadonlyArray<SkillRow>;
+}> = [
+  { state: "An agent's one skill", rows: [opens('changelog', longDescription)] },
+  {
+    state: "An agent's skills: two that open, two that cannot be opened, one turned off",
+    rows: [
+      opens('triage', 'Sort new reports by who has to act on them.'),
+      opens('field-notes'),
+      {
+        name: 'deploy-keys',
+        state: { kind: 'closed', reason: skillClosedText.restricted },
+      },
+      {
+        name: 'old-release-flow',
+        state: { kind: 'closed', reason: skillClosedText.gone },
+      },
+      { ...opens('test-plan', 'Choose the checks for a change.'), note: skillOffText },
+    ],
+  },
+  {
+    state: "An agent's skills before their list has loaded",
+    rows: ['first-skill', 'second-skill'].map((name) => ({
+      name,
+      state: { kind: 'unknown' },
+    })),
+  },
 ];
 
 const styleNames = Object.keys(textStyles) as ReadonlyArray<TextStyleName>;
@@ -1287,6 +1323,14 @@ const Catalogue = () => {
               {state}
             </Text>
             <SkillCard {...card} onPress={() => {}} />
+          </View>
+        ))}
+        {skillRowCards.map(({ state, rows }) => (
+          <View key={state} style={styles.section}>
+            <Text variant="footnote" color="textSecondary">
+              {state}
+            </Text>
+            <SkillRows rows={rows} />
           </View>
         ))}
       </Section>

@@ -307,9 +307,9 @@ describe('an agent’s detail', () => {
     expect(detail().getByLabelText('Access, Everyone in the workspace')).toBeOnTheScreen();
     expect(detail().getByLabelText(/^Created, .*2026/)).toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Skills' })).toBeOnTheScreen();
-    expect(detail().getByText('1')).toBeOnTheScreen();
+    expect(detail().getByText('1 on · 1 off')).toBeOnTheScreen();
     expect(detail().getByText('Review')).toBeOnTheScreen();
-    expect(detail().queryByText('Retired')).not.toBeOnTheScreen();
+    expect(detail().getByText('Retired')).toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
   };
 

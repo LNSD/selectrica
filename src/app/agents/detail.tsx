@@ -21,6 +21,7 @@ import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { SignedIn } from '../signed-in';
+import { useSkillsOf } from '../skills/view';
 import { underTeamViews, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
@@ -37,8 +38,9 @@ import {
 import { Now } from './now';
 import { ownerName, useMembersOf } from './owner';
 import { RecentWork } from './recent';
-import { SavedCopyLine } from './saved-copy';
+import { SavedCopyLine, shownList } from './saved-copy';
 import { Section } from './section';
+import { AgentSkills } from './skills';
 import { agentsView, refreshAgents, useAgentsOf } from './view';
 import { useWeekOf, WeekCard } from './week';
 import { agentWord, tellsNoState } from './word';
@@ -79,6 +81,7 @@ const Detail = ({
   const { savedCopy } = useAgentsOf(ready?.workspace);
   const week = useWeekOf(ready?.workspace);
   const members = useMembersOf(ready?.workspace);
+  const skillList = useSkillsOf(ready?.workspace);
 
   const listed = copy?.agents.find((agent) => agent.id === id);
   // The agent as last listed, so one that leaves the list while it is open is still named.
@@ -90,16 +93,22 @@ const Detail = ({
   const isChosen = Option.exists(workspaces?.snapshot ?? Option.none(), ({ chosen }) =>
     Option.isSome(chosen),
   );
-  const isRead = view.isRead && week.ready !== undefined && members.ready !== undefined;
+  const isRead =
+    view.isRead &&
+    week.ready !== undefined &&
+    members.ready !== undefined &&
+    skillList.ready !== undefined;
   if (workspaces === undefined || (ready === undefined ? isChosen : !isRead)) return <NothingYet />;
 
   const content = () => {
-    if (ready !== undefined && listed !== undefined)
+    if (ready !== undefined && copy !== undefined && listed !== undefined)
       return (
         <Details
           agent={listed}
           view={view}
           place={ready}
+          loadedAt={copy.loadedAt}
+          skillList={skillList}
           owner={ownerName(
             listed,
             ready.owner.account,
@@ -135,7 +144,14 @@ const Detail = ({
       {notice}
       {agent === undefined ? null : <Header agent={agent} />}
       {ready === undefined || copy === undefined ? null : (
-        <SavedCopyLine lists={[{ ready, savedCopy, loadedAt: copy.loadedAt }]} now={now} />
+        <SavedCopyLine
+          lists={[
+            { ready, savedCopy, loadedAt: copy.loadedAt },
+            // What the skills are for comes from their own list, which the date then speaks for too.
+            ...(listed?.skills?.length ? shownList(skillList) : []),
+          ]}
+          now={now}
+        />
       )}
       {content()}
     </ScrollView>
@@ -171,17 +187,21 @@ const Details = ({
   view,
   place,
   owner,
+  loadedAt,
+  skillList,
 }: {
   readonly agent: Kept;
   readonly view: WorkView;
   readonly place: Place;
   /** The owner's name, when it is known. */
   readonly owner: string | undefined;
+  /** When the agent's list loaded. */
+  readonly loadedAt: number;
+  readonly skillList: ReturnType<typeof useSkillsOf>;
 }) => {
   const now = useClock();
   const { runtime, work, standing, saved } = view.of(agent);
   const { instructions } = agent;
-  const skills = agent.skills?.filter(({ enabled }) => enabled);
   const { model, effort } = setupOf(agent);
   const description = (agent.description ?? '').trim();
   const tool = runtime?.seen?.tool;
@@ -222,19 +242,8 @@ const Details = ({
           <FactCard facts={facts} />
         </Section>
       )}
-      {skills === undefined ? null : (
-        <Section title={detailText.skills} aside={skills.length || undefined}>
-          {skills.length === 0 ? (
-            <Text color="textSecondary">{detailText.noSkills}</Text>
-          ) : (
-            <Chips>
-              {skills.map(({ name }, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: two skills can share a name
-                <Chip key={index} kind="outlined" label={name} />
-              ))}
-            </Chips>
-          )}
-        </Section>
+      {agent.skills === undefined ? null : (
+        <AgentSkills skills={agent.skills} loadedAt={loadedAt} list={skillList} />
       )}
       {instructions === undefined ? null : (
         <Section title={detailText.instructions}>

@@ -1,7 +1,7 @@
 import { Context, Layer, Schema } from 'effect';
 import { readSkills, type Skill, SkillId } from '../client/skills';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
-import type { Copy as AgentsCopy, Kept as KeptAgent } from './agents';
+import type { Copy as AgentsCopy, Kept as KeptAgent, KeptAgentSkill } from './agents';
 import { byName } from './by-name';
 import { type ListView, makeWorkspaceList, type WorkspaceList } from './workspace-list';
 
@@ -58,10 +58,16 @@ export interface SkillUse {
 }
 
 /**
- * Which agents of a list have `skill`. A copy an earlier build saved names an agent's skills without their IDs; the names
- * are matched then, as the server keeps them unique in a workspace. A skill renamed since is missed, so such a copy
- * is not whole.
+ * Whether one of an agent's skills is `skill` of the workspace. A copy an earlier build saved names an agent's skills
+ * without their IDs; the names are matched then, as the server keeps them unique in a workspace. A skill renamed since
+ * is missed.
  */
+export const isSameSkill = (
+  its: Pick<KeptAgentSkill, 'id' | 'name'>,
+  skill: Pick<KeptSkill, 'id' | 'name'>,
+): boolean => (its.id === undefined ? its.name === skill.name : its.id === skill.id);
+
+/** Which agents of a list have `skill`. A copy that names a skill without its ID may miss one, so it is not whole. */
 export const agentsWith = (
   skill: KeptSkill,
   { agents, unreadable }: Pick<AgentsCopy, 'agents' | 'unreadable'>,
@@ -69,11 +75,7 @@ export const agentsWith = (
   const having = (enabled: boolean) =>
     agents
       .filter(({ skills = [] }) =>
-        skills.some(
-          (its) =>
-            its.enabled === enabled &&
-            (its.id === undefined ? its.name === skill.name : its.id === skill.id),
-        ),
+        skills.some((its) => its.enabled === enabled && isSameSkill(its, skill)),
       )
       .sort(
         byName(
