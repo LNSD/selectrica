@@ -48,7 +48,7 @@ describe('the line of an agent at work', () => {
       text: 'APP-7 · Draw the bar',
       aside: '+2 · 12 min',
     });
-    expect(workingLine(tasks, now, true)?.aside).toBe('+2 · last known');
+    expect(workingLine(tasks, now, true)?.aside).toBe('+2');
   });
 
   it.each([
@@ -82,20 +82,20 @@ describe('why an agent needs a person', () => {
       text: 'Runtime offline · 2 tasks waiting',
       aside: '38 min',
     });
-    expect(reasonLine(away, two, now, true).aside).toBe('last known');
+    expect(reasonLine(away, two, now, true).aside).toBeUndefined();
     expect(reasonLine({ why: 'no-runtime' }, undefined, now, false)).toEqual({
       text: 'No runtime',
       aside: undefined,
     });
   });
 
-  it('is in its notice with since when, how many wait and what ends it', () => {
+  it('is in its notice with its computer, named once, since when and what ends it', () => {
     const { title, body } = noticeText(away, two, now, false);
-    expect(title).toMatch(/^Runtime offline since 0?9:02/);
-    expect(body).toBe('2 tasks are waiting. They start when studio is back online.');
+    expect(title).toMatch(/^studio offline since 0?9:02/);
+    expect(body).toBe('Its tasks start when it is back online.');
     expect(noticeText(away, two, now, true)).toEqual({
-      title: 'Runtime offline when last updated',
-      body: '2 tasks were waiting. They start when studio is back online.',
+      title: 'studio offline',
+      body: 'Its tasks start when it is back online.',
     });
   });
 
@@ -103,7 +103,7 @@ describe('why an agent needs a person', () => {
     const hidden = { why: 'runtime-away', runtime: { state: 'offline' } } as const;
     expect(noticeText(hidden, work([], [task()]), now, false)).toEqual({
       title: 'Runtime offline',
-      body: '1 task is waiting. It starts when its computer is back online.',
+      body: 'This task starts when its computer is back online.',
     });
   });
 
@@ -120,25 +120,26 @@ describe('why an agent needs a person', () => {
 
 describe('a task in Now', () => {
   it.each([
-    ['running', { started: ago(12) }, false, 'APP-7 · Running', 'Started 12 min ago'],
-    ['waiting', { created: ago(38) }, false, 'APP-7 · Waiting', 'Waiting 38 min'],
-    ['running', { started: ago(12) }, true, 'APP-7', 'Running when last updated'],
-    ['running', { state: 'dispatched', created: ago(3) }, false, 'APP-7 · Starting', 'Starting'],
-    ['unknown', { created: ago(3) }, false, 'APP-7 · Unknown state', 'Created 3 min ago'],
-  ] as const)('%s, %j, saved %s', (kind, fields, saved, short, detail) => {
+    ['running', { started: ago(12) }, false, 'Running · started 12 min ago'],
+    ['waiting', { created: ago(38) }, false, 'Waiting 38 min'],
+    ['waiting', { created: ago(0) }, false, 'Waiting · created just now'],
+    ['running', { started: ago(12) }, true, 'Running'],
+    ['running', { state: 'dispatched', created: ago(3) }, false, 'Starting'],
+    ['unknown', { created: ago(3) }, false, 'Unknown state · created 3 min ago'],
+  ] as const)('%s, %j, saved %s', (kind, fields, saved, detail) => {
     const shown = taskText(task({ issue, ...fields }), kind, now, saved);
-    expect(shown).toEqual({ id: 'task-1', short, title: 'Draw the bar', detail });
+    expect(shown).toEqual({ id: 'task-1', short: 'APP-7', title: 'Draw the bar', detail });
   });
 
   it('with no issue is never named by an ID', () => {
     const shown = taskText(task({ kind: 'chat' }), 'running', now, false);
-    expect(shown).toMatchObject({ short: 'Running', title: 'Chat' });
+    expect(shown).toMatchObject({ short: undefined, title: 'Chat' });
   });
 });
 
 describe('the runtime in About', () => {
   it('names the tool before its computer, and once when the computer goes by the same name', () => {
-    expect(runtimeText('Codex', 'studio', 'online', false)).toBe('Codex · studio · Online');
-    expect(runtimeText('Codex', 'Codex', 'offline', false)).toBe('Codex · Offline');
+    expect(runtimeText('Codex', 'studio', 'online')).toBe('Codex · studio · Online');
+    expect(runtimeText('Codex', 'Codex', 'offline')).toBe('Codex · Offline');
   });
 });

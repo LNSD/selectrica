@@ -33,6 +33,7 @@ export const Message = ({
   const { colors } = useTheme();
   const compact = title === undefined && actions === undefined;
   const bar = kind !== 'notice';
+  const { icon, color } = messageKind[kind];
   return (
     <View
       role={kind === 'error' ? 'alert' : undefined}
@@ -41,16 +42,12 @@ export const Message = ({
         {
           backgroundColor: colors.raised,
           borderColor: colors.separator,
-          borderLeftColor: bar ? colors[messageKind[kind].color] : colors.separator,
+          borderLeftColor: bar ? colors[color] : colors.separator,
           borderLeftWidth: bar ? 4 : 1,
         },
       ]}
     >
-      <Icon
-        icon={messageKind[kind].icon}
-        size={compact ? 20 : 24}
-        color={messageKind[kind].color}
-      />
+      <Icon icon={icon} color={color} size={compact ? 20 : 24} />
       <View style={styles.content}>
         {title === undefined ? null : <Text variant="headline">{title}</Text>}
         {children}

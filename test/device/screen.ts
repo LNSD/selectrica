@@ -107,8 +107,8 @@ export const waitForNoText = (text: string, timeoutMs = 60_000) =>
     throw new Error(`"${text}" did not go within ${timeoutMs / 1000}s`);
   });
 
-/** Whether the screen dates a list, as it does only while the list is not current. */
-export const showsDate = async () => (await readTree()).includes('text="Updated ');
+/** Whether the screen dates a list, as it does only while the list is not current: Home as "Updated", others as "Saved". */
+export const showsDate = async () => /text="(Updated|Saved (?!copies))/.test(await readTree());
 
 /** Waits until the screen dates a list, or no longer does. */
 export const waitForDate = (shown: boolean, timeoutMs = 60_000) =>

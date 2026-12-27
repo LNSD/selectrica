@@ -8,7 +8,7 @@ import { Button } from '../../src/design/button';
 import { History, type HistoryEntry } from '../../src/design/history';
 import { Icon } from '../../src/design/icon';
 import { CircleMinus } from '../../src/design/icons';
-import { MenuSection, MenuTile } from '../../src/design/menu-tile';
+import { MenuTile, MenuTiles } from '../../src/design/menu-tile';
 import { colorsOf } from '../../src/design/palette';
 import { messageKind } from '../../src/design/status';
 import { Text } from '../../src/design/text';
@@ -263,32 +263,26 @@ describe('the history', () => {
 const tile = (title: string) => (
   <MenuTile symbol="agents" title={title} state={{ parts: ['5 agents'] }} onPress={() => {}} />
 );
-const PairedSection = () => (
-  <MenuSection title="Resources" width={328}>
+const PairedTiles = () => (
+  <MenuTiles width={328}>
     {tile('First')}
     {tile('Second')}
-  </MenuSection>
+  </MenuTiles>
 );
 
-describe('a menu section', () => {
-  test('pairs two tiles under its heading, each with room for two lines of state', async () => {
+describe('menu tiles', () => {
+  test('stand in pairs, each with room for two lines of state', async () => {
     await renderApp({
       initialUrl: '/fixtures/section',
-      routes: { 'fixtures/section': PairedSection },
+      routes: { 'fixtures/section': PairedTiles },
     });
 
-    expect(screen.getByRole('heading', { name: 'Resources' })).toBeOnTheScreen();
     for (const title of ['First', 'Second']) {
       const button = screen.getByRole('button', { name: `${title}, 5 agents` });
       expect(StyleSheet.flatten(button.props.style).width).toBe('40%');
       const state = within(button).getByText('5 agents').parent?.parent;
       expect(StyleSheet.flatten(state?.props.style).minHeight).toBe(40);
     }
-  });
-
-  test('takes at least one tile', () => {
-    // @ts-expect-error A title never stands over nothing (adr-016 decision 8b).
-    expect(<MenuSection title="Squads" width={328} />).toBeDefined();
   });
 });
 

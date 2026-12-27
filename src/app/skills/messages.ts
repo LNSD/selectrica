@@ -105,8 +105,8 @@ export const turnedOffText = (names: ReadonlyArray<string>) => {
   return `Turned off for ${others === '' ? last : `${others} and ${last}`}.`;
 };
 
-/** The day a skill was last changed: "Updated today", "Updated 18 Dec", or "Updated 18 Dec 2025" in another year. */
-export const updatedText = (at: number, now: number) => `Updated ${dayWithOtherYear(at, now)}`;
+/** The day a skill was last changed: "Edited today", "Edited 18 Dec", or "Edited 18 Dec 2025" in another year. */
+export const editedText = (at: number, now: number) => `Edited ${dayWithOtherYear(at, now)}`;
 
 const sources = new Map([
   ['github', 'GitHub'],

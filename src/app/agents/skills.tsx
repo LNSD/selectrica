@@ -3,7 +3,6 @@ import { useState } from 'react';
 import type { SkillId } from '../../client/skills';
 import { TextAction } from '../../design/link';
 import { type SkillRow, SkillRows } from '../../design/skill-rows';
-import { Text } from '../../design/text';
 import type { KeptAgentSkill } from '../../services/agents';
 import { shortDescription } from '../skills/messages';
 import {
@@ -21,7 +20,7 @@ const skillRows = { whole: 6, start: 5 } as const;
 
 /**
  * An agent's skills, to read only: what each is for, from the workspace's skills, and the way to its page. Those the
- * agent has turned off come last.
+ * agent has turned off come last. For an agent with none, About says so.
  */
 export const AgentSkills = ({
   skills,
@@ -43,17 +42,13 @@ export const AgentSkills = ({
   const open = (skill: SkillId) => navigation.navigate('Skill', { skill });
   return (
     <Section title={detailText.skills} aside={skillCountText(on.length, off.length)}>
-      {ordered.length === 0 ? (
-        <Text color="textSecondary">{detailText.noSkills}</Text>
-      ) : (
-        <SkillRows
-          rows={shown.map((skill) => ({
-            name: skill.name,
-            state: rowState(standingOfSkill(skill, loadedAt, list), open),
-            note: skill.enabled ? undefined : skillOffText,
-          }))}
-        />
-      )}
+      <SkillRows
+        rows={shown.map((skill) => ({
+          name: skill.name,
+          state: rowState(standingOfSkill(skill, loadedAt, list), open),
+          note: skill.enabled ? undefined : skillOffText,
+        }))}
+      />
       {shown.length === ordered.length ? null : (
         <TextAction label={showAllSkillsText(ordered.length)} onPress={() => setAll(true)} />
       )}

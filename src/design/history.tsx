@@ -22,7 +22,7 @@ export interface HistoryEntry {
   readonly kind: HistoryKind;
   /** A few words over the title, such as a reference and an outcome. Cut when they do not fit. */
   readonly short: string;
-  readonly title: string;
+  readonly title?: string;
   /** A few words at the right of the short line, such as a time. */
   readonly aside?: string;
   /** One thing more under the title, such as why it failed. */
@@ -98,7 +98,7 @@ export const History = ({
               </Text>
             )}
           </View>
-          <Text variant="subhead">{title}</Text>
+          {title === undefined ? null : <Text variant="subhead">{title}</Text>}
           {detail === undefined ? null : <Text variant="footnote">{detail}</Text>}
         </Row>
       ))}

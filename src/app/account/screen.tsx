@@ -15,14 +15,7 @@ import { openPrompt } from '../session';
 import { promptTitle, signingOutText, signOutLabel, signOutNotStarted } from '../sign-in/messages';
 import { SignedIn, type SignedInShown } from '../signed-in';
 import { dayWithYear } from '../when';
-import {
-  aboutPersonTitle,
-  detailLabels,
-  detailsTitle,
-  signedInText,
-  signInKindText,
-  signInTitle,
-} from './messages';
+import { aboutPersonTitle, detailLabels, signedInText, signInKindText } from './messages';
 import { usePersonPicture } from './picture';
 
 /** Who is signed in and how, what the server knows of them, what to do once the sign-in has ended, and signing out. */
@@ -36,7 +29,12 @@ const Shown = ({ session, account, notice, signOut }: SignedInShown) => {
   const ended = session.status === 'signed-out';
   const { github, created, about } = account;
   const joined = created === undefined ? undefined : dayWithYear(created);
+  // Only one that ended or could not be read has more to tell than how the person signed in.
+  const kind = ended || session.unreadable ? undefined : Option.getOrUndefined(session.kind);
   const details = [
+    ...(kind === undefined
+      ? []
+      : [{ label: detailLabels.signedInWith, value: signInKindText[kind] }]),
     ...(github === undefined ? [] : [{ label: detailLabels.github, value: github }]),
     ...(joined === undefined ? [] : [{ label: detailLabels.joined, value: joined }]),
   ];
@@ -44,24 +42,18 @@ const Shown = ({ session, account, notice, signOut }: SignedInShown) => {
     <ScreenScroll gap={space[6]}>
       {notice}
       <PersonHeading name={account.name} email={account.email} image={picture} />
-      <Group title={signInTitle}>
-        {ended ? (
-          <StateRow mark="signed-out" title={signInEndedText.title} line={signInEndedText.body} />
-        ) : (
-          <StateRow
+      {ended || session.unreadable || details.length > 0 ? (
+        <Group>
+          {ended ? (
+            <StateRow mark="signed-out" title={signInEndedText.title} line={signInEndedText.body} />
+          ) : session.unreadable ? (
             // The notice says that the phone cannot read it.
-            mark={session.unreadable ? 'sign-in-not-checked' : 'connected'}
-            title={signedInText}
-            line={Option.getOrUndefined(Option.map(session.kind, (kind) => signInKindText[kind]))}
-          />
-        )}
-      </Group>
-      {ended ? <Button kind="primary" label={promptTitle} onPress={() => signInAgain()} /> : null}
-      {details.length === 0 ? null : (
-        <Group title={detailsTitle}>
-          <FactRows facts={details} />
+            <StateRow mark="sign-in-not-checked" title={signedInText} />
+          ) : null}
+          {details.length === 0 ? null : <FactRows facts={details} />}
         </Group>
-      )}
+      ) : null}
+      {ended ? <Button kind="primary" label={promptTitle} onPress={() => signInAgain()} /> : null}
       {about === undefined ? null : (
         <Group title={aboutPersonTitle}>
           <LongText text={about} />

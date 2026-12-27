@@ -36,7 +36,7 @@ import {
   noWorkspace,
   staleListTitle,
   switchText,
-  switchToText,
+  switchToThisText,
 } from '../../src/app/workspace/messages';
 
 import { readCapabilities } from '../../src/client/capabilities';
@@ -327,9 +327,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await tap(switchText);
       await waitForText(closeLabel);
       keep('switcher');
-      // A row only selects; the button below the list switches.
-      await tap(fullName(workspaceName, second.slug));
-      await tap(switchToText(fullName(workspaceName, second.slug)));
+      await tap(`${fullName(workspaceName, second.slug)}, ${switchToThisText}`);
       // A drag down from the bar only scrolls and switches nothing; a swipe left on it shows the next workspace.
       const shown = await placeOf(barName(fullName(workspaceName, second.slug)));
       keep('switched');

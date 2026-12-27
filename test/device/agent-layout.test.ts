@@ -1,13 +1,13 @@
 /** @module-tag e2e */
-// Where Android draws an agent's status, effort and chips, which the renderer of the screen tests does not lay out:
-// beside a name and a model too long for the row, and on the agent's page. What each says is checked on the host, in
+// Where Android draws an agent's effort and chips, which the renderer of the screen tests does not lay out: beside a
+// model too long for the row, and on the agent's page. What each says is checked on the host, in
 // `test/mobile/agent-detail.test.tsx`.
 import { describe, expect, it } from 'vitest';
 import { agentsTitle } from '../../src/app/agents/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
 import { makeWorkspace, post } from '../bounds/server';
-import { boundsOf, keep, readTree, shell, tap, tapTile, waitForText } from './screen';
+import { boundsOf, keep, shell, tap, tapTile, waitForText } from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
 
 const name = 'Release notes and changelog coordinator for mobile';
@@ -25,14 +25,6 @@ const edgesOf = async (text: string) => {
   const [left = 0, , right = 0] = (await boundsOf(text)).match(/\d+/g)?.map(Number) ?? [];
   return { left, right };
 };
-/** The edges of the last `text` on the screen: a row's status, as the heading of its group can say the same. */
-const lastEdgesOf = async (text: string) => {
-  const bounds = [...(await readTree()).matchAll(/ text="([^"]*)"[^>]* bounds="([^"]*)"/g)]
-    .filter(([, shown]) => shown === text)
-    .at(-1)?.[2];
-  const [left = 0, , right = 0] = bounds?.match(/\d+/g)?.map(Number) ?? [];
-  return { left, right };
-};
 const widthOf = ({ left, right }: { left: number; right: number }) => right - left;
 const screenWidth = () => Number(/(\d+)x\d+/.exec(shell('wm size'))?.[1]);
 
@@ -41,7 +33,7 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
   let toolWidth = 0;
 
   it(
-    'agent-row-layout: keeps the status and the effort whole beside a long name and a long model',
+    'agent-row-layout: keeps the effort whole beside a long model',
     step({ needs: 'signed-in' }, async ({ server, signIn }) => {
       const workspace = await makeWorkspace(server.url, 'Acme Mobile', 'device', signIn);
       const send = (path: string, body: object) =>
@@ -73,9 +65,7 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
       await waitForText(name);
       keep('agent-row');
 
-      const status = await lastEdgesOf('Idle');
-      expect(status.left).toBeGreaterThanOrEqual((await edgesOf(name)).right);
-      expect(status.right).toBeLessThan(screenWidth());
+      expect((await edgesOf(name)).right).toBeLessThan(screenWidth());
       const effort = await edgesOf('Medium');
       expect(effort.left).toBeGreaterThanOrEqual((await edgesOf(model)).right);
       expect(effort.right).toBeLessThan(screenWidth());

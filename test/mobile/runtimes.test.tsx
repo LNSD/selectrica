@@ -60,7 +60,7 @@ const counts = () =>
   [/^Online, \d+$/, /^Offline, \d+$/].map(
     (name) => screen.queryByLabelText(name)?.props.accessibilityLabel,
   );
-const date = () => screen.queryByText(/^Updated /);
+const date = () => screen.queryByText(/^Saved /);
 
 const line = () => screen.getByRole('button', { name: /^Runtimes/ }).props.accessibilityLabel;
 
@@ -84,9 +84,9 @@ beforeEach(async () => {
 afterEach(() => phone.reset());
 
 const offlineBox =
-  /^build-box, You, Offline, last seen \d\d:12.*, Claude 2\.1\.340, Codex 0\.180\.0, 2 agents cannot start$/;
-const onlineBox = 'build-box, You, Online, Claude 2.1.340, Codex 0.180.0, 0 working · 2 agents';
-const studioCard = 'studio-mac, Online, Claude 2.1.358, 1 working · 2 agents';
+  /^build-box, You, Offline, last seen \d\d:12.*, Claude, Codex, 2 agents cannot start$/;
+const onlineBox = 'build-box, You, Online, Claude, Codex, 0 working · 2 agents';
+const studioCard = 'studio-mac, Online, Claude, 1 working · 2 agents';
 
 describe('Runtimes, opened from Team home', () => {
   test('shows which computer is down, and Back returns to Team home and the same Home', async () => {
@@ -128,9 +128,10 @@ describe('Runtimes, opened from Team home', () => {
     await press(/^Runtimes/);
     const box = within(screen.getByTestId('computer build-box'));
     expect(box.getByText('Offline')).toBeOnTheScreen();
-    expect(box.getByText('You')).toBeOnTheScreen();
+    expect(box.getByText('You · Claude, Codex')).toBeOnTheScreen();
     expect(box.getByText(/^last seen \d\d:12/)).toBeOnTheScreen();
-    expect(box.getByText('2.1.340')).toBeOnTheScreen();
+    // The versions are on the computer's own page.
+    expect(box.queryByText(/2\.1\.340|0\.180\.0/)).not.toBeOnTheScreen();
     expect(screen.queryByText(/someone-else/)).not.toBeOnTheScreen();
   });
 
@@ -142,7 +143,7 @@ describe('Runtimes, opened from Team home', () => {
     ]);
     await open();
     const drawn = {
-      'build-box': ['build-box', 'Claude', 'Codex', '1 agent cannot start'],
+      'build-box': ['build-box', 'You · Claude, Codex', '1 agent cannot start'],
       'studio-mac': ['studio-mac', 'Claude', '1 working · 2 agents'],
     };
     for (const [name, texts] of Object.entries(drawn)) {
@@ -201,10 +202,8 @@ describe('Runtimes, kept current', () => {
     await phone.pass('1 second');
 
     expect(cards()).toEqual([
-      expect.stringMatching(
-        /^build-box, You, Offline, .*, Claude 2\.1\.340, 1 agent cannot start$/,
-      ),
-      'studio-mac, Online, Claude 2.1.358, Codex, 2 working · 3 agents',
+      expect.stringMatching(/^build-box, You, Offline, .*, Claude, 1 agent cannot start$/),
+      'studio-mac, Online, Claude, Codex, 2 working · 3 agents',
     ]);
     expect(counts()).toEqual(['Online, 1', 'Offline, 1']);
   });
@@ -231,7 +230,7 @@ describe('Runtimes, kept current', () => {
     await phone.event('daemon:register');
     await phone.pass('10 seconds');
     // The computers are the older of the two lists: the agents loaded again at 09:46.
-    expect(screen.getByText(/^Updated \d\d:41/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
     expect(cards()).toEqual([expect.stringMatching(offlineBox), studioCard]);
   });
 
@@ -242,7 +241,7 @@ describe('Runtimes, kept current', () => {
     await phone.event('daemon:register');
     await phone.pass('10 seconds');
     // The agents are the older of the two lists.
-    expect(screen.getByText(/^Updated \d\d:41/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
     expect(cards()).toEqual([expect.stringMatching(offlineBox), studioCard]);
   });
 });
@@ -267,7 +266,7 @@ describe('Runtimes without the network or a list', () => {
     await phone.restart({ at: '/workspace/runtimes' });
     await phone.pass('10 seconds');
     expect(cards()).toEqual([expect.stringMatching(offlineBox), studioCard]);
-    expect(screen.getByText(/^Updated \d\d:41/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
   });
 
   test('says that a first list loads, then why it failed, never that there are none', async () => {
@@ -311,7 +310,7 @@ describe('Runtimes without the network or a list', () => {
     answer(agents, [agent('Builder', 'studio-mac/Claude', 'working')]);
     await press('Try again');
     await phone.pass('1 second');
-    expect(cards()).toEqual(['studio-mac, Online, Claude 2.1.358, 1 working · 1 agent']);
+    expect(cards()).toEqual(['studio-mac, Online, Claude, 1 working · 1 agent']);
   });
 
   test('never shows another workspace’s computers after a switch', async () => {
@@ -323,8 +322,7 @@ describe('Runtimes without the network or a list', () => {
     expect(cards()).toHaveLength(2);
     const list = phone.hold(runtimes);
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
     expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
     expect(cards()).toEqual([]);
@@ -385,18 +383,14 @@ describe('the line on Team home’s Runtimes button', () => {
     expect(requests(runtimes)).toBe(before + 2);
   });
 
-  test('gives the date in place of the count once a drop lasts, then the count again', async () => {
+  test('keeps the count once a drop lasts', async () => {
     await start();
     await phone.disconnect();
     await phone.pass('30 seconds');
-    expect(line()).toMatch(/^Runtimes, Updated \d\d:41/);
-
-    phone.reconnect();
-    await phone.pass('2 minutes');
     expect(line()).toBe('Runtimes, 1 offline · 2 computers');
   });
 
-  test('gives the date, with no mark, once a load is refused while live updates run', async () => {
+  test('keeps the count once a load is refused while live updates run', async () => {
     await phone.start('/workspace/team');
     await phone.pass('5 minutes');
     expect(line()).toBe('Runtimes, 1 offline · 2 computers');
@@ -406,12 +400,9 @@ describe('the line on Team home’s Runtimes button', () => {
     await phone.pass('10 seconds');
 
     expect(requests(runtimes)).toBeGreaterThan(before);
-    // The agents are still current, so no problem of the connection dates the line.
-    expect(screen.getByRole('button', { name: /^Agents, \d/ })).toBeOnTheScreen();
-    expect(line()).toMatch(/^Runtimes, Updated \d\d:41/);
-    const button = within(screen.getByRole('button', { name: /^Runtimes/ }));
-    const words = button.getByText(/^Updated /);
-    expect(words.parent?.queryAll(({ type }) => type === 'Svg')).toHaveLength(0);
+    expect(line()).toBe('Runtimes, 1 offline · 2 computers');
+    // Team home says it once, for all it shows.
+    expect(screen.getAllByText(/^Saved \d\d:41/)).toHaveLength(1);
   });
 
   test('says that a first list loads, then that none is loaded, never a number', async () => {
@@ -451,14 +442,15 @@ describe('One computer, opened from its card', () => {
 
     expect(screen.getByRole('heading', { name: 'Runtime' })).toBeOnTheScreen();
     expect(status()).toEqual([expect.stringMatching(heldBack)]);
-    expect(labelled('Claude, Version 2.1.340 (Claude Code), Offline')).toBeOnTheScreen();
-    expect(labelled('Codex, Version codex-cli 0.180.0, Offline')).toBeOnTheScreen();
+    expect(labelled('Claude, 2.1.340, Offline')).toBeOnTheScreen();
+    expect(labelled('Codex, 0.180.0, Offline')).toBeOnTheScreen();
     expect(labelled('Multica version, 0.17.3')).toBeOnTheScreen();
     expect(labelled('Owner, You')).toBeOnTheScreen();
-    expect(screen.getByText('2 agents on this computer')).toBeOnTheScreen();
-    // The server lists both as idle: the computer is what holds them back.
-    expect(labelled('Nightly QA, Offline, Claude')).toBeOnTheScreen();
-    expect(labelled('Triage, Offline, Codex')).toBeOnTheScreen();
+    expect(screen.getByText('Agents · 2')).toBeOnTheScreen();
+    // The server lists both as idle: the computer is what holds them back, which the page says once above them.
+    expect(labelled('Nightly QA, Claude')).toBeOnTheScreen();
+    expect(labelled('Triage, Codex')).toBeOnTheScreen();
+    expect(screen.queryByText('Idle')).not.toBeOnTheScreen();
     expect(labelled(/^(Builder|Critic), /)).not.toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();
     expect(phone.sent()).toHaveLength(before);
@@ -473,13 +465,9 @@ describe('One computer, opened from its card', () => {
     for (const text of ['Offline', 'build-box', /^Last seen today at/, 'Its agents cannot start'])
       expect(card.getByText(text)).toBeOnTheScreen();
     // All the row draws, hidden parts too: no letter or initials beside the name.
-    expect(textsIn(screen.getByLabelText(/^Claude, Version/))).toEqual([
-      'Claude',
-      'Version 2.1.340 (Claude Code)',
-      'Offline',
-    ]);
+    expect(textsIn(screen.getByLabelText(/^Claude, \d/))).toEqual(['Claude', '2.1.340', 'Offline']);
     // The tool's logo, not the neutral symbol.
-    const claude = screen.getByLabelText(/^Claude, Version/);
+    const claude = screen.getByLabelText(/^Claude, \d/);
     expect(claude.queryAll(({ type }) => /image/i.test(type))).toHaveLength(1);
     // The owner shows with no Multica version beside it.
     expect(within(screen.getByLabelText('Owner, You')).getByText('You')).toBeOnTheScreen();
@@ -535,7 +523,25 @@ describe('One computer, opened from its card', () => {
     expect(tools).toEqual(['Claude, Online', 'Codex, Offline', 'Zed, Unknown']);
     expect(labelled(/^(Owner|Multica version), /)).not.toBeOnTheScreen();
     expect(screen.queryByText(/someone-else|^Version/)).not.toBeOnTheScreen();
-    expect(screen.getByText('No agents on this computer')).toBeOnTheScreen();
+    expect(screen.getByText('No agents')).toBeOnTheScreen();
+  });
+
+  test('names an agent whose own tool is down as its page does, on a computer that is online', async () => {
+    answer(runtimes, [
+      tool('studio-mac', 'Codex', { status: 'offline' }),
+      tool('studio-mac', 'Claude'),
+    ]);
+    answer(agents, [agent('Builder', 'studio-mac/Codex', 'working')]);
+    answer('/api/agent-task-snapshot', [
+      { id: 'task-1', agent_id: 'Builder', status: 'queued', created_at: '2026-12-21T07:00:00Z' },
+    ]);
+    await open();
+    expect(cards()).toEqual(['studio-mac, Online, Claude, Codex, 0 working · 1 agent']);
+
+    await press(/^studio-mac, /);
+    expect(
+      screen.getByRole('button', { name: 'Builder, Waiting for its computer, Codex' }),
+    ).toBeOnTheScreen();
   });
 
   test('holds back no agent of an offline computer that has none', async () => {
@@ -544,7 +550,7 @@ describe('One computer, opened from its card', () => {
     expect(status()).toEqual([
       expect.stringMatching(/^Offline, build-box, Last seen today at \d\d:12[^,]*$/),
     ]);
-    expect(screen.getByText('No agents on this computer')).toBeOnTheScreen();
+    expect(screen.getByText('No agents')).toBeOnTheScreen();
   });
 
   test('comes back in place, on the list under it too, with nothing tapped', async () => {
@@ -554,7 +560,7 @@ describe('One computer, opened from its card', () => {
     await phone.pass('1 second');
 
     expect(status()).toEqual(['Online, build-box']);
-    expect(labelled('Codex, Version codex-cli 0.180.0, Online')).toBeOnTheScreen();
+    expect(labelled('Codex, 0.180.0, Online')).toBeOnTheScreen();
     expect(labelled('Nightly QA, Idle, Claude')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /refresh|try again/i })).not.toBeOnTheScreen();
     await act(async () => navigation.goBack());
@@ -580,9 +586,9 @@ describe('One computer, opened from its card', () => {
 
     expect(status()).toEqual([expect.stringMatching(/^Offline, Zeus, /)]);
     expect(screen.getAllByLabelText(/^(Claude|Codex), /)).toHaveLength(1);
-    expect(labelled('Claude, Version 2.1.340 (Claude Code), Offline')).toBeOnTheScreen();
-    expect(screen.getByText('1 agent on this computer')).toBeOnTheScreen();
-    expect(labelled('Nightly QA, Offline, Claude')).toBeOnTheScreen();
+    expect(labelled('Claude, 2.1.340, Offline')).toBeOnTheScreen();
+    expect(screen.getByText('Agents · 1')).toBeOnTheScreen();
+    expect(labelled('Nightly QA, Claude')).toBeOnTheScreen();
     expect(labelled(/^(Triage|Attic hand), /)).not.toBeOnTheScreen();
   });
 
@@ -627,7 +633,7 @@ describe('One computer, opened from its card', () => {
     await phone.event('daemon:register');
     await phone.pass('10 seconds');
     expect(status()).toEqual([expect.stringMatching(heldBack)]);
-    expect(screen.getByText(/^Updated \d\d:41/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
 
     const page = scrollerOf(screen.getByTestId('computer-status'));
     await fireEvent(page, 'scroll', { nativeEvent: { contentOffset: { x: 0, y: 300 } } });
@@ -637,21 +643,21 @@ describe('One computer, opened from its card', () => {
       ?.queryAll(({ props }) => typeof props.accessibilityLabel === 'string')
       .map(({ props }) => props.accessibilityLabel);
     expect(labels).toEqual([
-      expect.stringMatching(/^Claude, Version/),
-      expect.stringMatching(/^Codex, Version/),
+      expect.stringMatching(/^Claude, \d/),
+      expect.stringMatching(/^Codex, \d/),
     ]);
   });
 
   test('opens the agent pressed when it is not the first', async () => {
     await opened();
-    await press('Triage, Offline, Codex');
+    await press('Triage, Codex');
     expect(navigation.getCurrentRoute()?.params).toEqual({ agent: 'Triage' });
     expect(screen.getByRole('heading', { name: /^Triage/ })).toBeOnTheScreen();
   });
 
   test('opens an agent of the computer, and Back returns to it', async () => {
     await opened();
-    await press('Nightly QA, Offline, Claude');
+    await press('Nightly QA, Claude');
     expect(routes()).toEqual(['Home', 'Team', 'Runtimes', 'Runtime', 'Agent']);
     expect(screen.getByRole('heading', { name: /^Nightly QA/ })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
@@ -710,8 +716,8 @@ describe('Runtimes whose agents could not be loaded', () => {
     answer(agents, [agent('Nightly QA', 'build-box/Claude')]);
     await press('Try again');
     await phone.pass('1 second');
-    expect(screen.getByText('1 agent on this computer')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Nightly QA, Offline, Claude')).toBeOnTheScreen();
+    expect(screen.getByText('Agents · 1')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Nightly QA, Claude')).toBeOnTheScreen();
     expect(screen.queryByText(failed)).not.toBeOnTheScreen();
     expect(screen.queryByText(refused)).not.toBeOnTheScreen();
   });

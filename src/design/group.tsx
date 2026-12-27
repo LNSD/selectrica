@@ -4,18 +4,20 @@ import { Panel } from './panel';
 import { space } from './space';
 import { Text } from './text';
 
-/** Rows about one subject, in an outlined container under its short title. */
+/** Rows about one subject, in an outlined container, under its short title when it has one. */
 export const Group = ({
   title,
   children,
 }: {
-  readonly title: string;
+  readonly title?: string;
   readonly children: ReactNode;
 }) => (
   <View>
-    <Text variant="subhead" color="textSecondary" style={styles.title}>
-      {title}
-    </Text>
+    {title === undefined ? null : (
+      <Text variant="subhead" color="textSecondary" style={styles.title}>
+        {title}
+      </Text>
+    )}
     <Panel style={styles.container}>{children}</Panel>
   </View>
 );

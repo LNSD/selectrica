@@ -79,6 +79,12 @@ export const problemText = (problem: Problem) => ({
   fix: problemFix(problem),
 });
 
+/** What to do about a failed check, after what the check saw, for a page that does not list the checks. */
+export const problemBody = (problem: Problem) => {
+  const fact = failedFact(problem);
+  return fact === undefined ? problemFix(problem) : `${fact}. ${problemFix(problem)}`;
+};
+
 /** The version a checked server reports, or that it reports none. */
 export const versionText = ({ version }: Checked) =>
   Option.match(version, {
@@ -86,13 +92,18 @@ export const versionText = ({ version }: Checked) =>
     onSome: (reported) => `Multica ${reported}`,
   });
 
+/** What a passed check found, in one line. */
+export const reachedText = (checked: Checked) => `Server reached · ${versionText(checked)}`;
+
+export const checkingText = 'Checking the server…';
+
 /** What a passed check found out at each step. */
 export const passedFacts = (checked: Checked): { readonly [S in StepId]?: string } => ({
   secure: checked.root.scheme === 'https' ? 'Encrypted with HTTPS' : 'Plain HTTP',
   identify: versionText(checked),
 });
 
-/** What the failed step saw, where the cause above the checks does not already say it. */
+/** What the failed step saw, where its title does not already say it. */
 export const failedFact = (problem: Pick<Problem, 'step' | 'reason'>) =>
   problem.step === 'reach' && problem.reason !== 'app-error'
     ? 'No answer from the server'

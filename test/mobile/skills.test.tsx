@@ -49,9 +49,13 @@ const refuse = (path: string, status: number) => phone.answer(path, () => json(s
 const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const cards = () =>
   screen.queryAllByTestId(/^skill /).map(({ props }) => props.accessibilityLabel as string);
+/** The agents named under Used by. */
 const rows = () =>
-  screen.queryAllByTestId(/^agent /).map(({ props }) => (props.testID as string).slice(6));
-const date = () => screen.queryByText(/^Updated \d\d:/);
+  screen
+    .queryAllByRole('button')
+    .map(({ props }) => props.accessibilityLabel as string)
+    .filter((name) => /^(Builder|Chief|Watchdog|Scout|[A-E])$/.test(name));
+const date = () => screen.queryByText(/^Saved \d\d:/);
 const line = () => screen.getByRole('button', { name: /^Skills/ }).props.accessibilityLabel;
 const buttons = () =>
   screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel as string);
@@ -124,7 +128,7 @@ describe('Skills, opened from Team home', () => {
     await open();
     expect(buttons().filter((name) => !/^(Workspace: |Back)/.test(name ?? ''))).toEqual(all);
     await press(/^dispatch/);
-    expect(buttons().filter((name) => !/^Back/.test(name ?? ''))).toEqual(['Builder, Idle']);
+    expect(buttons().filter((name) => !/^Back/.test(name ?? ''))).toEqual(['Builder']);
   });
 
   test('says so when the workspace has none, and never when an entry cannot be read', async () => {
@@ -255,8 +259,7 @@ describe('Skills without the network or a list', () => {
     await open();
     const list = phone.hold(skills);
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
     expect(cards()).toEqual([]);
     await list.release(() => json(200, [notes]));
@@ -326,13 +329,10 @@ describe('the line on Team home’s Skills button', () => {
     expect(line()).toBe(`Skills, ${said}`);
   });
 
-  test('gives the date in place of the count once a drop lasts, then the count again', async () => {
+  test('keeps the count once a drop lasts', async () => {
     await start();
     await phone.disconnect();
     await phone.pass('30 seconds');
-    expect(line()).toMatch(/^Skills, Updated \d\d:41/);
-    phone.reconnect();
-    await phone.pass('2 minutes');
     expect(line()).toBe('Skills, 3 skills');
   });
 
@@ -365,7 +365,7 @@ describe('One skill, opened from its card', () => {
     await press(/^commit/);
     expect(screen.getByRole('heading', { name: 'commit, Skill, 3 agents' })).toBeOnTheScreen();
     expect(screen.getByText('Skill · 3 agents')).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated .*18/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Edited .*18/)).toBeOnTheScreen();
     expect(screen.getByText('Imported from GitHub')).toBeOnTheScreen();
     expect(screen.getByText(/^Write and validate/)).toBeOnTheScreen();
     expect(rows()).toEqual(['Builder', 'Chief', 'Watchdog']);
@@ -429,7 +429,7 @@ describe('One skill, opened from its card', () => {
     await wrapsTo('Write and validate\ncommit messages.', 9);
     await press('Show all');
     await press('Show all 5 agents');
-    await press(/^E, /);
+    await press('E');
     expect(routes()).toEqual(['Home', 'Team', 'Skills', 'Skill', 'Agent']);
     expect(navigation.getCurrentRoute()?.params).toEqual({ agent: 'id-E' });
     expect(within(screen.getByTestId('agent-detail')).getByText('commit')).toBeOnTheScreen();
@@ -483,8 +483,8 @@ describe('One skill, opened from its card', () => {
 
   // Both lists load at 09:41, and the skills again at 09:51.
   test.each([
-    ['skills', skills, 'skill:updated', /^Updated 09:51/],
-    ['agents', agents, 'agent:status', /^Updated 09:41/],
+    ['skills', skills, 'skill:updated', /^Saved 09:51/],
+    ['agents', agents, 'agent:status', /^Saved 09:41/],
   ])(
     'has the date of the list, that of the %s while only they are out of date',
     async (_, path, event, said) => {

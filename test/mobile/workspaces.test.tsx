@@ -80,16 +80,15 @@ const choiceSaved = async (id: string) => {
   expect(await isSaved()).toBe(true);
 };
 
-/** In the open picker, selects a row, then presses the button that switches. */
-const selectAndSwitch = async (name: string) => {
-  await userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
-  await press(`Switch to ${name}`);
+/** In the open picker, taps a workspace, which switches to it. */
+const tapRow = async (name: string) => {
+  await userEvent.press(await screen.findByRole('button', { name: rowOf(name) }));
 };
-/** Selects a row in the open picker, then taps the button that switches twice before the app draws again. */
-const selectAndSwitchTwice = async (name: string) => {
-  await userEvent.press(await screen.findByRole('radio', { name }));
+const rowOf = (name: string) => `${name}, switch to this workspace`;
+/** Taps a workspace of the open picker twice before the app draws again. */
+const tapRowTwice = async (name: string) => {
   // `userEvent` draws between two presses, which would close the picker before the second.
-  const { onClick } = (await screen.findByRole('button', { name: `Switch to ${name}` })).props;
+  const { onClick } = (await screen.findByRole('button', { name: rowOf(name) })).props;
   const tap = { persist: () => {}, stopPropagation: () => {}, nativeEvent: {} };
   await act(async () => {
     onClick(tap);
@@ -99,7 +98,7 @@ const selectAndSwitchTwice = async (name: string) => {
 /** Switches as a person does in the picker, opened from the bar. */
 const switchTo = async (name: string) => {
   await userEvent.press(await screen.findByRole('button', { name: /^Workspace: / }));
-  await selectAndSwitch(name);
+  await tapRow(name);
 };
 
 /** Holds the next write of a key that ends with `key`, as a slow phone would; it still happens once released. */
@@ -265,30 +264,30 @@ describe('the picker over another screen', () => {
     await bar('Acme');
     await act(async () => navigation.navigate('About'));
     await act(async () => navigation.navigate('SwitchWorkspace'));
-    await selectAndSwitch('Beta');
+    await tapRow('Beta');
 
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home', 'About']);
     await act(async () => navigation.goBack());
     expect(await bar('Beta')).toBeOnTheScreen();
   });
 
-  test('closes alone when the button is tapped twice at once', async () => {
+  test('closes alone when a workspace is tapped twice at once', async () => {
     listing(acme, beta);
     await start();
     await bar('Acme');
     await act(async () => navigation.navigate('About'));
     await act(async () => navigation.navigate('SwitchWorkspace'));
-    await selectAndSwitchTwice('Beta');
+    await tapRowTwice('Beta');
 
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home', 'About']);
   });
 
-  test('keeps Home under it when the button is tapped twice at once', async () => {
+  test('keeps Home under it when a workspace is tapped twice at once', async () => {
     listing(acme, beta);
     await start();
     await press('Workspace: Acme. Switch workspace');
     const under = navigation.getRootState()?.routes[0]?.key;
-    await selectAndSwitchTwice('Beta');
+    await tapRowTwice('Beta');
 
     expect(await bar('Beta')).toBeOnTheScreen();
     // A second close would replace the screen with a new one of the same name.
@@ -358,9 +357,9 @@ describe('signed out, with a saved list', () => {
     await screen.findAllByText('Signed out', { includeHiddenElements: true });
     await restart();
     await press('Workspace: Acme. Switch workspace');
-    await screen.findByRole('radio', { name: 'Beta, Not loaded yet' });
+    await screen.findByRole('button', { name: rowOf('Beta, Not loaded yet') });
     expect(screen.getByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
     const before = stub.asked;
     await act(() => vi.advanceTimersByTimeAsync(5_000));
@@ -376,14 +375,14 @@ describe('an account with no workspace', () => {
     listing();
     await start();
     await screen.findByText('No workspace on this server');
-    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
 
     offline();
     await restart();
     await screen.findByText('No workspace on this server');
     await repeatsPass();
 
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     expect(screen.getByText('No workspace on this server')).toBeOnTheScreen();
   });
 });
@@ -397,7 +396,7 @@ describe('the picker opened from a cold link', () => {
 
   test('closes onto the workspace switched to, which a restart opens again', async () => {
     await openPicker();
-    await selectAndSwitch('Beta');
+    await tapRow('Beta');
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(routes()).toEqual(['Home']);
 
@@ -409,7 +408,7 @@ describe('the picker opened from a cold link', () => {
 
   test('closes with nothing switched onto the first workspace', async () => {
     await openPicker();
-    await screen.findByRole('radio', { name: 'Beta' });
+    await screen.findByRole('button', { name: rowOf('Beta') });
     await press('Close');
     expect(await bar('Acme')).toBeOnTheScreen();
     expect(routes()).toEqual(['Home']);
@@ -474,7 +473,7 @@ describe('a lost workspace', () => {
     await act(async () => {});
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
     await press('Workspace: Beta. Switch workspace');
-    expect(await screen.findByRole('radio', { name: 'Beta, Shown now' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Beta, Shown now' })).toBeOnTheScreen();
 
     // The list saved from that reply still has Beta, so an offline start opens on it.
     offline();
@@ -516,7 +515,7 @@ describe('a refresh that ends late', () => {
     await act(() => saving.held);
 
     await press('Dismiss');
-    await selectAndSwitch('Gamma');
+    await tapRow('Gamma');
     await saving.release();
 
     expect(await bar('Gamma')).toBeOnTheScreen();
@@ -535,8 +534,10 @@ describe('a refresh that ends late', () => {
     await switchTo('Beta');
     await bar('Beta');
     await choiceSaved('b');
+    // The picker's own refresh may still be saving: the write held is to be the next app's.
+    await closeApp();
     const saving = holdWrite('/workspace/chosen');
-    await restart();
+    await start();
     await act(() => saving.held);
     offline();
 

@@ -1,8 +1,9 @@
 import { handoffLimits } from '../../client/squads';
 import type { MarkedLine } from '../../design/squad';
 import type { KeptIssue } from '../../services/squads';
-import { agoText, lastKnownText } from '../agents/work-messages';
+import { agoText } from '../agents/work-messages';
 import { attentionText, workingText } from '../team/messages';
+import { timeOrDate } from '../when';
 
 // Every text of the squads, in one place so a later change can revise the wording at once. What a member is said to be
 // doing is in the words of the Agents list.
@@ -118,10 +119,10 @@ export const pageText = {
 } as const;
 
 export const workText = {
-  title: 'Recent work',
+  title: 'Latest issues',
   none: 'No issue has been given to this squad yet.',
-  loading: 'Loading recent work…',
-  notLoaded: 'Couldn’t load recent work.',
+  loading: 'Loading the latest issues…',
+  notLoaded: 'Couldn’t load the latest issues.',
   notOnPhone: 'Not saved on this phone. It shows here when you are back online.',
   notYet: 'Not loaded yet. It loads once you are signed in.',
 } as const;
@@ -136,18 +137,25 @@ const statusText = (status: KeptIssue['status']) => {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
-/** An issue as a row of recent work. From a `saved` copy it does not count how long ago the issue changed. */
+/**
+ * An issue as a row of the latest ones, with when it changed. From a `saved` copy that is the time or the date itself,
+ * as how long ago it was would go on counting from what may be out of date.
+ */
 export const workRow = (
   { key, title, status, changedAt }: KeptIssue,
   now: number,
   saved: boolean,
-) => ({
-  short: `${key} · ${statusText(status)}`,
-  title,
-  aside: saved ? lastKnownText : changedAt === undefined ? undefined : agoText(changedAt, now),
-});
-
-const setElsewhere = 'Set in Multica’s web app.';
+) => {
+  const short = `${key} · ${statusText(status)}`;
+  const aside =
+    changedAt === undefined ? undefined : (saved ? timeOrDate : agoText)(changedAt, now);
+  return {
+    name: sentences([spoken(short), aside && `changed ${aside}`, title]),
+    short,
+    title,
+    aside,
+  };
+};
 
 /**
  * How work moves in a squad, as a statement: the mode in force and, where members hand off directly, what limits it.
@@ -166,19 +174,16 @@ export const handoffText = (mode: string | undefined, leader: string | undefined
             `Past a limit, after a failed run or when no next member is named, the issue goes back to ${leader ?? 'the leader'}.`,
           ],
         },
-        footer: setElsewhere,
       };
     case 'leader':
       return {
         title: 'The leader assigns every step',
         body: `Each member’s reply returns to ${leader ?? 'the leader'}, who picks the next step.`,
-        footer: setElsewhere,
       };
     default:
       return {
         title: 'Not known',
         body: 'This version of the app does not know the way this squad hands work on.',
-        footer: setElsewhere,
       };
   }
 };

@@ -6,15 +6,13 @@ import { ChevronRight } from '../../design/icons';
 import { type NoteKind, NoteLine } from '../../design/note-line';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
-import { agentStatus, StatusLabel } from '../../design/status';
 import { Text } from '../../design/text';
 import { useTheme } from '../../design/theme';
 import { AgentAvatar } from './avatar';
 import { setupOf } from './details';
 import { agentRowName, effortText } from './messages';
 import type { AgentNow } from './standing';
-import { agentWord } from './word';
-import { reasonLine, workingLine } from './work-messages';
+import { groupTitle, reasonLine, workingLine } from './work-messages';
 
 /** A row's third line: what the agent is on, or why it needs a person; none when there is nothing to say. */
 export const lineOf = ({ standing, work, saved }: AgentNow, now: number) => {
@@ -26,9 +24,9 @@ export const lineOf = ({ standing, work, saved }: AgentNow, now: number) => {
 };
 
 /**
- * One agent, which opens its detail: its avatar, then its name with its status as a symbol and a word at the end of the
- * same line, under them its tool, its model and effort, and then what it is on or why it needs a person. A long name, tool or model is cut, so the status and the effort stay whole.
- * An agent with nothing to say on a line does without it.
+ * One agent, which opens its detail: its avatar, then its name, under it its tool, its model and effort, and then what
+ * it is on or why it needs a person. The group it stands in is its status, which a screen reader hears with the name. A
+ * long name, tool or model is cut, so the effort stays whole. An agent with nothing to say on a line does without it.
  */
 export const AgentRow = ({
   shown,
@@ -46,7 +44,6 @@ export const AgentRow = ({
 }) => {
   const { colors } = useTheme();
   const { agent, runtime } = shown;
-  const word = agentWord(agent);
   const line = lineOf(shown, now);
   const { model, effort } = setupOf(agent);
   const tool = runtime?.seen?.tool;
@@ -56,7 +53,12 @@ export const AgentRow = ({
       ref={ref}
       testID={`agent ${agent.name}`}
       role="button"
-      name={agentRowName(agent.name, agentStatus[word].word, { tool, model, effort }, line)}
+      name={agentRowName(
+        agent.name,
+        groupTitle[shown.standing.group],
+        { tool, model, effort },
+        line,
+      )}
       onPress={onPress}
       radius={0}
       style={styles.row}
@@ -75,7 +77,6 @@ export const AgentRow = ({
             <Text variant="headline" numberOfLines={1} style={styles.name}>
               {agent.name}
             </Text>
-            <StatusLabel status={word} />
             <Icon icon={ChevronRight} size={20} color="textSecondary" />
           </View>
           <SetupLine tool={tool} kind={kind} model={model} effort={effort} />

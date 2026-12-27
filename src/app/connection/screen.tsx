@@ -1,6 +1,6 @@
 import { useAtomSet } from '@effect/atom-react';
 import { Option } from 'effect';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FactTile, FactTiles } from '../../design/fact-tile';
@@ -22,9 +22,9 @@ import { cardOf, lastFailureOf, ranAt, securityOf, stepsOf, versionOf } from './
 import { checkNow, useConnectionStatus } from './view';
 
 /**
- * The connection to the server: whether it works, why not and what to do next, then what a check found and
- * the facts worth telling whoever runs the server. Who is signed in is on Account. It draws the app's one connection
- * status and works out none of it.
+ * The connection to the server, checked as the screen opens: whether it works, why not and what to do next, then what a
+ * check found and the facts worth telling whoever runs the server. Who is signed in is on Account. It draws the app's
+ * one connection status and works out none of it.
  */
 export default function Connection() {
   return <SignedIn>{(shown) => <Shown {...shown} />}</SignedIn>;
@@ -48,6 +48,22 @@ const useAnnounceEnd = (lastCheck: Status['lastCheck'], words: string) => {
   }, [ended]);
 };
 
+/**
+ * Has one check run to its end as the screen opens, while signed in; one that runs already is that one. As the app
+ * starts, the status refuses a check until it knows of the account, and as it learns of it forgets one that runs or has
+ * just ended. It also refuses one while another try runs, as the bar's. So it is asked again at each change of the
+ * status, until it holds the result of one that ended since.
+ */
+const useCheckOnOpening = (status: Status, check: () => void) => {
+  const lastCheck = Option.getOrUndefined(status.lastCheck);
+  const before = useRef(lastCheck);
+  const start = useEffectEvent(check);
+  useEffect(() => {
+    const isChecked = lastCheck !== undefined && lastCheck !== before.current;
+    if (!isChecked && !status.retrying && status.verdict !== 'signed-out') start();
+  }, [status, lastCheck]);
+};
+
 const Details = ({
   session,
   account,
@@ -60,6 +76,7 @@ const Details = ({
   const check = useAtomSet(checkNow);
   const signInAgain = useAtomSet(openPrompt);
   const { verdict, retrying } = status;
+  useCheckOnOpening(status, check);
 
   const [pulled, setPulled] = useState(false);
   useEffect(() => {

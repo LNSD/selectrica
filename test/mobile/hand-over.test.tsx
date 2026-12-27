@@ -202,7 +202,7 @@ describe('a screen opened by its link', () => {
     expect(await screen.findByText('Loading your workspaces…')).toBeOnTheScreen();
     await list.release(() => json(200, [workspace]));
     expect(
-      await screen.findByRole('radio', { name: new RegExp(workspace.name) }),
+      await screen.findByRole('button', { name: `${workspace.name}, Shown now` }),
     ).toBeOnTheScreen();
   });
 });

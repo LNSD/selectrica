@@ -10,7 +10,7 @@ import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
 import { press, pullToRefresh } from './helpers';
-import { navigation } from './render-app';
+import { navigation, openUrl } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
 // The record of what the app did, from the Connection screen to one request and the copied text, over the app's own
@@ -43,8 +43,8 @@ const onConnection = async () => {
   await press(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');
-  // The start is over: its check, during which nothing can be copied, and the lists it loads once more when live updates
-  // are accepted, which a check would join.
+  // The start is over: the check of the screen's opening, during which nothing can be copied, and the lists it loads once
+  // more when live updates are accepted, which a check would join.
   await phone.pass('2 seconds');
 };
 
@@ -171,12 +171,14 @@ describe('the notice after copying', () => {
   test('is left to Android from 13', async () => {
     await onConnection();
     on('android', 33);
+    // What the check of the opening said.
+    const before = announced.length;
 
     await press('Copy diagnostics');
 
     expect(clipboard.text).toContain('Mobile app diagnostics');
     expect(screen.queryByText(/^Diagnostics copied/)).not.toBeOnTheScreen();
-    expect(announced).toEqual([]);
+    expect(announced.slice(before)).toEqual([]);
   });
 
   test.each([
@@ -288,16 +290,17 @@ describe('the Diagnostics screen', () => {
   });
 
   test('lists each feature the server has or is too old for, once a check has read them', async () => {
-    await onConnection();
+    await signedIn({ secret });
     phone.answer(config, () =>
       json(200, { ...configReply.response.body, issue_blockers_supported: false }),
     );
-    await press(/^Diagnostics, /);
+    phone.answer('/readyz', () => json(200, { status: 'ok' }));
+    phone.answer('/api/me', () => json(200, testAccount));
+    await phone.start('/connection/diagnostics');
     expect(await screen.findByText(/^Not known yet/)).toBeOnTheScreen();
-    await back();
-    await press('Check connection');
-    await phone.pass('1 second');
 
+    await act(async () => openUrl('/connection'));
+    await phone.pass('2 seconds');
     await press(/^Diagnostics, /);
 
     expect(await screen.findByText('6 of 7 available')).toBeOnTheScreen();
@@ -349,7 +352,9 @@ describe('the Diagnostics screen', () => {
     await withFailure();
     await press(/^Diagnostics, /);
 
-    await press(/Server check, passed/);
+    // The check of the opening, and the one asked for.
+    const [, asked] = screen.getAllByRole('button', { name: /Server check, passed/ });
+    await userEvent.press(asked);
     expect(await screen.findByText(/A check may take 10 s/)).toBeOnTheScreen();
     await back();
     await press(/Network, Wi-Fi/);

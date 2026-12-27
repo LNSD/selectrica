@@ -25,7 +25,6 @@ const routes = () => navigation.getRootState()?.routes.map((route) => route.name
 // Each selectrica:// path opens its screen under its title (adr-017 decision 3).
 describe('a selectrica:// link', () => {
   test.each([
-    ['/', 'Home', 'Selectrica'],
     ['/setup/self-hosted', 'SelfHosted', 'Self-hosted'],
     ['/about', 'About', 'About this app'],
     ['/dev/catalogue', 'Catalogue', 'Catalogue'],
@@ -36,9 +35,15 @@ describe('a selectrica:// link', () => {
     expect(navigation.getCurrentRoute()?.name).toBe(route);
   });
 
+  test('to / opens Home, which names itself on the page', async () => {
+    await openAt('/');
+    expect(await screen.findByRole('heading', { name: 'Connect to Multica' })).toBeOnTheScreen();
+    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+  });
+
   test('to a path that matches no screen opens home', async () => {
     await openAt('/nowhere/at-all');
-    expect(await screen.findByRole('heading', { name: 'Selectrica' })).toBeOnTheScreen();
+    expect(await screen.findByRole('heading', { name: 'Connect to Multica' })).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('Home');
   });
 
@@ -57,7 +62,7 @@ describe('a selectrica:// link', () => {
 describe('a selectrica:// link to the app already open', () => {
   const onServerStep = async () => {
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Selectrica' });
+    await screen.findByRole('heading', { name: 'Connect to Multica' });
     await act(async () => navigation.navigate('SelfHosted'));
     await screen.findByRole('heading', { name: 'Self-hosted' });
   };
@@ -166,14 +171,14 @@ describe('a link to a development screen in a release build', () => {
   test.each(dev)('to %s opens home', async (path) => {
     vi.stubGlobal('__DEV__', false);
     await openAt(path);
-    await screen.findByRole('heading', { name: 'Selectrica' });
+    await screen.findByRole('heading', { name: 'Connect to Multica' });
     expect(routes()).toEqual(['Home']);
   });
 
   test.each(dev)('to %s with the app open leaves the person where they are', async (path) => {
     vi.stubGlobal('__DEV__', false);
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Selectrica' });
+    await screen.findByRole('heading', { name: 'Connect to Multica' });
     await act(async () => navigation.navigate('SelfHosted'));
     await act(async () => openUrl(path));
     expect(routes()).toEqual(['Home', 'SelfHosted']);
@@ -211,7 +216,7 @@ describe('the device-test build', () => {
   test('with any other value opens home', async () => {
     release('false');
     await openAt('/dev/catalogue');
-    await screen.findByRole('heading', { name: 'Selectrica' });
+    await screen.findByRole('heading', { name: 'Connect to Multica' });
     expect(routes()).toEqual(['Home']);
   });
 });

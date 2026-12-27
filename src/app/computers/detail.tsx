@@ -16,10 +16,10 @@ import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
-import type { Kept } from '../../services/agents';
-import type { Computer, Tool } from '../../services/computers';
+import { type Computer, shortVersion, type Tool } from '../../services/computers';
 import { AgentAvatar } from '../agents/avatar';
-import { agentWord } from '../agents/word';
+import { type AgentNow, statusOf } from '../agents/standing';
+import { useWork, type WorkView } from '../agents/work-view';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { ScreenScroll } from '../screen-scroll';
@@ -37,7 +37,6 @@ import {
   lastSeenOnText,
   loadingRuntimesText,
   notLoadedText,
-  versionText,
 } from './messages';
 import { ComputersDate } from './saved-date';
 import { refreshComputers, useComputersOf, useWorkspaceAgents, type WorkspaceAgents } from './view';
@@ -92,6 +91,7 @@ const Detail = ({
 }: Shown & { readonly workspace: WorkspaceId }) => {
   const { ready, savedCopy } = useComputersOf(workspace);
   const agents = useWorkspaceAgents(workspace);
+  const work = useWork(workspace);
   const copy = ready === undefined ? undefined : Option.getOrUndefined(ready.copy);
   const computer = copy?.computers.find((listed) => listed.key === key);
   // Its name as last listed, so one that leaves the list while it is open is still named.
@@ -99,7 +99,7 @@ const Detail = ({
   if (computer !== undefined && computer.name !== lastName) setLastName(computer.name);
   const [stateTop, setStateTop] = useState(0);
   const [pastState, setPastState] = useState(false);
-  if (ready === undefined) return <NothingYet />;
+  if (ready === undefined || !work.isRead) return <NothingYet />;
 
   if (computer === undefined || copy === undefined) {
     const mayCome = copy === undefined || (lastName === undefined && ready.refreshing);
@@ -146,7 +146,7 @@ const Detail = ({
         <EntryRows entries={computer.tools.map(toolEntry)} />
       </Section>
       <Facts computer={computer} account={account.id} />
-      <AgentsHere computer={computer} agents={agents} />
+      <AgentsHere computer={computer} agents={agents} work={work} />
     </ScreenScroll>
   );
 };
@@ -182,7 +182,7 @@ const stateOf = ({ status }: Tool): ToolState =>
 const toolEntry = (tool: Tool) => {
   const { id, name } = tool;
   const state = stateOf(tool);
-  const version = Option.getOrUndefined(Option.map(tool.version, versionText));
+  const version = Option.getOrUndefined(Option.map(tool.version, shortVersion));
   return {
     id,
     label: [name, version, toolState[state].word].filter((part) => part !== undefined).join(', '),
@@ -225,9 +225,11 @@ const Facts = ({
 const AgentsHere = ({
   computer,
   agents,
+  work,
 }: {
   readonly computer: Computer;
   readonly agents: WorkspaceAgents;
+  readonly work: WorkView;
 }) => {
   const navigation = useNavigation();
   return Result.match(agentsHere(computer, agents), {
@@ -241,7 +243,7 @@ const AgentsHere = ({
         {here.length === 0 ? null : (
           <EntryRows
             entries={here.map((agent) => ({
-              ...agentEntry(agent, computer),
+              ...agentEntry(work.of(agent), computer),
               onPress: () => navigation.navigate('Agent', { agent: agent.id }),
             }))}
           />
@@ -251,17 +253,21 @@ const AgentsHere = ({
   });
 };
 
-const agentEntry = (agent: Kept, { online, tools }: Computer) => {
+const agentEntry = (shown: AgentNow, { online, tools }: Computer) => {
+  const { agent } = shown;
   const { id, name, runtime } = agent;
-  // The server tells an owner nothing of the machine with the agent, so the computer's own state decides first.
-  const status = online ? agentWord(agent) : 'offline';
+  // An offline computer says above them that none can start. Nothing else would: the server tells an owner nothing of
+  // the machine with the agent.
+  const status = online ? statusOf(shown) : undefined;
   const tool = tools.find((on) => on.id === runtime)?.name;
   return {
     id,
-    label: [name, agentStatus[status].word, tool].filter((part) => part !== undefined).join(', '),
+    label: [name, status && agentStatus[status].word, tool]
+      .filter((part) => part !== undefined)
+      .join(', '),
     leading: <AgentAvatar agent={agent} size="row" />,
     title: name,
-    below: <StatusLabel status={status} />,
+    below: status && <StatusLabel status={status} />,
     aside: (
       <Text variant="footnote" color="textSecondary">
         {tool}

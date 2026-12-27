@@ -1,7 +1,6 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Data, Option, Stream } from 'effect';
 import { AsyncResult, Atom } from 'effect/reactivity';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Waiting } from '../../design/busy';
 import { space } from '../../design/space';
@@ -37,7 +36,7 @@ const unread: SquadWork = {
 interface WorkProps {
   readonly squad: KeptSquad;
   readonly shown: SquadsShown;
-  /** Whether other parts of the page follow this one, which its first load must not move. */
+  /** Whether other parts of the page follow this one, for which its first load keeps room. */
   readonly isAboveMore: boolean;
 }
 
@@ -91,12 +90,8 @@ export const WorkBody = ({
 }) => {
   const state = usePartState({ failure, loading });
   const isMissing = work === undefined;
-  const firstLoads = isMissing && state === 'loading';
-  // The room a first load took is kept once it ends, or what follows would move all the same.
-  const [waited, setWaited] = useState(false);
-  if (firstLoads && isAboveMore && !waited) setWaited(true);
-  // A line that says why there is nothing, as offline, needs none.
-  const keepsRoom = waited && (!isMissing || firstLoads || state === 'failed');
+  // Only while the rows may still come: once the read ends, the part takes the height of what it has to say.
+  const keepsRoom = isAboveMore && isMissing && state === 'loading';
 
   const part = {
     failure,
@@ -111,7 +106,7 @@ export const WorkBody = ({
   ) : (
     <View style={styles.body}>
       <Rows work={work} now={now} saved={isStale || Option.isSome(failure)} />
-      {/* While the connection bar tells why, "last known" is all there is to add. */}
+      {/* While the connection bar tells why, there is nothing to add. */}
       {state === 'failed' ? <PartNotUpdated {...part} /> : null}
     </View>
   );

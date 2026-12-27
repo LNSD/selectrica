@@ -2,8 +2,7 @@ import { Option } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
 import { MenuTile, type TileState } from '../../design/menu-tile';
 import type { ComputersView } from '../../services/computers';
-import { useMayBeStale } from '../request-state/saved-data';
-import { notLoadedYetText, tileLoadedText } from '../workspace/messages';
+import { notLoadedYetText } from '../workspace/messages';
 import { offlineCount } from './counts';
 import {
   launcherParts,
@@ -14,16 +13,14 @@ import {
 } from './messages';
 import { useComputersOf } from './view';
 
-/** What the Runtimes screen shows, in one line. A count shows only while the list is current. */
-const stateLine = (
-  { copy, refreshing }: Extract<ComputersView, { status: 'ready' }>,
-  savedCopy: boolean,
-  now: number,
-) =>
+/**
+ * What the Runtimes screen shows, in one line. The counts are those of the list the phone holds: the screen says when
+ * that is a saved copy.
+ */
+const stateLine = ({ copy, refreshing }: Extract<ComputersView, { status: 'ready' }>) =>
   Option.match(copy, {
     onNone: (): TileState => ({ parts: [refreshing ? loadingRuntimesText : notLoadedYetText] }),
-    onSome: ({ computers, unreadable, loadedAt }): TileState => {
-      if (savedCopy) return { parts: [tileLoadedText(loadedAt, now)] };
+    onSome: ({ computers, unreadable }): TileState => {
       if (computers.length === 0)
         return { parts: [unreadable > 0 ? unreadableRuntimesText : noRuntimesText] };
       const offline = offlineCount(computers);
@@ -38,20 +35,17 @@ const stateLine = (
  */
 export const RuntimesButton = ({
   workspace,
-  now,
   onPress,
 }: {
   readonly workspace: WorkspaceId;
-  readonly now: number;
   readonly onPress: () => void;
 }) => {
-  const { ready, savedCopy } = useComputersOf(workspace);
-  const stale = useMayBeStale(savedCopy);
+  const { ready } = useComputersOf(workspace);
   return (
     <MenuTile
       symbol="runtimes"
       title={runtimesTitle}
-      state={ready === undefined ? 'unknown' : stateLine(ready, stale, now)}
+      state={ready === undefined ? 'unknown' : stateLine(ready)}
       onPress={onPress}
     />
   );

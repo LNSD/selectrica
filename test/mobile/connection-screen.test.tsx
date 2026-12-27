@@ -47,25 +47,36 @@ const step = (name: string) => {
 /** Waits for a step to say so. */
 const stepSays = (name: string, words: string) => waitFor(() => expect(step(name)).toBe(words));
 
-/** A signed-in phone on Home with its agents loaded, and a server that passes every check. */
-const showingHome = async (url?: string) => {
+/** A signed-in phone, its app not started, and a server that passes every check. */
+const signedInPhone = async (url?: string) => {
   await signedIn({ url });
   phone.answer(workspaces, () => json(200, workspacesReply.response.body));
   phone.answer(agents, () => json(200, agentsReply.response.body));
   phone.answer(config, () => json(200, configReply.response.body));
   phone.answer('/readyz', () => json(200, { status: 'ok' }));
   phone.answer(me, () => json(200, testAccount));
+};
+/** The same on Home with its agents loaded. */
+const showingHome = async (url?: string) => {
+  await signedInPhone(url);
   await phone.start();
   await screen.findByRole('button', teamButton);
   // The start's own requests are over, the read of the account among them.
   await phone.pass('1 second');
 };
+/** Opens the screen, which starts a check with no tap. */
 const openedFromSettings = async () => {
   await press(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');
 };
-/** The server away and a load that found it so, then the screen. */
+/** The same, once the check of the opening has passed and the lists it brought up to date are saved. */
+const openedAndChecked = async () => {
+  await openedFromSettings();
+  await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
+  await phone.pass('1 second');
+};
+/** The server away and a load that found it so, then the screen, once the check of its opening has failed too. */
 const openedUnreachable = async () => {
   await showingHome();
   await phone.disconnect();
@@ -73,6 +84,7 @@ const openedUnreachable = async () => {
   await repeatsPass();
   await press('Close');
   await openedFromSettings();
+  await repeatsPass();
 };
 const back = () => act(() => navigation.goBack());
 
@@ -90,8 +102,7 @@ describe('the Connection screen with the server out of reach', () => {
     await openedUnreachable();
 
     expect(status()).toBe('multica.test, server unreachable, last reached today at 09:00 AM');
-    // On the card, and on the tile of the last failure.
-    expect(screen.getAllByText('The server cannot be reached.')).toHaveLength(2);
+    expect(step('Reachability')).toBe('Failed. No answer from the server');
     expect(screen.getByRole('button', { name: 'Check again' })).toBeOnTheScreen();
   });
 
@@ -138,15 +149,14 @@ describe('a check that runs', () => {
   test('changes nothing of the lists or the card, and is the only one, until it ends', async () => {
     //* Given
     await showingHome();
-    await openedFromSettings();
     // The lists load once more when the live connection is accepted.
     await repeatsPass();
     const asked = phone.hold(config);
     const loads = sentTo(agents);
 
     //* When
-    await press('Check connection');
-    await asked.asked;
+    await openedFromSettings();
+    await act(() => asked.asked);
     await press('Check connection');
     await pullToRefresh(screen.getByText('Checks'));
 
@@ -162,23 +172,60 @@ describe('a check that runs', () => {
     await waitFor(() => expect(sentTo(agents)).toBe(loads + 1));
   });
 
-  test('starts from pulling the screen down too', async () => {
+  test('starts by itself once each time the screen opens, and speaks its end', async () => {
     await showingHome();
-    await openedFromSettings();
+    const before = announced().length;
 
-    await pullToRefresh(screen.getByText('Checks'));
+    await openedAndChecked();
+    await phone.pass('2 minutes');
 
-    await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
     expect(sentTo(config)).toBe(1);
+    expect(step('Reachability')).toBe('Passed');
+    expect(screen.queryByText(/^Not run/)).not.toBeOnTheScreen();
+    expect(announced().slice(before)).toEqual([status()]);
+
+    // A screen opened over it and closed again does not open it anew.
+    await press(/^Diagnostics, /);
+    await back();
+    await phone.pass('1 second');
+    expect(sentTo(config)).toBe(1);
+
+    await back();
+    await press(/^Connection, /);
+    await phone.pass('1 second');
+    expect(sentTo(config)).toBe(2);
   });
 
-  test('is stopped by leaving the screen, which keeps the earlier result and loads nothing', async () => {
+  test('starts by itself when the app opens on the screen', async () => {
+    await signedInPhone();
+    await phone.start('/connection');
+    await screen.findByTestId('connection-status');
+    await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
+    // Once it has ended, nothing asks for another.
+    const checks = sentTo(config);
+    await phone.pass('3 seconds');
+
+    expect(sentTo(config)).toBe(checks);
+  });
+
+  test('starts from pulling the screen down too', async () => {
+    await showingHome();
+    await openedAndChecked();
+
+    // A pull is ignored until the lists the first check brought up to date are saved.
+    await phone.pass('5 seconds');
+    await pullToRefresh(screen.getByText('Checks'));
+    await phone.pass('1 second');
+    expect(sentTo(config)).toBe(2);
+
+    await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
+    await phone.pass('10 seconds');
+  });
+
+  test('is stopped by leaving the screen, which keeps the earlier verdict and loads nothing', async () => {
     //* Given
     await showingHome();
-    await openedFromSettings();
-    await press('Check connection');
-    await stepSays('Sign-in', `Accepted. ${testAccount.name}`);
-    await phone.pass('1 second');
+    await openedAndChecked();
     phone.hold(config);
     // A press is ignored until the lists the first check brought up to date are saved, which takes real time.
     await waitFor(async () => {
@@ -194,20 +241,21 @@ describe('a check that runs', () => {
     //* Then
     expect(phone.waiting()).toBe(0);
     expect([sentTo(workspaces), sentTo(agents)]).toEqual(loads);
+    const again = phone.hold(config);
     await press(/^Connection, /);
-    await stepSays('Multica identity', 'Passed. Multica v0.17.0');
+    await act(() => again.asked);
     expect(status()).toMatch(/connected/);
-    expect(screen.getByRole('button', { name: 'Check connection' })).toBeOnTheScreen();
+    await again.release(() => json(200, configReply.response.body));
+    await stepSays('Multica identity', 'Passed. Multica v0.17.0');
   });
 
   test('ends within the limit when the server never says whether it is ready', async () => {
     //* Given
     await showingHome();
-    await openedFromSettings();
     phone.hold('/readyz');
 
     //* When
-    await press('Check connection');
+    await openedFromSettings();
     await phone.pass('10 seconds');
 
     //* Then
@@ -219,11 +267,11 @@ describe('the sign-in step', () => {
   test('tells a refused sign-in as ended, and only then signs the person out', async () => {
     //* Given
     await showingHome();
-    await openedFromSettings();
     phone.answer(me, () => json(401, { error: 'invalid token' }));
 
     //* When
-    await press('Check connection');
+    await press(/^Settings/);
+    await press(/^Connection, /);
     await screen.findByRole('heading', { name: 'Sign in again' });
     await back();
 
@@ -233,6 +281,13 @@ describe('the sign-in step', () => {
     expect(step('Sign-in')).toBe('Ended. The server refused it');
     expect(screen.queryByText(`as ${testAccount.name}`)).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /check/i })).not.toBeOnTheScreen();
+    // Signed out, the screen opened again checks nothing.
+    const checks = sentTo(config);
+    await back();
+    await press(/^Connection, /);
+    await phone.pass('5 seconds');
+    expect(status()).toMatch(/signed out/);
+    expect(sentTo(config)).toBe(checks);
     await press('Sign in again');
     expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeOnTheScreen();
   });
@@ -243,11 +298,10 @@ describe('the sign-in step', () => {
   ])('on %s neither accepts nor ends the sign-in', async (_, code, what) => {
     //* Given
     await showingHome();
-    await openedFromSettings();
     phone.answer(me, () => json(code, { error: 'server wording' }));
 
     //* When
-    await press('Check connection');
+    await openedFromSettings();
     await repeatsPass();
 
     //* Then
@@ -266,10 +320,9 @@ describe('the sign-in step', () => {
     });
     await phone.start();
     await screen.findByRole('button', teamButton);
-    await openedFromSettings();
 
     //* When
-    await press('Check again');
+    await openedFromSettings();
 
     //* Then
     await stepSays('Multica identity', 'Passed. Multica v0.17.0');
@@ -309,9 +362,9 @@ describe('signing out from the Connection screen', () => {
   test('is offered once the sign-in has ended, with nothing left to withdraw', async () => {
     //* Given
     await showingHome();
-    await openedFromSettings();
     phone.answer(me, () => json(401, { error: 'invalid token' }));
-    await press('Check connection');
+    await press(/^Settings/);
+    await press(/^Connection, /);
     await screen.findByRole('heading', { name: 'Sign in again' });
     await back();
     await says(/signed out/);
@@ -405,7 +458,7 @@ describe('the phone with no network', () => {
   test('is told so on the card and the first step, with no word of the server or a VPN', async () => {
     //* Given
     await showingHome();
-    await openedFromSettings();
+    await openedAndChecked();
 
     //* When
     await phone.disconnect();
@@ -438,8 +491,6 @@ describe('the Connection screen', () => {
     phone.answer(config, () => json(500, {}));
     await openedFromSettings();
 
-    await press('Check connection');
-
     await stepSays('Multica identity', "Failed. This isn't a Multica server");
     expect(step('Connection security')).toBe('Not encrypted');
   });
@@ -466,7 +517,9 @@ describe('the Connection screen', () => {
 
   test('shows the facts and the whole address, and leaves how the person signed in to Account', async () => {
     await showingHome();
+    const asked = phone.hold(config);
     await openedFromSettings();
+    await act(() => asked.asked);
 
     expect(screen.queryByText(testAccount.email)).not.toBeOnTheScreen();
     expect(screen.queryByText('With a personal access token')).not.toBeOnTheScreen();
@@ -474,7 +527,7 @@ describe('the Connection screen', () => {
     expect(screen.getByLabelText('Server version, Not known yet')).toBeOnTheScreen();
     expect(screen.getByLabelText('Last failure, None, Since the app opened')).toBeOnTheScreen();
     expect(screen.getByText('https://multica.test')).toBeOnTheScreen();
-    await press('Check connection');
+    await asked.release(() => json(200, configReply.response.body));
     expect(
       await screen.findByLabelText(/^Server version, v0\.17\.0, Reported today at/),
     ).toBeOnTheScreen();

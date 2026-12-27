@@ -66,11 +66,17 @@ describe('a run that ended', () => {
   it.each([
     ['the text that asked for it', { asked: 'Please look', kind: 'comment' }, 'Please look'],
     ['its kind', { kind: 'chat' }, 'Chat'],
-    ['its kind when the text has no words', { asked: ' ** ', kind: 'direct' }, 'Work on an issue'],
+    ['its kind when the text has no words', { asked: ' ** ', kind: 'chat' }, 'Chat'],
     ['a private project', { kind: 'comment', restricted: true }, 'Work in a private project'],
     ['nothing the app knows', { kind: 'constructor' }, 'Other work'],
   ] as const)('with no issue held is named by %s', (_, fields, title) => {
     expect(runEntry(run(fields), undefined, now)).toMatchObject({ short: 'Completed', title });
+  });
+
+  it('with no issue held has no title when all that is known is that it was work on one', () => {
+    const entry = runEntry(run({ kind: 'direct' }), undefined, now);
+    expect(entry.short).toBe('Completed');
+    expect(entry.title).toBeUndefined();
   });
 
   it.each([

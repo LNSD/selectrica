@@ -7,13 +7,6 @@ import { launcherParts as computerParts } from '../computers/messages';
 /** The screen's title, and the name of the tile that opens it. */
 export const teamTitle = 'Team';
 
-/** The titles over the tiles of Team home, by what the views behind them hold. */
-export const sectionTitles = {
-  agents: 'Agents',
-  squads: 'Squads',
-  resources: 'Resources',
-} as const;
-
 export const attentionText = (count: number) =>
   `${count} ${count === 1 ? 'needs' : 'need'} attention`;
 export const computersOfflineText = (count: number) =>
@@ -36,16 +29,12 @@ export const nothingText = {
   unreadable: 'Some agents or computers could not be shown',
 } as const;
 
-/** What a row's button is called: what it names and its state, then its line. */
+/** What a row's button is called: what it names, the group it stands in, then its line, in one sentence. */
 export const rowName = (
   name: string,
-  state: string,
-  needsAttention: boolean,
+  group: string,
   line?: { readonly text: string; readonly aside?: string | undefined },
-) => {
-  const standing = needsAttention ? ', needs attention' : '';
-  const more = [line?.text.replaceAll(' · ', ', '), line?.aside]
+) =>
+  [name, group.toLocaleLowerCase(), line?.text.replaceAll(' · ', ', '), line?.aside]
     .filter((part) => part !== undefined)
     .join(', ');
-  return `${name}, ${state}${standing}.${more === '' ? '' : ` ${more}.`}`;
-};

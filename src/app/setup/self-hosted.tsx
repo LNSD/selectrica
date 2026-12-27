@@ -2,10 +2,10 @@ import { useAtomSet } from '@effect/atom-react';
 import { useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { rootText } from '../../client/api-root';
+import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
-import { Checks } from '../../design/status';
 import { StepLine } from '../../design/step-line';
 import { Text } from '../../design/text';
 import { TextField } from '../../design/text-field';
@@ -16,16 +16,17 @@ import { NothingYet } from '../launch-screen';
 import { PinnedButton } from '../toasts';
 import { type Final, useAddressCheck } from './address-check';
 import { BeforeSignIn } from './before-sign-in';
-import { checksOf } from './checks';
 import { useChooseServer } from './choose-server';
 import { useKeptAddress } from './kept-address';
 import {
   addressProblemText,
+  checkingText,
   notEncryptedText,
   notSaved,
-  problemText,
+  problemBody,
+  problemTitles,
+  reachedText,
   selfHostedSteps,
-  versionText,
 } from './messages';
 
 const keepAddress = appRuntime.fn(saveTypedAddress);
@@ -33,12 +34,11 @@ const keepAddress = appRuntime.fn(saveTypedAddress);
 /** What a finished check means for the person: the server found, or what failed, how to fix it and the retry. */
 const Verdict = ({ final, onRetry }: { readonly final: Final; readonly onRetry: () => void }) => {
   if (final._tag === 'Failed') {
-    const { title, fix } = problemText(final.problem);
     return (
       <Message
         kind="error"
-        title={title}
-        body={fix}
+        title={problemTitles[final.problem.reason]}
+        body={problemBody(final.problem)}
         actions={<Button kind="primary" label="Try again" onPress={onRetry} />}
       />
     );
@@ -46,13 +46,12 @@ const Verdict = ({ final, onRetry }: { readonly final: Final; readonly onRetry: 
   const encrypted = final.checked.root.scheme === 'https';
   return (
     <Message
-      kind={encrypted ? 'success' : 'warning'}
+      kind={encrypted ? 'success' : 'not-encrypted'}
       title={encrypted ? 'Multica found' : 'Not encrypted'}
-      body={encrypted ? undefined : notEncryptedText.body}
     >
-      <Text variant="headline">{rootText(final.checked.root)}</Text>
+      {encrypted ? null : <Text>{notEncryptedText.body}</Text>}
       <Text variant="subhead" color="textSecondary">
-        {versionText(final.checked)}
+        {reachedText(final.checked)}
       </Text>
     </Message>
   );
@@ -103,18 +102,13 @@ const ServerForm = ({
       case 'At':
         return (
           <>
-            <Checks title="Checks" steps={checksOf(state)} />
+            <Waiting mode="line" text={checkingText} />
             <Button kind="secondary" label="Cancel" onPress={check.cancel} />
           </>
         );
       case 'Passed':
       case 'Failed':
-        return (
-          <>
-            <Verdict final={state} onRetry={check.retry} />
-            <Checks title="Checks" steps={checksOf(state)} />
-          </>
-        );
+        return <Verdict final={state} onRetry={check.retry} />;
     }
   };
 
@@ -139,7 +133,7 @@ const ServerForm = ({
         label="Check address"
         disabled={text.trim() === ''}
         onPress={() => {
-          // The keyboard would cover the checks the person just asked for.
+          // The keyboard would cover the outcome the person just asked for.
           Keyboard.dismiss();
           check.checkNow(text);
         }}
@@ -158,6 +152,7 @@ const ServerForm = ({
         <TextField
           kind="url"
           label="Server address"
+          labelHidden
           helper={
             unchecked
               ? 'The API address, such as multica.example.com or 100.64.0.2:8080. Checked when you stop typing.'
@@ -196,7 +191,7 @@ const KeptServerForm = () => {
 
 /**
  * The server step of connecting to a self-hosted server (prd-007, "Connect and sign in"): one page to type the
- * address, watch its three checks, correct it and continue. The address is checked before anything else is sent to it
+ * address, read what its check found, correct it and continue. The address is checked before anything else is sent to it
  * and remembered only on Continue.
  */
 export const SelfHostedScreen = () => (

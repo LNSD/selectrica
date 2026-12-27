@@ -18,7 +18,6 @@ import {
   checkingCodeText,
   codeLabel,
   codeSentTo,
-  emailIntro,
   sendingText,
   signInLabel,
   tokenIntro,
@@ -79,7 +78,6 @@ const ServerForm = ({
           shown={shown === 'email-code'}
         />
       ) : null}
-      {entersEmail ? <Text>{emailIntro}</Text> : null}
       <EmailForm
         attempt={attempt}
         shown={entersEmail}

@@ -16,6 +16,7 @@ import {
   Info,
   LockOpen,
   OctagonX,
+  TriangleAlert,
 } from './icons';
 import type { Member } from './palette';
 import { Panel } from './panel';
@@ -27,7 +28,15 @@ import { useTheme } from './theme';
 // Every status, step state and message kind takes a symbol and a word as well as a colour, so none relies on colour
 // alone, and failure always carries the octagon, which the accent never uses (adr-016 decision 4).
 
-export type AgentStatus = 'working' | 'idle' | 'failed' | 'offline' | 'blocked' | 'unknown';
+export type AgentStatus =
+  | 'working'
+  | 'idle'
+  | 'failed'
+  | 'offline'
+  | 'blocked'
+  | 'unknown'
+  /** Tasks wait for it, and its computer is away. */
+  | 'waiting';
 
 export const agentStatus: {
   readonly [S in AgentStatus]: {
@@ -42,6 +51,7 @@ export const agentStatus: {
   offline: { icon: CloudOff, color: 'offline', word: 'Offline' },
   blocked: { icon: CirclePause, color: 'warning', word: 'Blocked' },
   unknown: { icon: CircleQuestionMark, color: 'offline', word: 'Unknown' },
+  waiting: { icon: Hourglass, color: 'warning', word: 'Waiting for its computer' },
 };
 
 export type StepState = keyof typeof stepWord;
@@ -59,13 +69,15 @@ export const stepState: {
   ended: { icon: CircleAlert, color: 'warning' },
 };
 
-export type MessageKind = 'error' | 'warning' | 'success' | 'notice';
+export type MessageKind = 'error' | 'warning' | 'not-encrypted' | 'success' | 'notice';
 
 export const messageKind: {
   readonly [K in MessageKind]: { readonly icon: LucideIcon; readonly color: Member };
 } = {
   error: { icon: OctagonX, color: 'failed' },
   warning: { icon: ClockExclamationPoint, color: 'warning' },
+  // A danger, not a wait, so it takes no clock.
+  'not-encrypted': { icon: TriangleAlert, color: 'warning' },
   success: { icon: CircleCheck, color: 'idle' },
   notice: { icon: Info, color: 'textSecondary' },
 };

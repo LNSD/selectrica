@@ -6,6 +6,7 @@ import { AgentId } from '../../client/agents';
 import { RuntimeId } from '../../client/computers';
 import type { Kept } from '../../services/agents';
 import { type KeptRuntime, toComputers } from '../../services/computers';
+import { agentWord } from '../agents/word';
 import { cardOf } from './card';
 
 const me = AccountId.make('me');
@@ -37,6 +38,7 @@ const card = (runtimes: ReadonlyArray<KeptRuntime>, agents?: ReadonlyArray<Kept>
       copy: Option.map(Option.fromUndefinedOr(agents), (list) => ({ agents: list })),
       failure: Option.none(),
     },
+    statusOf: agentWord,
     account: me,
     now,
   });
@@ -108,21 +110,8 @@ describe('a card', () => {
     expect(card([tool('a', { status: 'offline' })], []).seen).toBeUndefined();
   });
 
-  it('shortens each version, and invents none', () => {
-    const { tools } = card(
-      [
-        tool('Claude', { version: '2.1.340 (Claude Code)' }),
-        tool('Codex', { version: 'codex-cli 0.180.0' }),
-        tool('Pi', { version: 'nightly' }),
-        tool('Zed'),
-      ],
-      [],
-    );
-    expect(tools.map(({ name, version }) => [name, version])).toEqual([
-      ['Claude', '2.1.340'],
-      ['Codex', '0.180.0'],
-      ['Pi', 'nightly'],
-      ['Zed', undefined],
-    ]);
+  it('names its tools in one list, with no version', () => {
+    const { tools } = card([tool('Claude', { version: '2.1.340 (Claude Code)' }), tool('Zed')], []);
+    expect(tools).toEqual(['Claude', 'Zed']);
   });
 });

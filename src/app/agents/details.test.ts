@@ -1,7 +1,7 @@
 /** @module-tag unit */
 import { describe, expect, it } from 'vitest';
 import { AgentId } from '../../client/agents';
-import type { Kept } from '../../services/agents';
+import { type Kept, LeftOut } from '../../services/agents';
 import { accessWords, factsOf, setupOf } from './details';
 
 const agent = (fields: Partial<Kept>): Kept => ({
@@ -45,10 +45,14 @@ describe('what an agent is set up with', () => {
 
 describe('the facts of an agent', () => {
   it('leave out what the server did not give', () => {
-    expect(factsOf(agent({}), undefined, undefined, false)).toEqual([]);
+    expect(factsOf(agent({}), undefined, undefined)).toEqual([]);
   });
 
-  it('leave out a creation time that cannot be read', () => {
-    expect(factsOf(agent({ created: 'soon' }), undefined, undefined, false)).toEqual([]);
+  it('say that there are no skills and no instructions, and never when the phone left them out', () => {
+    expect(factsOf(agent({ skills: [], instructions: ' ' }), undefined, undefined)).toEqual([
+      { label: 'Skills', value: 'None' },
+      { label: 'Instructions', value: 'None' },
+    ]);
+    expect(factsOf(agent({ instructions: LeftOut.make({}) }), undefined, undefined)).toEqual([]);
   });
 });

@@ -19,8 +19,10 @@ import { SignOutNotice, SignOutProgress } from './signed-out';
 
 const logo = require('../../../assets/images/logo-rounded.png');
 
-/** Its title in the app bar, also where Home shows it in place. */
-export const welcomeTitle = 'Selectrica';
+/**
+ * Its app bar carries no title, also where Home shows it in place: the logo and the heading say where the person is.
+ */
+export const welcomeTitle = '';
 
 /**
  * Where a fresh install opens: one question, answered with one tap (prd-007, "Connect and sign in"). Multica Cloud is
@@ -37,10 +39,7 @@ export const WelcomeScreen = () => {
     <ScreenScroll gap={space[6]}>
       <Image source={logo} style={styles.logo} accessibilityLabel="Multica" />
       {session === undefined ? null : <SignOutNotice session={session} />}
-      <View style={styles.question}>
-        <Text variant="heading">{welcomeQuestion}</Text>
-        <Text>Where is your Multica?</Text>
-      </View>
+      <Text variant="heading">{welcomeQuestion}</Text>
       <View style={styles.choices}>
         <ChoiceCard
           symbol="cloud"
@@ -59,13 +58,7 @@ export const WelcomeScreen = () => {
             navigation.navigate('SelfHosted');
           }}
         />
-        {session?.status === 'signing-out' ? (
-          <SignOutProgress stopped={session.stopped} />
-        ) : (
-          <Text variant="footnote" color="textSecondary">
-            Nothing is sent until you choose.
-          </Text>
-        )}
+        {session?.status === 'signing-out' ? <SignOutProgress stopped={session.stopped} /> : null}
       </View>
       {unsaved === undefined ? null : (
         <Message
@@ -91,6 +84,5 @@ export const SetupScreen = () => (
 
 const styles = StyleSheet.create({
   logo: { width: 64, height: 64 },
-  question: { gap: space[1] },
   choices: { gap: space[3] },
 });

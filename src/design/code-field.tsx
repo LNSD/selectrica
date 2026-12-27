@@ -18,6 +18,7 @@ import { useTheme } from './theme';
  */
 export const CodeField = ({
   label,
+  labelHidden = false,
   length,
   value,
   onChangeCode,
@@ -26,7 +27,10 @@ export const CodeField = ({
   disabled = false,
   autoFocus = false,
 }: {
+  /** The field's name, above it and for a screen reader. */
   readonly label: string;
+  /** Leaves the name to a screen reader, where the page's heading already says what to enter. */
+  readonly labelHidden?: boolean;
   readonly length: number;
   readonly value: string;
   /** Called with digits only, at most `length` of them. */
@@ -117,9 +121,11 @@ export const CodeField = ({
 
   return (
     <View style={styles.field}>
-      <Text variant="subhead" color={ink}>
-        {label}
-      </Text>
+      {labelHidden ? null : (
+        <Text variant="subhead" color={ink}>
+          {label}
+        </Text>
+      )}
       <View ref={boxesAndProblem} style={styles.boxesAndProblem}>
         <View ref={boxes} style={styles.row}>
           <TextInput

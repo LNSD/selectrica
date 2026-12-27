@@ -2,8 +2,7 @@ import { Option } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
 import { MenuTile, type TileState } from '../../design/menu-tile';
 import type { SkillsView } from '../../services/skills';
-import { useMayBeStale } from '../request-state/saved-data';
-import { notLoadedYetText, tileLoadedText } from '../workspace/messages';
+import { notLoadedYetText } from '../workspace/messages';
 import {
   loadingSkillsText,
   noSkillsText,
@@ -13,16 +12,14 @@ import {
 } from './messages';
 import { useSkillsOf } from './view';
 
-/** What the Skills screen shows, in one line. A count shows only while the list is current. */
-const stateLine = (
-  { copy, refreshing }: Extract<SkillsView, { status: 'ready' }>,
-  savedCopy: boolean,
-  now: number,
-): TileState =>
+/**
+ * What the Skills screen shows, in one line. The counts are those of the list the phone holds: the screen says when
+ * that is a saved copy.
+ */
+const stateLine = ({ copy, refreshing }: Extract<SkillsView, { status: 'ready' }>): TileState =>
   Option.match(copy, {
     onNone: () => ({ parts: [refreshing ? loadingSkillsText : notLoadedYetText] }),
-    onSome: ({ skills, unreadable, loadedAt }) => {
-      if (savedCopy) return { parts: [tileLoadedText(loadedAt, now)] };
+    onSome: ({ skills, unreadable }) => {
       if (skills.length > 0) return { parts: [skillsText(skills.length)] };
       return { parts: [unreadable > 0 ? unreadableSkillsText : noSkillsText] };
     },
@@ -34,20 +31,17 @@ const stateLine = (
  */
 export const SkillsButton = ({
   workspace,
-  now,
   onPress,
 }: {
   readonly workspace: WorkspaceId;
-  readonly now: number;
   readonly onPress: () => void;
 }) => {
-  const { ready, savedCopy } = useSkillsOf(workspace);
-  const stale = useMayBeStale(savedCopy);
+  const { ready } = useSkillsOf(workspace);
   return (
     <MenuTile
       symbol="skills"
       title={skillsTitle}
-      state={ready === undefined ? 'unknown' : stateLine(ready, stale, now)}
+      state={ready === undefined ? 'unknown' : stateLine(ready)}
       onPress={onPress}
     />
   );

@@ -39,6 +39,10 @@ export const workOf = (agent: Kept, tasks: ReadonlyArray<KeptTask>): Work => {
   };
 };
 
+/** Whether an agent has no task that is not over; false while that is not known. */
+export const hasNoWork = (work: Work | undefined) =>
+  work !== undefined && work.running.length + work.waiting.length + work.unknown.length === 0;
+
 /** The runtime an agent is on, as far as this person may know it. */
 export interface RuntimeNow {
   /** `online`, `offline`, or a state the app does not know, as sent. */
@@ -94,6 +98,12 @@ export const standingOf = (
   const works = work === undefined ? word === 'working' : work.running.length > 0;
   return { group: works ? 'working' : 'idle' };
 };
+
+/** The status an agent shows by its name: that it waits for its computer, or else its own word. */
+export const statusOf = ({ agent, standing }: Pick<AgentNow, 'agent' | 'standing'>): AgentStatus =>
+  standing.group === 'attention' && standing.reason.why === 'runtime-away'
+    ? 'waiting'
+    : agentWord(agent);
 
 /** The groups in the order the list shows them. */
 const groupOrder: ReadonlyArray<Group> = ['attention', 'working', 'idle'];

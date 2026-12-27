@@ -19,7 +19,7 @@ import {
   sentTo,
 } from '../../src/app/sign-in/messages';
 import { teamTitle } from '../../src/app/team/messages';
-import { barName, switchText, switchToText } from '../../src/app/workspace/messages';
+import { barName, switchText } from '../../src/app/workspace/messages';
 import { fresh, makeWorkspace, signInAs } from '../bounds/server';
 import {
   evidence,
@@ -255,7 +255,6 @@ describe('native input', { tags: 'functional' }, () => {
         // Alpha opened by itself with the sign-in. Beta's first load has to run out of time, as nothing answers it.
         await tap(switchText);
         await tap('Beta');
-        await tap(switchToText('Beta'));
         await tap(teamTitle);
         await tapTile(agentsTitle);
         await waitForText(tryAgainLabel, 120_000);

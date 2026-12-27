@@ -111,7 +111,6 @@ describe('what a skill says, on its page', () => {
       'Files',
       guide.path,
       script.path,
-      'Content',
       'How to commit',
       'And its test',
     );
@@ -169,7 +168,7 @@ describe('what a skill says, on its page', () => {
 
     await version.release(() => json(200, [{ version: 3 }]));
     await phone.pass('1 second');
-    inOrder('Imported from GitHub', 'Version 3', 'Content', 'Another way');
+    inOrder('Imported from GitHub', 'Version 3', 'Another way');
   });
 
   test.each([
@@ -294,6 +293,24 @@ describe('a file of a skill', () => {
   });
 });
 
+describe('the part that holds the text of a skill', () => {
+  const title = () => screen.queryByRole('heading', { name: 'Content' });
+  const divider = () => screen.queryByTestId('content divider');
+
+  test('has a divider in place of a title over a text with a heading of its own', async () => {
+    await opened();
+    expect(title()).not.toBeOnTheScreen();
+    expect(divider()).toBeOnTheScreen();
+  });
+
+  test('keeps its title over a text with no heading', async () => {
+    serve({ content: 'Only a line.', files: [] });
+    await opened();
+    expect(title()).toBeOnTheScreen();
+    expect(divider()).not.toBeOnTheScreen();
+  });
+});
+
 describe('a skill read before, with no network', () => {
   test('opens whole after a restart, with its version and files, under its date', async () => {
     await opened();
@@ -301,9 +318,9 @@ describe('a skill read before, with no network', () => {
     await phone.restart({ at: '/workspace/skills' });
     await press(/^commit/);
     expect(heading('commit, Skill, 1 agent, 2 files')).toBeOnTheScreen();
-    inOrder('Version 3', 'Files', 'Content', 'How to commit', 'And its test');
+    inOrder('Version 3', 'Files', 'How to commit', 'And its test');
     await phone.pass(dateDelay);
-    expect(screen.getByText(/^Updated \d\d:/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved \d\d:/)).toBeOnTheScreen();
     expect(screen.queryByText(notSaved)).not.toBeOnTheScreen();
     await press(guide.path);
     expect(heading('The guide')).toBeOnTheScreen();
@@ -319,7 +336,7 @@ describe('a skill read before, with no network', () => {
     await press(guide.path);
     await phone.pass(dateDelay);
     expect(heading(`${guide.path}, In commit`)).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated 09:41/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved 09:41/)).toBeOnTheScreen();
   });
 
   test('says when it was never read, works above that, and loads once the connection is back', async () => {

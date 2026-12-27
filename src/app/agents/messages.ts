@@ -32,10 +32,10 @@ export const launcherParts = (
     .map(([word, count]) => `${count} ${word.toLocaleLowerCase()}`),
 ];
 
-/** What a row's button is called: the agent's name and status, what it is set up with, then its third line. */
+/** What a row's button is called: the agent's name and group, what it is set up with, then its third line. */
 export const agentRowName = (
   name: string,
-  status: string,
+  group: string,
   { tool, model, effort }: Readonly<Record<'tool' | 'model' | 'effort', string | undefined>>,
   line?: { readonly text: string; readonly aside?: string | undefined },
 ) => {
@@ -43,7 +43,7 @@ export const agentRowName = (
     .filter((part) => part !== undefined)
     .join(', ');
   const more = [line?.text, line?.aside].filter((part) => part !== undefined).join(', ');
-  return [`${name}, ${status}`, setup, more].filter((part) => part !== '').join('. ');
+  return [`${name}, ${group}`, setup, more].filter((part) => part !== '').join('. ');
 };
 
 /** A level of effort where "High" alone would not say what is high: "High effort". */
@@ -56,11 +56,9 @@ export const detailText = {
   access: 'Access',
   atOnce: 'At once',
   runtime: 'Runtime',
-  created: 'Created',
   skills: 'Skills',
-  noSkills: 'No skills',
+  none: 'None',
   instructions: 'Instructions',
-  noInstructions: 'No instructions',
   showAll: 'Show all',
   /** They were too long to keep with the list. */
   leftOut:

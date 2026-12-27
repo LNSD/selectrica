@@ -58,6 +58,12 @@ export const inRows = ({ runs, isAll }: Pick<ReadRuns, 'runs' | 'isAll'>) => {
   return rows;
 };
 
+/** The runs without `run`, which is told of elsewhere. */
+export const withoutRun = (
+  { runs, isAll }: Pick<ReadRuns, 'runs' | 'isAll'>,
+  run: KeptRun | undefined,
+) => ({ runs: runs.filter(({ id }) => id !== run?.id), isAll });
+
 /** How many rows the page itself shows. */
 export const recentRows = 4;
 

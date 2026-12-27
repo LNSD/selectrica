@@ -4,6 +4,7 @@ import { Option } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import type { AgentId } from '../../client/agents';
 import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
 import { FactCard } from '../../design/fact-card';
@@ -18,6 +19,7 @@ import { startOf } from '../../design/text-start';
 import type { Kept } from '../../services/agents';
 import type { Place } from '../../services/workspace-list';
 import { useClock } from '../clock';
+import { useComputersOf } from '../computers/view';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { SignedIn } from '../signed-in';
@@ -25,7 +27,7 @@ import { useSkillsOf } from '../skills/view';
 import { underTeamViews, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
-import { factsOf, setupOf } from './details';
+import { factsOf, isBlank, setupOf } from './details';
 import {
   agentGoneText,
   agentUnreadableText,
@@ -37,14 +39,15 @@ import {
 } from './messages';
 import { Now } from './now';
 import { ownerName, useMembersOf } from './owner';
-import { RecentWork } from './recent';
-import { SavedCopyLine, shownList } from './saved-copy';
+import { RecentWork, useNoRunEnded } from './recent';
+import { SavedCopyLine, shownList, shownTasks } from './saved-copy';
 import { Section } from './section';
 import { AgentSkills } from './skills';
+import { hasNoWork, statusOf, type Work } from './standing';
 import { agentsView, refreshAgents, useAgentsOf } from './view';
-import { useWeekOf, WeekCard } from './week';
-import { agentWord, tellsNoState } from './word';
-import { noticeText } from './work-messages';
+import { useMayHaveRunInWeek, useWeekOf, WeekCard } from './week';
+import { tellsNoState } from './word';
+import { noticeText, nowText } from './work-messages';
 import { useWork, type WorkView } from './work-view';
 
 /**
@@ -80,6 +83,7 @@ const Detail = ({
   const view = useWork(ready?.workspace);
   const { savedCopy } = useAgentsOf(ready?.workspace);
   const week = useWeekOf(ready?.workspace);
+  const computers = useComputersOf(ready?.workspace);
   const members = useMembersOf(ready?.workspace);
   const skillList = useSkillsOf(ready?.workspace);
 
@@ -142,11 +146,15 @@ const Detail = ({
   return (
     <ScrollView testID="agent-detail" contentContainerStyle={styles.page}>
       {notice}
-      {agent === undefined ? null : <Header agent={agent} />}
+      {agent === undefined ? null : <Header agent={agent} view={view} />}
       {ready === undefined || copy === undefined ? null : (
         <SavedCopyLine
           lists={[
             { ready, savedCopy, loadedAt: copy.loadedAt },
+            // The one date speaks for every part of the page: none has its own.
+            ...shownTasks(view.tasks),
+            ...shownList(week),
+            ...shownList(computers),
             // What the skills are for comes from their own list, which the date then speaks for too.
             ...(listed?.skills?.length ? shownList(skillList) : []),
           ]}
@@ -159,8 +167,8 @@ const Detail = ({
 };
 
 /** The avatar, the name and the status, which a screen reader meets as one heading. A guest is told no status. */
-const Header = ({ agent }: { readonly agent: Kept }) => {
-  const word = tellsNoState(agent) ? undefined : agentWord(agent);
+const Header = ({ agent, view }: { readonly agent: Kept; readonly view: WorkView }) => {
+  const word = tellsNoState(agent) ? undefined : statusOf(view.of(agent));
   return (
     <View
       accessible
@@ -206,12 +214,10 @@ const Details = ({
   const description = (agent.description ?? '').trim();
   const tool = runtime?.seen?.tool;
   const kind = runtime?.seen?.kind;
-  const facts = factsOf(agent, owner, runtime, view.computersSaved).map(
-    ({ namesTool, ...fact }) => ({
-      ...fact,
-      mark: namesTool ? <RuntimeMark kind={kind} /> : undefined,
-    }),
-  );
+  const facts = factsOf(agent, owner, runtime).map(({ namesTool, ...fact }) => ({
+    ...fact,
+    mark: namesTool ? <RuntimeMark kind={kind} /> : undefined,
+  }));
   return (
     <>
       {tool === undefined && model === undefined && effort === undefined ? null : (
@@ -227,35 +233,56 @@ const Details = ({
       {standing.group === 'attention' ? (
         <Message kind="warning" {...noticeText(standing.reason, work, now, saved)} />
       ) : null}
-      {view.tasks.refused || tellsNoState(agent) ? null : (
-        <Now work={work} tasks={view.tasks} now={now} />
-      )}
-      {/* Nor is a guest, whose entry tells no state, told how the agent has been doing. */}
+      {/* A guest, whose entry tells no state, is not told how the agent has been doing. */}
       {tellsNoState(agent) ? null : (
-        <>
-          <WeekCard workspace={place.workspace} agent={agent.id} now={now} />
-          <RecentWork place={place} agent={agent.id} tasks={view.tasks.copy} now={now} />
-        </>
+        <Doing agent={agent.id} place={place} work={work} view={view} now={now} />
       )}
       {facts.length === 0 ? null : (
         <Section title={detailText.about}>
           <FactCard facts={facts} />
         </Section>
       )}
-      {agent.skills === undefined ? null : (
+      {/* About says that there are none. */}
+      {agent.skills === undefined || agent.skills.length === 0 ? null : (
         <AgentSkills skills={agent.skills} loadedAt={loadedAt} list={skillList} />
       )}
-      {instructions === undefined ? null : (
+      {instructions === undefined || isBlank(instructions) ? null : (
         <Section title={detailText.instructions}>
           {typeof instructions !== 'string' ? (
             <Text color="textSecondary">{detailText.leftOut}</Text>
-          ) : instructions.trim() === '' ? (
-            <Text color="textSecondary">{detailText.noInstructions}</Text>
           ) : (
             <Instructions text={instructions.trim()} />
           )}
         </Section>
       )}
+    </>
+  );
+};
+
+/** What the agent does and has done; one sentence for one that never ran, which has nothing to show in any part. */
+const Doing = ({
+  agent,
+  place,
+  work,
+  view: { tasks },
+  now,
+}: {
+  readonly agent: AgentId;
+  readonly place: Place;
+  readonly work: Work | undefined;
+  readonly view: WorkView;
+  readonly now: number;
+}) => {
+  const noRunEnded = useNoRunEnded(place, agent);
+  const mayHaveRun = useMayHaveRunInWeek(place.workspace, agent);
+  // A task the app could not read may be this agent's.
+  if (noRunEnded && !mayHaveRun && hasNoWork(work) && tasks.copy?.unreadable === 0)
+    return <Text color="textSecondary">{nowText.neverRan}</Text>;
+  return (
+    <>
+      {tasks.refused ? null : <Now work={work} tasks={tasks} now={now} />}
+      <WeekCard workspace={place.workspace} agent={agent} now={now} />
+      <RecentWork place={place} agent={agent} tasks={tasks.copy} now={now} />
     </>
   );
 };

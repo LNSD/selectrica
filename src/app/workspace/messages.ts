@@ -2,15 +2,14 @@ import { timeOrDay, timeOrDayAndTime } from '../when';
 
 // Every text of workspace selection, in one place so a later change can revise the wording at once.
 
-/** When the shown list loaded: "Updated 09:10", "Updated yesterday, 18:02" or "Updated 14 Dec, 18:02". */
-export const loadedText = (loadedAt: number, now: number) =>
-  `Updated ${timeOrDayAndTime(loadedAt, now)}`;
-
-/** The same of a copy that may be out of date: "Saved yesterday, 18:04". */
+/** When a copy that may be out of date was loaded: "Saved 09:10", "Saved yesterday, 18:02" or "Saved 14 Dec, 18:02". */
 export const savedText = (loadedAt: number, now: number) =>
   `Saved ${timeOrDayAndTime(loadedAt, now)}`;
 
-/** The same on a menu tile, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or "Updated 14 Dec". */
+/**
+ * The same on the tile that opens the team, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or
+ * "Updated 14 Dec".
+ */
 export const tileLoadedText = (loadedAt: number, now: number) =>
   `Updated ${timeOrDay(loadedAt, now)}`;
 
@@ -22,8 +21,8 @@ export const notLoadedText =
 
 export const shownNowText = 'Shown now';
 export const switchText = 'Switch';
-/** The picker's button once another workspace is selected: it names what a tap does. */
-export const switchToText = (name: string) => `Switch to ${name}`;
+/** What a tap on a workspace of the list does, after its name. */
+export const switchToThisText = 'switch to this workspace';
 export const swipeTip =
   'Tip: swipe the workspace name left or right to move through this list without opening it.';
 /** A workspace whose agents the app never loaded, told while they may be out of reach. */

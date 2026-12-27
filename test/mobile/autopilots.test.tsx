@@ -198,7 +198,8 @@ describe('the Autopilots list, opened from Home', () => {
       ['paused', 'Backlog groomer. Paused · last ran 12 Dec, 08:00. Builder.'],
     ]);
     expect(screen.getByText('Needs you · 2')).toBeOnTheScreen();
-    expect(line(/^Updated /)).toBe('Updated 10:42');
+    // Current, it says no time.
+    expect(line(/^(Updated|Saved) /)).toBeUndefined();
   });
 
   test('has no control that changes an autopilot: each row only opens its page', async () => {
@@ -388,7 +389,7 @@ describe('the Autopilots list, kept current', () => {
     await phone.disconnect();
     await phone.pass('18 minutes');
     expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next was 10:50. Triage squad.']);
-    expect(line(/^Updated /)).toBe('Updated 10:42');
+    expect(line(/^Saved (?!copies)/)).toBe('Saved 10:42');
     await back();
     expect(await tile()).toBe('Auto, All ran');
     await press(/^Auto/);
@@ -477,7 +478,7 @@ describe('the autopilots after a restart', () => {
     expect(await tile()).toBe('Auto, 1 failed');
     await press(/^Auto/);
     await phone.pass('1 second');
-    expect(line(/^Updated /)).toBe('Updated 10:42');
+    expect(line(/^Saved (?!copies)/)).toBe('Saved 10:42');
     expect(rows()).toEqual([
       'Dependency audit. Failed 07:00 · next tomorrow, 07:00. Builder.',
       'Stale PR sweep. Skipped 08:30 · next was 10:30. Builder.',
@@ -686,8 +687,7 @@ describe('the Autopilots list without a list', () => {
     // It ran after the list of Acme was shown.
     answer({ ...triage, last_run_at: dec(24, 10, 50) });
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
     expect(rows()).toEqual(['Daily triage. Made an issue 10:50 · next 18:00. Triage squad.']);
     expect(line(/^Since /)).toBeUndefined();
@@ -711,8 +711,7 @@ describe('the Autopilots list without a list', () => {
     await open();
     const list = phone.hold(autopilots);
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
     expect(rows()).toEqual([]);
     await list.release(() => json(200, { autopilots: [triage], total: 1 }));

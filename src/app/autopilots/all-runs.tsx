@@ -2,15 +2,15 @@ import type { StaticScreenProps } from '@react-navigation/native';
 import { Option } from 'effect';
 import { StyleSheet, View } from 'react-native';
 import { ActionRow, RowCard } from '../../design/card-rows';
-import { DatedLine } from '../../design/dated-line';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { runsAtOnce } from '../../services/autopilot-page';
 import { usePullControl } from '../pull-control';
-import { refreshingText, unreadableItemText } from '../request-state/messages';
+import { unreadableItemText } from '../request-state/messages';
 import { PartNotLoaded, PartNotUpdated } from '../request-state/part-not-loaded';
+import { SavedDate } from '../request-state/saved-data';
 import { ScreenScroll } from '../screen-scroll';
-import { loadedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import { OnAutopilot, type OnAutopilotShown } from './on-autopilot';
 import { olderRunsText, runsText } from './page-messages';
 import { useRuns } from './page-view';
@@ -25,7 +25,7 @@ export default function AllRuns({ route }: StaticScreenProps<{ readonly autopilo
 const nothing = () => {};
 
 const Loaded = ({ autopilot, list, reading, workspace, runner, notice }: OnAutopilotShown) => {
-  const { now } = reading;
+  const { now, stale } = reading;
   const runs = useRuns(list, autopilot.id);
   const part = usePart(runs);
   const read = Option.getOrUndefined(runs?.read ?? Option.none());
@@ -61,10 +61,10 @@ const Loaded = ({ autopilot, list, reading, workspace, runner, notice }: OnAutop
       {notice}
       <View style={styles.top}>
         {title}
-        <DatedLine
-          loadTime={loadedText(loadedAt, now)}
+        <SavedDate
+          stale={stale || Option.isSome(part.failure)}
+          loadTime={savedText(loadedAt, now)}
           refreshing={part.loading}
-          taskText={refreshingText}
         />
       </View>
       {total === 0 ? (
@@ -95,7 +95,8 @@ const Loaded = ({ autopilot, list, reading, workspace, runner, notice }: OnAutop
         <Text key={index}>{unreadableItemText}</Text>
       ))}
       <PartNotUpdated {...part} texts={olderRunsText} />
-      {isAll && total > 0 ? (
+      {/* Only a list that went on past its first load leaves the reader to wonder where it ends. */}
+      {isAll && seen > runsAtOnce ? (
         <Text variant="footnote" color="textSecondary" style={styles.end}>
           {runsText.end(total)}
         </Text>

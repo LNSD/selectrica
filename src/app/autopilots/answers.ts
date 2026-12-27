@@ -30,7 +30,11 @@ export type Way =
   | { readonly to: 'runtimes' }
   | { readonly to: 'issue'; readonly address: string };
 
-type Told = Omit<Answer, 'way'> & { readonly way?: { readonly label: string } & Way };
+type Told = Omit<Answer, 'way' | 'all'> & {
+  readonly way?: { readonly label: string } & Way;
+  /** Set on the answer that tells of the last run. */
+  readonly isLastRun?: true;
+};
 
 export interface Page {
   readonly autopilot: KeptAutopilot;
@@ -65,6 +69,7 @@ const stateAnswer = ({ autopilot, runner, project }: Page): Told => ({
 const lastAnswer = ({ last, missing, issue, address, runner, reading }: Page): Told => {
   const { outcome, at, run } = last;
   const answer = {
+    isLastRun: true as const,
     label: outcome === 'running' ? answerLabel.current : answerLabel.last,
     mark: markOfRun(outcome),
     title: lastTitle(outcome, at, reading.now),

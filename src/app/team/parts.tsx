@@ -3,9 +3,8 @@ import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { computerState, StateLabel } from '../../design/computer-card';
+import { computerState } from '../../design/computer-card';
 import { space } from '../../design/space';
-import { agentStatus, StatusLabel } from '../../design/status';
 import { ComputerMark, SummaryGroup, SummaryNote, SummaryRow } from '../../design/summary';
 import type { Computer } from '../../services/computers';
 import { AgentAvatar } from '../agents/avatar';
@@ -13,15 +12,14 @@ import { loadingAgentsText, notLoadedText } from '../agents/messages';
 import { lineOf } from '../agents/row';
 import type { AgentNow } from '../agents/standing';
 import { refreshAgents } from '../agents/view';
-import { agentWord } from '../agents/word';
 import { groupTitle } from '../agents/work-messages';
 import { useClock } from '../clock';
-import { type AgentsShown, agentsLine } from '../computers/card';
+import { type AgentsShown, heldBackLine } from '../computers/card';
 import { seenLineText } from '../computers/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { SavedDate } from '../request-state/saved-data';
 import { openPrompt } from '../session';
-import { loadedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import { allText, computersOfflineTitle, rowName } from './messages';
 import { groupsOf, limits, nothingOf } from './summary';
 import { type TeamView, useSettled } from './view';
@@ -38,14 +36,12 @@ const AgentItem = ({
 }) => {
   const navigation = useNavigation();
   const { agent, standing, saved } = shown;
-  const word = agentWord(agent);
   const line = lineOf(shown, now);
   return (
     <SummaryRow
-      name={rowName(agent.name, agentStatus[word].word, standing.group === 'attention', line)}
+      name={rowName(agent.name, groupTitle[standing.group], line)}
       title={agent.name}
       lead={<AgentAvatar agent={agent} size="row" />}
-      state={<StatusLabel status={word} />}
       line={line && { ...line, kind: saved ? 'saved' : line.kind }}
       last={last}
       onPress={() => navigation.navigate('Agent', { agent: agent.id })}
@@ -67,13 +63,12 @@ const ComputerItem = ({
 }) => {
   const navigation = useNavigation();
   const seen = Option.map(computer.lastSeen, (at) => seenLineText(at, now));
-  const text = [...Option.toArray(seen), agentsLine(computer, agents)].join(' · ');
+  const text = [...Option.toArray(seen), heldBackLine(computer, agents)].join(' · ');
   return (
     <SummaryRow
-      name={rowName(computer.name, computerState.offline.word, false, { text })}
+      name={rowName(computer.name, computerState.offline.word, { text })}
       title={computer.name}
       lead={<ComputerMark />}
-      state={<StateLabel state="offline" />}
       line={{ kind: 'saved', text }}
       last={last}
       onPress={() => navigation.navigate('Runtime', { computer: computer.key })}
@@ -126,7 +121,7 @@ export const Summary = ({ view, now }: { readonly view: TeamView; readonly now: 
   return (
     <View testID="team-summary" style={styles.summary}>
       {loadedAt === undefined ? null : (
-        <SavedDate stale={stale} loadTime={loadedText(loadedAt, now)} refreshing={refreshing} />
+        <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={refreshing} />
       )}
       {team.agents !== undefined || agents === undefined ? null : (
         <>

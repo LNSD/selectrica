@@ -249,7 +249,7 @@ describe('the skills on an agent’s page', () => {
     await phone.pass('10 seconds');
     // The agent did load again: it has one skill now.
     expect(section()).toEqual(['1', 'plan', 'What plan is for.']);
-    expect(within(detail()).getByText(/^Updated 09:41/)).toBeOnTheScreen();
+    expect(within(detail()).getByText(/^Saved 09:41/)).toBeOnTheScreen();
   });
 });
 
@@ -260,7 +260,7 @@ describe('the skills on an agent’s page with no network', () => {
     await phone.restart({ at });
     await phone.pass(dateDelay);
     expect(buttons()).toHaveLength(2);
-    expect(within(detail()).getByText(/^Updated 09:41/)).toBeOnTheScreen();
+    expect(within(detail()).getByText(/^Saved 09:41/)).toBeOnTheScreen();
     await press(/^plan/);
     expect(screen.getByRole('heading', { name: 'plan, Skill, 1 agent' })).toBeOnTheScreen();
   });

@@ -8,6 +8,8 @@ import { ComputerCard } from '../../design/computer-card';
 import { CountTile, FactTiles } from '../../design/fact-tile';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { statusOf } from '../agents/standing';
+import { useWork } from '../agents/work-view';
 import { NothingYet } from '../launch-screen';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
@@ -43,9 +45,10 @@ export const ComputersSection = ({
 }) => {
   const { ready, savedCopy } = useComputersOf(workspace);
   const agents = useWorkspaceAgents(workspace);
+  const work = useWork(workspace);
   const navigation = useNavigation();
   const lastTry = useAtomValue(refreshComputers);
-  if (ready === undefined) return <NothingYet />;
+  if (ready === undefined || !work.isRead) return <NothingYet />;
 
   const body = Option.match(ready.copy, {
     onNone: () => (
@@ -91,7 +94,12 @@ export const ComputersSection = ({
           {computers.map((computer) => (
             <PagePart key={computer.key} opensHere={atOffline && computer === firstOffline}>
               <ComputerCard
-                {...cardOf(computer, { agents, account, now })}
+                {...cardOf(computer, {
+                  agents,
+                  statusOf: (agent) => statusOf(work.of(agent)),
+                  account,
+                  now,
+                })}
                 onPress={() => navigation.navigate('Runtime', { computer: computer.key })}
               />
             </PagePart>

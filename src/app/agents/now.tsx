@@ -5,8 +5,8 @@ import { PartNotLoaded } from '../request-state/part-not-loaded';
 import { heldTap } from '../request-state/request-view';
 import { openPrompt } from '../session';
 import { Section } from './section';
-import type { Work } from './standing';
-import { moreWaitingText, nowCount, nowText, savedText, taskText } from './work-messages';
+import { hasNoWork, type Work } from './standing';
+import { moreWaitingText, nowText, taskText } from './work-messages';
 import { refreshTasks, type WorkView } from './work-view';
 
 /** How many waiting tasks Now shows before it counts the rest: an agent can have hundreds. */
@@ -33,12 +33,12 @@ export const Now = ({
         <NoWork tasks={tasks} />
       </Section>
     );
-  const { running, waiting, unknown } = work;
+  const { waiting, unknown } = work;
   const items = (kind: 'running' | 'waiting' | 'unknown') =>
     work[kind].map((task) => taskText(task, kind, now, saved));
   const left = waiting.length - shownWaiting;
   return (
-    <Section title={nowText.title} aside={saved ? savedText(copy.loadedAt, now) : nowCount(work)}>
+    <Section title={nowText.title}>
       {items('running').map((item) => (
         <WorkCard key={item.id} kind="running" items={[item]} />
       ))}
@@ -47,13 +47,9 @@ export const Now = ({
       )}
       {left > 0 ? <Text color="textSecondary">{moreWaitingText(left)}</Text> : null}
       {unknown.length === 0 ? null : <WorkCard kind="unknown" items={items('unknown')} />}
-      {running.length + waiting.length + unknown.length > 0 ? null : (
+      {!hasNoWork(work) ? null : (
         <Text color="textSecondary">
-          {copy.unreadable > 0
-            ? nowText.unreadable
-            : saved
-              ? nowText.nothingSaved
-              : nowText.nothing}
+          {copy.unreadable > 0 ? nowText.unreadable : nowText.nothing}
         </Text>
       )}
     </Section>

@@ -16,10 +16,10 @@ export type WorkKind = 'running' | 'waiting' | 'unknown';
 export interface WorkItem {
   /** Tells the item from the others in its card. It is not shown. */
   readonly id: string;
-  /** A few words over the title, such as a reference and a state. Cut when they do not fit. */
-  readonly short: string;
+  /** A few words over the title, such as a reference. Cut when they do not fit. */
+  readonly short?: string | undefined;
   readonly title: string;
-  /** One thing more under the title, such as since when. */
+  /** One thing more under the title, such as its state and since when. */
   readonly detail: string;
 }
 
@@ -54,9 +54,11 @@ export const WorkCard = ({
               index === 0 ? undefined : [styles.next, { borderTopColor: colors.separator }],
             ]}
           >
-            <Text variant="footnoteStrong" color="textSecondary" numberOfLines={1}>
-              {short}
-            </Text>
+            {short === undefined ? null : (
+              <Text variant="footnoteStrong" color="textSecondary" numberOfLines={1}>
+                {short}
+              </Text>
+            )}
             <Text variant="subhead" numberOfLines={2}>
               {title}
             </Text>

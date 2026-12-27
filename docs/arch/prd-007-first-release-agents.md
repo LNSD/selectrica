@@ -16,17 +16,18 @@ Opening the app should answer that question even on a train with no signal.
 
 ### Connect and sign in
 
-Until the first connection, every entry point opens setup. About remains reachable here, even after a failed check. Send nothing until the person chooses.
-Ask where the person's Multica is, with one button for each answer. Put Multica Cloud first. It opens sign-in
-directly, unchecked, and the first request is the one sign-in makes. For self-hosting, use one
-screen for the API address, progress and corrections. Check after a 700 ms pause, show the final
-address and reported version, and remember it only on **Continue**. Keep the action above the keyboard.
-Back from first sign-in returns to the server choice on Cloud, or to the checked address.
-Editing cancels the previous check. Restoring text sends nothing.
+Until the first connection, every entry point opens setup. About remains reachable here, even after a failed check.
+Send nothing until the person chooses. Ask what to connect to, with one button for each answer. Put Multica Cloud
+first. It opens sign-in directly, unchecked, and the first request is the one sign-in makes. For self-hosting, use one
+screen for the API address, progress and corrections. Check after a 700 ms pause, show the reported version, and
+remember the final address only on **Continue**. Sign-in names that address before any credentials are entered. Keep
+the action above the keyboard. Back from first sign-in returns to the server choice on Cloud, or to the checked
+address. Editing cancels the previous check. Restoring text sends nothing.
 
-For a self-hosted server show reachability, connection security and Multica identity in order. Allow cancel and retry.
-Name the failed step and give a useful fix. Never send credentials during setup or silently downgrade
-a secure connection. Warn before sign-in over an allowed unencrypted private connection.
+For a self-hosted server check reachability, connection security and Multica identity in order. Allow cancel and
+retry. Say in one line that the server was reached, with its version. Name the failed step and give a useful fix.
+Never send credentials during setup or silently downgrade a secure connection. Warn before sign-in over an allowed
+unencrypted private connection.
 
 Offer an emailed code or a pasted personal access token. Support paste, autofill, resend, changing
 the email and entering a code already sent. Explain wrong or expired codes, delivery problems and
@@ -48,43 +49,45 @@ opens them. The last tile opens Settings and says
 how the connection stands.
 
 Team opens Team home: first the agents that need attention, those at work and the computers that are offline, at most
-three, two and one, each opening its own page, and a group with more opens its list there. When there is nothing to
-act on it says so. Under that, one tile per view, each with a line of state that helps decide whether to open it, in
-sections under a short title: Agents holds Agents, Squads holds Squads, and Resources holds Skills and Runtimes.
-A section with no view is not shown.
-The tiles of a section stand in two columns, or in one where the text is too large for two, a tile alone takes the
-full row, and no name or state is cut. Team home asks the server for nothing of its own. Its rows change in place and
-move only once the new lists are in. Each view is one tap further, and Back returns to Team home, then to Home. Name
-the workspace above them all and put the switcher one tap away, with the current choice marked. Page long lists
-without duplicates. Keep loaded rows if the next page fails and offer retry there. List every agent once, in three
-groups with their counts: those that need attention, those at work and the idle ones. An agent needs attention when it
-failed or is blocked, has no runtime, or has tasks waiting while its runtime is not online. An empty group is left
-out. Show working, idle, blocked, failed (the agent error state) or offline in words. Label unfamiliar states as
-unknown. Beside the name each row shows the state, and under it the mark of its tool, the model and the effort. A
-third line says what an agent at work is on and for how long, or why one needs attention. A row opens the agent's own
-page, to read only: its state, model and effort, its description, what it is doing now, how its last seven days went,
-its recent work, whose it is, its runtime, who may use it, how many tasks it may run at once and when it was created,
-its skills and its instructions. When it needs attention, the page says why and what ends it, above what it is doing.
-The week tells how many runs ended, the share that succeeded, their average time and the days on which some failed.
-Recent work lists the latest runs that ended, three at first and ten more each time, and a failed one says why in the
-app's own words, never the server's. What it is doing, its week and its recent work each load, fail and are tried
-again apart from the rest of the page. A person the server refuses one of them does not see that part. Leave out what
-is not set or what the server did not send.
+three, two and one, each opening its own page, and a group with more opens its list there. The heading of a group says
+the state, and its rows do not repeat it. When there is nothing to act on it says so. Under that, one tile per view,
+each with a line of state that helps decide whether to open it: Agents, Squads, Skills and Runtimes. From a saved copy
+the tiles keep their counts, and one line at the top says when the lists were saved. Agents and Squads each take a
+full row, and Skills and Runtimes share one, or stand one under the other where the text is too large for two. No name
+or state is cut. Team home asks the server for nothing of its own. Its rows change in place and move only once the new
+lists are in. Each view is one tap further, and Back returns to Team home, then to Home. Name the workspace above them
+all and put the switcher one tap away, with the current choice marked. One tap on another workspace opens it. Page
+long lists without duplicates. Keep loaded rows if the next page fails and offer retry there. List every agent once,
+in three groups with their counts: those that need attention, those at work and the idle ones. An agent needs
+attention when it failed or is blocked, has no runtime, or has tasks waiting while its runtime is not online. An empty
+group is left out. The heading of a group says its state, and under its name each row shows the mark of its tool, the
+model and the effort. A third line says what an agent at work is on and for how long, or why one needs attention. An
+agent's page and a squad's members show working, idle, blocked, failed (the agent error state) or offline in words, or
+that the agent waits for its computer, which is never called idle. Label unfamiliar states as unknown. A row opens the
+agent's own page, to read only: its state, model and effort, its description, what it is doing now, how its last seven
+days went, its recent work, whose it is, its runtime, who may use it, how many tasks it may run at once, its skills
+and its instructions. When it needs attention, the page says why and what ends it, above what it is doing. An agent
+that never ran says so in one sentence in place of what it is doing, its week and its recent work. The week tells how
+many runs ended, the share that succeeded, their average time and the days on which some failed. Recent work lists the
+latest runs that ended, three at first and ten more each time, and a failed one says why in the app's own words, never
+the server's. What it is doing, its week and its recent work each load, fail and are tried again apart from the rest
+of the page. A person the server refuses one of them does not see that part. Leave out what is not set or what the
+server did not send.
 
 ### See which computers are up
 
-When an agent does not start, the first question is whether its computer is up. Runtimes answers it: the computers that
-run the workspace's agents, one entry each, with whether it is online, when it was last seen, its tools with their
-versions, its Multica version, whether it is the person's own, and the agents on it. A computer is online when any of its
-tools is. An entry opens the computer's own page: its state and what that means for its agents, each tool with its own
-state and its version as the tool words it, and each agent with its state and its tool. A computer that leaves the
-workspace while its page is open is said to have left. Runtimes shows what the person may see, and an account that may
-see none gets the empty state, not an error.
+When an agent does not start, the first question is whether its computer is up. Runtimes answers it: the computers
+that run the workspace's agents, one entry each, with whether it is online, when it was last seen, its tools, whether
+it is the person's own, and the agents on it. A computer is online when any of its tools is. An entry opens the
+computer's own page: its state and what that means for its agents, each tool with its version and its own state, its
+Multica version, and each agent with its tool and, while the computer is online, its state. A computer that leaves
+the workspace while its page is open is said to have left. Runtimes shows what the person may see, and an account
+that may see none gets the empty state, not an error.
 
-The line on Team home's Runtimes tile answers it without opening anything: how many computers are offline and how many there
-are, or how many are online when none is offline. It says "No runtimes" when there are none, when the list loaded once it
-is not current, and that it is loading or not loaded yet while the phone has no copy, never a number it does not know. It
-reads the same list as the screen.
+The line on Team home's Runtimes tile answers it without opening anything: how many computers are offline and how many
+there are, or how many are online when none is offline. It says "No runtimes" when there are none, and that it is
+loading or not loaded yet while the phone has no copy, never a number it does not know. It reads the same list as the
+screen.
 
 It is read-only and live, and it opens offline from its own dated copy, by the rules below. A computer that loses power or
 its connection shows offline a few minutes later, when the server notices.
@@ -95,7 +98,7 @@ Skills lists what the workspace's agents know how to do, one card per skill in t
 lines of what it is for, and the first two agents that use it, with how many more there are, or that no agent uses it.
 An agent that has a skill turned off does not count as using it.
 
-A card opens the skill's own page: how many agents use it, when it was last updated, where it was imported from if it
+A card opens the skill's own page: how many agents use it, when it was last edited, where it was imported from if it
 was, its description, and each agent that uses it, which opens that agent's page. It names the agents that have it
 turned off. A long description and a long list of agents show their start, and the rest in place when asked. A skill
 that leaves the list while its page is open is said to be no longer available.
@@ -106,9 +109,9 @@ its own, from its path or from a link in the content: Markdown is drawn, and any
 these texts runs, loads an image or leaves the app. A skill that was opened before opens whole offline, as far as the
 phone has room for it, and one that was not says that its content is not saved on the phone.
 
-The line on Team home's Skills tile says how many skills there are, "No skills", when the list loaded once it is not
-current, or that it is loading or not loaded yet. Who uses a skill comes from the agents the phone already has. Where
-that copy is too old to tell, the app says that it does not know yet, never that no agent uses the skill.
+The line on Team home's Skills tile says how many skills there are, "No skills", or that it is loading or not loaded
+yet. Who uses a skill comes from the agents the phone already has. Where that copy is too old to tell, the app says
+that it does not know yet, never that no agent uses the skill.
 
 An agent's own page says what each of its skills is for, and opens it. Those turned off for the agent come last and say
 so. A skill the person may not open, or that the workspace no longer has, gives the reason and opens nothing. More than
@@ -134,11 +137,11 @@ The list loads again when it opens, on a live message about an autopilot and whe
 kept because the server sends no message when it drops a run it reached too late. A guest is told that autopilots are
 not available to them. Nothing here changes an autopilot.
 
-A row opens the page of one autopilot, which answers first why it last failed or what it made, and when it runs next. Each
-answer has at most one way on: a failure opens the agent, a skipped run opens Runtimes and an issue opens in the phone's
-browser. An issue opens only when the server names an `http` or `https` address for its web app, which Multica Cloud does
-not. Without one its key and title are words alone. Below are the prompt, the latest runs, the triggers and the properties.
-All the runs have a screen of their own, twenty at a time.
+A row opens the page of one autopilot, which answers first why it last failed or what it made, and when it runs next.
+Each answer has at most one way on: a failure opens the agent, a skipped run opens Runtimes and an issue opens in the
+phone's browser. An issue opens only when the server names an `http` or `https` address for its web app, which Multica
+Cloud does not. Without one its key and title are words alone. Below are the prompt, the runs before the last one, the
+triggers and the properties. All the runs have a screen of their own, twenty at a time.
 
 The page says a schedule in words and in the phone's time zone, and adds what it is set as in another. A schedule it has no
 words for shows as written. It never shows the address or token of a webhook. The top comes from the list and shows at once.
@@ -150,9 +153,9 @@ shown is kept too, so what ran since is still marked after a restart.
 
 ### See which squad needs you
 
-A person who hands work to squads asks first whether one of them is stuck. The line on Team home's Squads tile answers it: how
-many squads there are, and how many have a member that needs attention or, when none does, one at work. It counts squads and
-not members. It says "No squads" when there are none, and only its date while a list behind it is a saved copy.
+A person who hands work to squads asks first whether one of them is stuck. The line on Team home's Squads tile answers
+it: how many squads there are, and how many have a member that needs attention or, when none does, one at work. It
+counts squads and not members. It says "No squads" when there are none.
 
 Squads lists them in the server's order, one row each: its picture, its whole name, the start of its description, who
 leads it and how many are in it, and what its members are doing when one needs attention or works. A row opens the squad's
@@ -162,10 +165,10 @@ opens its own page. Back returns to the same place on the squad's. A person is n
 the person may not see is said not to be shown. How work moves is a statement of the mode in force, with the limits of a
 direct handoff.
 
-An issue shows its key, its status in the server's words, how long ago it changed and its title, and opens nothing. They are
-read when the page opens and update while it stays open. Offline, those this phone read before say "last known" in place of
-the time, and a squad whose issues it never read says that they are not saved. A failed read says so there alone, with its
-own try again, and a server too old to give a squad's issues has the part left out.
+An issue shows its key, its status in the server's words, how long ago it changed and its title, and opens nothing.
+They are read when the page opens and update while it stays open. Offline, those this phone read before say the time
+or the date they changed, and a squad whose issues it never read says that they are not saved. A failed read says so
+there alone, with its own try again, and a server too old to give a squad's issues has the part left out.
 
 Both are read-only and open offline from their own dated copy, every squad once the list has loaded. A squad whose members
 could not be read says so, shows how many it has and claims nothing about what they do. One that leaves the workspace while
@@ -190,8 +193,8 @@ current, as Agents does. On failure mark it stale, explain what happened and off
 Keep both lists readable while loading.
 Without a copy, distinguish loading, nothing loaded yet, a failed load and a genuinely empty result.
 
-From a saved copy nothing claims to be live: a task reads as running when last updated, with that time, and the week shows
-when it was saved. Recent work is not saved, and says so offline.
+From a saved copy nothing claims to be live: one line on a page says when what it shows was saved, and a task reads as
+running then. Recent work is not saved, and says so offline.
 
 Switch offline from the saved list. Never flash the previous workspace's agents, tasks, squads, runtimes or skills. Recheck membership
 after an access error. Only a complete successful list can establish loss of access. Remove copies
@@ -208,9 +211,9 @@ the diagnostics detail and its copied text, so the person who runs the server ca
 
 ### Settings and updates
 
-After first connection keep Settings available. Show the server,
-reported version or its absence and last failure in diagnostics. About identifies the installed release
-and selectrica's independence from Multica. Use declared capabilities for feature availability. A version
+After first connection keep Settings available. Show the server, reported version or its absence and last failure in
+diagnostics. Opening Connection while signed in checks the server once, without a tap. About identifies the installed
+release and selectrica's independence from Multica. Use declared capabilities for feature availability. A version
 alone never blocks a server.
 
 Signing out is the one way to leave a server, or to connect to another. Confirm it. Clear the account,
