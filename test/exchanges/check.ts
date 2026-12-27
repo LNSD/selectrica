@@ -5,7 +5,7 @@ import { type HttpClientRequest, UrlParams } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { Credential } from '../../src/client/credential';
 import type { ClientFailure } from '../../src/client/failure';
-import { type LogoClient, over as logoClientOver } from '../../src/client/logo';
+import { type ImageClient, over as imageClientOver } from '../../src/client/image';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import type { Part } from '../../src/client/paging';
 import { parameters } from '../../src/client/parameters';
@@ -27,7 +27,7 @@ import {
   routes,
 } from './outcomes';
 
-type Call = Effect.Effect<unknown, ClientFailure, ClientServices | NoRedirectClient | LogoClient>;
+type Call = Effect.Effect<unknown, ClientFailure, ClientServices | NoRedirectClient | ImageClient>;
 /** Each route's call; a route inside a workspace builds it from the workspace stored with the exchange. */
 export type RouteCalls = Readonly<Record<RouteId, Call | ((exchange: Exchange) => Call)>>;
 export type Release = { readonly tag: string; readonly sha: string };
@@ -84,7 +84,7 @@ const replay = (exchange: Exchange, call: Call) =>
             ? Layer.succeed(Credential, { current: Effect.succeed(Option.none()) })
             : fixedCredential(placeholderToken),
       }),
-      logoClientOver(answering(answer)),
+      imageClientOver(answering(answer)),
     );
     // A reply the client repeats, such as a 503, runs its delays on the test clock.
     const fiber = yield* Effect.forkChild(Effect.exit(Effect.provide(call, layer)));
@@ -166,11 +166,11 @@ const compareResult = (outcome: Outcome, exit: Exit.Exit<unknown, ClientFailure>
       ? []
       : [`the reply is read as ${String(read)}, expected ${outcome.expected.readiness}`];
   }
-  if ('logo' in outcome.expected) {
+  if ('image' in outcome.expected) {
     const ended = Exit.isSuccess(exit) ? exit.value : 'a failure';
-    return ended === outcome.expected.logo
+    return ended === outcome.expected.image
       ? []
-      : [`the image's load ends as ${String(ended)}, expected ${outcome.expected.logo}`];
+      : [`the image's load ends as ${String(ended)}, expected ${outcome.expected.image}`];
   }
   const kind = Exit.isFailure(exit)
     ? Option.getOrUndefined(Exit.findErrorOption(exit))?.failure.kind

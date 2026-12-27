@@ -1,5 +1,5 @@
 // The phone's private files, which vitest-native does not replace: the part of `expo-file-system` the app uses, over an
-// in-memory tree emptied before each test, so the app's own logo store runs over it. As on the phone, removing or
+// in-memory tree emptied before each test, so the app's own image store runs over it. As on the phone, removing or
 // renaming what is not there fails.
 import { beforeEach, vi } from 'vitest';
 

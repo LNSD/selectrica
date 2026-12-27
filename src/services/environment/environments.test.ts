@@ -20,7 +20,7 @@ import { SquadId } from '../../client/squads';
 import { testRecording } from '../../client/test-transport';
 import { WorkspaceId } from '../../client/workspaces';
 import { Environments, layer, type Stamp, startOver } from './environments';
-import { folderName, LogoFiles, layerMemory as logosInMemory } from './logo-files';
+import { folderName, ImageFiles, layerMemory as imagesInMemory } from './image-files';
 import { EnvironmentKey, environmentPrefix, StorageFailure } from './record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './secrets';
 
@@ -87,12 +87,12 @@ const keysOf = (store: KeyValueStore.KeyValueStore, environment: EnvironmentKey)
   );
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
     Effect.provide(
-      Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory, testRecording()),
+      Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory, testRecording()),
     ),
   );
 
@@ -389,7 +389,7 @@ const phoneWithList = (list: string) =>
   Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
     const secrets = yield* SecretStore;
-    const logos = yield* LogoFiles;
+    const files = yield* ImageFiles;
     yield* store.set('environment/e0/sign-in', '{"version":1,"value":{"id":"s0"}}');
     yield* store.set('environment/e0/account/a0/workspaces', 'the list');
     yield* store.set('unreadable/setup/address', 'set aside');
@@ -397,7 +397,7 @@ const phoneWithList = (list: string) =>
     yield* store.set('environments', list);
     yield* secrets.set('e0/s0', Redacted.make('mul_current'));
     yield* secrets.set('e1/s1', Redacted.make('mul_other'));
-    yield* logos.set('e0/a0/w0', 'https://a.example.test/logo', new Uint8Array([1]));
+    yield* files.set('e0/a0/w0', 'https://a.example.test/logo', new Uint8Array([1]));
   });
 
 /** Everything the phone holds, in its three stores. */
@@ -409,7 +409,7 @@ const held = Effect.gen(function* () {
       Effect.map(store.get(key), (value) => [key, value]),
     ),
     secrets: [...(yield* (yield* SecretStore).ids)].sort(),
-    images: yield* (yield* LogoFiles).folders(''),
+    images: yield* (yield* ImageFiles).folders(''),
   };
 });
 
@@ -420,7 +420,7 @@ const startOverStoppedAfter = (allowed: number) =>
   Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
     const secrets = yield* SecretStore;
-    const logos = yield* LogoFiles;
+    const files = yield* ImageFiles;
     let left = allowed;
     const counted = <A, E>(change: Effect.Effect<A, E>, refusal: E) =>
       Effect.suspend(() => {
@@ -448,9 +448,9 @@ const startOverStoppedAfter = (allowed: number) =>
         ...secrets,
         remove: (id) => counted(secrets.remove(id), new SecretFailure({ cause: 'stopped' })),
       }),
-      Effect.provideService(LogoFiles, {
-        ...logos,
-        remove: (folder) => counted(logos.remove(folder), new StorageFailure({ cause: 'stopped' })),
+      Effect.provideService(ImageFiles, {
+        ...files,
+        remove: (folder) => counted(files.remove(folder), new StorageFailure({ cause: 'stopped' })),
       }),
     );
   });
@@ -1496,7 +1496,7 @@ describe('the workspace logos on the phone', () => {
         //* Then
         expect(before).toEqual(['w1']);
         expect(late).toEqual(Option.none());
-        expect(yield* (yield* LogoFiles).folders('')).toEqual([]);
+        expect(yield* (yield* ImageFiles).folders('')).toEqual([]);
       }),
     ),
   );
@@ -1506,7 +1506,7 @@ describe('the workspace logos on the phone', () => {
       Effect.gen(function* () {
         //* Given
         const { a } = yield* withA;
-        const files = yield* LogoFiles;
+        const files = yield* ImageFiles;
         const kept = `${folderName(a.key)}/${folderName(firstUser)}/w1`;
         for (const folder of [
           kept,
@@ -1530,8 +1530,8 @@ describe('the workspace logos on the phone', () => {
     run(
       Effect.gen(function* () {
         //* Given
-        const files = yield* LogoFiles;
-        const { environments, a } = yield* Effect.provideService(withA, LogoFiles, {
+        const files = yield* ImageFiles;
+        const { environments, a } = yield* Effect.provideService(withA, ImageFiles, {
           ...files,
           remove: () => Effect.fail(new StorageFailure({ cause: new Error('busy') })),
         });
@@ -1575,6 +1575,18 @@ describe('the pictures of agents and squads on the phone', () => {
     );
   const both = [['https://cdn.test/a.png'], ['https://cdn.test/s.png']];
 
+  // The names are written out: under another one, an update would lose the pictures the phone already holds.
+  it.effect('lie in the folders where earlier versions of the app saved them', () =>
+    run(
+      Effect.gen(function* () {
+        const { environments, a } = yield* withA;
+        yield* keep(environments, place(a.key));
+        const files = yield* ImageFiles;
+        expect(yield* files.folders(`${a.key}/user-1/w1`)).toEqual(['agents', 'squads']);
+      }),
+    ),
+  );
+
   it.effect.each([
     [
       'its workspace was lost',
@@ -1607,7 +1619,7 @@ describe('the pictures of agents and squads on the phone', () => {
         //* Then
         expect(before).toEqual(both);
         expect(late).toEqual([Option.none(), Option.none()]);
-        const files = yield* LogoFiles;
+        const files = yield* ImageFiles;
         expect(
           yield* files.folders(`${a.key}/user-1`).pipe(Effect.orElseSucceed(() => [])),
         ).toEqual([]);

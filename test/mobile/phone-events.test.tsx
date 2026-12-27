@@ -8,7 +8,7 @@ import { Server } from '../../src/client/server';
 import { appClientLayer, json } from '../../src/client/test-transport';
 import { signalsLayer } from '../../src/runtime/device';
 import { appServices } from '../../src/runtime/runtime';
-import { layerMemory as logosInMemory } from '../../src/services/environment/logo-files';
+import { layerMemory as imagesInMemory } from '../../src/services/environment/image-files';
 import { layerMemory as secretsInMemory } from '../../src/services/environment/secrets';
 
 // The phone's network module is native; the test speaks for it.
@@ -41,7 +41,7 @@ describe('the app’s record', () => {
           signalsLayer,
         );
         const services = yield* Layer.build(
-          appServices(client, KeyValueStore.layerMemory, secretsInMemory, logosInMemory),
+          appServices(client, KeyValueStore.layerMemory, secretsInMemory, imagesInMemory),
         );
         yield* Effect.promise(() =>
           vi.waitFor(() => expect(phone.network.size).toBe(networkReaders)),

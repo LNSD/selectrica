@@ -7,7 +7,7 @@ import { AccountId } from '../client/account';
 import * as Server from '../client/server';
 import { testRecording } from '../client/test-transport';
 import * as Environments from '../services/environment/environments';
-import { layerMemory as logosInMemory } from '../services/environment/logo-files';
+import { layerMemory as imagesInMemory } from '../services/environment/image-files';
 import type { EnvironmentKey } from '../services/environment/record';
 import { SecretStore } from '../services/environment/secrets';
 import { layer } from './device-secrets';
@@ -241,7 +241,7 @@ const appStorage = Layer.effect(
   ),
 ).pipe(Layer.provide(KeyValueStore.layerMemory));
 
-const onPhone = Effect.provide(Layer.mergeAll(layer, appStorage, logosInMemory, testRecording()));
+const onPhone = Effect.provide(Layer.mergeAll(layer, appStorage, imagesInMemory, testRecording()));
 
 /** A started app with a server, signed in with `first` unless signed out, whose list of IDs then became unreadable. */
 const withUnreadableList = ({ signedIn }: { readonly signedIn: boolean }) =>

@@ -7,7 +7,7 @@ import {
   getNetworkStateAsync,
 } from 'expo-network';
 import { AppState, Platform } from 'react-native';
-import * as Logo from '../client/logo';
+import * as Image from '../client/image';
 import { overFetch } from '../client/no-redirect';
 import { type AppPhase, DeviceSignals, type NetworkState, networkTypes } from '../client/signals';
 import { ClientIdentity } from '../client/transport';
@@ -70,5 +70,5 @@ export const noRedirectLayer = overFetch(expoFetch as unknown as typeof fetch).p
   Layer.provide(identityLayer),
 );
 
-/** The device's logo client, over Expo's `fetch`. */
-export const logoLayer = Logo.overFetch(expoFetch as unknown as typeof fetch);
+/** The device's image client, over Expo's `fetch`. */
+export const imageLayer = Image.overFetch(expoFetch as unknown as typeof fetch);

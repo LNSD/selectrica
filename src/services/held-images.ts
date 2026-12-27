@@ -10,15 +10,15 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { type LogoFailure, timed } from '../client/activity';
-import type { ImageLoad, LogoClient, LogoFailed } from '../client/logo';
+import { type ImageFailure, timed } from '../client/activity';
+import type { ImageClient, ImageFailed, ImageLoad } from '../client/image';
 import {
   type AccountOwner,
   Environments,
   type Images,
   type WorkspaceOwner,
 } from './environment/environments';
-import type { HeldImage } from './environment/logo-files';
+import type { HeldImage } from './environment/image-files';
 import { type ImageKind, ImageSlots } from './image-slots';
 
 /** The record's entry for the loads of one list, by what the images are for. */
@@ -89,13 +89,13 @@ const isOf = <Id, Of extends ImageOwner>(shown: Shown<Id, Of>, of: Of) =>
   Option.exists(shown.owner, (owner) => ownerKey(owner) === ownerKey(of));
 
 /** How one load ended. One overtaken by a newer list, or by the end of its owner, neither loaded nor failed. */
-type LoadEnd = 'loaded' | 'overtaken' | LogoFailure;
+type LoadEnd = 'loaded' | 'overtaken' | ImageFailure;
 
-const hasFailed = (end: LoadEnd): end is LogoFailure => end !== 'loaded' && end !== 'overtaken';
+const hasFailed = (end: LoadEnd): end is ImageFailure => end !== 'loaded' && end !== 'overtaken';
 
 /** How many loads ended for each reason but success. */
 const failures = (ends: ReadonlyArray<LoadEnd>) => {
-  const counts: Partial<Record<LogoFailure, number>> = {};
+  const counts: Partial<Record<ImageFailure, number>> = {};
   for (const end of ends) if (hasFailed(end)) counts[end] = (counts[end] ?? 0) + 1;
   return counts;
 };
@@ -104,7 +104,7 @@ const failures = (ends: ReadonlyArray<LoadEnd>) => {
 interface Due<Id> {
   readonly id: Id;
   readonly address: string;
-  readonly load: Effect.Effect<Uint8Array, LogoFailed, LogoClient>;
+  readonly load: Effect.Effect<Uint8Array, ImageFailed, ImageClient>;
 }
 
 /** What a loaded list changes. */
@@ -160,7 +160,7 @@ export const makeHeldImages = <Id extends string, Of extends ImageOwner>(rules: 
   Effect.gen(function* () {
     const environments = yield* Environments;
     const slots = yield* ImageSlots;
-    const client = yield* Effect.context<LogoClient>();
+    const client = yield* Effect.context<ImageClient>();
     const nothing: Shown<Id, Of> = { owner: Option.none(), held: new Map(), listed: new Map() };
     const shown = yield* SubscriptionRef.make(nothing);
     // One change at a time, so a load is saved only while its address is still the listed one (adr-019 decision 8).

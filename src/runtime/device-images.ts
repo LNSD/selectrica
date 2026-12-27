@@ -2,7 +2,7 @@ import { Effect, Layer, Option } from 'effect';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { randomHex } from '../client/transport';
-import { besideLogo, LogoFiles } from '../services/environment/logo-files';
+import { besideLogo, ImageFiles } from '../services/environment/image-files';
 import { StorageFailure } from '../services/environment/record';
 
 /** The folder of every logo and picture. A later layout takes another name, as a record takes another version. */
@@ -12,7 +12,7 @@ const root = 'logos-1';
 const unfinished = 'new-';
 
 // Android keeps no backup of the app. iOS backs its documents up and Expo offers no way to exclude a file, so there the
-// logos are in the caches, which are not backed up; one the system clears is loaded again after the next refresh.
+// images are in the caches, which are not backed up; one the system clears is loaded again after the next refresh.
 const base = () => (Platform.OS === 'ios' ? Paths.cache : Paths.document);
 
 const directory = (folder: string) =>
@@ -39,7 +39,7 @@ const addressIn = (folder: Directory) => new File(folder, 'address');
 /**
  * Workspace logos and the pictures of agents and squads as files in the app's private storage, over `expo-file-system`.
  */
-export const layer = Layer.succeed(LogoFiles, {
+export const layer = Layer.succeed(ImageFiles, {
   get: (folder) =>
     attempt(() => {
       for (const kept of imagesOf(folder)) {

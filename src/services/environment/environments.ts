@@ -30,12 +30,12 @@ import {
 import {
   folderName,
   type HeldImage,
+  ImageFiles,
   idOfFolder,
-  LogoFiles,
   personFolder,
   picturesFolder,
   squadPicturesFolder,
-} from './logo-files';
+} from './image-files';
 import {
   clearEnvironment,
   Environment,
@@ -306,7 +306,7 @@ const prefixWith = (issuedId: (id: string) => string, { environment, account }: 
 const stampPrefix = (stamp: Location) => prefixWith((id) => id, stamp);
 
 /** Where a location's logos and pictures are: the same levels as its prefix, as folders. */
-const logoFolder = ({ environment, account }: Location) =>
+const imageFolder = ({ environment, account }: Location) =>
   [environment, account?.id, account?.workspace]
     .filter((id) => id !== undefined)
     .map(folderName)
@@ -360,7 +360,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
     const credentials = credentialsIn(store, yield* SecretStore);
-    const logoFiles = yield* LogoFiles;
+    const imageFiles = yield* ImageFiles;
     const server = yield* Server;
     const lock = Semaphore.makeUnsafe(1);
     const indexRecord = records(store, Index);
@@ -419,7 +419,7 @@ export const layer = Layer.effect(
             .pipe(
               Effect.mapError(storageFailure),
               storageSpan('storage.clear', stampLabel(location)),
-              Effect.andThen(logoFiles.remove(logoFolder(location))),
+              Effect.andThen(imageFiles.remove(imageFolder(location))),
             ),
         ).pipe(Effect.uninterruptible),
       );
@@ -467,16 +467,16 @@ export const layer = Layer.effect(
       if (current.retiring.length > 0) {
         for (const key of current.retiring) {
           yield* clearEnvironment(store, key);
-          yield* logoFiles.remove(logoFolder({ environment: key }));
+          yield* imageFiles.remove(imageFolder({ environment: key }));
         }
         yield* save({ ...current, retiring: [] });
       }
     });
 
-    // Logos of a server or an account the phone holds nothing else of, as a removal cut short between the two stores
-    // leaves, or an app that knew no logos (adr-019 decision 9). The workspace list has no say: it may be incomplete.
-    const discardStrayLogos = Effect.gen(function* () {
-      const environments = yield* logoFiles.folders('');
+    // Images of a server or an account the phone holds nothing else of, as a removal cut short between the two stores
+    // leaves, or an app that knew no images (adr-019 decision 9). The workspace list has no say: it may be incomplete.
+    const discardStrayImages = Effect.gen(function* () {
+      const environments = yield* imageFiles.folders('');
       if (environments.length === 0) return;
       const { active, pending } = yield* Ref.get(index);
       const known = new Set([active, pending].flatMap(Option.toArray).map(({ key }) => key));
@@ -484,22 +484,22 @@ export const layer = Layer.effect(
       for (const folder of environments) {
         const environment = EnvironmentKey.make(idOfFolder(folder));
         if (!known.has(environment)) {
-          yield* logoFiles.remove(folder);
+          yield* imageFiles.remove(folder);
           continue;
         }
-        for (const name of yield* logoFiles.folders(folder)) {
+        for (const name of yield* imageFiles.folders(folder)) {
           const prefix = stampPrefix({
             environment,
             account: { id: AccountId.make(idOfFolder(name)) },
           });
           if (!keys.some((key) => key.startsWith(prefix)))
-            yield* logoFiles.remove(`${folder}/${name}`);
+            yield* imageFiles.remove(`${folder}/${name}`);
         }
       }
     });
 
     yield* orPostpone(cleanUp);
-    yield* orPostpone(discardStrayLogos);
+    yield* orPostpone(discardStrayImages);
     const startedOn = (yield* Ref.get(index)).active;
     if (Option.isSome(startedOn)) yield* server.change(startedOn.value.url);
 
@@ -550,7 +550,7 @@ export const layer = Layer.effect(
       make: (id: string) => Id,
     ): Images<Id> => {
       const folderOf = (id: Id) => `${folder}/${folderName(id)}`;
-      const ids = Effect.map(logoFiles.folders(folder), (names) =>
+      const ids = Effect.map(imageFiles.folders(folder), (names) =>
         // The person's own picture lies beside the workspaces' logos and has no ID to make from its folder's name.
         names.filter((name) => name !== personFolder).map((name) => make(idOfFolder(name))),
       );
@@ -559,16 +559,16 @@ export const layer = Layer.effect(
         held: Effect.gen(function* () {
           const held = new Map<Id, HeldImage>();
           for (const id of yield* ids) {
-            const image = yield* logoFiles.get(folderOf(id));
+            const image = yield* imageFiles.get(folderOf(id));
             if (Option.isSome(image)) held.set(id, image.value);
             // Each read blocks the JavaScript thread, and a workspace can have hundreds of agents.
             yield* Effect.yieldNow;
           }
           return held;
         }),
-        set: (id, address, image) => ifCurrent(stamp, logoFiles.set(folderOf(id), address, image)),
-        removeImage: (id) => Effect.asVoid(ifCurrent(stamp, logoFiles.removeImage(folderOf(id)))),
-        remove: (id) => Effect.asVoid(ifCurrent(stamp, logoFiles.remove(folderOf(id)))),
+        set: (id, address, image) => ifCurrent(stamp, imageFiles.set(folderOf(id), address, image)),
+        removeImage: (id) => Effect.asVoid(ifCurrent(stamp, imageFiles.removeImage(folderOf(id)))),
+        remove: (id) => Effect.asVoid(ifCurrent(stamp, imageFiles.remove(folderOf(id)))),
       };
     };
 
@@ -739,25 +739,25 @@ export const layer = Layer.effect(
       logos: ({ environment, account: id, generation }) =>
         imagesIn(
           { environment, account: { id, generation } },
-          logoFolder({ environment, account: { id } }),
+          imageFolder({ environment, account: { id } }),
           WorkspaceId.make,
         ),
       pictures: ({ environment, account: id, workspace, generation }) =>
         imagesIn(
           { environment, account: { id, workspace, generation } },
-          `${logoFolder({ environment, account: { id, workspace } })}/${picturesFolder}`,
+          `${imageFolder({ environment, account: { id, workspace } })}/${picturesFolder}`,
           AgentId.make,
         ),
       squadPictures: ({ environment, account: id, workspace, generation }) =>
         imagesIn(
           { environment, account: { id, workspace, generation } },
-          `${logoFolder({ environment, account: { id, workspace } })}/${squadPicturesFolder}`,
+          `${imageFolder({ environment, account: { id, workspace } })}/${squadPicturesFolder}`,
           SquadId.make,
         ),
       personPicture: ({ environment, account: id, generation }) =>
         imagesIn(
           { environment, account: { id, generation } },
-          `${logoFolder({ environment, account: { id } })}/${personFolder}`,
+          `${imageFolder({ environment, account: { id } })}/${personFolder}`,
           AccountId.make,
         ),
       keepIfActiveOrStaged: (environment, value) =>
@@ -780,7 +780,7 @@ export const layer = Layer.effect(
 export const startOver = Effect.gen(function* () {
   const store = yield* KeyValueStore.KeyValueStore;
   const secrets = yield* SecretStore;
-  const logoFiles = yield* LogoFiles;
+  const imageFiles = yield* ImageFiles;
   const stored = yield* records(store, Index).read(indexKey);
   if (stored._tag !== 'Unreadable') return;
   yield* secrets.ids;
@@ -789,7 +789,7 @@ export const startOver = Effect.gen(function* () {
   for (const key of yield* store.keys) {
     if (key !== indexKey) yield* store.remove(key);
   }
-  yield* logoFiles.remove('');
+  yield* imageFiles.remove('');
   yield* store.remove(indexKey);
 }).pipe(
   Effect.catchTag('KeyValueStoreError', (cause) => Effect.fail(storageFailure(cause))),

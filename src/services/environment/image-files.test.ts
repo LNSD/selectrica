@@ -1,9 +1,9 @@
 /** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { Schema } from 'effect';
-import { folderName, idOfFolder } from './logo-files';
+import { folderName, idOfFolder } from './image-files';
 
-describe("a logo folder's name", () => {
+describe("an image folder's name", () => {
   it.prop(
     'is one safe path part from which the ID reads back',
     { id: Schema.NonEmptyString },

@@ -1,5 +1,5 @@
 import { Duration } from 'effect';
-import type { CheckEnd, LogoFailure, RequestName } from '../../client/activity';
+import type { CheckEnd, ImageFailure, RequestName } from '../../client/activity';
 import type { LiveEndReason } from '../../client/live-end';
 import type { NetworkType } from '../../client/signals';
 
@@ -83,7 +83,7 @@ export const liveEndText: { readonly [R in LiveEndReason]: string } = {
 };
 
 /** Why logos or pictures did not load. */
-export const imageFailureText: { readonly [R in LogoFailure]: string } = {
+export const imageFailureText: { readonly [R in ImageFailure]: string } = {
   unreachable: 'could not be reached',
   'timed out': 'took too long to load',
   'error status': 'the server answered with an error',

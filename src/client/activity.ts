@@ -9,8 +9,8 @@ import {
   SubscriptionRef,
 } from 'effect';
 import type { Failure } from './failure';
+import type { ImageProblem } from './image';
 import type { LiveEndReason } from './live-end';
-import type { LogoProblem } from './logo';
 import type { Problem, StepId } from './server-check';
 import type { NetworkState, NetworkType } from './signals';
 
@@ -90,7 +90,7 @@ export interface RequestEntry {
 export type CheckEnd = 'passed' | 'cancelled' | Problem['reason'];
 
 /** Why a logo or picture a list asked for is not on the phone. */
-export type LogoFailure = LogoProblem | 'not saved';
+export type ImageFailure = ImageProblem | 'not saved';
 
 /** The images one list loaded, all in one entry. */
 interface ImagesLoaded {
@@ -98,7 +98,7 @@ interface ImagesLoaded {
   readonly duration: Duration.Duration;
   readonly loaded: number;
   /** How many failed, for each reason that occurred. */
-  readonly failed: Readonly<Partial<Record<LogoFailure, number>>>;
+  readonly failed: Readonly<Partial<Record<ImageFailure, number>>>;
 }
 
 /** One thing the client did or was told by the phone. `at` is when it started. */

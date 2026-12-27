@@ -7,7 +7,7 @@ import { imageReply } from '../client/test-images';
 import { fakeSignals } from '../client/test-signals';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import * as Environments from './environment/environments';
-import { LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { ImageFiles, layerMemory as imagesInMemory } from './environment/image-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
@@ -101,14 +101,14 @@ const pictureShown = (app: App, of: AccountId) =>
 
 /** Lets replies, whose bodies the platform's own promises read, land in real time. */
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
-const filesHeld = Effect.flatMap(LogoFiles, (files) => files.folders(''));
+const filesHeld = Effect.flatMap(ImageFiles, (files) => files.folders(''));
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
   );
 
 /** Alice signed in with her details and picture on the phone. */
@@ -362,7 +362,7 @@ describe('a read of the account that ends late', () => {
       Effect.gen(function* () {
         //* Given
         const { app, server, release } = yield* withHeldRead;
-        const files = yield* LogoFiles;
+        const files = yield* ImageFiles;
         const { key } = Option.getOrThrow(yield* app.environments.active);
 
         //* When

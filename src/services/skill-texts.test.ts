@@ -11,7 +11,7 @@ import { WorkspaceId } from '../client/workspaces';
 import { writeTo } from '../trace/trace';
 import { layer as agentsLayer } from './agents';
 import * as Environments from './environment/environments';
-import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { type ImageFiles, layerMemory as imagesInMemory } from './environment/image-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
@@ -151,11 +151,11 @@ const opened = (skills: Map<string, Served>, again = false) =>
 type App = Effect.Success<ReturnType<typeof opened>>;
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
   );
 
 /** Everything in the phone's app storage, by key. */
