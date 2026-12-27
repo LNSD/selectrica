@@ -104,6 +104,10 @@ The line on Team home's Skills tile says how many skills there are, "No skills",
 current, or that it is loading or not loaded yet. Who uses a skill comes from the agents the phone already has. Where
 that copy is too old to tell, the app says that it does not know yet, never that no agent uses the skill.
 
+An agent's own page says what each of its skills is for, and opens it. Those turned off for the agent come last and say
+so. A skill the person may not open, or that the workspace no longer has, gives the reason and opens nothing. More than
+six show the first five, and the rest in place when asked.
+
 It is read-only and live, and it opens offline from its own dated copy, by the rules below.
 
 ### Check the autopilots

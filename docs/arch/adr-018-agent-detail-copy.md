@@ -48,13 +48,15 @@ screen belong to its build.
    | Model | `model` | The value as sent |
    | Thinking | `thinking_level` | The value as sent |
    | Access | `permission_mode`, and `target_type` of each `invocation_targets` item | The mode, and which kinds of target it has: workspace, member or team. **No target ID**, so no other member's user ID |
-   | Skills | `id`, `name`, `enabled` and `restricted` of each `skills` item | All four, in the order sent, for disabled skills too. **No description**. The detail shows the names of the enabled ones |
+   | Skills | `id`, `name`, `enabled` and `restricted` of each `skills` item | All four, in the order sent, for disabled skills too. **No description**: the detail takes it from the skills copy (adr-014 decision 15), by ID |
    | Instructions | `instructions` | The whole text, within decision 4 |
    | Owner | `owner_id` | The user ID, to find the name in the members copy (adr-014 decision 15) or to say "You". Never shown |
    | At once | `max_concurrent_tasks` | The number as sent |
 
-   The detail leaves a disabled skill out because its name alone would suggest that the agent uses it; the owner has yet
-   to confirm this (Open Points). It is kept for the page of the skill, which names the agents that have it turned off.
+   The detail lists a disabled skill after the others and says that it is turned off, as the page of the skill does.
+   A skill that is restricted, or that the skills list lacks, is shown with the reason and opens nothing. It is said to be
+   gone only by a list that can tell: one that was read whole, is not older than the agents, and is matched by ID.
+   Otherwise the detail shows the name alone.
    The older `visibility` field is not read: it says `private` for an agent shared with named people.
 
 3. **Not given and not set stay different.** A value the server did not give this reader is absent from the copy. A
@@ -195,9 +197,6 @@ screen belong to its build.
 
 For the owner to confirm:
 
-- **Disabled skills are left out.** The agreed design says "Skills by name" and makes no exception. Left out, an agent
-  with only disabled skills looks like one with none. The other choice is to mark the disabled ones on the screen, from
-  the `enabled` value the copy keeps.
 - **No time limit after access is lost** (decision 7). The other choice is an age limit after which an offline phone
   drops the instructions. That would be a new rule beside adr-014 decision 15, and would also take them from someone
   who still has access and is only offline for long.
