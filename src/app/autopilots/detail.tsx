@@ -81,6 +81,7 @@ const Page = ({ autopilot, list, reading, workspace, runner, notice }: OnAutopil
   const answers = answersOf({
     autopilot,
     reading,
+    checking: list.refreshing && !isOffline,
     triggers: copy?.triggers,
     last,
     missing: isOffline

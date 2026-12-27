@@ -106,6 +106,7 @@ export const appServices = (
           PhoneEvents.layer,
           ConnectionStatus.layer,
           SkillTexts.layer,
+          LastShown.layer,
         ),
       ),
       Layer.provideMerge(
@@ -120,7 +121,6 @@ export const appServices = (
           AutopilotList.allowanceLayer,
           AutopilotTriggers.layer,
           SquadList.layer,
-          LastShown.layer,
         ),
       ),
       Layer.provideMerge(WorkspaceChoice.layer),

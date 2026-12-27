@@ -51,15 +51,17 @@ const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>
 /**
  * What a screen shows of a list of the chosen workspace:
  * - `none`: no workspace is chosen;
- * - `ready`: the workspace and whose it is, its dated copy if any, whether a refresh the person can see runs, how the
- *   last load failed, and whether the copy is `behind`: a live event, a new connection or a return to the workspace
- *   during an older load asked for a reload that has not succeeded yet.
+ * - `ready`: the workspace and whose it is, its dated copy if any, whether that is still the one `restored` from the
+ *   phone, with no load since, whether a refresh the person can see runs, how the last load failed, and whether the copy
+ *   is `behind`: a live event, a new connection or a return to the workspace during an older load asked for a reload that
+ *   has not succeeded yet.
  */
 export type ListView<C> =
   | { readonly status: 'none' }
   | (Place & {
       readonly status: 'ready';
       readonly copy: Option.Option<C>;
+      readonly restored: boolean;
       readonly refreshing: boolean;
       readonly failure: Option.Option<Failure>;
       readonly behind: boolean;
@@ -211,6 +213,7 @@ export const makeWorkspaceList = <C, L, I = never>({
           status: 'ready',
           ...of,
           copy,
+          restored: Option.isSome(copy),
           // A load follows when the sign-in can send requests, at once or after the settle delay, so the first frame
           // already shows it loading; unless an earlier visit's refusal still holds it, which then says why.
           refreshing: of.owner.signedIn && Option.isNone(hold),
@@ -281,6 +284,7 @@ export const makeWorkspaceList = <C, L, I = never>({
         const isShown = yield* update(of, (shown) => ({
           ...shown,
           copy: Option.some(copy),
+          restored: false,
           refreshing: false,
           failure: Option.none(),
           behind,

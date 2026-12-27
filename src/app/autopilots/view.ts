@@ -1,4 +1,5 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
+import { useIsFocused } from '@react-navigation/native';
 import { Effect, Option, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { useEffect, useState } from 'react';
@@ -68,7 +69,8 @@ export const pullAutopilots = appRuntime.fn(() => loadAsked);
 /** The autopilots of the workspace a screen names, and what to read them against. */
 export const useAutopilotsOf = (workspace: WorkspaceId) => {
   const { ready, savedCopy } = useAutopilotList(workspace);
-  const stale = useMayBeStale(savedCopy);
+  // What the phone kept says nothing of now, even before a load has failed.
+  const stale = useMayBeStale(savedCopy || ready?.restored === true);
   const allowance = useAllowance(workspace).ready;
   const now = useClock();
   // One that failed to load says nothing of now, so nothing is told from the one before it.
@@ -122,18 +124,25 @@ const recordShown = appRuntime.fn(
 /**
  * When the list on screen was last shown before this visit, undefined on a first one; showing it is then recorded for
  * the next. A visit is to one workspace, and lasts until the person leaves the screen or is away from the app past the
- * away limit, so what is new stays marked until then. A list that loads while the app is away was not shown.
+ * away limit, so what is new stays marked until then. A list that loads while the app is away, or while another screen
+ * covers it, was not shown.
  */
 export const useLastVisit = (place: Place, loadedAt: number) => {
   const shown = AsyncResult.getOrElse(useAtomValue(lastShown), () => undefined);
   const record = useAtomSet(recordShown);
+  const inFront = useIsFocused();
   const key = placeKey(place);
   const current = `${key}/${shown?.returns}`;
-  const [visit, setVisit] = useState<{ readonly of: string; readonly since?: number }>();
-  if (shown !== undefined && visit?.of !== current)
-    setVisit({ of: current, since: shown.times.get(key) });
+  const [visit, setVisit] = useState<{
+    readonly of: string;
+    readonly since: number | undefined;
+  }>();
+  // Unknown until the phone's record has been read, and the visit begins only then.
+  const last = shown?.times.get(key);
+  if (last !== undefined && visit?.of !== current)
+    setVisit({ of: current, since: Option.getOrUndefined(last) });
   const begun = visit?.of === current;
-  const isSeen = begun && shown?.leftAt === undefined;
+  const isSeen = inFront && begun && shown?.leftAt === undefined;
   useEffect(() => {
     if (isSeen) record({ place, loadedAt });
   }, [isSeen, place, loadedAt, record]);

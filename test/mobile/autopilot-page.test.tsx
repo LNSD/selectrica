@@ -522,6 +522,32 @@ describe('one that does not run', () => {
     ]);
   });
 
+  test('past since the list was saved says that it is checking while a new list loads', async () => {
+    answerList({ next_run_at: dec(24, 10, 50) });
+    await openPage();
+    await phone.stop();
+    await phone.pass('20 minutes');
+    const list = phone.hold('/api/autopilots');
+    await phone.start('/workspace/autopilots/audit');
+    await act(() => list.asked);
+    await phone.pass('1 second');
+    expect(answered('Next run')).toEqual(['Was today at 10:50', 'Checking what came of it…']);
+  });
+
+  test('past since the list was saved says that the phone does not know once the new list fails to load', async () => {
+    answerList({ next_run_at: dec(24, 10, 50) });
+    await openPage();
+    await phone.stop();
+    await phone.pass('20 minutes');
+    phone.answer('/api/autopilots', () => json(500, {}));
+    await phone.start('/workspace/autopilots/audit');
+    await phone.pass('10 seconds');
+    expect(answered('Next run')).toEqual([
+      'Was today at 10:50',
+      'What happened since is not on this phone.',
+    ]);
+  });
+
   test('held back by the allowance says until when', async () => {
     phone.answer('/api/autopilots/usage', () =>
       json(200, { reached: true, reset_at: new Date(2027, 0, 1).toISOString() }),
