@@ -2,6 +2,7 @@ import { Option } from 'effect';
 import type { ReactNode } from 'react';
 import type { Failure } from '../../client/failure';
 import { Text } from '../../design/text';
+import type { Problem } from '../../services/connection-status';
 import { leftToTell, ToldProblemContext, useToldProblem } from '../connection/view';
 import { FailureNotice, HeldNotice, type heldTap } from './request-view';
 
@@ -28,6 +29,32 @@ interface PartProps {
 }
 
 /**
+ * A server that failed this read may have answered every other: then this part alone is missing, and is tried alone,
+ * whatever the connection bar says of the server.
+ */
+const failedAlone = (failure: PartProps['failure'], problem: Problem | undefined) =>
+  problem === 'server-problem' && Option.exists(failure, ({ kind }) => kind === problem);
+
+/**
+ * What a part of a page has to say of its read: that it loads, that it failed, nothing beyond what the connection bar
+ * tells already, or that nothing was asked yet.
+ */
+export const usePartState = ({ failure, loading }: Pick<PartProps, 'failure' | 'loading'>) => {
+  const problem = useToldProblem();
+  // The server may yet answer this read, which another part's failure says nothing of.
+  const stillLoads = problem === 'server-problem' && loading && Option.isNone(failure);
+  if (
+    problem !== undefined &&
+    !failedAlone(failure, problem) &&
+    !stillLoads &&
+    Option.isNone(leftToTell(failure, problem))
+  )
+    return 'told';
+  if (Option.isSome(failure)) return 'failed';
+  return loading ? 'loading' : 'not-asked';
+};
+
+/**
  * What stands in place of one part of a page while the rest shows, as `NotLoaded` does for a whole screen: a placeholder
  * while it loads, its failure with its own try again, or that it is not on this phone.
  */
@@ -41,18 +68,8 @@ export const PartNotLoaded = ({
   onSignInAgain,
 }: PartProps) => {
   const problem = useToldProblem();
-  // A server that failed this read may have answered every other: then this part alone is missing, and is tried alone,
-  // whatever the connection bar says of the server.
-  const failedAlone =
-    problem === 'server-problem' && Option.exists(failure, ({ kind }) => kind === problem);
-  // And it may yet answer this one, which another part's failure says nothing of.
-  const stillLoads = problem === 'server-problem' && loading && Option.isNone(failure);
-  if (
-    problem !== undefined &&
-    !failedAlone &&
-    !stillLoads &&
-    Option.isNone(leftToTell(failure, problem))
-  )
+  const state = usePartState({ failure, loading });
+  if (state === 'told')
     return (
       <Text color="textSecondary">
         {problem === 'signed-out' ? texts.notYet : texts.notOnPhone}
@@ -61,7 +78,7 @@ export const PartNotLoaded = ({
   if (Option.isNone(failure))
     return loading ? placeholder : <Text color="textSecondary">{texts.notYet}</Text>;
   return (
-    <ToldProblemContext value={failedAlone ? undefined : problem}>
+    <ToldProblemContext value={failedAlone(failure, problem) ? undefined : problem}>
       <FailureNotice
         failure={failure.value}
         staleTitle={texts.notLoaded}

@@ -18,7 +18,7 @@ import {
 } from '../../src/client/autopilots';
 import { readRuntimes } from '../../src/client/computers';
 import { type ImageClient, overFetch } from '../../src/client/image';
-import { IssueId, readIssue } from '../../src/client/issues';
+import { IssueId, readIssue, readSquadIssues } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { ProjectId, readProject } from '../../src/client/projects';
@@ -256,6 +256,40 @@ const makeSquad = async (
     inside,
   );
   return id;
+};
+
+/**
+ * The setup of OUT-087: the owner gives the squad two issues, still parked so that none of them starts work, then changes
+ * the first. Returns the keys of both, the last changed first.
+ */
+const makeSquadIssues = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  squad: string,
+) => {
+  const inside = { 'x-workspace-id': workspace };
+  const make = (title: string) =>
+    post(
+      server.url,
+      '/api/issues',
+      { title, status: 'backlog', assignee_type: 'squad', assignee_id: squad },
+      ownerToken,
+      inside,
+    );
+  const first = await make('First squad issue');
+  const second = await make('Second squad issue');
+  const changed = await fetch(`${server.url}/api/issues/${first.id}`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      ...inside,
+    },
+    body: JSON.stringify({ title: 'First squad issue, changed' }),
+  });
+  if (!changed.ok) throw new Error(`change an issue: ${changed.status} ${await changed.text()}`);
+  return [String(first.identifier), String(second.identifier)];
 };
 
 /**
@@ -1292,6 +1326,23 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          // What that squad worked on last, beside the agent's own issues.
+          const given = await makeSquadIssues(server, first, signIn, squad);
+          const issuesOfSquad = readSquadIssues(first, SquadId.make(squad), 5);
+          const hasKeys = (keys: ReadonlyArray<string>) => (captured: Captured) =>
+            captured.decoded &&
+            (JSON.parse(captured.body) as { issues: Array<Entry> }).issues
+              .map(({ identifier }) => identifier)
+              .join() === keys.join();
+          for (const [outcome, who, holds, action] of [
+            ['OUT-087', signIn, hasKeys(given), 'after OUT-074, the squad has two issues'],
+            ['OUT-088', outsider, hasKeys(given), memberInIt],
+            ['OUT-089', guest.token, hasKeys([]), 'the guest of OUT-004'],
+          ] as const) {
+            const reply = await sendCall(server.url, issuesOfSquad, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1339,6 +1390,9 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-084',
             'OUT-085',
             'OUT-086',
+            'OUT-087',
+            'OUT-088',
+            'OUT-089',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

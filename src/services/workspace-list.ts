@@ -9,6 +9,7 @@ import {
   Queue,
   Ref,
   type Schema,
+  Semaphore,
   Stream,
   SubscriptionRef,
 } from 'effect';
@@ -85,6 +86,11 @@ export interface WorkspaceList<C> {
     owner: Owner,
     workspaces: ReadonlyArray<WorkspaceId>,
   ) => Effect.Effect<ReadonlySet<WorkspaceId>>;
+  /**
+   * Changes the copy of the place `placeKey` names, on screen and on the phone, for what is read apart from the list and
+   * kept with it. It does nothing once another place is shown, or without a copy.
+   */
+  readonly amend: (place: string, change: (copy: C) => C) => Effect.Effect<void>;
 }
 
 /** What goes along with a list and must keep step with it, as the agents' pictures do. */
@@ -171,6 +177,8 @@ export const makeWorkspaceList = <C, L, I = never>({
     const asked = yield* Ref.make(0);
     // Holds one waiting ask at most, so a burst during a reload costs one more.
     const asks = yield* Queue.sliding<void>(1);
+    // Held from a change of the copy shown until it is stored, so the phone never ends with the older of two.
+    const changing = yield* Semaphore.make(1);
 
     const stored = ({ owner, workspace, generation }: Place, { schema }: ListRecord<C, I>) =>
       environments.records(
@@ -258,6 +266,44 @@ export const makeWorkspaceList = <C, L, I = never>({
         );
     };
 
+    /**
+     * Shows what `change` makes of the place shown and stores its copy, as one step: the copy and whether the phone holds
+     * it, or none when `change` gave none. The copy shows even when it cannot be stored.
+     */
+    const changeCopy = (
+      change: (ready: ReadyList<C>) => Option.Option<{
+        readonly copy: C;
+        readonly rest: Partial<
+          Pick<ReadyList<C>, 'restored' | 'refreshing' | 'failure' | 'behind'>
+        >;
+      }>,
+    ) =>
+      SubscriptionRef.modify(
+        view,
+        (shown): [Option.Option<{ place: Place; copy: C }>, ListView<C>] => {
+          if (shown.status !== 'ready') return [Option.none(), shown];
+          return Option.match(change(shown), {
+            onNone: () => [Option.none(), shown],
+            onSome: ({ copy, rest }) => {
+              const { owner, workspace, generation } = shown;
+              return [
+                Option.some({ place: { owner, workspace, generation }, copy }),
+                { ...shown, ...rest, copy: Option.some(copy) },
+              ];
+            },
+          });
+        },
+      ).pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () => Effect.succeedNone,
+            onSome: ({ place, copy }) =>
+              Effect.map(store(place, copy), (isStored) => Option.some({ copy, isStored })),
+          }),
+        ),
+        changing.withPermits(1),
+      );
+
     const load = (of: Place) =>
       Effect.gen(function* () {
         const askedBefore = yield* Ref.get(asked);
@@ -273,26 +319,18 @@ export const makeWorkspaceList = <C, L, I = never>({
           return;
         }
         yield* loadEnded(placeKey(of), Option.none());
-        // No other load of this place runs, so the copy it shows is the one this list replaces.
-        const before = yield* SubscriptionRef.get(view);
-        const earlier =
-          before.status === 'ready' && samePlace(Option.some(before), Option.some(of))
-            ? before.copy
-            : Option.none<C>();
-        const copy = toCopy(result.success, yield* Clock.currentTimeMillis, earlier);
+        const loadedAt = yield* Clock.currentTimeMillis;
         const behind = askedBefore < (yield* Ref.get(asked));
-        const isShown = yield* update(of, (shown) => ({
-          ...shown,
-          copy: Option.some(copy),
-          restored: false,
-          refreshing: false,
-          failure: Option.none(),
-          behind,
-        }));
-        if (!isShown) return;
-        // The list shows even when it cannot be stored.
-        const isStored = yield* store(of, copy);
-        yield* follows.loaded(of, result.success, { copy, isStored });
+        const kept = yield* changeCopy((shown) =>
+          samePlace(Option.some(shown), Option.some(of))
+            ? Option.some({
+                // No other load of this place runs, so the copy it shows is the one this list replaces.
+                copy: toCopy(result.success, loadedAt, shown.copy),
+                rest: { restored: false, refreshing: false, failure: Option.none(), behind },
+              })
+            : Option.none(),
+        );
+        if (Option.isSome(kept)) yield* follows.loaded(of, result.success, kept.value);
       }).pipe(
         Effect.ensuring(
           update(of, (shown) => (shown.refreshing ? { ...shown, refreshing: false } : shown)),
@@ -481,6 +519,14 @@ export const makeWorkspaceList = <C, L, I = never>({
           ),
           (ids) => new Set(ids),
         ),
+      amend: (place, change) =>
+        changeCopy(
+          (shown) =>
+            placeKey(shown) === place
+              ? Option.map(shown.copy, (copy) => ({ copy: change(copy), rest: {} }))
+              : Option.none(),
+          // A page that closes between the two must not leave the phone behind the screen.
+        ).pipe(Effect.uninterruptible, Effect.asVoid),
     };
     return list;
   });

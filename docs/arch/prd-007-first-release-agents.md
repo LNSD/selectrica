@@ -154,12 +154,18 @@ A person who hands work to squads asks first whether one of them is stuck. The l
 many squads there are, and how many have a member that needs attention or, when none does, one at work. It counts squads and
 not members. It says "No squads" when there are none, and only its date while a list behind it is a saved copy.
 
-Squads lists them in the server's order, one row each: its picture, its whole name, the start of its description, who leads
-it and how many are in it, and what its members are doing when one needs attention or works. A row opens the squad's own
-page: the same, then its members with the leader first, how work moves in it, and its instructions. Each agent stands there
-with its role in the squad and in the words of the Agents list, and opens its own page. Back returns to the same place on
-the squad's. A person is named with a role and no state. An agent the person may not see is said not to be shown. How work
-moves is a statement of the mode in force, with the limits of a direct handoff.
+Squads lists them in the server's order, one row each: its picture, its whole name, the start of its description, who
+leads it and how many are in it, and what its members are doing when one needs attention or works. A row opens the squad's
+own page: the same, then its members with the leader first, the five of its issues that changed last, how work moves in
+it, and its instructions. Each agent stands there with its role in the squad and in the words of the Agents list, and
+opens its own page. Back returns to the same place on the squad's. A person is named with a role and no state. An agent
+the person may not see is said not to be shown. How work moves is a statement of the mode in force, with the limits of a
+direct handoff.
+
+An issue shows its key, its status in the server's words, how long ago it changed and its title, and opens nothing. They are
+read when the page opens and update while it stays open. Offline, those this phone read before say "last known" in place of
+the time, and a squad whose issues it never read says that they are not saved. A failed read says so there alone, with its
+own try again, and a server too old to give a squad's issues has the part left out.
 
 Both are read-only and open offline from their own dated copy, every squad once the list has loaded. A squad whose members
 could not be read says so, shows how many it has and claims nothing about what they do. One that leaves the workspace while

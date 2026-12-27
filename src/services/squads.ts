@@ -34,10 +34,29 @@ const Roster = Schema.Struct({
   loadedAt: Schema.Number,
 });
 
+/** An issue as a squad's recent work shows it, and no more of it (adr-014 decision 15). */
+const KeptIssue = Schema.Struct({
+  /** Its key, such as "ACM-412". */
+  key: Schema.String,
+  title: Schema.String,
+  /** What the workspace calls a status of its own, or the server's key of a built-in one. */
+  status: Schema.Union([
+    Schema.Struct({ name: Schema.String }),
+    Schema.Struct({ builtIn: Schema.String }),
+  ]),
+  /** When it last changed, in milliseconds; absent when the server did not say. */
+  changedAt: Schema.optionalKey(Schema.Number),
+});
+export type KeptIssue = typeof KeptIssue.Type;
+
+/** A squad's latest issues, the last changed first. `unreadable` counts the entries the app could not read. */
+const Work = Schema.Struct({ issues: Schema.Array(KeptIssue), unreadable: Schema.Number });
+export type Work = typeof Work.Type;
+
 /**
  * A squad as the phone keeps it. Its emoji is here and a picture is a file of its own, never an address (adr-020
  * decision 9). `roster` is the last one that could be read, so it can be older than the list, and is absent when none
- * ever was.
+ * ever was. `work` is what its page last read, and is absent until one did.
  */
 const KeptSquad = Schema.Struct({
   id: SquadId,
@@ -51,6 +70,7 @@ const KeptSquad = Schema.Struct({
   handoff: Schema.optionalKey(Schema.String),
   emoji: Schema.optionalKey(Schema.String),
   roster: Schema.optionalKey(Roster),
+  work: Schema.optionalKey(Work),
 });
 export type KeptSquad = typeof KeptSquad.Type;
 
@@ -117,7 +137,7 @@ const keepMember = (member: SquadMember): KeptMember => {
     : { kind: 'person', id: member.member_id, role };
 };
 
-const keep = (squad: Squad, roster: KeptSquad['roster']): KeptSquad => {
+const keep = (squad: Squad, { roster, work }: Pick<KeptSquad, 'roster' | 'work'>): KeptSquad => {
   const emoji = emojiOf(squad.avatar_url ?? '');
   return {
     id: squad.id,
@@ -129,12 +149,13 @@ const keep = (squad: Squad, roster: KeptSquad['roster']): KeptSquad => {
     ...(typeof squad.handoff_mode === 'string' ? { handoff: squad.handoff_mode } : {}),
     ...(Option.isSome(emoji) ? { emoji: emoji.value } : {}),
     ...(roster === undefined ? {} : { roster }),
+    ...(work === undefined ? {} : { work }),
   };
 };
 
 /**
  * The squads of a successful list in the server's order, each once. One whose roster could not be read keeps the roster
- * it had, with that one's own date.
+ * it had, with that one's own date. Its recent work, which no list tells, stays as it was.
  */
 export const toCopy = (
   { squads: entries, rosters }: SquadsRead,
@@ -142,28 +163,31 @@ export const toCopy = (
   earlier: Option.Option<SquadCopy>,
 ): SquadCopy => {
   const had = new Map(
-    Option.match(earlier, { onNone: () => [], onSome: ({ squads }) => squads }).map(
-      ({ id, roster }) => [id, roster],
-    ),
+    Option.match(earlier, { onNone: () => [], onSome: ({ squads }) => squads }).map((squad) => [
+      squad.id,
+      squad,
+    ]),
   );
   const squads = new Map<SquadId, KeptSquad>();
   for (const entry of entries) {
     if (isUnreadable(entry) || squads.has(entry.id)) continue;
+    const earlierOne = had.get(entry.id);
     const roster = rosters.get(entry.id);
     squads.set(
       entry.id,
-      keep(
-        entry,
-        roster === undefined
-          ? had.get(entry.id)
-          : {
-              members: roster.flatMap((member) =>
-                isUnreadable(member) ? [] : [keepMember(member)],
-              ),
-              unreadable: roster.filter(isUnreadable).length,
-              loadedAt,
-            },
-      ),
+      keep(entry, {
+        work: earlierOne?.work,
+        roster:
+          roster === undefined
+            ? earlierOne?.roster
+            : {
+                members: roster.flatMap((member) =>
+                  isUnreadable(member) ? [] : [keepMember(member)],
+                ),
+                unreadable: roster.filter(isUnreadable).length,
+                loadedAt,
+              },
+      }),
     );
   }
   return {
@@ -177,7 +201,7 @@ export type SquadsView = ListView<SquadCopy>;
 
 export class SquadList extends Context.Service<
   SquadList,
-  Pick<WorkspaceList<SquadCopy>, 'view' | 'refresh' | 'opened'>
+  Pick<WorkspaceList<SquadCopy>, 'view' | 'refresh' | 'opened' | 'amend'>
 >()('squads/SquadList') {}
 
 /**

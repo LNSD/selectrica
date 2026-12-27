@@ -186,6 +186,12 @@ The implementation and server evidence remain open.
     - **Who is in a squad has a date of its own.** A roster the server refused keeps its last good form and that one's
       date, while the rest of the copy is renewed. A list that could not be read changes nothing, and neither does a roster
       whose failure may pass ([adr-004](adr-004-multica-client.md) decision 37).
+    - **It holds the latest five issues of a squad whose page read them**: each one's key, title and status, as the
+      workspace names it or else the server's key of a built-in one, and when it last changed. A title is content, as in the
+      tasks' copy. No ID, description, author, comment or any other part of an issue is kept, and how many entries could
+      not be read is the only thing beside them. A squad whose page never read them has none.
+    - The issues are read apart from the list. A list that loads keeps those of the squads still in it, and those of a squad
+      that left go with it. A read that fails, or a server too old to pick out a squad's issues, changes nothing.
     - **Instructions are content**, kept as an agent's are ([adr-018](adr-018-agent-detail-copy.md)). A copy too large to
       save leaves them out, and them alone, and the page says so.
     - Whatever removes the agents copy removes it, a copy set aside as unreadable included, and a reply that arrives after

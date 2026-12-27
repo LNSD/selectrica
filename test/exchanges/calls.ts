@@ -14,7 +14,7 @@ import { readCapabilities } from '../../src/client/capabilities';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
 import { type ImageFailed, type ImageLoad, logoLoad, pictureLoad } from '../../src/client/image';
-import { IssueId, readIssue } from '../../src/client/issues';
+import { IssueId, readIssue, readSquadIssues } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
 import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
@@ -119,6 +119,14 @@ export const calls: RouteCalls = {
     readIssue(WorkspaceId.make(exchange.inputs.workspace ?? ''), IssueId.make(named(exchange))),
   project: (exchange) =>
     readProject(WorkspaceId.make(exchange.inputs.workspace ?? ''), ProjectId.make(named(exchange))),
+  'squad-issues': ({ inputs, request }) => {
+    const query = new URLSearchParams(request.query);
+    return readSquadIssues(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      SquadId.make((query.get('assignee_filters') ?? '').replace('squad:', '')),
+      Number(query.get('limit')),
+    );
+  },
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

@@ -31,7 +31,7 @@ interface Held {
  */
 export const controlledPhone = (now: Date) => {
   // Read on every start, whatever a test is about: the person signed in, and a workspace with no computers, skills,
-  // tasks, activity, autopilots or squads unless the test answers otherwise.
+  // tasks, activity, autopilots, squads or issues unless the test answers otherwise.
   const quiet: ReadonlyArray<[string, Answer]> = [
     ['/api/me', () => json(200, testAccount)],
     ['/api/runtimes', () => json(200, [])],
@@ -41,6 +41,7 @@ export const controlledPhone = (now: Date) => {
     ['/api/autopilots', () => json(200, { autopilots: [], total: 0 })],
     ['/api/autopilots/usage', () => json(200, { action: 'off', reached: null, reset_at: null })],
     ['/api/squads', () => json(200, [])],
+    ['/api/issues', () => json(200, { issues: [], total: 0 })],
   ];
   const answers = new Map(quiet);
   const sent: Array<string> = [];

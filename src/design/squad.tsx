@@ -188,6 +188,75 @@ export const MemberRow = ({
   </Row>
 );
 
+/**
+ * An issue the squad worked on. It is read, not pressed. The title takes two lines at most, and with larger text it is
+ * whole and the time joins the words before it.
+ */
+export const WorkRow = ({
+  short,
+  title,
+  aside,
+  last,
+}: {
+  /** A few words over the title: a key and a state. */
+  readonly short: string;
+  readonly title: string;
+  /** When it last changed, at the end of the short line. */
+  readonly aside?: string | undefined;
+  readonly last: boolean;
+}) => {
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const apart = fontScale <= 1;
+  return (
+    <View
+      testID={`work ${title}`}
+      accessible
+      style={[
+        styles.work,
+        last ? undefined : [styles.parted, { borderBottomColor: colors.separator }],
+      ]}
+    >
+      <View style={styles.short}>
+        <Text variant="footnoteStrong" color="textSecondary" style={styles.fill}>
+          {apart || aside === undefined ? short : `${short} · ${aside}`}
+        </Text>
+        {apart && aside !== undefined ? (
+          <Text variant="footnote" color="textSecondary">
+            {aside}
+          </Text>
+        ) : null}
+      </View>
+      <Text variant="subhead" numberOfLines={apart ? 2 : undefined}>
+        {title}
+      </Text>
+    </View>
+  );
+};
+
+/** Room for as many `WorkRow`s as `rows`, each with a title of two lines, so that what follows them stays in place. */
+export const WorkRoom = ({
+  rows,
+  children,
+}: {
+  readonly rows: number;
+  readonly children: ReactNode;
+}) => {
+  const { fontScale, scale } = useWindowDimensions();
+  const { footnoteStrong, subhead } = textStyles;
+  // Android draws each line of text on whole pixels, rounded up.
+  const line = (height: number) => Math.ceil(height * fontScale * scale) / scale;
+  const row = line(footnoteStrong.lineHeight) + 2 * line(subhead.lineHeight) + 2 * workPadding;
+  const separators = (rows - 1) * StyleSheet.hairlineWidth;
+  return (
+    <View testID="work room" style={{ minHeight: rows * row + separators }}>
+      {children}
+    </View>
+  );
+};
+
+const workPadding = space[2];
+
 /** The head of a squad's page: its picture, its whole name, and who leads it. */
 export const SquadHeading = ({
   title,
@@ -276,6 +345,9 @@ const styles = StyleSheet.create({
   words: { flexShrink: 1 },
   marked: { flexDirection: 'row', alignItems: 'flex-start', gap: space[1] },
   mark: { justifyContent: 'center' },
+  // The line below it reaches the edge of the page.
+  work: { marginRight: -space[4], paddingRight: space[4], paddingVertical: workPadding },
+  short: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
   heading: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
   card: { gap: space[3], padding: space[4] },
   limits: { gap: space[1] },

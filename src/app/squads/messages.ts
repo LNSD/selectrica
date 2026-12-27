@@ -1,5 +1,7 @@
 import { handoffLimits } from '../../client/squads';
 import type { MarkedLine } from '../../design/squad';
+import type { KeptIssue } from '../../services/squads';
+import { agoText, lastKnownText } from '../agents/work-messages';
 import { attentionText, workingText } from '../team/messages';
 
 // Every text of the squads, in one place so a later change can revise the wording at once. What a member is said to be
@@ -114,6 +116,36 @@ export const pageText = {
     'The instructions are not saved on this phone. They show here after the squads next load.',
   showAll: 'Show all',
 } as const;
+
+export const workText = {
+  title: 'Recent work',
+  none: 'No issue has been given to this squad yet.',
+  loading: 'Loading recent work…',
+  notLoaded: 'Couldn’t load recent work.',
+  notOnPhone: 'Not saved on this phone. It shows here when you are back online.',
+  notYet: 'Not loaded yet. It loads once you are signed in.',
+} as const;
+
+/**
+ * A status as the server names it. A built-in one comes as its key alone, whose words are read out of it: "in_progress"
+ * is "In progress".
+ */
+const statusText = (status: KeptIssue['status']) => {
+  if ('name' in status) return status.name;
+  const words = status.builtIn.replaceAll('_', ' ');
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+};
+
+/** An issue as a row of recent work. From a `saved` copy it does not count how long ago the issue changed. */
+export const workRow = (
+  { key, title, status, changedAt }: KeptIssue,
+  now: number,
+  saved: boolean,
+) => ({
+  short: `${key} · ${statusText(status)}`,
+  title,
+  aside: saved ? lastKnownText : changedAt === undefined ? undefined : agoText(changedAt, now),
+});
 
 const setElsewhere = 'Set in Multica’s web app.';
 

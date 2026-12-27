@@ -49,10 +49,11 @@ import {
   useReadOnOpening,
   useSquads,
 } from './view';
+import { RecentWork } from './work';
 
 /**
- * One squad, to read only (prd-007, "See which squad needs you"): who is in it and what each member does now, how work
- * moves in it, and its instructions. It opens from the phone's copies, with no wait, online or offline.
+ * One squad, to read only (prd-007, "See which squad needs you"): who is in it and what each member does now, what it
+ * worked on last, how work moves in it, and its instructions. It opens from the phone's copies, with no wait, online or offline.
  */
 export default function SquadDetail({ route }: StaticScreenProps<{ readonly squad: string }>) {
   const refreshControl = usePullToRefresh();
@@ -116,7 +117,7 @@ interface PartProps {
   readonly now: number;
 }
 
-/** The parts one under the other, or the members beside the rest where Team home has room for two columns too. */
+/** The parts one under the other, or the members and their work beside the rest where Team home has room for two columns too. */
 const Parts = ({ squad, copy, shown, now }: PartProps) => {
   const width = useContentWidth();
   const { fontScale } = useWindowDimensions();
@@ -138,6 +139,7 @@ const Parts = ({ squad, copy, shown, now }: PartProps) => {
     </View>
   );
   const members = <Members squad={squad} copy={copy} shown={shown} now={now} />;
+  const work = <RecentWork squad={squad} shown={shown} isAboveMore={widths === undefined} />;
   const rest = (
     <>
       <Section title={pageText.handoff}>
@@ -153,6 +155,7 @@ const Parts = ({ squad, copy, shown, now }: PartProps) => {
       <View testID="squad-page" style={styles.column}>
         {head}
         {members}
+        {work}
         {rest}
       </View>
     );
@@ -162,8 +165,9 @@ const Parts = ({ squad, copy, shown, now }: PartProps) => {
         {head}
         {rest}
       </View>
-      <View testID="squad-right" style={{ width: widths.summary }}>
+      <View testID="squad-right" style={[styles.column, { width: widths.summary }]}>
         {members}
+        {work}
       </View>
     </View>
   );

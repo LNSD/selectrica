@@ -1,5 +1,7 @@
+import { Option } from 'effect';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import type { Failure } from '../../client/failure';
 import { AnswerPanel } from '../../design/answer-panel';
 import { type AutopilotMark, AutopilotRow, autopilotMark } from '../../design/autopilot-row';
 import { AgentAvatar, Avatar, SquadAvatar } from '../../design/avatar';
@@ -58,8 +60,10 @@ import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
+import type { KeptIssue, Work } from '../../services/squads';
 import { skillClosedText, skillOffText } from '../agents/messages';
 import { handoffText } from '../squads/messages';
+import { WorkBody } from '../squads/work';
 
 /** A drawn face, 64 pixels wide, for the parts that show a picture. */
 const samplePicture =
@@ -216,6 +220,61 @@ const Foundations = () => {
   );
 };
 
+const workNow = Date.UTC(2026, 11, 26, 9, 41);
+const workIssues: ReadonlyArray<KeptIssue> = [
+  {
+    key: 'APP-31',
+    title: 'Show a tile for each new view on Home, in sections that say what each of them is about',
+    status: { builtIn: 'in_progress' },
+    changedAt: workNow - 6 * 60_000,
+  },
+  {
+    key: 'APP-27',
+    title: 'List the tools an agent may use',
+    status: { name: 'Waiting for design' },
+    changedAt: workNow - 22 * 60_000,
+  },
+  {
+    key: 'APP-19',
+    title: 'Keep the account picture when offline',
+    status: { builtIn: 'done' },
+    changedAt: workNow - 2 * 60 * 60_000,
+  },
+];
+
+/** A squad's recent work as its page draws it under the heading. */
+const CatalogueWork = ({
+  title,
+  work,
+  failure,
+  isStale = false,
+}: {
+  readonly title: string;
+  readonly work?: Work;
+  readonly failure?: Failure;
+  readonly isStale?: boolean;
+}) => (
+  <View>
+    <Text variant="footnote" color="textSecondary">
+      {title}
+    </Text>
+    <WorkBody
+      work={work}
+      read={{
+        loading: false,
+        failure: Option.fromUndefinedOr(failure),
+        heldUntil: Option.none(),
+        isUnsupported: false,
+        tryAgain: () => {},
+      }}
+      now={workNow}
+      isStale={isStale}
+      isAboveMore
+      onSignInAgain={() => {}}
+    />
+  </View>
+);
+
 // The squads list, a squad's page and each kind of member row (M1 to M9).
 const Squads = () => (
   <>
@@ -261,6 +320,19 @@ const Squads = () => (
       <HandoffCard {...handoffText('direct', 'Dispatcher')} />
       <HandoffCard {...handoffText('leader', 'Dispatcher')} />
       <HandoffCard {...handoffText('a later mode', 'Dispatcher')} />
+    </Section>
+    <Section title="Squad recent work">
+      <CatalogueWork title="With issues" work={{ issues: workIssues, unreadable: 0 }} />
+      <CatalogueWork title="With none" work={{ issues: [], unreadable: 0 }} />
+      <CatalogueWork
+        title="Not loaded"
+        failure={{ kind: 'took-too-long', nextStep: 'try-again' }}
+      />
+      <CatalogueWork
+        title="From a saved copy"
+        work={{ issues: workIssues, unreadable: 0 }}
+        isStale
+      />
     </Section>
     <Section title="Squad members">
       <View>

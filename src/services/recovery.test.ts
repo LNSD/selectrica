@@ -93,6 +93,7 @@ const start = Effect.gen(function* () {
             view: Stream.never,
             refresh: Effect.as(note('squads'), Option.none()),
             opened: Effect.succeedNone,
+            amend: () => Effect.void,
           }),
         ),
       ),
