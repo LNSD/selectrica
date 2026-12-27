@@ -1,19 +1,28 @@
 /** @module-tag integration */
+import { type NavigationProp, type ParamListBase, useNavigation } from '@react-navigation/native';
 import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { useState } from 'react';
 import { AppState, DeviceEventEmitter, StyleSheet } from 'react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ToastHost, type ToastOptions, useToast } from '../../src/design/toast';
+import { phoneInsets } from './phone-insets';
 import { navigation, renderApp } from './render-app';
 
 // The toast of adr-016 decision 19: when it leaves, what replaces it, what lifts it and what cannot be written. Where
 // it sits on the glass and what a tap beneath it reaches are the device's to show.
 
 let raise: ReturnType<typeof useToast>;
+let setOptions: NavigationProp<ParamListBase>['setOptions'];
 
 const Raiser = () => {
   raise = useToast();
   return null;
+};
+
+/** A screen of the stack that raises toasts, and can take its title bar away. */
+const RaisingScreen = () => {
+  ({ setOptions } = useNavigation<NavigationProp<ParamListBase>>());
+  return <Raiser />;
 };
 
 let tellProblem: () => void;
@@ -30,7 +39,7 @@ const HostWithProblem = () => {
 };
 
 const renderRaiser = () =>
-  renderApp({ initialUrl: '/fixtures/toast', routes: { 'fixtures/toast': Raiser } });
+  renderApp({ initialUrl: '/fixtures/toast', routes: { 'fixtures/toast': RaisingScreen } });
 
 const show = (words: string, options?: ToastOptions) => act(() => raise(words, options));
 /** Lets time pass in short steps, as the phone draws, so each step of a toast starts when the one before it ends. */
@@ -39,15 +48,15 @@ const wait = async (milliseconds: number) => {
     await act(() => vi.advanceTimersByTimeAsync(50));
 };
 
-/** How far from the bottom of the screen the toast with these words is held. */
-const heldAt = (words: string) => {
+/** How far from that edge of the screen the toast with these words is held. */
+const heldAt = (words: string, edge: 'top' | 'bottom' = 'bottom') => {
   let view: ReturnType<typeof screen.getByText> | null = screen.getByText(words);
   while (view !== null) {
-    const { bottom } = StyleSheet.flatten(view.props.style) ?? {};
-    if (typeof bottom === 'number') return bottom;
+    const distance = StyleSheet.flatten(view.props.style)?.[edge];
+    if (typeof distance === 'number') return distance;
     view = view.parent;
   }
-  throw new Error(`"${words}" is not held to the bottom.`);
+  throw new Error(`"${words}" is not held to the ${edge}.`);
 };
 
 /** Goes to a screen with a pinned button, 64 high from its top edge to the bottom of what holds it. */
@@ -79,6 +88,19 @@ describe('a toast', () => {
     //* Then
     expect(before).not.toBeNull();
     expect(screen.queryByText('Signed in')).toBeNull();
+  });
+
+  test('at the top is held under the status bar on a screen with no title bar', async () => {
+    //* Given
+    phoneInsets({ top: 52 });
+    await renderRaiser();
+    await act(() => setOptions({ headerShown: false }));
+
+    //* When
+    await show('Diagnostics copied', { place: 'top' });
+
+    //* Then
+    expect(heldAt('Diagnostics copied', 'top')).toBe(52 + 8);
   });
 
   test('leaves at once when tapped', async () => {

@@ -94,6 +94,14 @@ export const textsIn = (part: Shown) =>
     .queryAll(({ type }) => type === 'RCTText')
     .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
 
+/** Whether the bar titled `title` shows. The renderer draws the title of a hidden one too, as the phone does not. */
+export const titleBarShows = (title: string) => {
+  let part: Shown | null = screen.getByRole('heading', { name: title }).parent;
+  while (part !== null && part.props.hidden === undefined) part = part.parent;
+  if (part === null) throw new Error('The title is in no title bar.');
+  return !part.props.hidden;
+};
+
 /** The list or page that scrolls `inside`. */
 export const scrollerOf = (inside: Shown) => {
   let view: Shown | null = inside;

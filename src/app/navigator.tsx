@@ -108,7 +108,9 @@ const screenOptions = ({
  * (adr-017 decision 6); the device-test build keeps the catalogue.
  */
 const screens = {
-  Home: { screen: Home, options: { title: homeTitle }, linking: '' },
+  // The launcher needs no title bar: its workspace is the first thing on the screen. Welcome, drawn there in place, puts
+  // the bar back.
+  Home: { screen: Home, options: { title: homeTitle, headerShown: false }, linking: '' },
   Setup: { screen: Setup, options: { title: welcomeTitle }, linking: 'setup' },
   SelfHosted: {
     screen: SelfHosted,
