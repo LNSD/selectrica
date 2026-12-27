@@ -1,5 +1,4 @@
 import type { Access, Kept } from '../../services/agents';
-import { dayWithYear } from '../when';
 import { accessText, detailText, limitText } from './messages';
 import type { RuntimeNow } from './standing';
 import { runtimeText } from './work-messages';
@@ -41,30 +40,32 @@ interface Fact {
   readonly namesTool?: boolean;
 }
 
+/** Whether the server says that a text is empty; not for one it did not give or the phone left out. */
+export const isBlank = (text: Kept['instructions']) =>
+  typeof text === 'string' && text.trim() === '';
+
 /**
  * The facts of an agent's About, in the order it shows them; one the server did not give is left out, as is a runtime this
- * person may not see and an `owner` whose name is not known. `saved` is whether the runtime's state may be out of date.
+ * person may not see and an `owner` whose name is not known. Skills and instructions are here only when there are none:
+ * each has a part of its own otherwise.
  */
 export const factsOf = (
-  { access, created, limit = 0 }: Kept,
+  { access, limit = 0, skills, instructions }: Kept,
   owner: string | undefined,
   runtime: RuntimeNow | undefined,
-  saved: boolean,
-): ReadonlyArray<Fact> => {
-  const createdOn = dayWithYear(created ?? '');
-  return [
-    ...(owner === undefined ? [] : [{ label: detailText.owner, value: owner }]),
-    ...(runtime?.seen === undefined
-      ? []
-      : [
-          {
-            label: detailText.runtime,
-            value: runtimeText(runtime.seen.tool, runtime.seen.computer, runtime.state, saved),
-            namesTool: true,
-          },
-        ]),
-    ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),
-    ...(limit < 1 ? [] : [{ label: detailText.atOnce, value: limitText(limit) }]),
-    ...(createdOn === undefined ? [] : [{ label: detailText.created, value: createdOn }]),
-  ];
-};
+): ReadonlyArray<Fact> => [
+  ...(owner === undefined ? [] : [{ label: detailText.owner, value: owner }]),
+  ...(runtime?.seen === undefined
+    ? []
+    : [
+        {
+          label: detailText.runtime,
+          value: runtimeText(runtime.seen.tool, runtime.seen.computer, runtime.state),
+          namesTool: true,
+        },
+      ]),
+  ...(access === undefined ? [] : [{ label: detailText.access, value: accessWords(access) }]),
+  ...(limit < 1 ? [] : [{ label: detailText.atOnce, value: limitText(limit) }]),
+  ...(skills?.length === 0 ? [{ label: detailText.skills, value: detailText.none }] : []),
+  ...(isBlank(instructions) ? [{ label: detailText.instructions, value: detailText.none }] : []),
+];

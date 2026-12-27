@@ -1,8 +1,7 @@
 import type { WorkspaceId } from '../../client/workspaces';
 import { MenuTile, type TileState } from '../../design/menu-tile';
-import { useStaleLists } from '../agents/saved-copy';
 import { attentionText, workingText } from '../team/messages';
-import { notLoadedYetText, tileLoadedText } from '../workspace/messages';
+import { notLoadedYetText } from '../workspace/messages';
 import {
   loadingSquadsText,
   noSquads,
@@ -14,17 +13,12 @@ import { tallyOf } from './now';
 import { type SquadsShown, useSquads } from './view';
 
 /**
- * How many squads there are, then how many of them need a person, or else how many work; or the date of a stale copy.
+ * How many squads there are, then how many of them need a person, or else how many work.
  */
-const tileState = (
-  { isRead, ready, copy, now: agents }: SquadsShown,
-  staleSince: number | undefined,
-  now: number,
-): TileState => {
+const tileState = ({ isRead, ready, copy, now: agents }: SquadsShown): TileState => {
   if (!isRead || ready === undefined) return 'unknown';
   if (copy === undefined)
     return { parts: [ready.refreshing ? loadingSquadsText : notLoadedYetText] };
-  if (staleSince !== undefined) return { parts: [tileLoadedText(staleSince, now)] };
   const { squads, unreadable } = copy;
   if (squads.length === 0)
     return { parts: [unreadable > 0 ? unreadableSquadsText : noSquads.tile] };
@@ -44,21 +38,13 @@ const tileState = (
  */
 export const SquadsButton = ({
   workspace,
-  now,
   onPress,
 }: {
   readonly workspace: WorkspaceId;
-  readonly now: number;
   readonly onPress: () => void;
 }) => {
   const shown = useSquads(workspace);
-  const stale = useStaleLists(shown.lists);
   return (
-    <MenuTile
-      symbol="squads"
-      title={squadsTitle}
-      state={tileState(shown, stale?.loadedAt, now)}
-      onPress={onPress}
-    />
+    <MenuTile symbol="squads" title={squadsTitle} state={tileState(shown)} onPress={onPress} />
   );
 };

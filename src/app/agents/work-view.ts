@@ -56,7 +56,6 @@ export const useWork = (workspace: WorkspaceId | undefined) => {
       }),
     /** The tasks' own list; `copy` is absent when none is held or the server refused it. */
     tasks: { ready: tasks.ready, savedCopy: tasks.savedCopy, saved: tasksSaved, refused, copy },
-    computersSaved,
   };
 };
 export type WorkView = ReturnType<typeof useWork>;

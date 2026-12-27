@@ -26,7 +26,7 @@ import { refreshingText, unreadableItemText } from '../request-state/messages';
 import { ScreenRetry } from '../request-state/request-view';
 import { SignedIn } from '../signed-in';
 import { HomeView } from '../workspace/home-view';
-import { loadedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import { useContentWidth } from '../workspace/page';
 import { underTeamViews } from '../workspace/under';
 import { SquadAvatar } from './avatar';
@@ -215,7 +215,7 @@ const Members = ({ squad, copy, shown, now }: PartProps) => {
             {pageText.membersStale}
           </Text>
           <DatedLine
-            loadTime={loadedText(roster.loadedAt, now)}
+            loadTime={savedText(roster.loadedAt, now)}
             refreshing={busy}
             taskText={refreshingText}
           />

@@ -44,7 +44,7 @@ screen belong to its build.
    |---|---|---|
    | Description | `description` | The text |
    | Avatar | `avatar_url` | The emoji form only. An address may be signed by the server (adr-004 decision 31), so whether it is stored, and the picture with it, is a separate decision. Without either the detail shows the placeholder |
-   | Created | `created_at` | The time as sent |
+   | Created | `created_at` | The time as sent. The detail no longer shows it |
    | Model | `model` | The value as sent |
    | Thinking | `thinking_level` | The value as sent |
    | Access | `permission_mode`, and `target_type` of each `invocation_targets` item | The mode, and which kinds of target it has: workspace, member or team. **No target ID**, so no other member's user ID |

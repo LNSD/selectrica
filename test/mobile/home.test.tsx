@@ -170,12 +170,14 @@ describe('the Agents button', () => {
     await phone.disconnect();
     await phone.pass(Duration.sum(parameters.pauseDelay, Duration.millis(4_000)));
     await press(/^Agents/);
-    const datedNow = () => screen.queryByText(/^Updated /) !== null;
+    const datedNow = () => screen.queryByText(/^Saved (?!copies)/) !== null;
     expect(datedNow()).toBe(false);
     await phone.pass('1 second');
     expect(datedNow()).toBe(true);
     await act(async () => navigation.goBack());
-    expect(await line()).toMatch(/^Agents, Updated /);
+    // Team home says so once, and its tile keeps the count.
+    expect(datedNow()).toBe(true);
+    expect(await line()).toBe('Agents, 5 agents · 2 working');
   });
 
   test('says that a first list loads, then that none is loaded, never a number', async () => {
@@ -282,7 +284,7 @@ describe('the tiles of Team home', () => {
     ['yesterday', '1 day', 'yesterday'],
     ['an older day', '7 days', '(21 Dec|Dec 21)'],
   ] as const)(
-    'name only the day of a copy saved %s, and the views they open its time too',
+    'keep their counts on a copy saved %s, with its day and time said once on each view',
     async (_name, later, day) => {
       //* Given
       phone.answer('/api/runtimes', () => json(200, []));
@@ -300,20 +302,18 @@ describe('the tiles of Team home', () => {
       const team = await screen.findByRole('button', { name: /^Team/ });
       expect(team.props.accessibilityLabel).toMatch(new RegExp(`^Team, Updated ${day}$`));
       await press(/^Team/);
-      for (const name of ['Agents', 'Runtimes']) {
-        const tile = await screen.findByRole('button', { name: new RegExp(`^${name}`) });
-        expect(tile.props.accessibilityLabel).toMatch(new RegExp(`^${name}, Updated ${day}$`));
-        expect(within(tile).getByText(new RegExp(`^Updated ${day}$`))).toBeOnTheScreen();
-        await press(new RegExp(`^${name}`));
-        expect(screen.getByText(/^Updated /)).toHaveTextContent(
-          new RegExp(`^Updated ${day}, \\d\\d:10`),
-        );
+      const saved = new RegExp(`^Saved ${day}, \\d\\d:10`);
+      for (const name of ['Agents, 5 agents · 2 working', 'Runtimes, No runtimes']) {
+        expect(await screen.findByRole('button', { name })).toBeOnTheScreen();
+        expect(screen.getByText(/^(Saved|Updated) /)).toHaveTextContent(saved);
+        await press(name);
+        expect(screen.getByText(/^(Saved|Updated) /)).toHaveTextContent(saved);
         await act(async () => navigation.goBack());
       }
     },
   );
 
-  test('never limit their words to a number of lines, as with a saved date from yesterday', async () => {
+  test('never limit their words to a number of lines', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 21, 23, 50));
     await phoneOf(360);
@@ -321,7 +321,7 @@ describe('the tiles of Team home', () => {
     await phone.pass('1 second');
     await phone.disconnect();
     await phone.pass('20 minutes');
-    expect(await line()).toBe('Agents, Updated yesterday');
+    expect(await line()).toBe('Agents, 5 agents · 2 working');
     for (const tile of await tiles())
       for (const words of within(tile).getAllByText(/./))
         expect(words.props.numberOfLines).toBeUndefined();

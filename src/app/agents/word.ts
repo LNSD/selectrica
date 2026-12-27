@@ -5,7 +5,8 @@ import type { Kept } from '../../services/agents';
 export const tellsNoState = ({ status }: Kept) => status === '';
 
 /**
- * The word an agent shows, by adr-004 decision 31's table and LNSD's answers to its open points, recorded on the
+ * The agent's own word, before its tasks and its runtime are considered: what a screen shows or counts is `statusOf`,
+ * which starts from it. By adr-004 decision 31's table and LNSD's answers to its open points, recorded on the
  * issue that built this list: the first rule that matches decides. Machine liveness comes before `status`. An idle
  * agent shows idle even with no liveness, as every entry an owner or admin reads; a machine lost under five minutes
  * ago shows offline; `offline` in `status`, which is not liveness, shows unknown; `blocked` and `error` show blocked

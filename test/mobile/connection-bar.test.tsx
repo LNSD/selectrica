@@ -110,7 +110,7 @@ describe('the connection bar with the server away', () => {
 
     expect(screen.getByLabelText('Server unreachable. Check VPN or server.')).toBeOnTheScreen();
     expect(screen.getByTestId(agentRow)).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     expect(screen.queryByText(/cannot be reached/)).not.toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
   });
@@ -155,7 +155,7 @@ describe('the connection bar with the server away', () => {
     await losingServer();
     await userEvent.press(screen.getByTestId(agentRow));
     const detail = within(await screen.findByTestId('agent-detail'));
-    expect(detail.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(detail.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
     expect(tryAgainControls()).toHaveLength(1);
     await act(async () => navigation.goBack());
@@ -365,7 +365,7 @@ describe('the connection bar with the phone offline', () => {
     const [first] = workspacesReply.response.body;
     await showingAgents([first, { ...first, id: 'beta', name: 'Beta', slug: 'beta' }]);
     await repeatsPass();
-    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
 
     //* When
     await phone.disconnect();
@@ -375,7 +375,7 @@ describe('the connection bar with the phone offline', () => {
     //* Then
     const dated = (copies = 1) => {
       expect(inBar('Phone offline')).toBeOnTheScreen();
-      expect(screen.getAllByText(/^Updated /)).toHaveLength(copies);
+      expect(screen.getAllByText(/^Saved (?!copies)/)).toHaveLength(copies);
       expect(tryAgainControls()).toHaveLength(1);
     };
     dated();
@@ -385,11 +385,11 @@ describe('the connection bar with the phone offline', () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Team');
-    // The summary, then the agents, the squads, the skills and the runtimes, each on its button.
-    dated(5);
+    // Once for the view: the tiles keep their counts.
+    dated();
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Home');
-    dated();
+    expect(screen.getAllByText(/^Updated /)).toHaveLength(1);
     await press(/^Workspace: /);
     dated();
     // The picker reads which workspaces have saved agents as it opens.
@@ -462,16 +462,19 @@ describe('a network that returns', () => {
     await phone.disconnect();
     await phone.network('none');
     await repeatsPass();
-    expect(screen.queryByText('Working')).not.toBeOnTheScreen();
+    expect(screen.getByTestId(agentRow)).toHaveAccessibleName(/, Idle\b/);
     phone.reconnect({ live: false });
     phone.answer(agents, () => json(200, [{ ...agent, status: 'working', runtime_bound: true }]));
+    phone.answer('/api/agent-task-snapshot', () =>
+      json(200, [{ id: 'task', agent_id: agent.id, status: 'running' }]),
+    );
 
     //* When
     await phone.network('wifi');
     await repeatsPass();
 
     //* Then
-    expect(screen.getByText('Working')).toBeOnTheScreen();
+    expect(screen.getByTestId(agentRow)).toHaveAccessibleName(/, Working\b/);
   });
 });
 

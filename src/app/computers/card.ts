@@ -2,9 +2,9 @@ import { Option, Result } from 'effect';
 import type { AccountId } from '../../client/account';
 import type { Failure } from '../../client/failure';
 import type { ComputerCardProps } from '../../design/computer-card';
+import type { AgentStatus } from '../../design/status';
 import type { Copy, Kept } from '../../services/agents';
-import { agentsOn, type Computer, shortVersion } from '../../services/computers';
-import { agentWord } from '../agents/word';
+import { agentsOn, type Computer } from '../../services/computers';
 import {
   agentsFailedText,
   agentsNotLoadedText,
@@ -38,19 +38,32 @@ export const agentsHere = (
     : Result.succeed(here);
 };
 
-/** What a computer's agents are doing, in one line. */
-export const agentsLine = (computer: Computer, agents: AgentsShown) =>
+/** What `said` makes of the agents on a computer, or why there are none to tell of. */
+const agentsHereLine = (
+  computer: Computer,
+  agents: AgentsShown,
+  said: (here: ReadonlyArray<Kept>) => string,
+) =>
   Result.match(agentsHere(computer, agents), {
     onFailure: (why) => why,
-    onSuccess: (here) => {
-      if (here.length === 0) return noAgentsText;
-      if (!computer.online) return cannotStartText(here.length);
-      return workingText(
-        here.filter((agent) => agentWord(agent) === 'working').length,
-        here.length,
-      );
-    },
+    onSuccess: (here) => (here.length === 0 ? noAgentsText : said(here)),
   });
+
+/** What an offline computer holds back, in one line. */
+export const heldBackLine = (computer: Computer, agents: AgentsShown) =>
+  agentsHereLine(computer, agents, (here) => cannotStartText(here.length));
+
+/** What a computer's agents are doing, in one line. */
+const agentsLine = (
+  computer: Computer,
+  agents: AgentsShown,
+  statusOf: (agent: Kept) => AgentStatus,
+) =>
+  computer.online
+    ? agentsHereLine(computer, agents, (here) =>
+        workingText(here.filter((agent) => statusOf(agent) === 'working').length, here.length),
+      )
+    : heldBackLine(computer, agents);
 
 /** Whose computer it is; none for anyone but `account`, as the app reads no member names. */
 export const ownerOf = ({ owner }: Computer, account: AccountId) =>
@@ -61,10 +74,13 @@ export const cardOf = (
   computer: Computer,
   {
     agents,
+    statusOf,
     account,
     now,
   }: {
     readonly agents: AgentsShown;
+    /** The status the app shows for an agent. */
+    readonly statusOf: (agent: Kept) => AgentStatus;
     readonly account: AccountId;
     readonly now: number;
   },
@@ -75,10 +91,6 @@ export const cardOf = (
   seen: computer.online
     ? undefined
     : Option.getOrUndefined(Option.map(computer.lastSeen, (at) => lastSeenText(at, now))),
-  tools: computer.tools.map(({ id, name, version }) => ({
-    id,
-    name,
-    version: Option.getOrUndefined(Option.map(version, shortVersion)),
-  })),
-  agents: agentsLine(computer, agents),
+  tools: computer.tools.map(({ name }) => name),
+  agents: agentsLine(computer, agents, statusOf),
 });

@@ -45,19 +45,15 @@ export interface ComputerCardProps {
   readonly state: ComputerState;
   /** When it was last seen, for one that is offline. */
   readonly seen?: string | undefined;
-  /** In the order to show them. `version` is absent when the tool reports none. */
-  readonly tools: ReadonlyArray<{
-    readonly id: string;
-    readonly name: string;
-    readonly version?: string | undefined;
-  }>;
+  /** The names of its tools, in the order to show them. */
+  readonly tools: ReadonlyArray<string>;
   /** What its agents are doing, in one line. */
   readonly agents: string;
   readonly onPress: () => void;
 }
 
 /**
- * One computer: its name, owner and state, then each tool with its version, then its agents. The whole card is a button
+ * One computer: its name and state, whose it is and its tools on one line, then its agents. The whole card is a button
  * that opens it.
  */
 export const ComputerCard = ({
@@ -70,16 +66,8 @@ export const ComputerCard = ({
   onPress,
 }: ComputerCardProps) => {
   const { colors } = useTheme();
-  const spoken = [
-    name,
-    owner,
-    computerState[state].word,
-    seen,
-    ...tools.map((tool) =>
-      tool.version === undefined ? tool.name : `${tool.name} ${tool.version}`,
-    ),
-    agents,
-  ];
+  const about = [owner, tools.join(', ')].filter(Boolean).join(' · ');
+  const spoken = [name, owner, computerState[state].word, seen, ...tools, agents];
   return (
     <Control
       role="button"
@@ -97,9 +85,9 @@ export const ComputerCard = ({
             </View>
             <View style={styles.fill}>
               <Text variant="headline">{name}</Text>
-              {owner === undefined ? null : (
+              {about === '' ? null : (
                 <Text variant="footnote" color="textSecondary">
-                  {owner}
+                  {about}
                 </Text>
               )}
             </View>
@@ -112,18 +100,6 @@ export const ComputerCard = ({
             {seen}
           </Text>
         )}
-        <View style={[styles.tools, { borderColor: colors.separator }]}>
-          {tools.map((tool) => (
-            <View key={tool.id} style={styles.tool}>
-              <Text variant="subhead">{tool.name}</Text>
-              {tool.version === undefined ? null : (
-                <Text variant="subhead" color="textSecondary">
-                  {tool.version}
-                </Text>
-              )}
-            </View>
-          ))}
-        </View>
         <View style={styles.agents}>
           <Text variant="subhead" color="textSecondary" style={styles.fill}>
             {agents}
@@ -150,12 +126,4 @@ const styles = StyleSheet.create({
   },
   state: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
   agents: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  tools: { gap: space[2], paddingVertical: space[3], borderTopWidth: 1, borderBottomWidth: 1 },
-  // A long name takes the line, and its version the next one, at the left.
-  tool: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    columnGap: space[3],
-  },
 });

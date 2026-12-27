@@ -31,16 +31,28 @@ const [agent] = agentsReply.response.body;
 const agentReply = (fields: Partial<typeof agent> = {}) =>
   json(agentsReply.response.status, [{ ...agent, ...fields }]);
 
-const row = async (name: string) => within(await screen.findByTestId(`agent ${name}`));
+/** The row of the agent `name`, which says the group it stands in. */
+const row = (name: string) => screen.findByTestId(`agent ${name}`);
+const idle = /, Idle\b/;
+const working = /, Working\b/;
+/** What the open picker calls a workspace that is not on screen. */
+const rowOf = (name: string) => `${name}, switch to this workspace`;
 /** Switches to the workspace `name` in the open picker, and lets the switch settle. */
 const choose = async (name: string) => {
-  await userEvent.press(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }));
-  await press(`Switch to ${name}`);
+  await press(new RegExp(`^${name}`));
   await phone.pass('1 second');
 };
 const switchWorkspace = async (from: string, to: string) => {
   await press(`Workspace: ${from}. Switch workspace`);
   await choose(to);
+};
+
+/** From now on the server says that the agent works on a task. */
+const startsWorking = () => {
+  phone.answer(agents, () => agentReply({ status: 'working' }));
+  phone.answer('/api/agent-task-snapshot', () =>
+    json(200, [{ id: 'task', agent_id: agent.id, status: 'running' }]),
+  );
 };
 
 /** The agents load again, as they do when one of them changes on the server. */
@@ -55,7 +67,7 @@ const connectionReturns = async () => {
   phone.reconnect();
   await phone.pass(parameters.liveResumeBound);
 };
-const date = () => screen.queryByText(/^Updated /);
+const date = () => screen.queryByText(/^Saved (?!copies)/);
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
 
 /** A signed-in phone showing the recorded agent, in the recorded workspace the person chose over `other`. */
@@ -81,13 +93,16 @@ describe('the agents', () => {
     const refresh = phone.hold(agents);
     await reloadAgents();
     await act(() => refresh.asked);
-    expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(idle);
 
     //* When
+    startsWorking();
     await refresh.release(() => agentReply({ status: 'working' }));
+    await phone.event('task:dispatch');
+    await phone.pass('10 seconds');
 
     //* Then
-    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(working);
     expect(phone.waiting()).toBe(0);
   });
 
@@ -123,8 +138,8 @@ describe('the agents', () => {
     await phone.pass(dateDelay);
 
     //* Then
-    expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated yesterday, /)).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(idle);
+    expect(screen.getByText(/^Saved yesterday, /)).toBeOnTheScreen();
   });
 
   test('reopened offline from an older copy are replaced once connected, with no tap', async () => {
@@ -135,14 +150,14 @@ describe('the agents', () => {
     await phone.pass('1 day');
     await phone.start('/workspace');
     await phone.pass(dateDelay);
-    await screen.findByText(/^Updated yesterday, /);
-    phone.answer(agents, () => agentReply({ status: 'working' }));
+    await screen.findByText(/^Saved yesterday, /);
+    startsWorking();
 
     //* When
     await connectionReturns();
 
     //* Then
-    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(working);
     expect(date()).not.toBeOnTheScreen();
   });
 
@@ -172,7 +187,7 @@ describe('the lists through a lost connection', () => {
     phone.answer(workspaces, () => json(200, list));
   const openSwitcher = async () => {
     await press(`Workspace: ${home.name}. Switch workspace`);
-    await screen.findByRole('radio', { name: new RegExp(`^${other.name}`) });
+    await screen.findByRole('button', { name: rowOf(other.name) });
     await phone.pass('1 second');
   };
   const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
@@ -184,13 +199,13 @@ describe('the lists through a lost connection', () => {
     await loseConnection();
     expect(date()).toBeOnTheScreen();
     expect(controls()).toHaveLength(0);
-    phone.answer(agents, () => agentReply({ status: 'working' }));
+    startsWorking();
 
     //* When
     await connectionReturns();
 
     //* Then
-    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(working);
     expect(date()).not.toBeOnTheScreen();
   });
 
@@ -206,48 +221,47 @@ describe('the lists through a lost connection', () => {
     await phone.pass('5 seconds');
     expect(sentTo(agents)).toBeGreaterThan(before);
     expect(date()).toBeOnTheScreen();
-    expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(idle);
     // The connection bar's, the only one.
     expect(controls()).toHaveLength(1);
-    phone.answer(agents, () => agentReply({ status: 'working' }));
+    startsWorking();
+    await phone.event('task:dispatch');
 
     //* When
     await phone.pass(loadPolicy.retry.first);
 
     //* Then
-    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(working);
     expect(date()).not.toBeOnTheScreen();
   });
 
-  test('the open switcher catches up in place with no tap, and keeps the workspace selected', async () => {
+  test('the open switcher catches up in place with no tap, the workspace on screen still selected', async () => {
     //* Given
     await showingAgents(other);
     await openSwitcher();
-    await userEvent.press(screen.getByRole('radio', { name: other.name }));
     expect(date()).not.toBeOnTheScreen();
     await loseConnection();
     expect(date()).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: `Switch to ${other.name}` })).toBeEnabled();
     listing(renamed, home, added);
 
     //* When
     await connectionReturns();
 
     //* Then
-    expect(screen.getAllByRole('radio').map((shown) => shown.props.accessibilityLabel)).toEqual([
-      renamed.name,
+    const rows = screen.getAllByRole('button', { name: /workspace(, | \d, )(switch|Shown)/ });
+    expect(rows.map((shown) => shown.props.accessibilityLabel)).toEqual([
+      rowOf(renamed.name),
       `${home.name}, Shown now`,
-      added.name,
+      rowOf(added.name),
     ]);
-    expect(screen.getByRole('button', { name: `Switch to ${renamed.name}` })).toBeEnabled();
+    expect(screen.getByRole('button', { name: `${home.name}, Shown now` })).toBeSelected();
     expect(date()).not.toBeOnTheScreen();
   });
 
-  test('the open switcher returns to the workspace shown now when the selected one is gone', async () => {
+  test('the open switcher drops a workspace that is gone', async () => {
     //* Given
     await showingAgents(other);
     await openSwitcher();
-    await userEvent.press(screen.getByRole('radio', { name: other.name }));
     await loseConnection();
     listing(home);
 
@@ -255,8 +269,8 @@ describe('the lists through a lost connection', () => {
     await connectionReturns();
 
     //* Then
-    expect(screen.queryByRole('radio', { name: other.name })).not.toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: rowOf(other.name) })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: `${home.name}, Shown now` })).toBeSelected();
   });
 
   test('the switcher loads the list each time it opens', async () => {
@@ -270,7 +284,7 @@ describe('the lists through a lost connection', () => {
     await openSwitcher();
 
     //* Then
-    expect(await screen.findByRole('radio', { name: added.name })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: rowOf(added.name) })).toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();
   });
 
@@ -281,7 +295,7 @@ describe('the lists through a lost connection', () => {
     const before = phone.sent().length;
 
     //* When
-    await pullToRefresh(screen.getByRole('radio', { name: other.name }));
+    await pullToRefresh(screen.getByRole('button', { name: rowOf(other.name) }));
     await press('Close');
     await pullToRefresh(await screen.findByTestId('agent-rows'));
     await phone.pass('1 second');
@@ -305,7 +319,7 @@ describe('a load time through midnight', () => {
     const listen = vi.spyOn(AppState, 'addEventListener');
     await showingJustBeforeMidnight();
     await loseConnection();
-    expect(date()).toHaveTextContent(/^Updated \D*(23|11):58/);
+    expect(date()).toHaveTextContent(/^Saved \D*(23|11):58/);
     return {
       /** The phone sleeps past midnight, when no timer runs, and the person opens the app again. */
       returnAfterMidnight: () =>
@@ -325,7 +339,7 @@ describe('a load time through midnight', () => {
     await returnAfterMidnight();
 
     //* Then
-    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+    expect(date()).toHaveTextContent(/^Saved yesterday, /);
   });
 
   test('says yesterday on the agents left open', async () => {
@@ -336,7 +350,7 @@ describe('a load time through midnight', () => {
     await phone.pass('2 minutes');
 
     //* Then
-    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+    expect(date()).toHaveTextContent(/^Saved yesterday, /);
   });
 
   test('says yesterday after a second midnight on agents that loaded again the evening before it', async () => {
@@ -346,13 +360,13 @@ describe('a load time through midnight', () => {
     await reloadAgents();
     await phone.pass('1 second');
     await loseConnection();
-    expect(date()).toHaveTextContent(/^Updated \D*(23|11):58/);
+    expect(date()).toHaveTextContent(/^Saved \D*(23|11):58/);
 
     //* When
     await phone.pass('2 minutes');
 
     //* Then
-    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+    expect(date()).toHaveTextContent(/^Saved yesterday, /);
   });
 
   test('says yesterday on the page of an open agent', async () => {
@@ -361,13 +375,13 @@ describe('a load time through midnight', () => {
     await press(new RegExp(`^${agent.name}`));
     const page = within(await screen.findByTestId('agent-detail'));
     await phone.pass(dateDelay);
-    expect(page.getByText(/^Updated /)).not.toHaveTextContent(/yesterday/);
+    expect(page.getByText(/^Saved (?!copies)/)).not.toHaveTextContent(/yesterday/);
 
     //* When
     await returnAfterMidnight();
 
     //* Then
-    expect(page.getByText(/^Updated /)).toHaveTextContent(/^Updated yesterday, /);
+    expect(page.getByText(/^Saved (?!copies)/)).toHaveTextContent(/^Saved yesterday, /);
   });
 
   test('says yesterday in the open switcher', async () => {
@@ -381,7 +395,7 @@ describe('a load time through midnight', () => {
     await returnAfterMidnight();
 
     //* Then
-    expect(date()).toHaveTextContent(/^Updated yesterday, /);
+    expect(date()).toHaveTextContent(/^Saved yesterday, /);
   });
 });
 
@@ -403,15 +417,15 @@ describe('two workspaces through an outage', () => {
     await phone.pass(Duration.sum(parameters.pauseDelay, dateDelay));
 
     //* Then
-    expect((await row('Other agent')).getByText('Idle')).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(await row('Other agent')).toHaveAccessibleName(idle);
+    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     await press(`Workspace: ${other.name}. Switch workspace`);
     await phone.pass('5 seconds');
     expect(await screen.findByText('Server unreachable')).toBeOnTheScreen();
     await choose(home.name);
     await phone.pass('5 seconds');
-    expect((await row(agent.name)).getByText('Idle')).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(idle);
+    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
   });
 
   test('load only the one shown once connected, not the one loaded last', async () => {
@@ -420,6 +434,7 @@ describe('two workspaces through an outage', () => {
     await switchWorkspace(other.name, home.name);
     await phone.pass('5 seconds');
     const asked: Array<string | undefined> = [];
+    startsWorking();
     phone.answer(agents, (request) => {
       asked.push(request.headers['x-workspace-id']);
       return agentReply({ status: 'working' });
@@ -429,7 +444,7 @@ describe('two workspaces through an outage', () => {
     await connectionReturns();
 
     //* Then
-    expect((await row(agent.name)).getByText('Working')).toBeOnTheScreen();
+    expect(await row(agent.name)).toHaveAccessibleName(working);
     expect(asked).toEqual([home.id]);
   });
 });

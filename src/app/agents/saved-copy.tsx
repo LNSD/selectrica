@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import type { ReadyList } from '../../services/workspace-list';
 import { SavedDate, useMayBeStale } from '../request-state/saved-data';
-import { loadedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import type { WorkView } from './work-view';
 
 /** A list a screen shows, as its hook reads it, and when what is shown of it was loaded. */
@@ -55,7 +55,7 @@ export const SavedCopyLine = ({
   return (
     <SavedDate
       stale={stale !== undefined}
-      loadTime={stale === undefined ? '' : loadedText(stale.loadedAt, now)}
+      loadTime={stale === undefined ? '' : savedText(stale.loadedAt, now)}
       refreshing={stale?.lists.some(({ ready }) => ready.refreshing) ?? false}
     />
   );

@@ -331,7 +331,8 @@ export const runsText = {
   recent: (total?: number) =>
     total === undefined || total === 0 ? 'Recent runs' : `Recent runs · ${total}`,
   none: 'It has not run yet.',
-  all: (total: number) => (total === 1 ? 'All runs' : `All ${total} runs`),
+  all: (total: number | undefined) =>
+    total === undefined || total < 2 ? 'All runs' : `All ${total} runs`,
   newestFirst: (total: number) => `${total} ${total === 1 ? 'run' : 'runs'}, newest first`,
   loadMore: (count: number) => `Load ${count} more`,
   loadingMore: 'Loading more…',

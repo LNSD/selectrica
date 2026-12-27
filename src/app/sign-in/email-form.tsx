@@ -17,13 +17,11 @@ export const EmailForm = ({
   shown,
   typed,
   onType,
-  helper,
 }: {
   readonly attempt: SignInAttempt;
   readonly shown: boolean;
   readonly typed: string;
   readonly onType: (text: string) => void;
-  readonly helper?: string;
 }) => {
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<FailureMessage | 'unreachable' | undefined>(undefined);
@@ -66,7 +64,6 @@ export const EmailForm = ({
           clear();
           onType(next);
         }}
-        helper={helper}
         error={fieldError}
         disableFullscreenUI
         returnKeyType="send"

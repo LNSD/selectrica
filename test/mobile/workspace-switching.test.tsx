@@ -83,7 +83,9 @@ const repeatsPass = () => pass(5_000);
 const bar = (name: string) =>
   screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });
 const agentOf = (id: string) => `agent ${id} agent`;
-const row = (name: string) => screen.getByRole('radio', { name });
+const row = (name: string) => screen.getByRole('button', { name });
+/** The row of a workspace that is not on screen, by the words on it. */
+const other = (words: string) => row(`${words}, switch to this workspace`);
 const openPicker = async () => {
   await userEvent.press(await screen.findByRole('button', { name: /^Workspace: / }));
   await screen.findByRole('button', { name: 'Close' });
@@ -226,7 +228,7 @@ describe('the workspace bar', () => {
     expect(within(await bar('acme')).getByText('A')).toBeOnTheScreen();
     await openPicker();
     expect(within(row('acme, Shown now')).getByText('A')).toBeOnTheScreen();
-    expect(within(row('beta')).getByText('B')).toBeOnTheScreen();
+    expect(within(other('beta')).getByText('B')).toBeOnTheScreen();
   });
 });
 
@@ -286,7 +288,7 @@ describe('a swipe on the workspace bar', () => {
     expect(await screen.findByTestId(agentOf('acme'))).toBeOnTheScreen();
     expect(screen.queryByTestId(agentOf('beta'))).not.toBeOnTheScreen();
     await repeatsPass();
-    expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
   });
 
   test('moves the name with the finger, and the next one in beside it', async () => {
@@ -347,31 +349,27 @@ describe('a swipe on the workspace bar', () => {
 });
 
 describe('the picker', () => {
-  test('selects on a tap, and only its button switches, by the workspace’s name', async () => {
+  test('marks the workspace on screen, and one tap on another switches to it and closes', async () => {
     await onAcme();
     await openPicker();
-    expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled();
+    expect(row('Acme, Shown now')).toBeSelected();
+    expect(row('Acme, Shown now')).toHaveStyle({ backgroundColor: colorsOf('L').selected });
+    expect(other('Beta')).not.toBeSelected();
+    expect(screen.queryByRole('button', { name: /^Switch/ })).not.toBeOnTheScreen();
 
-    await userEvent.press(row('Beta'));
-    expect(row('Beta')).toHaveStyle({ backgroundColor: colorsOf('L').selected });
-    expect(row('Acme, Shown now')).not.toHaveStyle({ backgroundColor: colorsOf('L').selected });
-    expect(navigation.getCurrentRoute()?.name).toBe('SwitchWorkspace');
-
-    await press('Switch to Beta');
+    await userEvent.press(other('Beta'));
     expect(await bar('Beta')).toBeOnTheScreen();
     expect(await screen.findByTestId(agentOf('beta'))).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('Agents');
   });
 
-  test('closes with nothing changed, whatever was selected', async () => {
+  test.each(['Close', 'Acme, Shown now'])('closes by “%s” with nothing changed', async (name) => {
     await onAcme();
     await openPicker();
-    await userEvent.press(row('Beta'));
-    await press('Close');
+    await press(name);
     expect(await bar('Acme')).toBeOnTheScreen();
-    await openPicker();
-    expect(row('Acme, Shown now')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled();
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
+    expect(await screen.findByTestId(agentOf('acme'))).toBeOnTheScreen();
   });
 
   test('offline says so once and marks only what was never loaded, which can still be switched to', async () => {
@@ -387,12 +385,11 @@ describe('the picker', () => {
     await openPicker();
     await repeatsPass();
     expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
-    expect(row('Acme')).toBeOnTheScreen();
+    expect(other('Acme')).toBeOnTheScreen();
     expect(row('Beta, Shown now')).toBeOnTheScreen();
     expect(screen.getAllByText('Not loaded yet')).toHaveLength(1);
 
-    await userEvent.press(row('Gamma, Not loaded yet'));
-    await press('Switch to Gamma');
+    await userEvent.press(other('Gamma, Not loaded yet'));
     expect(await bar('Gamma')).toBeOnTheScreen();
     expect(screen.queryByTestId(agentOf('beta'))).not.toBeOnTheScreen();
   });
@@ -406,8 +403,8 @@ describe('the picker', () => {
     await openPicker();
     await repeatsPass();
     expect(screen.getAllByText('Server unreachable')).toHaveLength(1);
-    expect(row('Beta, Shown now Not loaded yet')).toBeOnTheScreen();
-    expect(row('Gamma, Not loaded yet')).toBeOnTheScreen();
+    expect(row('Beta, Shown now, Not loaded yet')).toBeOnTheScreen();
+    expect(other('Gamma, Not loaded yet')).toBeOnTheScreen();
 
     await press('Close');
     stub.offline = false;
@@ -456,7 +453,7 @@ describe('the picker', () => {
     stub.list = [acme, beta, gamma];
 
     await press('Try again');
-    expect(await screen.findByRole('radio', { name: /^Gamma/ })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^Gamma/ })).toBeOnTheScreen();
     // The bar tells the end of the whole try, which the other lists' loads may outlast this one's.
     await waitFor(() => expect(screen.queryByText('Server problem')).not.toBeOnTheScreen());
   });
@@ -465,7 +462,7 @@ describe('the picker', () => {
     stub.list = [acme, { id: 7 }, beta];
     await onAcme();
     await openPicker();
-    expect(row('Beta')).toBeOnTheScreen();
+    expect(other('Beta')).toBeOnTheScreen();
     expect(screen.getAllByText('This item could not be shown.')).toHaveLength(1);
   });
 
@@ -478,10 +475,10 @@ describe('the picker', () => {
     await repeatsPass();
     await swipeLeft();
     await openPicker();
-    expect(row('Beta, Shown now Not loaded yet')).toBeOnTheScreen();
+    expect(row('Beta, Shown now, Not loaded yet')).toBeOnTheScreen();
     await settle();
     expect(row('Beta, Shown now')).toBeOnTheScreen();
-    expect(row('Gamma, Not loaded yet')).toBeOnTheScreen();
+    expect(other('Gamma, Not loaded yet')).toBeOnTheScreen();
   });
 
   test('teaches the swipe only with more than one workspace', async () => {
@@ -548,8 +545,7 @@ describe('the Team line on Home', () => {
   const switches = {
     'a switch': async () => {
       await openPicker();
-      await userEvent.press(row('Beta'));
-      const { onClick } = screen.getByRole('button', { name: 'Switch to Beta' }).props;
+      const { onClick } = other('Beta').props;
       return () => onClick({ persist: () => {}, stopPropagation: () => {}, nativeEvent: {} });
     },
     'a swipe': async () => async () => {

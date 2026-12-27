@@ -67,6 +67,11 @@ const giveWork = (work: Readonly<Record<string, ReadonlyArray<object>>>) =>
     }));
     return json(200, { issues, total: issues.length });
   });
+/** When each of the latest issues changed, as its row draws it. */
+const workAsides = () =>
+  within(screen.getByTestId('work rows'))
+    .queryAllByText(/^(\d\d:\d\d|\d+ (min|h) ago)/)
+    .map(({ props }) => props.children as string);
 const workTitles = () => screen.queryAllByTestId(/^work Title of/).map(({ props }) => props.testID);
 const workRequests = () => phone.sent().filter((path) => path === '/api/issues');
 const rosterPath = (id: string) => `/api/squads/${id}/members`;
@@ -179,12 +184,12 @@ describe('the Squads tile on Team home', () => {
     expect(tile()).toBe('Squads, No squads');
   });
 
-  test('says the date alone of a copy that may be out of date', async () => {
+  test('keeps its counts on a copy that may be out of date', async () => {
     await open();
     await phone.disconnect();
     await phone.restart({ at: '/workspace/team' });
     await phone.pass(dateDelay);
-    expect(tile()).toMatch(/^Squads, Updated \d\d:10[^·]*$/);
+    expect(tile()).toBe('Squads, 2 squads · 1 needs attention');
   });
 });
 
@@ -287,8 +292,7 @@ describe('the list of squads', () => {
     const later = phone.hold('/api/squads');
 
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
 
     expect(squadRows()).toEqual([]);
@@ -307,8 +311,7 @@ describe('a squad’s page', () => {
 
     //* When
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('3 seconds');
 
     //* Then
@@ -350,6 +353,18 @@ describe('a squad’s page', () => {
       'Agent not shown. tester. It may be archived or private.',
       expect.stringMatching(/^Broken, Failed\./),
     ]);
+  });
+
+  test('says why a member cannot start, and never that it is idle', async () => {
+    answer('/api/runtimes', [
+      { id: 'studio', name: 'claude (studio)', runtime_mode: 'local', status: 'offline' },
+    ]);
+    answer('/api/agent-task-snapshot', [
+      { id: 'task-2', agent_id: 'Lead', status: 'queued', created_at: minutesAgo(8) },
+    ]);
+    await open('/workspace/squads/Dev');
+
+    expect(memberRows()[0]).toMatch(/^Lead, Waiting for its computer\./);
   });
 
   test('says Leader alone for the role the server gives the one that leads', async () => {
@@ -447,7 +462,7 @@ describe('a squad’s page', () => {
     await phone.pass('3 seconds');
 
     expect(screen.getByText('The members could not be refreshed.')).toBeOnTheScreen();
-    expect(screen.getByText(/^Updated \d\d:10/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Saved \d\d:10/)).toBeOnTheScreen();
     expect(memberRows()).toHaveLength(5);
   });
 
@@ -484,8 +499,8 @@ describe('a squad’s page', () => {
         const right = within(screen.getByTestId('squad-right'));
         for (const words of ['Dev team', 'How work moves', 'Instructions'])
           expect(left.getByText(words)).toBeOnTheScreen();
-        const headings = right.getAllByText(/^(Members|Recent work)$/);
-        expect(headings.map(({ props }) => props.children)).toEqual(['Members', 'Recent work']);
+        const headings = right.getAllByText(/^(Members|Latest issues)$/);
+        expect(headings.map(({ props }) => props.children)).toEqual(['Members', 'Latest issues']);
         expect(scrollerOf(right.getByText('Members'))).toBe(scrollerOf(left.getByText('Dev team')));
       }
     },
@@ -501,7 +516,7 @@ describe('a squad’s page', () => {
   });
 });
 
-describe('the recent work on a squad’s page', () => {
+describe('the latest issues on a squad’s page', () => {
   const askedToWait = () => json(429, {}, { 'retry-after': '900' });
   const work = [
     issue('ACM-9', 6),
@@ -513,11 +528,11 @@ describe('the recent work on a squad’s page', () => {
     await open('/workspace/squads/Dev');
 
     const texts = screen
-      .getAllByText(/^(Members|Recent work|ACM-[79].*|Title of .*|.* ago|How work moves)$/)
+      .getAllByText(/^(Members|Latest issues|ACM-[79].*|Title of .*|.* ago|How work moves)$/)
       .map(({ props }) => props.children);
     expect(texts).toEqual([
       'Members',
-      'Recent work',
+      'Latest issues',
       'ACM-9 · In progress',
       '6 min ago',
       'Title of ACM-9',
@@ -540,16 +555,24 @@ describe('the recent work on a squad’s page', () => {
     expect(screen.getByText('Title of ACM-9').props.numberOfLines).toBeUndefined();
   });
 
+  test('reads each issue as one item that says what the time is', async () => {
+    giveWork({ Dev: work });
+    await open('/workspace/squads/Dev');
+    expect(
+      screen.getByLabelText('ACM-9, In progress. changed 6 min ago. Title of ACM-9.'),
+    ).toBeOnTheScreen();
+  });
+
   test('says that there is none', async () => {
     await open('/workspace/squads/Docs');
     expect(screen.getByText('No issue has been given to this squad yet.')).toBeOnTheScreen();
   });
 
-  test('says that it loads, in room that it keeps so that nothing below it moves', async () => {
+  test('says that it loads, in room for its rows, and then takes the height they have', async () => {
     //* Given
     const reply = phone.hold('/api/issues');
     await open('/workspace/squads/Dev');
-    expect(screen.getByText('Loading recent work…')).toBeOnTheScreen();
+    expect(screen.getByText('Loading the latest issues…')).toBeOnTheScreen();
     expect(screen.getByText('How work moves')).toBeOnTheScreen();
     const room = () => StyleSheet.flatten(screen.getByTestId('work room').props.style).minHeight;
     const before = room();
@@ -562,9 +585,26 @@ describe('the recent work on a squad’s page', () => {
 
     //* Then
     expect(workTitles()).toHaveLength(2);
-    expect(screen.queryByText('Loading recent work…')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Loading the latest issues…')).not.toBeOnTheScreen();
     expect(before).toBeGreaterThan(0);
-    expect(room()).toBe(before);
+    expect(screen.queryByTestId('work room')).not.toBeOnTheScreen();
+  });
+
+  test('of a squad with no issues leaves no room under its line, on a first visit and the next', async () => {
+    const reply = phone.hold('/api/issues');
+    await open('/workspace/squads/Docs');
+    expect(screen.getByTestId('work room')).toBeOnTheScreen();
+    await reply.release(() => json(200, { issues: [], total: 0 }));
+    await phone.pass('2 seconds');
+    const none = 'No issue has been given to this squad yet.';
+    expect(screen.getByText(none)).toBeOnTheScreen();
+    expect(screen.queryByTestId('work room')).not.toBeOnTheScreen();
+
+    await back();
+    await act(async () => openUrl('/workspace/squads/Docs'));
+    await phone.pass('2 seconds');
+    expect(screen.getByText(none)).toBeOnTheScreen();
+    expect(screen.queryByTestId('work room')).not.toBeOnTheScreen();
   });
 
   test('keeps room for five rows of two-line titles, with each line rounded up to whole pixels', async () => {
@@ -596,19 +636,17 @@ describe('the recent work on a squad’s page', () => {
     expect(room).toBeCloseTo(heights.reduce((sum, height) => sum + height));
   });
 
-  test('keeps that room when the first load fails', async () => {
+  test('keeps no room once the first load fails', async () => {
     const reply = phone.hold('/api/issues');
     await open('/workspace/squads/Dev');
-    const room = () => StyleSheet.flatten(screen.getByTestId('work room').props.style).minHeight;
-    const before = room();
+    expect(screen.getByTestId('work room')).toBeOnTheScreen();
 
     phone.answer('/api/issues', askedToWait);
     await reply.release(askedToWait);
     await phone.pass('2 seconds');
 
-    expect(screen.getByText('Couldn’t load recent work.')).toBeOnTheScreen();
-    expect(before).toBeGreaterThan(0);
-    expect(room()).toBe(before);
+    expect(screen.getByText('Couldn’t load the latest issues.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('work room')).not.toBeOnTheScreen();
   });
 
   test('answers a try before the time the server stated by saying when to, and sends nothing', async () => {
@@ -626,7 +664,7 @@ describe('the recent work on a squad’s page', () => {
   test('says why it did not load and loads on another try, and the rest of the page stays', async () => {
     phone.answer('/api/issues', () => json(200, { wrong: true }));
     await open('/workspace/squads/Dev');
-    expect(screen.getByText('Couldn’t load recent work.')).toBeOnTheScreen();
+    expect(screen.getByText('Couldn’t load the latest issues.')).toBeOnTheScreen();
     expect(memberRows()).toHaveLength(5);
     expect(screen.getByText('How work moves')).toBeOnTheScreen();
 
@@ -635,13 +673,13 @@ describe('the recent work on a squad’s page', () => {
     await phone.pass('2 seconds');
 
     expect(workTitles()).toHaveLength(2);
-    expect(screen.queryByText('Couldn’t load recent work.')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Couldn’t load the latest issues.')).not.toBeOnTheScreen();
   });
 
   test.each([
     ['the reply cannot be read', () => json(200, { wrong: true })],
     ['the server asks to wait', askedToWait],
-  ])('keeps its rows, no longer as current, when %s', async (_name, reply) => {
+  ])('keeps its rows, each with the time it changed, when %s', async (_name, reply) => {
     giveWork({ Dev: work });
     await open('/workspace/squads/Dev');
     phone.answer('/api/issues', reply);
@@ -650,8 +688,13 @@ describe('the recent work on a squad’s page', () => {
     await phone.pass('3 seconds');
 
     expect(workTitles()).toHaveLength(2);
-    const rows = within(screen.getByTestId('work rows'));
-    expect(rows.getAllByText('last known')).toHaveLength(2);
+    // Counted from what may be out of date, how long ago would be wrong.
+    expect(workAsides()).toEqual([
+      expect.stringMatching(/\d\d:0\d/),
+      expect.stringMatching(/\d\d:1\d/),
+    ]);
+    expect(screen.queryByText(/last known/)).not.toBeOnTheScreen();
+    expect(screen.getByLabelText(/^ACM-9, In progress\. changed .*\d\d:0\d/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
   });
 
@@ -662,12 +705,12 @@ describe('the recent work on a squad’s page', () => {
     await phone.event('issue:updated');
     await phone.pass('3 seconds');
     expect(workTitles()).toHaveLength(2);
-    expect(screen.getByText('Couldn’t load recent work.')).toBeOnTheScreen();
+    expect(screen.getByText('Couldn’t load the latest issues.')).toBeOnTheScreen();
 
     giveWork({ Dev: work });
     await phone.event('issue:updated');
     await phone.pass('10 seconds');
-    expect(screen.queryByText('Couldn’t load recent work.')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Couldn’t load the latest issues.')).not.toBeOnTheScreen();
     expect(workTitles()).toHaveLength(2);
   });
 
@@ -687,7 +730,7 @@ describe('the recent work on a squad’s page', () => {
       }),
     );
     await open('/workspace/squads/Dev');
-    expect(screen.queryByText('Recent work')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Latest issues')).not.toBeOnTheScreen();
     expect(screen.queryByText(/ACM-1$/)).not.toBeOnTheScreen();
     expect(memberRows()).toHaveLength(5);
     expect(screen.getByText('How work moves')).toBeOnTheScreen();
@@ -701,7 +744,7 @@ describe('the recent work on a squad’s page', () => {
     expect(workRequests()).toHaveLength(before + 1);
   });
 
-  test('shows offline as last known if this phone read it, and else says that it is not saved', async () => {
+  test('shows offline when each issue changed if this phone read it, and else says that it is not saved', async () => {
     //* Given
     giveWork({ Dev: work, Docs: work });
     await open('/workspace/squads');
@@ -720,7 +763,10 @@ describe('the recent work on a squad’s page', () => {
     const part = within(screen.getByTestId('work rows'));
     expect(workTitles()).toHaveLength(2);
     expect(part.getByText('ACM-7 · Waiting for design')).toBeOnTheScreen();
-    expect(part.getAllByText('last known')).toHaveLength(2);
+    expect(workAsides()).toHaveLength(2);
+    expect(new Set(workAsides()).size).toBe(2);
+    for (const aside of workAsides()) expect(aside).toMatch(/^\d\d:\d\d/);
+    expect(screen.queryByText(/last known/)).not.toBeOnTheScreen();
     expect(screen.queryByText(/^Not saved on this phone/)).not.toBeOnTheScreen();
     expect(part.queryByText(/ago/)).not.toBeOnTheScreen();
     await back();
@@ -747,7 +793,7 @@ describe('the squads offline', () => {
 
     //* Then
     expect(squadRows()).toHaveLength(2);
-    expect(screen.getAllByText(/^Updated \d\d:10/)).not.toEqual([]);
+    expect(screen.getAllByText(/^Saved \d\d:10/)).not.toEqual([]);
     for (const [name, members] of [
       [/^Dev team/, 5],
       [/^Docs team/, 1],
@@ -755,7 +801,7 @@ describe('the squads offline', () => {
       await press(name);
       expect(memberRows()).toHaveLength(members);
       expect(memberRows().join('\n')).not.toMatch(/\d min/);
-      expect(screen.getAllByText(/^Updated \d\d:10/)).not.toEqual([]);
+      expect(screen.getAllByText(/^Saved \d\d:10/)).not.toEqual([]);
       await back();
     }
   });

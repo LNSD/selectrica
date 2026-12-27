@@ -2552,7 +2552,28 @@ describe('the email page', () => {
 
     //* Then
     expect(await screen.findByLabelText('Email')).toBeOnTheScreen();
-    expect(screen.getByText("This connection isn't encrypted")).toBeOnTheScreen();
+    expect(screen.getByText('Not encrypted')).toBeOnTheScreen();
+    // The server page, the only way here, gave the warning in full.
+    expect(screen.queryByText(/could read what you send/)).not.toBeOnTheScreen();
+  });
+
+  test('does not mark a server on HTTPS as not encrypted', async () => {
+    //* Given
+    await AsyncStorage.setItem(
+      'environments',
+      record({
+        active: { key: 'e0', url: 'https://multica.example.com' },
+        pending: null,
+        retiring: [],
+      }),
+    );
+
+    //* When
+    await open('/sign-in');
+
+    //* Then
+    expect(await screen.findByLabelText('Email')).toBeOnTheScreen();
+    expect(screen.queryByText('Not encrypted')).not.toBeOnTheScreen();
   });
 
   test('keeps the email when the phone is offline, and "Try again" asks for the code', async () => {
@@ -2598,12 +2619,21 @@ describe('the email page', () => {
 });
 
 describe('the title and step line of a sign-in', () => {
-  /** What the step line reads, and its count. */
-  const line = (count: string) => screen.getByText(count).parent;
-
   test.each([
-    { url: testServerUrl, title: 'Self-hosted', email: '2 of 3', code: '3 of 3', token: '2 of 2' },
-    { url: otherServer, title: 'Multica Cloud', email: '1 of 2', code: '2 of 2', token: null },
+    {
+      url: testServerUrl,
+      title: 'Self-hosted',
+      email: 'Step 2 of 3, Email',
+      code: 'Step 3 of 3, Code',
+      token: 'Step 2 of 2, Token',
+    },
+    {
+      url: otherServer,
+      title: 'Multica Cloud',
+      email: 'Step 1 of 2, Email',
+      code: 'Step 2 of 2, Code',
+      token: null,
+    },
   ])('on $title', async ({ url, title, email, code, token }) => {
     await AsyncStorage.setItem(
       'environments',
@@ -2613,18 +2643,22 @@ describe('the title and step line of a sign-in', () => {
     await type('Email', testAccount.email);
 
     expect(screen.getByRole('heading', { name: title })).toBeOnTheScreen();
-    expect(line(email)).toHaveTextContent(`${token === null ? '' : 'Server'}EmailCode${email}`);
+    expect(screen.getByLabelText(email)).toHaveTextContent(
+      `${token === null ? '' : 'Server'}EmailCode`,
+    );
 
     await choose('Access token');
-    if (token === null) expect(screen.queryByText(/^\d of \d$/)).not.toBeOnTheScreen();
-    else expect(line(token)).toHaveTextContent(`ServerToken${token}`);
+    if (token === null) expect(screen.queryByLabelText(/^Step \d/)).not.toBeOnTheScreen();
+    else expect(screen.getByLabelText(token)).toHaveTextContent('ServerToken');
 
     await choose('Emailed code');
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
     stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
     await press('Email me a code');
-    expect(await screen.findByText(code)).toBeOnTheScreen();
+    expect(await screen.findByLabelText(code)).toBeOnTheScreen();
     expect(screen.getByRole('heading', { name: title })).toBeOnTheScreen();
+    // The step is read out, and no count is drawn.
+    expect(screen.queryByText(/\d of \d/)).not.toBeOnTheScreen();
   });
 });
 

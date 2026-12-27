@@ -193,11 +193,14 @@ export const MemberRow = ({
  * whole and the time joins the words before it.
  */
 export const WorkRow = ({
+  name,
   short,
   title,
   aside,
   last,
 }: {
+  /** All that the row says. */
+  readonly name: string;
   /** A few words over the title: a key and a state. */
   readonly short: string;
   readonly title: string;
@@ -212,6 +215,7 @@ export const WorkRow = ({
     <View
       testID={`work ${title}`}
       accessible
+      accessibilityLabel={name}
       style={[
         styles.work,
         last ? undefined : [styles.parted, { borderBottomColor: colors.separator }],
@@ -234,7 +238,7 @@ export const WorkRow = ({
   );
 };
 
-/** Room for as many `WorkRow`s as `rows`, each with a title of two lines, so that what follows them stays in place. */
+/** Room for as many `WorkRow`s as `rows`, each with a title of two lines, kept while they load. */
 export const WorkRoom = ({
   rows,
   children,
@@ -283,12 +287,10 @@ export const HandoffCard = ({
   title,
   body,
   limits,
-  footer,
 }: {
   readonly title: string;
   readonly body: string;
   readonly limits?: { readonly title: string; readonly items: ReadonlyArray<string> } | undefined;
-  readonly footer: string;
 }) => {
   return (
     <Panel style={styles.card}>
@@ -313,9 +315,6 @@ export const HandoffCard = ({
           ))}
         </View>
       )}
-      <Text variant="footnote" color="textSecondary">
-        {footer}
-      </Text>
     </Panel>
   );
 };

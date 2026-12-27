@@ -5,16 +5,16 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type Answer, AnswerPanel } from '../../design/answer-panel';
 import { ActionRow, LabelledRow, RowCard } from '../../design/card-rows';
-import { DatedLine } from '../../design/dated-line';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
-import type { Detail, Runs } from '../../services/autopilot-page';
+import type { Detail, KeptRun, Runs } from '../../services/autopilot-page';
 import { useToldProblem } from '../connection/view';
 import { usePullControl } from '../pull-control';
-import { refreshingText, unreadableItemText } from '../request-state/messages';
+import { unreadableItemText } from '../request-state/messages';
 import { PartNotLoaded, PartNotUpdated } from '../request-state/part-not-loaded';
+import { SavedDate } from '../request-state/saved-data';
 import { ScreenScroll } from '../screen-scroll';
-import { loadedText, savedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import { answersOf, type Way } from './answers';
 import { OnAutopilot, type OnAutopilotShown } from './on-autopilot';
 import {
@@ -32,7 +32,7 @@ import {
 } from './page-messages';
 import { openInBrowser, useDetail, useIssue, useProjectTitle, useRuns } from './page-view';
 import { Loading, Part, type RunsOf, usePart, useRunRows } from './run-rows';
-import { inRows, lastOf, recentRows } from './runs';
+import { inRows, lastOf, recentRows, withoutRun } from './runs';
 import { hasUntoldRun } from './standing';
 import { pullAutopilots, reloadAutopilots, useNames } from './view';
 
@@ -58,6 +58,7 @@ const Page = ({ autopilot, list, reading, workspace, runner, notice }: OnAutopil
   const issue = useIssue(list, workspace.slug, last.run?.issue);
   const isOffline = useIsOffline();
   const goTo = useWay();
+  const navigation = useNavigation();
 
   const reload = useAtomSet(reloadAutopilots);
   useEffect(() => reload(), [reload]);
@@ -94,17 +95,26 @@ const Page = ({ autopilot, list, reading, workspace, runner, notice }: OnAutopil
     runner,
     project,
   }).map(
-    ({ way, ...answer }): Answer =>
-      way === undefined
-        ? answer
+    ({ way, isLastRun = false, ...answer }): Answer => ({
+      ...answer,
+      ...(way === undefined
+        ? {}
         : {
-            ...answer,
             way: {
               label: way.label,
               opens: way.to === 'issue' ? 'browser' : 'screen',
               onPress: () => goTo(way),
             },
-          },
+          }),
+      ...(isLastRun && last.outcome !== 'never'
+        ? {
+            all: {
+              label: runsText.all(read?.total),
+              onPress: () => navigation.navigate('AutopilotRuns', { autopilot: autopilot.id }),
+            },
+          }
+        : {}),
+    }),
   );
   const of: RunsOf = { place: list, slug: workspace.slug, runner, now };
   return (
@@ -115,15 +125,11 @@ const Page = ({ autopilot, list, reading, workspace, runner, notice }: OnAutopil
         <Text variant="subhead" color="textSecondary">
           {summaryText(autopilot, copy?.triggers, runner, now)}
         </Text>
-        <DatedLine
-          loadTime={(stale ? savedText : loadedText)(loadedAt, now)}
-          refreshing={list.refreshing}
-          taskText={refreshingText}
-        />
+        <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={list.refreshing} />
       </View>
       <AnswerPanel answers={answers} />
       <Prompt detail={detail} />
-      <RecentRuns runs={runs} autopilot={autopilot.id} of={of} />
+      <RecentRuns runs={runs} last={last.run} of={of} />
       <Triggers detail={detail} now={now} />
       <Properties autopilot={autopilot} workspace={workspace} runner={runner} project={project} />
     </ScreenScroll>
@@ -198,19 +204,23 @@ const Prompt = ({ detail }: { readonly detail: Detail | undefined }) => {
   );
 };
 
+/** The runs before the last one, which the panel tells of with the way to all of them. Nothing when there are none. */
 const RecentRuns = ({
   runs,
-  autopilot,
+  last,
   of,
 }: {
   readonly runs: Runs | undefined;
-  readonly autopilot: string;
+  /** The run the panel tells of, once it is known. */
+  readonly last: KeptRun | undefined;
   readonly of: RunsOf;
 }) => {
-  const navigation = useNavigation();
   const part = usePart(runs);
   const read = Option.getOrUndefined(runs?.read ?? Option.none());
-  const rows = useRunRows(read === undefined ? [] : inRows(read).slice(0, recentRows), of);
+  const rows = useRunRows(
+    read === undefined ? [] : inRows(withoutRun(read, last)).slice(0, recentRows),
+    of,
+  );
   if (read === undefined)
     return (
       <Part title={runsText.recent()}>
@@ -221,22 +231,13 @@ const RecentRuns = ({
         />
       </Part>
     );
-  const { total } = read;
+  const notUpdated = <PartNotUpdated {...part} texts={olderRunsText} />;
+  // A refresh that failed is still told, and tried again, where the runs would be.
+  if (rows.length === 0) return notUpdated;
   return (
-    <Part title={runsText.recent(total)}>
-      {total === 0 ? (
-        <Text color="textSecondary">{runsText.none}</Text>
-      ) : (
-        <RowCard>
-          {rows}
-          <ActionRow
-            label={runsText.all(total)}
-            opens="screen"
-            onPress={() => navigation.navigate('AutopilotRuns', { autopilot })}
-          />
-        </RowCard>
-      )}
-      <PartNotUpdated {...part} texts={olderRunsText} />
+    <Part title={runsText.recent(last === undefined ? read.total : read.total - 1)}>
+      <RowCard>{rows}</RowCard>
+      {notUpdated}
     </Part>
   );
 };

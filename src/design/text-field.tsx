@@ -19,6 +19,7 @@ export type FieldKind = 'text' | 'email' | 'url' | 'token';
  */
 export const TextField = ({
   label,
+  labelHidden = false,
   value,
   onChangeText,
   helper,
@@ -28,7 +29,10 @@ export const TextField = ({
   multiline = false,
   ...input
 }: {
+  /** The field's name, above it and for a screen reader. */
   readonly label: string;
+  /** Leaves the name to a screen reader, where the page's heading already says what to enter. */
+  readonly labelHidden?: boolean;
   readonly value: string;
   readonly onChangeText: (text: string) => void;
   readonly helper?: string;
@@ -50,9 +54,11 @@ export const TextField = ({
   const ink = disabled ? 'textDisabled' : 'textPrimary';
   return (
     <View style={styles.field}>
-      <Text variant="subhead" color={ink}>
-        {label}
-      </Text>
+      {labelHidden ? null : (
+        <Text variant="subhead" color={ink}>
+          {label}
+        </Text>
+      )}
       <TextInput
         accessibilityLabel={label}
         editable={!disabled}

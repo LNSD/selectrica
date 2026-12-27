@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { type AutopilotMark, autopilotMark } from './autopilot-row';
-import { opensIcon, RowCard, type RowOpens } from './card-rows';
+import { ActionRow, opensIcon, RowCard, type RowOpens } from './card-rows';
 import { Control } from './control';
 import { Icon } from './icon';
 import { Clock, TriangleAlert } from './icons';
@@ -36,18 +36,23 @@ export interface Answer {
         readonly onPress: () => void;
       }
     | undefined;
+  /** A row under it that opens all of what it is the latest of. */
+  readonly all?: { readonly label: string; readonly onPress: () => void } | undefined;
 }
 
 /** The questions a page is opened with, each answered under its label, in one card. */
 export const AnswerPanel = ({ answers }: { readonly answers: ReadonlyArray<Answer> }) => (
   <RowCard>
-    {answers.map((answer) => (
-      <AnswerPart key={answer.label} {...answer} />
-    ))}
+    {answers.flatMap(({ all, ...answer }) => [
+      <AnswerPart key={answer.label} {...answer} />,
+      ...(all === undefined
+        ? []
+        : [<ActionRow key={`all ${answer.label}`} {...all} opens="screen" />]),
+    ])}
   </RowCard>
 );
 
-const AnswerPart = ({ label, mark, title, note, body, way }: Answer) => {
+const AnswerPart = ({ label, mark, title, note, body, way }: Omit<Answer, 'all'>) => {
   const { colors } = useTheme();
   return (
     <View style={styles.answer} testID={`answer ${label}`}>

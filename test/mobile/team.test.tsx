@@ -73,8 +73,8 @@ const groups = () =>
     .queryAllByTestId(/^summary (?!row)/)
     .map(({ props }) => (props.testID as string).replace('summary ', ''));
 const teamLine = () => screen.getByRole('button', { name: /^Team/ }).props.accessibilityLabel;
-const builderRow = 'Builder, Offline, needs attention. Runtime offline, 2 tasks waiting, 12 min.';
-const criticRow = 'Critic, Working. ACM-412, Review the sign-in form, 8 min.';
+const builderRow = 'Builder, needs attention, Runtime offline, 2 tasks waiting, 12 min';
+const criticRow = 'Critic, working, ACM-412, Review the sign-in form, 8 min';
 
 const open = async (at = '/workspace/team') => {
   await phone.start(at);
@@ -103,7 +103,9 @@ describe('the way from Home to what needs a person, and back', () => {
     expect(phone.sent()).toHaveLength(before);
     await press(builderRow);
     expect(routes()).toEqual(['Home', 'Team', 'Agent']);
-    expect(screen.getByRole('heading', { name: 'Builder, Offline' })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('heading', { name: 'Builder, Waiting for its computer' }),
+    ).toBeOnTheScreen();
     await back();
     expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
     await back();
@@ -118,14 +120,25 @@ describe('the way from Home to what needs a person, and back', () => {
     await phone.pass(dateDelay);
     expect(teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
     await press(/^Team/);
-    expect(screen.getAllByText(/^Updated \d\d:41/)[0]).toBeOnTheScreen();
+    // Said once for the whole view: the tiles and the rows keep what they hold.
+    expect(screen.getAllByText(/^(Saved|Updated) |last known/)).toHaveLength(1);
+    expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
+    for (const tile of [
+      'Agents, 3 agents · 1 working',
+      'Squads, No squads',
+      'Skills, No skills',
+      'Runtimes, 1 offline · 2 computers',
+    ])
+      expect(screen.getByRole('button', { name: tile })).toBeOnTheScreen();
     expect(rows()).toEqual([
-      'Builder, Offline, needs attention. Runtime offline, 2 tasks waiting, last known.',
-      'Critic, Working. ACM-412, Review the sign-in form, last known.',
-      expect.stringMatching(/^attic, Offline\. Last seen \d\d:12.*, 1 agent cannot start\.$/),
+      'Builder, needs attention, Runtime offline, 2 tasks waiting',
+      'Critic, working, ACM-412, Review the sign-in form',
+      expect.stringMatching(/^attic, offline, Last seen \d\d:12.*, 1 agent cannot start$/),
     ]);
     await press(/^Builder, /);
-    expect(screen.getByRole('heading', { name: 'Builder, Offline' })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('heading', { name: 'Builder, Waiting for its computer' }),
+    ).toBeOnTheScreen();
     await back();
     await back();
     expect(routes()).toEqual(['Home']);
@@ -185,7 +198,7 @@ describe('the summary', () => {
     expect(buttons.slice(-7)).toEqual([
       builderRow,
       criticRow,
-      expect.stringMatching(/^attic, Offline\. Last seen \d\d:12.*, 1 agent cannot start\.$/),
+      expect.stringMatching(/^attic, offline, Last seen \d\d:12.*, 1 agent cannot start$/),
       'Agents, 3 agents · 1 working',
       'Squads, No squads',
       'Skills, No skills',
@@ -193,8 +206,10 @@ describe('the summary', () => {
     ]);
     // What a row draws, not only its label.
     const row = within(screen.getByTestId('summary row Builder'));
-    for (const words of ['Builder', 'Offline', 'Runtime offline · 2 tasks waiting', '12 min'])
+    for (const words of ['Builder', 'Runtime offline · 2 tasks waiting', '12 min'])
       expect(row.getByText(words)).toBeOnTheScreen();
+    // The heading over the row says how it stands.
+    expect(row.queryByText(/^(Offline|Idle|Waiting)/)).not.toBeOnTheScreen();
     expect(screen.queryByText('Nothing needs attention')).not.toBeOnTheScreen();
   });
 
@@ -237,7 +252,7 @@ describe('the summary', () => {
     await open();
     expect(rows()[1]).toBe(criticRow);
     await phone.pass('5 minutes');
-    expect(rows()[1]).toMatch(/^Critic, .*, 13 min\.$/);
+    expect(rows()[1]).toMatch(/^Critic, .*, 13 min$/);
   });
 
   test('says that nothing needs attention, with what is going on', async () => {
@@ -274,28 +289,25 @@ describe('the summary', () => {
   });
 });
 
-describe('the sections under the summary', () => {
-  test('each have a heading over their own tile, with the summary before them', async () => {
+describe('the tiles under the summary', () => {
+  test('count an agent that waits for its computer as that, never as idle', async () => {
+    answer(agents, [agent('Builder', { runtime_id: 'attic' })]);
+    await open();
+    expect(screen.getByRole('button', { name: /^Agents, / }).props.accessibilityLabel).toBe(
+      'Agents, 1 agent · 1 waiting for its computer',
+    );
+  });
+
+  test('have no heading of their own, only the name on each', async () => {
     await open();
     const headings = screen.getAllByRole('heading').map((heading) => heading.props.children);
     // The renderer puts the app bar's title last.
-    expect(headings.slice(-7)).toEqual([
-      'Needs attention',
-      'Working',
-      'Computers offline',
-      'Agents',
-      'Squads',
-      'Resources',
-      'Team',
-    ]);
-    // Every text in the order it is read: the heading, then the name of the tile under it.
-    const texts = screen.getAllByText(/^(Agents|Squads|Resources|Runtimes)$/);
+    expect(headings.slice(-4)).toEqual(['Needs attention', 'Working', 'Computers offline', 'Team']);
+    const texts = screen.getAllByText(/^(Agents|Squads|Resources|Skills|Runtimes)$/);
     expect(texts.map(({ props }) => props.children)).toEqual([
       'Agents',
-      'Agents',
       'Squads',
-      'Squads',
-      'Resources',
+      'Skills',
       'Runtimes',
     ]);
   });
@@ -371,15 +383,15 @@ describe('the lists behind the summary', () => {
     expect(phone.waiting()).toBe(1);
     await phone.pass('1 second');
     expect(rows()).toEqual(saved);
-    expect(screen.getAllByText(/^Updated /)[0]).toBeOnTheScreen();
+    expect(screen.getAllByText(/^Saved (?!copies)/)[0]).toBeOnTheScreen();
 
     await computers.release(() => json(200, [computer('studio'), computer('attic')]));
     await phone.pass('2 seconds');
     expect(rows()).toEqual([
-      'Scribe, Blocked, needs attention. Cannot go on.',
-      expect.stringMatching(/^Critic, Working\. ACM-412, Review the sign-in form, \d+ min\.$/),
+      'Scribe, needs attention, Blocked',
+      expect.stringMatching(/^Critic, working, ACM-412, Review the sign-in form, \d+ min$/),
     ]);
-    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
 
     // Caught up: a live change of one list shows at once, though another is still being loaded.
     const later = phone.hold(runtimes);
@@ -390,7 +402,7 @@ describe('the lists behind the summary', () => {
       await phone.pass('1 second');
     await phone.pass('2 seconds');
     expect(phone.waiting()).toBe(1);
-    expect(rows()).toEqual([expect.stringMatching(/^Critic, Working\./)]);
+    expect(rows()).toEqual([expect.stringMatching(/^Critic, working,/)]);
     await later.release(() => json(200, [computer('studio')]));
   });
 
@@ -420,7 +432,7 @@ describe('the lists behind the summary', () => {
       expect(names()).toEqual(['Builder', 'Critic', 'attic']);
       await list.release(() => json(200, replies[index]));
       await phone.pass('500 millis');
-      expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+      expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
     }
     expect(names()).toEqual(['Scribe', 'Critic']);
   });
@@ -444,16 +456,16 @@ describe('the lists behind the summary', () => {
     phone.answer(runtimes, () => json(503, {}));
     await phone.event('daemon:register');
     await phone.pass('3 seconds');
-    expect(screen.getAllByText(/^Updated /)[0]).toBeOnTheScreen();
+    expect(screen.getAllByText(/^Saved (?!copies)/)[0]).toBeOnTheScreen();
     answer(runtimes, [computer('studio'), computer('attic', 'offline')]);
     await phone.pass('90 seconds');
-    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
 
     const later = phone.hold(agents);
     await phone.event('agent:status');
     await phone.pass('2 seconds');
     expect(phone.waiting()).toBe(1);
-    expect(screen.queryByText(/^Updated /)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
     await later.release(() => json(200, [critic]));
   });
 
@@ -466,8 +478,7 @@ describe('the lists behind the summary', () => {
     expect(rows()).toHaveLength(3);
     const lists = [phone.hold(agents), phone.hold(tasks), phone.hold(runtimes)];
     await press('Workspace: Acme. Switch workspace');
-    await act(async () => screen.getByRole('radio', { name: /^Beta/ }).props.onClick());
-    await press('Switch to Beta');
+    await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
     expect(routes()).toEqual(['Home', 'Team']);
     expect(rows()).toEqual([]);

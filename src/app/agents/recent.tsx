@@ -21,6 +21,24 @@ class RunsKey extends Data.Class<RunsOf> {}
 /** The recent work of one agent in one place. Leaving it unread stops its requests, so no late reply has a page to reach. */
 const runsOf = Atom.family((of: RunsKey) => appRuntime.atom(Stream.unwrap(openRuns(of))));
 
+/** What is read of the recent runs of `agent` in `place`; undefined until the read starts. */
+const useRunsOf = (place: Place, agent: AgentId) => {
+  const result = useAtomValue(
+    runsOf(new RunsKey({ place: placeKey(place), workspace: place.workspace, agent })),
+  );
+  return AsyncResult.isSuccess(result) ? result.value : undefined;
+};
+
+/** Whether the server has answered that no run of the agent ever ended; false while that is not known. */
+export const useNoRunEnded = (place: Place, agent: AgentId) => {
+  const recent = useRunsOf(place, agent);
+  return (
+    recent !== undefined &&
+    !recent.hasMore &&
+    Option.exists(recent.runs, (runs) => runs.length === 0)
+  );
+};
+
 const nothing = () => {};
 
 /**
@@ -40,11 +58,8 @@ export const RecentWork = ({
   readonly tasks: TaskCopy | undefined;
   readonly now: number;
 }) => {
-  const result = useAtomValue(
-    runsOf(new RunsKey({ place: placeKey(place), workspace: place.workspace, agent })),
-  );
+  const recent = useRunsOf(place, agent);
   const prompt = useAtomSet(openPrompt);
-  const recent = AsyncResult.isSuccess(result) ? result.value : undefined;
   const failure = recent?.failure ?? Option.none();
   if (isRefused(failure)) return null;
 

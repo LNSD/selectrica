@@ -31,7 +31,7 @@ import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
 import { MarkdownBlock } from '../../design/markdown';
 import { blocksOf } from '../../design/markdown-blocks';
-import { MenuSection, MenuTile, MenuTiles } from '../../design/menu-tile';
+import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
@@ -242,7 +242,7 @@ const workIssues: ReadonlyArray<KeptIssue> = [
   },
 ];
 
-/** A squad's recent work as its page draws it under the heading. */
+/** A squad's latest issues as its page draws it under the heading. */
 const CatalogueWork = ({
   title,
   work,
@@ -321,7 +321,7 @@ const Squads = () => (
       <HandoffCard {...handoffText('leader', 'Dispatcher')} />
       <HandoffCard {...handoffText('a later mode', 'Dispatcher')} />
     </Section>
-    <Section title="Squad recent work">
+    <Section title="Squad latest issues">
       <CatalogueWork title="With issues" work={{ issues: workIssues, unreadable: 0 }} />
       <CatalogueWork title="With none" work={{ issues: [], unreadable: 0 }} />
       <CatalogueWork
@@ -363,7 +363,7 @@ const Squads = () => (
           name="M3, needs a person"
           title="Checker"
           lead={<AgentAvatar size="row" />}
-          status={<StatusLabel status="offline" />}
+          status={<StatusLabel status="waiting" />}
           role={{ text: 'correctness-reviewer', leads: false }}
           line={{ kind: 'warning', text: 'Runtime offline · 2 tasks waiting', aside: '8 min' }}
           last={false}
@@ -375,7 +375,7 @@ const Squads = () => (
           lead={<AgentAvatar size="row" />}
           status={<StatusLabel status="blocked" />}
           role={{ text: 'Leader · release-captain', leads: true }}
-          line={{ kind: 'warning', text: 'Cannot go on' }}
+          line={{ kind: 'warning', text: 'Blocked' }}
           last={false}
           onPress={() => {}}
         />
@@ -404,7 +404,6 @@ const Squads = () => (
           line={{
             kind: 'saved',
             text: 'APP-31 · Show a tile for each new view on Home',
-            aside: 'last known',
           }}
           last={false}
           onPress={() => {}}
@@ -453,6 +452,7 @@ const CodeFields = () => {
         error={error}
       />
       <CodeField label="Being checked" length={6} value="418302" onChangeCode={() => {}} disabled />
+      <CodeField label="No label above" labelHidden length={6} value="" onChangeCode={() => {}} />
       <Text variant="footnote" color="textSecondary">
         Tap a field to edit it. Double tap its digits to select them all.
       </Text>
@@ -599,6 +599,7 @@ const histories: ReadonlyArray<{
       { id: 'warning', kind: 'warning', short: 'Warning', title: 'It may need a look' },
       { id: 'error', kind: 'error', short: 'Error', title: 'It went wrong' },
       { id: 'neutral', kind: 'neutral', short: 'Neutral', title: 'Neither good nor bad' },
+      { id: 'untitled', kind: 'done', short: 'No title', aside: '3 min ago' },
     ],
   },
   {
@@ -833,15 +834,15 @@ const DayBarCharts = () => {
       <View style={styles.wrap}>
         {dayBars.map(({ shows, days, spoken }) => (
           <Panel key={shows} title={shows} style={styles.chart}>
-            <DayBars days={days} caption="last 7 days" spoken={spoken} />
+            <DayBars days={days} spoken={spoken} />
           </Panel>
         ))}
       </View>
       <Panel title="Loading, then its numbers">
         {loading ? (
-          <DayBarsLoading count={7} caption="last 7 days" taskText="Loading days" />
+          <DayBarsLoading taskText="Loading days" />
         ) : (
-          <DayBars days={usualWeek} caption="last 7 days" spoken="42 runs in 7 days, 3 failed" />
+          <DayBars days={usualWeek} spoken="42 runs in 7 days, 3 failed" />
         )}
       </Panel>
       <Button
@@ -850,7 +851,7 @@ const DayBarCharts = () => {
         onPress={() => setLoading(!loading)}
       />
       <Panel title="30 days">
-        <DayBars days={month} caption="last 30 days" spoken="Runs on each of the last 30 days" />
+        <DayBars days={month} spoken="Runs on each of the last 30 days" />
       </Panel>
     </Section>
   );
@@ -1052,6 +1053,7 @@ const Catalogue = () => {
           onChangeText={() => {}}
           disabled
         />
+        <TextField label="No label above" labelHidden value="" onChangeText={() => {}} />
       </Section>
 
       <CodeFields />
@@ -1061,6 +1063,7 @@ const Catalogue = () => {
           {['Selectrica', 'Personal'].map((name) => (
             <SelectableRow
               key={name}
+              name={`${name}, Workspace`}
               title={name}
               subtitle="Workspace"
               leading={<Avatar name={name} />}
@@ -1109,8 +1112,8 @@ const Catalogue = () => {
         <DetailRow label="Server version" value="v0.4.2" />
         <PersonHeading name="Ada Moreno" email="ada@example.org" />
         <PersonHeading name="Ada Moreno" email="ada@example.org" image={samplePicture} />
-        <Group title="Sign-in">
-          <StateRow mark="connected" title="Signed in" line="With an emailed code" />
+        <Group>
+          <StateRow mark="connected" title="Signed in" line="An emailed code" />
           <StateRow mark="sign-in-not-checked" title="Signed in" />
           <StateRow
             mark="signed-out"
@@ -1218,51 +1221,6 @@ const Catalogue = () => {
         </View>
       </Section>
 
-      <Section title="Menu sections">
-        <View style={styles.menuSections}>
-          <MenuSection title="Agents" width={328}>
-            <MenuTile
-              symbol="agents"
-              title="Agents"
-              state={{ parts: ['12 agents', '3 working'] }}
-              onPress={() => {}}
-            />
-          </MenuSection>
-          <MenuSection title="Resources" width={328}>
-            <MenuTile
-              symbol="runtimes"
-              title="Runtimes"
-              state={{ parts: ['1 offline', '4 computers'], mark: 'offline' }}
-              onPress={() => {}}
-            />
-          </MenuSection>
-        </View>
-        <View style={styles.menuSections}>
-          <MenuSection title="Agents" width={328}>
-            <MenuTile
-              symbol="agents"
-              title="Agents"
-              state={{ parts: ['12 agents', '3 working'] }}
-              onPress={() => {}}
-            />
-          </MenuSection>
-          <MenuSection title="Resources" width={328}>
-            <MenuTile
-              symbol="runtimes"
-              title="Runtimes"
-              state={{ parts: ['1 offline', '4 computers'], mark: 'offline' }}
-              onPress={() => {}}
-            />
-            <MenuTile
-              symbol="skills"
-              title="Skills"
-              state={{ parts: ['10 skills'] }}
-              onPress={() => {}}
-            />
-          </MenuSection>
-        </View>
-      </Section>
-
       <Section title="Autopilots">
         <Group title="Needs you · 1">
           <AutopilotRow
@@ -1298,6 +1256,7 @@ const Catalogue = () => {
               note: 'Started by its schedule',
               body: 'Builder’s runtime was offline.',
               way: { label: 'Open Builder', opens: 'screen', onPress: () => {} },
+              all: { label: 'All 42 runs', onPress: () => {} },
             },
             {
               label: 'Made an issue',
@@ -1347,29 +1306,26 @@ const Catalogue = () => {
       <Section title="Summary of a group">
         <SummaryGroup title="Needs attention" count={7} all={{ label: 'All 7', onPress: () => {} }}>
           <SummaryRow
-            name="Builder, Offline, needs attention. Runtime offline, 2 tasks waiting, 12 min."
+            name="Builder, needs attention, runtime offline, 2 tasks waiting, 12 min"
             title="Builder"
             lead={<AgentAvatar size="row" />}
-            state={<StatusLabel status="offline" />}
             line={{ kind: 'warning', text: 'Runtime offline · 2 tasks waiting', aside: '12 min' }}
             last={false}
             onPress={() => {}}
           />
           <SummaryRow
-            name="Tester, Failed, needs attention."
+            name="Tester, needs attention"
             title="Tester"
             lead={<AgentAvatar size="row" />}
-            state={<StatusLabel status="failed" />}
             last
             onPress={() => {}}
           />
         </SummaryGroup>
         <SummaryGroup title="Computers offline" count={1}>
           <SummaryRow
-            name="Studio Mac, Offline. Last seen 09:12, 2 agents cannot start."
+            name="Studio Mac, offline, last seen 09:12, 2 agents cannot start"
             title="Studio Mac"
             lead={<ComputerMark />}
-            state={<StateLabel state="offline" />}
             line={{ kind: 'saved', text: 'Last seen 09:12 · 2 agents cannot start' }}
             last
             onPress={() => {}}
@@ -1396,18 +1352,14 @@ const Catalogue = () => {
           owner="You"
           state="offline"
           seen="last seen yesterday, 06:02 PM"
-          tools={[
-            { id: 'antigravity', name: 'Antigravity', version: '1.6.4' },
-            { id: 'claude', name: 'Claude', version: '2.1.340' },
-            { id: 'codex', name: 'Codex' },
-          ]}
+          tools={['Antigravity', 'Claude', 'Codex']}
           agents="2 agents cannot start"
           onPress={() => {}}
         />
         <ComputerCard
           name="studio-mac-with-a-long-name.example.org"
           state="online"
-          tools={[{ id: 'claude', name: 'Claude', version: '2.1.358' }]}
+          tools={['Claude']}
           agents="2 working · 3 agents"
           onPress={() => {}}
         />
@@ -1425,12 +1377,12 @@ const Catalogue = () => {
           entries={[
             {
               id: 'claude',
-              label: 'Claude, Version 2.1.340 (Claude Code), Offline',
+              label: 'Claude, 2.1.340, Offline',
               leading: <RuntimeMark kind="claude" size="row" />,
               title: 'Claude',
               below: (
                 <Text variant="footnote" color="textSecondary">
-                  Version 2.1.340 (Claude Code)
+                  2.1.340
                 </Text>
               ),
               aside: <StateLabel state="offline" />,
@@ -1489,6 +1441,7 @@ const Catalogue = () => {
         <StatusLabel status="offline" />
         <StatusLabel status="blocked" />
         <StatusLabel status="unknown" />
+        <StatusLabel status="waiting" />
       </Section>
 
       <Section title="Work">
@@ -1499,16 +1452,16 @@ const Catalogue = () => {
             text="A reason too long for one line, which is cut before its time"
             aside="38 min"
           />
-          <NoteLine kind="saved" text="APP-31 · Add a sign out row" aside="last known" />
+          <NoteLine kind="saved" text="APP-31 · Add a sign out row" />
         </View>
         <WorkCard
           kind="running"
           items={[
             {
               id: 'run',
-              short: 'APP-31 · Running',
+              short: 'APP-31',
               title: 'Add a sign out row',
-              detail: 'Started 12 min ago',
+              detail: 'Running · started 12 min ago',
             },
           ]}
         />
@@ -1516,16 +1469,14 @@ const Catalogue = () => {
           kind="waiting"
           items={['APP-28', 'APP-26'].map((name) => ({
             id: name,
-            short: `${name} · Waiting`,
+            short: name,
             title: 'A piece of work that waits for its turn, with a title of more than one line',
             detail: 'Waiting 38 min',
           }))}
         />
         <WorkCard
           kind="unknown"
-          items={[
-            { id: 'odd', short: 'Unknown state', title: 'Chat', detail: 'Created 3 min ago' },
-          ]}
+          items={[{ id: 'odd', title: 'Chat', detail: 'Unknown state · created 3 min ago' }]}
         />
         <WorkCardLoading label="Loading work" />
         <PlaceholderBar width="40%" variant="title" />
@@ -1578,8 +1529,15 @@ const Catalogue = () => {
           body="Showing agents from 09:41. They may have changed."
         />
         <Message kind="success" title="Multica found">
-          <Text variant="headline">https://multica.example.com</Text>
+          <Text variant="subhead" color="textSecondary">
+            Server reached · Multica v0.16.0
+          </Text>
         </Message>
+        <Message
+          kind="not-encrypted"
+          title="Not encrypted"
+          body="Anyone on the network could read what you send."
+        />
         <Message kind="notice" body="Code sent to you@example.com." />
         <Message
           kind="notice"
@@ -1621,7 +1579,6 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chart: { flexGrow: 1 },
   fullWidth: { width: '100%' },
-  menuSections: { width: 328, gap: space[4] },
   swatches: { gap: space[1] },
   swatch: {
     width: space[12],

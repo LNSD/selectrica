@@ -18,19 +18,18 @@ export const tookText = (milliseconds: number) => {
 };
 
 export const weekText = {
-  none: 'No runs this week',
-  lastDays: 'last 7 days',
   /** The reply held a day the app could not read, which may be this agent's. */
-  unreadable: 'This week’s runs could not be shown. Some of them could not be read.',
-  loading: 'Loading this week’s runs…',
-  notLoaded: 'Couldn’t load this week’s runs.',
+  unreadable: 'The runs in the last 7 days could not be shown. Some of them could not be read.',
+  loading: 'Loading the runs in the last 7 days…',
+  notLoaded: 'Couldn’t load the runs in the last 7 days.',
   notOnPhone:
-    'This week’s runs are not saved on this phone. They show here when you are back online.',
-  notYet: 'This week’s runs are not loaded yet. They load once you are signed in.',
+    'The runs in the last 7 days are not saved on this phone. They show here when you are back online.',
+  notYet: 'The runs in the last 7 days are not loaded yet. They load once you are signed in.',
 } as const;
 
-/** What stands after the number of runs: "42 runs this week". */
-export const runsThisWeek = (total: number) => `${total === 1 ? 'run' : 'runs'} this week`;
+/** How many runs the week had: "42 runs in the last 7 days". */
+export const runsText = (total: number) =>
+  `${total === 0 ? 'No' : total} ${total === 1 ? 'run' : 'runs'} in the last 7 days`;
 
 /**
  * The share that succeeded and the mean time, each only when known: "95% succeeded · 8 min on average". The server gives
@@ -120,11 +119,13 @@ const reasonText: { readonly [reason: string]: string } = {
 const runKindText: { readonly [kind: string]: string } = {
   ...kindText,
   comment: 'Reply to a comment',
-  direct: 'Work on an issue',
 };
 
 const own = (words: { readonly [key: string]: string }, key: string | undefined) =>
   key !== undefined && Object.hasOwn(words, key) ? words[key] : undefined;
+
+const kindTitle = (kind: string | undefined) =>
+  kind === 'direct' ? undefined : (own(runKindText, kind) ?? otherWorkText);
 
 /**
  * The text that asked for a run, fit for one title: the words of its links and never their targets, which can hold an ID,
@@ -139,12 +140,14 @@ export const plainText = (markdown: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** What a run was about: its issue when the phone holds it, else the text that asked for it, else its kind. */
+/**
+ * What a run was about: its issue when the phone holds it, else the text that asked for it, else its kind. Nothing for
+ * work on an issue the phone does not hold, which would read the same on every row.
+ */
 const titleOf = (run: EndedRun, issue: KeptTask['issue']) =>
   issue?.title ??
   (plainText(run.asked ?? '') ||
-    (run.restricted ? (own(kindText, run.kind) ?? privateWorkText) : own(runKindText, run.kind)) ||
-    otherWorkText);
+    (run.restricted ? (own(kindText, run.kind) ?? privateWorkText) : kindTitle(run.kind)));
 
 /** A run as Recent work shows it. `issue` is the run's own, when the phone holds it. */
 export const runEntry = (run: EndedRun, issue: KeptTask['issue'], now: number): HistoryEntry => {
@@ -153,12 +156,13 @@ export const runEntry = (run: EndedRun, issue: KeptTask['issue'], now: number): 
     ...(run.ended === undefined ? [] : [agoText(run.ended, now)]),
     ...(run.took === undefined ? [] : [tookText(run.took)]),
   ].join(' · ');
+  const title = titleOf(run, issue);
   const why = run.outcome === 'failed' ? own(reasonText, run.reason) : undefined;
   return {
     id: run.id,
     kind,
     short: issue === undefined ? word : `${issue.identifier} · ${word}`,
-    title: titleOf(run, issue),
+    ...(title === undefined ? {} : { title }),
     ...(aside === '' ? {} : { aside }),
     ...(why === undefined ? {} : { detail: why }),
   };

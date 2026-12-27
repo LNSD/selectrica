@@ -18,7 +18,7 @@ export interface Entry {
   readonly title: string;
   readonly below?: ReactNode;
   /** At the end of the title's line, or under it where both do not fit. */
-  readonly aside: ReactNode;
+  readonly aside?: ReactNode;
   /** Opens what the row names; a row without it is to read only. */
   readonly onPress?: () => void;
 }

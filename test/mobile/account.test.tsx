@@ -14,8 +14,8 @@ import { signedIn, testAccount } from './signed-in';
 const phone = controlledPhone(new Date(2026, 11, 21, 9, 0));
 const me = '/api/me';
 const person = `${testAccount.name}, ${testAccount.email}`;
-const withToken = 'Signed in, With a personal access token';
-const withCode = 'Signed in, With an emailed code';
+const withToken = 'Signed in with, A personal access token';
+const withCode = 'Signed in with, An emailed code';
 const ended = 'Your sign-in has ended, What was loaded stays readable.';
 
 /** Each part of a row's spoken `words` is also drawn, as the row builds the two apart. */
@@ -118,7 +118,7 @@ describe('what the server knows of the person', () => {
   /** The words of the page's groups and its last row, in the order drawn. */
   const order = () =>
     textsInFront().filter((text) =>
-      ['Sign-in', 'Details', 'What agents are told about you', 'Sign out'].includes(text),
+      ['Signed in with', 'Joined', 'What agents are told about you', 'Sign out'].includes(text),
     );
   const opened = async (account: object) => {
     await prepared('session');
@@ -130,7 +130,13 @@ describe('what the server knows of the person', () => {
   test('shows between how they signed in and signing out, with nothing to edit', async () => {
     await opened(known);
 
-    expect(order()).toEqual(['Sign-in', 'Details', 'What agents are told about you', 'Sign out']);
+    expect(order()).toEqual([
+      'Signed in with',
+      'Joined',
+      'What agents are told about you',
+      'Sign out',
+    ]);
+    expect(screen.queryByText(/^(Sign-in|Details)$/)).not.toBeOnTheScreen();
     expect(screen.getByLabelText('GitHub, test-person')).toBeOnTheScreen();
     expect(screen.getByLabelText(`Joined, ${joined}`)).toBeOnTheScreen();
     expect(screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
@@ -167,10 +173,9 @@ describe('what the server knows of the person', () => {
     await opened({ ...testAccount, ...fields });
 
     expect(textsInFront().filter((text) => ['GitHub', 'Joined'].includes(text))).toEqual(rows);
-    expect(order()).toEqual(['Sign-in', 'Details', 'Sign out']);
   });
 
-  test('has no empty group when the server gives nothing', async () => {
+  test('has how they signed in alone when the server gives nothing', async () => {
     await opened({
       ...testAccount,
       github_login: null,
@@ -178,7 +183,7 @@ describe('what the server knows of the person', () => {
       profile_description: ' ',
     });
 
-    expect(order()).toEqual(['Sign-in', 'Sign out']);
+    expect(order()).toEqual(['Signed in with', 'Sign out']);
   });
 
   test('stays once the sign-in has ended, under the way to sign in again', async () => {
@@ -193,7 +198,9 @@ describe('what the server knows of the person', () => {
     expect(await screen.findByLabelText(ended)).toBeOnTheScreen();
     expect(screen.getByLabelText('GitHub, test-person')).toBeOnTheScreen();
     const texts = textsInFront();
-    expect(texts.indexOf('Sign in again')).toBeLessThan(texts.indexOf('Details'));
+    expect(texts.indexOf('Sign in again')).toBeLessThan(
+      texts.indexOf('What agents are told about you'),
+    );
     expect(order().at(-1)).toBe('Sign out');
   });
 });

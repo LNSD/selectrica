@@ -8,7 +8,7 @@ import { DayBars, DayBarsLoading } from '../../design/day-bars';
 import { Panel } from '../../design/panel';
 import { PlaceholderBar } from '../../design/placeholder-bar';
 import { space } from '../../design/space';
-import { Text, textStyles } from '../../design/text';
+import { Text } from '../../design/text';
 import { appRuntime } from '../../runtime/runtime';
 import { WeekList, weekOf } from '../../services/week';
 import { makeListHook } from '../request-state/list-view';
@@ -17,13 +17,21 @@ import { isRefused } from '../request-state/refusal';
 import { heldTap } from '../request-state/request-view';
 import { useMayBeStale } from '../request-state/saved-data';
 import { openPrompt } from '../session';
-import { barsSpoken, runsThisWeek, weekLine, weekText } from './run-messages';
-import { savedText } from './work-messages';
+import { barsSpoken, runsText, weekLine, weekText } from './run-messages';
 
 const weekView = appRuntime.atom(Stream.unwrap(Effect.map(WeekList, ({ view }) => view)));
 
 /** The week of the agents of the workspace a screen names, and whether it is a saved copy. */
 export const useWeekOf = makeListHook(weekView);
+
+/** Whether the week the phone holds tells of a run of the agent, or of one that may be its. */
+export const useMayHaveRunInWeek = (workspace: WorkspaceId, agent: AgentId) => {
+  const { ready } = useWeekOf(workspace);
+  return Option.exists(
+    ready?.copy ?? Option.none(),
+    (copy) => copy.unreadable > 0 || weekOf(copy, agent, copy.loadedAt).total > 0,
+  );
+};
 
 /** Loads the week of the workspace's agents again, and nothing else, as `refreshTasks` does the tasks. */
 const refreshWeek = appRuntime.fn(() =>
@@ -73,23 +81,10 @@ export const WeekCard = ({
   return (
     <Panel style={styles.card}>
       <View style={styles.words}>
-        {week.total === 0 ? (
-          <Text variant="subhead">{weekText.none}</Text>
-        ) : (
-          <Text variant="subhead" color="textSecondary">
-            <Text style={textStyles.title}>{week.total}</Text> {runsThisWeek(week.total)}
-          </Text>
-        )}
+        <Text variant="headline">{runsText(week.total)}</Text>
         {line === '' ? null : <Text variant="subhead">{line}</Text>}
-        {saved ? (
-          <Text variant="footnote" color="textSecondary">
-            {savedText(copy.loadedAt, now)}
-          </Text>
-        ) : null}
       </View>
-      {week.total === 0 ? null : (
-        <DayBars days={week.days} caption={weekText.lastDays} spoken={barsSpoken(week.days)} />
-      )}
+      <DayBars days={week.days} spoken={barsSpoken(week.days)} />
     </Panel>
   );
 };
@@ -98,14 +93,14 @@ export const WeekCard = ({
 const WeekLoading = () => (
   <Panel style={styles.card}>
     <View style={styles.words}>
-      <PlaceholderBar width="40%" variant="title" />
+      <PlaceholderBar width="60%" variant="headline" />
       <PlaceholderBar width="80%" variant="subhead" />
     </View>
-    <DayBarsLoading count={7} caption={weekText.lastDays} taskText={weekText.loading} />
+    <DayBarsLoading taskText={weekText.loading} />
   </Panel>
 );
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[4] },
-  words: { flex: 1, gap: space[1] },
+  card: { gap: space[3], padding: space[4] },
+  words: { gap: space[1] },
 });

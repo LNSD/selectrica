@@ -26,13 +26,12 @@ export const checkingCodeText = 'Checking the code…';
 export const checkingTokenText = 'Checking the token…';
 export const signingOutText = 'Signing out…';
 
-export const emailIntro = 'We will email you a code to sign in with.';
 export const tokenIntro =
   'Paste a personal access token from your Multica account settings. It starts with mul_. The app never creates one.';
 
-export const emailHelper = "We'll email you a code to sign in with.";
 export const tokenHelper =
-  'Paste one from your Multica account settings. It starts with mul_. The app never creates one.';
+  'Paste one from your Multica account settings. The app never creates one.';
+export const notEncryptedLabel = 'Not encrypted';
 export const tokenPlaceholder = 'mul_…';
 
 export const enterCodeHeading = 'Enter your code';

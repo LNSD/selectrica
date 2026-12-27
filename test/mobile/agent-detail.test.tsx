@@ -72,7 +72,7 @@ const stub = {
   agents: [] as ReadonlyArray<unknown>,
   /** Refused, unless a test is about what the agents work on. */
   tasks: (() => json(403, {})) as Answer,
-  runtimes: [] as ReadonlyArray<unknown>,
+  runtimes: [] as unknown,
   /** Refused, unless a test is about how the agents have been doing. */
   activity: (() => json(403, {})) as Answer,
   runs: (() => json(403, {})) as Answer,
@@ -188,29 +188,29 @@ afterEach(async () => {
 });
 
 describe('an agent’s row', () => {
-  test('shows its name, status, model and effort, and not its description', async () => {
+  test('shows its name, model and effort, and neither its description nor a status beside its group’s', async () => {
     await start();
     const shown = await row(/^Builder, Working\. opus, High effort$/);
-    expect(textsIn(shown)).toEqual(['Builder', 'Working', 'opus', '·', 'High']);
+    expect(textsIn(shown)).toEqual(['Builder', 'opus', '·', 'High']);
   });
 
   test.each([
-    ['no effort', { thinking_level: '' }, ['Builder', 'Working', 'opus']],
-    ['no model', { model: '' }, ['Builder', 'Working', 'High effort']],
-    ['neither', { model: '', thinking_level: '' }, ['Builder', 'Working']],
+    ['no effort', { thinking_level: '' }, ['Builder', 'opus']],
+    ['no model', { model: '' }, ['Builder', 'High effort']],
+    ['neither', { model: '', thinking_level: '' }, ['Builder']],
   ])('with %s leaves it out, with nothing in its place', async (_, fields, texts) => {
     stub.agents = [{ ...builder, ...fields }];
     await start();
     const shown = await row(/^Builder/);
     expect(textsIn(shown)).toEqual(texts);
-    expect(linesIn(shown)).toBe(texts.length > 2 ? 2 : 1);
+    expect(linesIn(shown)).toBe(texts.length);
   });
 
   test('of a guest’s reduced entry has one line', async () => {
     stub.agents = [guestEntry];
     await start();
-    const shown = await row(/^Lens, Unknown$/);
-    expect(textsIn(shown)).toEqual(['🐧', 'Lens', 'Unknown']);
+    const shown = await row(/^Lens, Idle$/);
+    expect(textsIn(shown)).toEqual(['🐧', 'Lens']);
     expect(linesIn(shown)).toBe(1);
   });
 
@@ -331,7 +331,7 @@ describe('an agent’s detail', () => {
     expect(detail().getByText('High effort')).toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'About' })).toBeOnTheScreen();
     expect(detail().getByLabelText('Access, Everyone in the workspace')).toBeOnTheScreen();
-    expect(detail().getByLabelText(/^Created, .*2026/)).toBeOnTheScreen();
+    expect(detail().queryByText('Created')).not.toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Skills' })).toBeOnTheScreen();
     expect(detail().getByText('1 on · 1 off')).toBeOnTheScreen();
     expect(detail().getByText('Review')).toBeOnTheScreen();
@@ -363,7 +363,7 @@ describe('an agent’s detail', () => {
     await settle();
     await open(/^Builder/);
     expectWhole();
-    expect(detail().getByText(/^Updated /)).toBeOnTheScreen();
+    expect(detail().getByText(/^Saved /)).toBeOnTheScreen();
   });
 
   test('shows the rest of long instructions once asked', async () => {
@@ -449,8 +449,10 @@ describe('an agent’s detail', () => {
     stub.agents = [{ ...builder, skills: [], instructions: '' }];
     await start();
     await open(/^Builder/);
-    expect(detail().getByText('No skills')).toBeOnTheScreen();
-    expect(detail().getByText('No instructions')).toBeOnTheScreen();
+    // A row each, and no section with only that in it.
+    expect(detail().getByLabelText('Skills, None')).toBeOnTheScreen();
+    expect(detail().getByLabelText('Instructions, None')).toBeOnTheScreen();
+    expect(detail().queryByRole('heading', { name: /^(Skills|Instructions)$/ })).toBeNull();
   });
 
   test('follows the list while it is open', async () => {
@@ -650,7 +652,9 @@ describe('what an agent is doing now', () => {
     // How it has been doing comes between Now and About, for a reader the phone does not know to be refused.
     return rest.slice(
       0,
-      rest.findIndex((text) => /^(This week’s runs|Recent work|About)/.test(text)),
+      rest.findIndex((text) =>
+        /^(\d+ runs? in|No runs in|The runs in|Recent work|About)/.test(text),
+      ),
     );
   };
 
@@ -670,10 +674,9 @@ describe('what an agent is doing now', () => {
     await settle();
     expect(between()).toEqual([
       'Now',
-      '2 running',
-      ...['APP-1 · Running', 'Title 1', 'Started 12 min ago'],
-      ...['Running', 'Work in a private project', 'Started 12 min ago'],
-      ...['APP-2 · Waiting', 'Title 2', 'Waiting 38 min'],
+      ...['APP-1', 'Title 1', 'Running · started 12 min ago'],
+      ...['Work in a private project', 'Running · started 12 min ago'],
+      ...['APP-2', 'Title 2', 'Waiting 38 min'],
     ]);
     expect(detail().getByLabelText('Runtime, Claude · studio · Online')).toBeOnTheScreen();
     // The tool is named apart from the model.
@@ -687,10 +690,16 @@ describe('what an agent is doing now', () => {
     await start();
     await open(/^Builder/);
     await settle();
-    const [title, body, heading, count] = between();
-    expect(title).toMatch(/^Runtime offline since /);
-    expect(body).toBe('2 tasks are waiting. They start when studio is back online.');
-    expect([heading, count]).toEqual(['Now', '2 waiting']);
+    const [title, body, heading, first] = between();
+    expect(title).toMatch(/^studio offline since /);
+    expect(body).toBe('Its tasks start when it is back online.');
+    expect([heading, first]).toEqual(['Now', 'APP-1']);
+    expect(
+      detail().getByRole('heading', { name: 'Builder, Waiting for its computer' }),
+    ).toBeOnTheScreen();
+    expect(detail().queryByText('Idle')).not.toBeOnTheScreen();
+    // The computer is named once by the notice, and once where About says what the agent runs on.
+    expect(detail().getAllByText(/studio/)).toHaveLength(2);
   });
 
   test('says that a task could not be shown, never that nothing runs', async () => {
@@ -709,7 +718,7 @@ describe('what an agent is doing now', () => {
     await start();
     await open(/^Builder/);
     await settle();
-    expect(between()).toEqual(['Now', 'APP-1 · Unknown state', 'Title 1', 'Created 38 min ago']);
+    expect(between()).toEqual(['Now', 'APP-1', 'Title 1', 'Unknown state · created 38 min ago']);
   });
 
   test('is absent for a guest, whose empty reply does not say that nothing runs', async () => {
@@ -763,7 +772,7 @@ describe('what an agent is doing now', () => {
     answer = () => json(200, [task(1, 'running')]);
     await userEvent.press(detail().getByRole('button', { name: 'Try again' }));
     await settle();
-    expect(detail().getByText('APP-1 · Running')).toBeOnTheScreen();
+    expect(detail().getByText('Running · started 12 min ago')).toBeOnTheScreen();
     expect(stub.api.filter((path) => path === '/api/agents')).toHaveLength(lists);
   });
 
@@ -779,16 +788,10 @@ describe('what an agent is doing now', () => {
     await restart();
     await open(/^Builder/);
     await settle();
-    expect(between()).toEqual([
-      'Now',
-      expect.stringMatching(/^saved /),
-      'APP-1',
-      'Title 1',
-      'Running when last updated',
-    ]);
-    expect(
-      detail().getByLabelText('Runtime, Claude · studio · Online when last updated'),
-    ).toBeOnTheScreen();
+    expect(between()).toEqual(['Now', 'APP-1', 'Title 1', 'Running']);
+    expect(detail().getByLabelText('Runtime, Claude · studio · Online')).toBeOnTheScreen();
+    // Once for the page, over all of it.
+    expect(detail().getAllByText(/^saved |last known|when last updated/i)).toHaveLength(1);
   });
 
   test('offline after a restart, has a notice that says how the agent stood', async () => {
@@ -804,8 +807,8 @@ describe('what an agent is doing now', () => {
     await open(/^Builder/);
     await settle();
     expect(between().slice(0, 2)).toEqual([
-      'Runtime offline when last updated',
-      '2 tasks were waiting. They start when studio is back online.',
+      'studio offline',
+      'Its tasks start when it is back online.',
     ]);
   });
 
@@ -824,11 +827,9 @@ describe('what an agent is doing now', () => {
     await start();
     await open(/^Builder/);
     await settle();
-    expect(between()).toEqual([
-      'Now',
-      `saved ${timeOrDayAndTime(loadedAt, Date.now())}`,
-      'Nothing was running or waiting when last updated.',
-    ]);
+    expect(between()).toEqual(['Now', 'Nothing running or waiting.']);
+    // The oldest of what the page shows dates it.
+    expect(detail().getByText(`Saved ${timeOrDayAndTime(loadedAt, Date.now())}`)).toBeOnTheScreen();
   });
 
   test('offline with nothing saved of it, says so in one line beside the saved rest', async () => {
@@ -937,11 +938,9 @@ describe('how an agent has been doing', () => {
     await open(/^Builder/);
     await settle();
     expect(under(nowEnds, 'Recent work')).toEqual([
-      expect.stringContaining('runs this week'),
+      '42 runs in the last 7 days',
       '95% succeeded · 8 min on average',
-      'last 7 days',
     ]);
-    expect(detail().getByText('42 runs this week')).toBeOnTheScreen();
     expect(bars()?.props.accessibilityLabel).toMatch(/0, 42 with 2 failed$/);
     expect(recent()).toEqual([
       ...['APP-7 · Completed', '2 h ago · 6 min', 'Title 7'],
@@ -951,13 +950,44 @@ describe('how an agent has been doing', () => {
     expect(await storedText()).not.toMatch(/raw server text|Do two|Do three/);
   });
 
-  test('says that no run ended in the week, with no share and no bars', async () => {
+  test('says that no run ended in the week of an agent that ran before, over its empty bars', async () => {
     stub.activity = () => json(200, [day({ agent_id: 'critic' })]);
     await start();
     await open(/^Builder/);
     await settle();
-    expect(under(nowEnds, 'Recent work')).toEqual(['No runs this week']);
+    expect(under(nowEnds, 'Recent work')).toEqual(['No runs in the last 7 days']);
+    expect(bars()?.props.accessibilityLabel).toMatch(/: 0, 0, 0, 0, 0, 0, 0$/);
+  });
+
+  test('of an agent that never ran is told in one sentence, in place of its empty parts', async () => {
+    stub.activity = () => json(200, []);
+    stub.runs = () => json(200, []);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText('Nothing running or waiting, and no runs yet.')).toBeOnTheScreen();
+    expect(detail().queryByRole('heading', { name: /^(Now|Recent work)$/ })).toBeNull();
+    expect(detail().queryByText(/runs in the last 7 days|No finished work/)).toBeNull();
     expect(bars()).toBeNull();
+
+    // Work that starts brings the parts back.
+    stub.tasks = () =>
+      json(200, [{ id: 'first', agent_id: 'builder', status: 'running', issue_title: 'First' }]);
+    await act(() => stub.sockets.at(-1)?.receive({ type: 'task:dispatch' }));
+    await settle();
+    expect(detail().getByRole('heading', { name: 'Now' })).toBeOnTheScreen();
+    expect(detail().queryByText(/no runs yet/)).toBeNull();
+  });
+
+  test('does not say that an agent never ran while a task cannot be read, which may be its own', async () => {
+    stub.activity = () => json(200, []);
+    stub.runs = () => json(200, []);
+    stub.tasks = () => json(200, [{ id: 7 }]);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().queryByText(/no runs yet/)).not.toBeOnTheScreen();
+    expect(detail().getByText(/^Some work in this workspace could not be shown/)).toBeOnTheScreen();
   });
 
   test('shows more runs once asked, and those of each agent on its own page alone', async () => {
@@ -1000,7 +1030,7 @@ describe('how an agent has been doing', () => {
     stub.runs = (request) => answer(request);
     await start();
     await open(/^Builder/);
-    expect(detail().getByLabelText('Loading this week’s runs…')).toBeOnTheScreen();
+    expect(detail().getByLabelText('Loading the runs in the last 7 days…')).toBeOnTheScreen();
     expect(detail().getByLabelText('Loading recent work…')).toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
 
@@ -1008,7 +1038,7 @@ describe('how an agent has been doing', () => {
     await restart();
     await open(/^Builder/);
     await settle();
-    expect(detail().getByText('Couldn’t load this week’s runs.')).toBeOnTheScreen();
+    expect(detail().getByText('Couldn’t load the runs in the last 7 days.')).toBeOnTheScreen();
     expect(detail().getByText('Couldn’t load recent work.')).toBeOnTheScreen();
     expect(detail().getByRole('heading', { name: 'Now' })).toBeOnTheScreen();
 
@@ -1033,8 +1063,10 @@ describe('how an agent has been doing', () => {
     await open(/^Builder/);
     await settle();
     expect(detail().getByText('Couldn’t load recent work.')).toBeOnTheScreen();
-    expect(detail().getByLabelText('Loading this week’s runs…')).toBeOnTheScreen();
-    expect(detail().queryByText(/^This week’s runs are not saved/)).not.toBeOnTheScreen();
+    expect(detail().getByLabelText('Loading the runs in the last 7 days…')).toBeOnTheScreen();
+    expect(
+      detail().queryByText(/^The runs in the last 7 days are not saved/),
+    ).not.toBeOnTheScreen();
   });
 
   test('gives no sum when an entry of the week cannot be read, and says when nothing has finished', async () => {
@@ -1043,7 +1075,7 @@ describe('how an agent has been doing', () => {
     await start();
     await open(/^Builder/);
     await settle();
-    expect(detail().getByText(/^This week’s runs could not be shown/)).toBeOnTheScreen();
+    expect(detail().getByText(/^The runs in the last 7 days could not be shown/)).toBeOnTheScreen();
     expect(detail().queryByText(/succeeded/)).not.toBeOnTheScreen();
     expect(recent()).toEqual(['No finished work yet.']);
   });
@@ -1054,7 +1086,7 @@ describe('how an agent has been doing', () => {
     await start();
     await open(/^Builder/);
     await settle();
-    expect(detail().getByText('Couldn’t load this week’s runs.')).toBeOnTheScreen();
+    expect(detail().getByText('Couldn’t load the runs in the last 7 days.')).toBeOnTheScreen();
     expect(recent()).toEqual(['Completed', '2 h ago · 6 min', 'Do one']);
   });
 
@@ -1068,6 +1100,35 @@ describe('how an agent has been doing', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
   });
 
+  test.each([
+    ['week', { activity: () => json(200, 'broken') }, 'task:completed'],
+    ['computers', { runtimes: 'broken' }, 'daemon:register'],
+  ])(
+    'is dated once when only the %s could not be loaded again',
+    async (_part, unreadable, event) => {
+      stub.agents = [{ ...builder, runtime_id: 'r1' }, critic];
+      stub.runtimes = [
+        { id: 'r1', name: 'claude (studio)', runtime_mode: 'local', status: 'online' },
+      ];
+      await start();
+      await open(/^Builder/);
+      await settle();
+      expect(detail().queryByText(/^Saved /)).not.toBeOnTheScreen();
+
+      Object.assign(stub, unreadable);
+      await act(() => stub.sockets.at(-1)?.receive({ type: event }));
+      await settle();
+      // Another list loads, so the bar tells of no problem and the page's date alone says that a part is old.
+      await act(() => stub.sockets.at(-1)?.receive({ type: 'agent:status' }));
+      await settle();
+
+      expect(screen.queryByText('Server problem')).not.toBeOnTheScreen();
+      expect(detail().getByText('42 runs in the last 7 days')).toBeOnTheScreen();
+      expect(detail().getByLabelText(/^Runtime, .*Online$/)).toBeOnTheScreen();
+      expect(detail().getAllByText(/^Saved /)).toHaveLength(1);
+    },
+  );
+
   test('offline after a restart, shows the saved week with its time, and says recent work is not saved', async () => {
     await start();
     await open(/^Builder/);
@@ -1079,7 +1140,7 @@ describe('how an agent has been doing', () => {
     expect(bars()).toBeOnTheScreen();
     const week = under('Now', 'Recent work');
     expect(week).toContain('95% succeeded · 8 min on average');
-    expect(week.at(-2)).toMatch(/^saved /);
+    expect(detail().getAllByText(/^saved /i)).toHaveLength(1);
     expect(recent()).toEqual([
       'Not saved on this phone. Recent work loads when you are back online.',
     ]);
@@ -1148,7 +1209,7 @@ describe('the tool an agent runs on', () => {
     stub.runtimes = [runtime('codex', 'Codex')];
     await start();
     await settle();
-    expect(textsIn(await row(/^Builder/))).toEqual(['Builder', 'Working', 'Codex']);
+    expect(textsIn(await row(/^Builder/))).toEqual(['Builder', 'Codex']);
   });
 
   test('is named on the page of an agent with no model and no effort', async () => {

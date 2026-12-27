@@ -42,11 +42,15 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - scrollUntilVisible:
+    element: "Summary of a group"
+    centerElement: true
+    timeout: 120000
+- scrollUntilVisible:
     element: "Squads list"
     centerElement: true
     timeout: 120000
 - scrollUntilVisible:
-    element: "Squad recent work"
+    element: "Squad latest issues"
     centerElement: true
     timeout: 120000
 - scrollUntilVisible:

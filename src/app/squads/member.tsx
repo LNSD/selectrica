@@ -5,7 +5,8 @@ import { MemberRow } from '../../design/squad';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { AgentAvatar } from '../agents/avatar';
 import { lineOf } from '../agents/row';
-import { agentWord, tellsNoState } from '../agents/word';
+import { statusOf } from '../agents/standing';
+import { tellsNoState } from '../agents/word';
 import { useClock } from '../clock';
 import { agentNotShown, memberRowName, personNotShownText, personText, roleText } from './messages';
 import type { MemberNow } from './now';
@@ -56,7 +57,7 @@ export const Member = ({
     );
   }
   const { agent } = member.shown;
-  const word = tellsNoState(agent) ? undefined : agentWord(agent);
+  const word = tellsNoState(agent) ? undefined : statusOf(member.shown);
   const line = lineOf(member.shown, now);
   return (
     <MemberRow

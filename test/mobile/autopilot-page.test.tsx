@@ -189,6 +189,13 @@ describe('one whose last run failed', () => {
       'Builder’s runtime was offline.',
       'Open Builder',
     ]);
+    expect(named('button').filter((name) => name === 'All runs')).toHaveLength(1);
+    // Its one run is told of once, and nothing more is said of it below.
+    expect(texts().filter((text) => /^Failed|runtime was offline/.test(text))).toEqual([
+      'Failed today at 07:00',
+      'Builder’s runtime was offline.',
+    ]);
+    expect(texts().join()).not.toMatch(/Recent runs|Updated |Saved /);
     expect(answered('Next run')).toEqual(['Tomorrow at 07:00']);
     expect(screen.queryByTestId('answer State')).not.toBeOnTheScreen();
 
@@ -225,7 +232,6 @@ describe('one whose last run failed', () => {
     answerRuns({ ...failedRun, reason_code: 'moon_phase', failure_reason: 'timed out after 30m' });
     await openPage();
     expect(answered('Last run')).toContain('The server says: timed out after 30m');
-    expect(texts()).toContain('Failed: The server says: timed out after 30m');
   });
 
   test('keeps the rest when only its runs fail, which alone are tried again', async () => {
@@ -344,11 +350,8 @@ describe('what a run came to', () => {
     expect(Linking.openURL).toHaveBeenCalledExactlyOnceWith(
       'https://multica.test/acme/issues/ACME-41',
     );
-    expect(named('link')).toEqual([
-      'Open ACME-41',
-      'ACME-41 Triage: 6 new issues. Today, 07:00 · schedule',
-    ]);
-    // The panel and the row name one issue, which is asked for once, and not again when the connection is back.
+    expect(named('link')).toEqual(['Open ACME-41']);
+    // The issue is asked for once, and not again when the connection is back.
     const before = requests(runsPath);
     await phone.disconnect();
     await phone.pass('5 seconds');
@@ -385,7 +388,7 @@ describe('what a run came to', () => {
     answerRuns(run('r1'));
     await openPage();
     expect(answered('Last run').at(-1)).toBe('Open what Builder did');
-    await press(/^Finished without an issue/);
+    await press('Open what Builder did');
     expect(navigation.getCurrentRoute()).toMatchObject({
       name: 'Agent',
       params: { agent: 'builder' },
@@ -400,7 +403,6 @@ describe('what a run came to', () => {
     await phone.event('autopilot:updated');
     await phone.pass('2 seconds');
     expect(answered('Last run')).toEqual(['Finished today at 07:00', 'Started by its schedule']);
-    expect(named('button')).not.toContain('Finished without an issue. Today, 07:00 · schedule');
   });
 
   test('is still running, and not told as finished', async () => {
@@ -419,12 +421,15 @@ describe('what a run came to', () => {
       'Started another way',
       'It ended in a state this version of the app does not know.',
     ]);
+    await openAllRuns('All runs');
     expect(texts()).toEqual(
       expect.arrayContaining([
         'Today, 07:00 · started another way',
         'Ended in a state this app does not know',
       ]),
     );
+    // One load gave them all, so nothing says where the list ends.
+    expect(screen.queryByText(/^That is all/)).not.toBeOnTheScreen();
   });
 
   test('skipped leads to Runtimes, and Back from a computer there goes the same way', async () => {
@@ -630,18 +635,19 @@ describe('its runs', () => {
     answerRuns(...skipped, ...older(5));
     await openPage();
     const rows = () => texts().filter((text) => /skipped|^Skipped:|^Finished without/.test(text));
-    expect(rows()).toEqual(['4 skipped', ...Array(3).fill('Finished without an issue')]);
-    await press('4 skipped. 21 Dec to today'.replace(/21 Dec/, () => plainDay));
+    expect(rows()).toEqual(['3 skipped', ...Array(3).fill('Finished without an issue')]);
+    await press(/^3 skipped\. /);
     expect(
       rows().filter((text) => text === 'Skipped: the agent’s runtime was offline'),
-    ).toHaveLength(4);
+    ).toHaveLength(3);
   });
 
   test('load twenty more at a time, then say that is all of them', async () => {
-    answerList({ last_run_status: 'completed' });
+    // The list means the newest of them, or it depends on which loads last whether the page tells of that one above.
+    answerList({ last_run_status: 'completed', last_run_at: dec(20, 9, 59) });
     answerRuns(...older(42));
     await openPage();
-    expect(texts()).toContain('Recent runs · 42');
+    expect(texts()).toContain('Recent runs · 41');
     await openAllRuns('All 42 runs');
     const count = () => texts().filter((text) => text === 'Finished without an issue').length;
     expect(texts()).toContain('42 runs, newest first');
@@ -720,6 +726,16 @@ describe('kept current', () => {
     expect(await reloads()).toEqual([true, true]);
   });
 
+  test('is dated once when only the list of autopilots could not be loaded again', async () => {
+    await openPage();
+    expect(texts().join()).not.toMatch(/Saved /);
+    phone.answer('/api/autopilots', () => json(503, {}));
+    await phone.event('autopilot:updated', { autopilot: { id: 'audit' } });
+    await phone.pass('5 seconds');
+    await othersAnswer();
+    expect(texts().filter((text) => /^Saved /.test(text))).toHaveLength(1);
+  });
+
   test('says that it is gone once the list no longer has it, and leads back', async () => {
     await openPage();
     phone.answer('/api/autopilots', () => json(200, { autopilots: [], total: 0 }));
@@ -731,9 +747,4 @@ describe('kept current', () => {
     await press('Back to autopilots');
     expect(routes()).toEqual(['Home', 'Autopilots']);
   });
-});
-
-const plainDay = new Date(2026, 11, 21).toLocaleDateString(undefined, {
-  day: 'numeric',
-  month: 'short',
 });

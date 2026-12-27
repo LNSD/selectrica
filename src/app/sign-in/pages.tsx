@@ -1,14 +1,13 @@
 import { StackActions, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { CodeField } from '../../design/code-field';
 import { TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { Segmented } from '../../design/segmented';
-import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { useToast } from '../../design/toast';
 import type { StagedServer } from '../../services/environment/environments';
@@ -28,7 +27,6 @@ import {
   checkingCodeText,
   codeLabel,
   emailedCodeLabel,
-  emailHelper,
   enterCodeHeading,
   pathTitle,
   sendingText,
@@ -145,7 +143,6 @@ export const EmailPage = ({
           setTyped(next);
           keep(next.trim());
         }}
-        helper={emailHelper}
       />
       <TokenForm attempt={attempt} shown={formShown && method === 'token'} helper={tokenHelper} />
       {after}
@@ -241,13 +238,12 @@ const CodeEntry = ({
     >
       <View>
         <Text variant="heading">{enterCodeHeading}</Text>
-        <View style={styles.sentTo}>
-          <Text style={styles.email}>{sentTo(email)}</Text>
-          <TextAction label={changeLabel} onPress={change} />
-        </View>
+        <Text>{sentTo(email)}</Text>
+        <TextAction label={changeLabel} onPress={change} />
       </View>
       <CodeField
         label={codeLabel}
+        labelHidden
         length={codeLength}
         value={entry.code}
         onChangeCode={entry.edit}
@@ -280,8 +276,3 @@ const CodeEntry = ({
     </FormPage>
   );
 };
-
-const styles = StyleSheet.create({
-  sentTo: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  email: { flex: 1 },
-});

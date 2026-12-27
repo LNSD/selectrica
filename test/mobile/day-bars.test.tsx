@@ -21,7 +21,7 @@ const partOf = (node: Rendered | string | undefined): Rendered => {
 const childrenOf = (node: Rendered | string | undefined) => partOf(node).children;
 const styleOf = (node: Rendered | string | undefined) =>
   StyleSheet.flatten(partOf(node).props.style);
-const plotOf = (name?: string) => partOf(screen.getByRole('img', { name }).children[0]);
+const plotOf = (name?: string) => screen.getByRole('img', { name });
 
 describe('the day bars', () => {
   test('are one element with the sentence the screen gave', async () => {
@@ -31,15 +31,12 @@ describe('the day bars', () => {
           { total: 3, failed: 0 },
           { total: 2, failed: 1 },
         ]}
-        caption="last 2 days"
         spoken="5 runs in 2 days, 1 failed"
       />,
     );
 
     expect(screen.getAllByRole('img')).toHaveLength(1);
-    expect(screen.getByRole('img', { name: '5 runs in 2 days, 1 failed' })).toHaveTextContent(
-      'last 2 days',
-    );
+    expect(screen.getByRole('img', { name: '5 runs in 2 days, 1 failed' })).toHaveTextContent('');
   });
 
   test('draw each day in the order given, against the highest, with its failed part on top', async () => {
@@ -54,7 +51,6 @@ describe('the day bars', () => {
           { total: 0, failed: 0 },
           { total: 10, failed: 5 },
         ]}
-        caption="last 3 days"
         spoken="15 runs in 3 days, 5 failed"
       />,
     );
@@ -80,7 +76,6 @@ describe('the day bars', () => {
     await show(
       <DayBars
         days={Array.from({ length: 7 }, (_, day) => ({ total: day, failed: 0 }))}
-        caption="last 7 days"
         spoken="21 runs in 7 days"
       />,
     );
@@ -92,9 +87,7 @@ describe('the day bars', () => {
   });
 
   test('keep a gap between the failed part and the rest', async () => {
-    await show(
-      <DayBars days={[{ total: 2, failed: 1 }]} caption="last day" spoken="2 runs, 1 failed" />,
-    );
+    await show(<DayBars days={[{ total: 2, failed: 1 }]} spoken="2 runs, 1 failed" />);
 
     const [bar] = childrenOf(plotOf());
     expect(childrenOf(bar)).toHaveLength(2);
@@ -104,10 +97,9 @@ describe('the day bars', () => {
   test('are as high while they load as with their numbers', async () => {
     await show(
       <>
-        <DayBarsLoading count={7} caption="last 7 days" taskText="Loading days" />
+        <DayBarsLoading taskText="Loading days" />
         <DayBars
           days={Array.from({ length: 7 }, () => ({ total: 1, failed: 0 }))}
-          caption="last 7 days"
           spoken="7 runs in 7 days"
         />
       </>,
@@ -118,17 +110,16 @@ describe('the day bars', () => {
     expect(heightOf('7 runs in 7 days')).toBe(48);
   });
 
-  test('draw nothing, not even the caption, for an empty list', async () => {
-    await show(<DayBars days={[]} caption="last 7 days" spoken="No days" />);
+  test('draw nothing for an empty list', async () => {
+    await show(<DayBars days={[]} spoken="No days" />);
 
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.queryByText('last 7 days')).toBeNull();
   });
 
-  test('say what they wait for in place of the caption after the short delay', async () => {
+  test('say what they wait for after the short delay', async () => {
     //* Given
-    await show(<DayBarsLoading count={7} caption="last 7 days" taskText="Loading days" />);
-    expect(screen.getByRole('img', { name: 'Loading days' })).toHaveTextContent('last 7 days');
+    await show(<DayBarsLoading taskText="Loading days" />);
+    expect(screen.getByRole('img', { name: 'Loading days' })).toHaveTextContent('');
 
     //* When
     await act(() => vi.advanceTimersByTimeAsync(1100));

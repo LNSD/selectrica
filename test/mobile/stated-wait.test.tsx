@@ -132,8 +132,8 @@ test('an early try again in the picker says until when, over a list still readab
   //* Then
   expect(await screen.findByText(notSentYet(statedTime))).toBeOnTheScreen();
   expect(sentTo(workspaces)).toBe(2);
-  expect(screen.getByRole('radio', { name: /^Acme/ })).toBeOnTheScreen();
-  expect(screen.getByText(/^Updated /)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /^Acme/ })).toBeOnTheScreen();
+  expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
 });
 
 test('the picker opened again before the stated time sends nothing, and answers no tap', async () => {
@@ -180,10 +180,9 @@ test('what an early try again said of one workspace is gone over the agents of a
   await press('Try again');
   await screen.findByText(notSentYet(statedTime));
   await press('Workspace: Acme. Switch workspace');
-  await userEvent.press(await screen.findByRole('radio', { name: /^Beta/ }));
 
   //* When
-  await press('Switch to Beta');
+  await press(/^Beta/);
   await phone.pass('1 second');
 
   //* Then
@@ -206,7 +205,7 @@ test('what an early try again said in the picker is gone once it opens after the
   await phone.pass('1 second');
 
   //* Then
-  expect(await screen.findByRole('radio', { name: /^Acme/ })).toBeOnTheScreen();
+  expect(await screen.findByRole('button', { name: /^Acme/ })).toBeOnTheScreen();
   expect(sentTo(workspaces)).toBe(before + 1);
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
   expect(notSent()).not.toBeOnTheScreen();

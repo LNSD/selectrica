@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
 import { AutopilotRow } from '../../design/autopilot-row';
-import { DatedLine } from '../../design/dated-line';
 import { Group } from '../../design/group';
 import { Icon } from '../../design/icon';
 import { Auto } from '../../design/icons';
@@ -15,10 +14,11 @@ import { Text } from '../../design/text';
 import type { AutopilotCopy } from '../../services/autopilots';
 import type { ReadyList } from '../../services/workspace-list';
 import { NothingYet } from '../launch-screen';
-import { refreshingText, unreadableItemText } from '../request-state/messages';
+import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
+import { SavedDate } from '../request-state/saved-data';
 import { openPrompt } from '../session';
-import { loadedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import {
   allowanceUsedUp,
   didNotLoad,
@@ -107,7 +107,7 @@ const Loaded = ({
   readonly reading: Reading;
 }) => {
   const { autopilots, unreadable, loadedAt } = copy;
-  const { now, heldUntil } = reading;
+  const { now, stale, heldUntil } = reading;
   const navigation = useNavigation();
   const [narrowing, setNarrowing] = useState<Narrowing>('all');
   const since = useLastVisit(ready, loadedAt);
@@ -126,20 +126,22 @@ const Loaded = ({
     value,
     label: narrowingLabel(value, sets[value].length),
   });
-  const dated = (
-    <View>
-      <DatedLine
-        loadTime={loadedText(loadedAt, now)}
-        refreshing={ready.refreshing}
-        taskText={refreshingText}
-      />
-      {news === undefined ? null : (
-        <Text variant="footnote" color="textSecondary">
-          {news}
-        </Text>
-      )}
-    </View>
-  );
+  // Whether it may be out of date is in `reading` already, the connection's own problem included.
+  const dated =
+    stale || news !== undefined ? (
+      <View>
+        <SavedDate
+          stale={stale}
+          loadTime={savedText(loadedAt, now)}
+          refreshing={ready.refreshing}
+        />
+        {news === undefined ? null : (
+          <Text variant="footnote" color="textSecondary">
+            {news}
+          </Text>
+        )}
+      </View>
+    ) : null;
   if (autopilots.length === 0 && unreadable === 0)
     return (
       <Section>

@@ -3,6 +3,7 @@ import { Option, Result } from 'effect';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Chip, Chips } from '../../design/chip';
+import { EntryRows } from '../../design/entry-rows';
 import { FileRow } from '../../design/file-row';
 import { TextAction } from '../../design/link';
 import { MarkdownBlock } from '../../design/markdown';
@@ -12,11 +13,9 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import type { SkillText } from '../../services/skill-texts';
 import type { SkillUse } from '../../services/skills';
-import { AgentRow } from '../agents/row';
-import { SavedCopyLine, shownList, shownTasks } from '../agents/saved-copy';
+import { AgentAvatar } from '../agents/avatar';
+import { SavedCopyLine, shownList } from '../agents/saved-copy';
 import { Section, SectionTitle } from '../agents/section';
-import { useWork, type WorkView } from '../agents/work-view';
-import { useClock } from '../clock';
 import { AgentsNotice } from '../computers/agents-notice';
 import { useWorkspaceAgents, type WorkspaceAgents } from '../computers/view';
 import { NothingYet } from '../launch-screen';
@@ -26,6 +25,7 @@ import { SignedIn } from '../signed-in';
 import {
   contentTexts,
   detailText,
+  editedText,
   headingLine,
   importedText,
   noContentText,
@@ -33,7 +33,6 @@ import {
   showAllAgentsText,
   skillGoneText,
   turnedOffText,
-  updatedText,
   versionText,
 } from './messages';
 import { type ListedSkill, OneSkill, SkillGone } from './one-skill';
@@ -66,11 +65,15 @@ type Row =
       readonly first: boolean;
       readonly last: boolean;
     }
+  | { readonly kind: 'divider' }
   | { readonly kind: 'note'; readonly text: string }
   | { readonly kind: 'state' }
   | { readonly kind: 'block'; readonly block: Block };
 
-/** The files, then the content, which is last because it can be long. */
+/**
+ * The files, then the content, which is last because it can be long. A text with a heading of its own follows a divider;
+ * any other takes the title, so that there is a heading to go to.
+ */
 const rowsOf = (text: SkillText | undefined): ReadonlyArray<Row> => {
   const content: Row = { kind: 'title', title: detailText.content };
   if (text === undefined) return [content, { kind: 'state' }];
@@ -88,7 +91,7 @@ const rowsOf = (text: SkillText | undefined): ReadonlyArray<Row> => {
       }),
     ),
     ...Array.from({ length: unreadable }, (): Row => ({ kind: 'note', text: unreadableItemText })),
-    content,
+    blocks.some(({ kind }) => kind === 'heading') ? { kind: 'divider' } : content,
     { kind: 'state' },
     ...blocks.map((block): Row => ({ kind: 'block', block })),
     ...(blocks.length === 0 ? [{ kind: 'note', text: noContentText } as const] : []),
@@ -105,7 +108,6 @@ const Detail = ({
 }: ListedSkill & { readonly notice: ReactNode; readonly now: number }) => {
   const navigation = useNavigation();
   const agents = useWorkspaceAgents(place.workspace);
-  const work = useWork(place.workspace);
   const opened = useOpenedSkill(place, skill.id);
   const text = opened === undefined ? undefined : Option.getOrUndefined(opened.text);
   const rows = useMemo(() => rowsOf(text), [text]);
@@ -121,6 +123,12 @@ const Detail = ({
           return (
             <View style={styles.title}>
               <SectionTitle title={row.title} aside={row.aside} />
+            </View>
+          );
+        case 'divider':
+          return (
+            <View testID="content divider" style={styles.title}>
+              <MarkdownBlock block={{ kind: 'rule' }} links={links} />
             </View>
           );
         case 'file':
@@ -140,7 +148,7 @@ const Detail = ({
     [opened, text, links, openFile],
   );
   if (opened?.isGone) return <SkillGone title={skillGoneText} notice={notice} />;
-  if (agents.ready === undefined || !work.isRead) return <NothingYet />;
+  if (agents.ready === undefined) return <NothingYet />;
 
   const usage = usageOf(skill, loadedAt, agents);
   const updated = Date.parse(skill.updated ?? '');
@@ -158,23 +166,18 @@ const Detail = ({
         )}
       />
       <SavedCopyLine
-        lists={[
-          ...shownList(list),
-          ...shownList(agents),
-          ...(Option.isNone(agents.copy) ? [] : shownTasks(work.tasks)),
-          ...shownText(opened, list),
-        ]}
+        lists={[...shownList(list), ...shownList(agents), ...shownText(opened, list)]}
         now={now}
       />
       {Number.isNaN(updated) && imported === undefined && version === undefined ? null : (
         <Chips>
-          {Number.isNaN(updated) ? null : <Chip kind="filled" label={updatedText(updated, now)} />}
+          {Number.isNaN(updated) ? null : <Chip kind="filled" label={editedText(updated, now)} />}
           {imported === undefined ? null : <Chip kind="filled" label={imported} />}
           {version === undefined ? null : <Chip kind="filled" label={versionText(version)} />}
         </Chips>
       )}
       {description === '' ? null : <Description text={description} />}
-      <UsedBy usage={usage} agents={agents} work={work} />
+      <UsedBy usage={usage} agents={agents} />
     </>
   );
   return <ScreenList top={top} rows={rows} drawRow={drawRow} />;
@@ -216,14 +219,11 @@ const agentRows = { whole: 4, start: 3 } as const;
 const UsedBy = ({
   usage,
   agents,
-  work,
 }: {
   readonly usage: Result.Result<SkillUse, string>;
   readonly agents: WorkspaceAgents;
-  readonly work: WorkView;
 }) => {
   const navigation = useNavigation();
-  const now = useClock();
   const [all, setAll] = useState(false);
   if (Result.isFailure(usage))
     return (
@@ -239,17 +239,15 @@ const UsedBy = ({
       {on.length === 0 ? (
         <Text color="textSecondary">{notUsedText}</Text>
       ) : (
-        <View>
-          {shown.map((agent, index) => (
-            <AgentRow
-              key={agent.id}
-              shown={work.of(agent)}
-              now={now}
-              last={index === shown.length - 1}
-              onPress={() => navigation.navigate('Agent', { agent: agent.id })}
-            />
-          ))}
-        </View>
+        <EntryRows
+          entries={shown.map((agent) => ({
+            id: agent.id,
+            label: agent.name,
+            leading: <AgentAvatar agent={agent} size="row" />,
+            title: agent.name,
+            onPress: () => navigation.navigate('Agent', { agent: agent.id }),
+          }))}
+        />
       )}
       {shown.length === on.length ? null : (
         <TextAction label={showAllAgentsText(on.length)} onPress={() => setAll(true)} />

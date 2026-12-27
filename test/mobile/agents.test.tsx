@@ -103,11 +103,11 @@ const restart = async () => {
 };
 /** Lets a failed attempt's repeats run out, as their delays pass. */
 const repeatsPass = () => pass(Duration.seconds(5));
-/** Waits until the agent's row shows `status`, and returns the row. */
-const row = (name: string, status: string) =>
+/** Waits until the agent's row says that it stands in `group`, and returns the row. */
+const row = (name: string, group: string) =>
   waitFor(() => {
     const shown = screen.getByTestId(`agent ${name}`);
-    expect(within(shown).getByText(status)).toBeOnTheScreen();
+    expect(shown.props.accessibilityLabel).toMatch(new RegExp(`^${name}, ${group}(\\.|$)`));
     return shown;
   });
 /** In steps, each of which lets what it started end: one long step can end before the phone's stores have answered. */
@@ -148,7 +148,7 @@ const caughtUp = async () => {
 };
 const event = (type: string) => act(() => stub.sockets.at(-1)?.receive({ type }));
 const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
-const date = () => screen.queryByText(/^Updated /);
+const date = () => screen.queryByText(/^Saved (?!copies)/);
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -171,7 +171,7 @@ beforeEach(async () => {
 });
 
 describe('the agents of the chosen workspace', () => {
-  test('show each status in words, and one the app does not know as unknown', async () => {
+  test('stand in a group, with no status beside the name and why one needs a person', async () => {
     agents(
       agent('Builder', { status: 'working' }),
       agent('Critic'),
@@ -180,13 +180,17 @@ describe('the agents of the chosen workspace', () => {
       agent('Lens', { runtime_availability: 'offline' }),
       agent('Sage', { status: 'dreaming' }),
     );
+    stub.tasks = () => json(200, [task('one', 'Builder', 'running')]);
     await start();
     expect(await row('Builder', 'Working')).toBeOnTheScreen();
     expect(await row('Critic', 'Idle')).toBeOnTheScreen();
-    expect(await row('Scout', 'Blocked')).toBeOnTheScreen();
-    expect(await row('Verifier', 'Failed')).toBeOnTheScreen();
-    expect(await row('Lens', 'Offline')).toBeOnTheScreen();
-    expect(await row('Sage', 'Unknown')).toBeOnTheScreen();
+    expect(await row('Lens', 'Idle')).toBeOnTheScreen();
+    expect(await row('Sage', 'Idle')).toBeOnTheScreen();
+    const scout = await row('Scout', 'Needs attention');
+    expect(within(scout).getByText('Blocked')).toBeOnTheScreen();
+    const verifier = await row('Verifier', 'Needs attention');
+    expect(within(verifier).getByText('Stopped by an error')).toBeOnTheScreen();
+    expect(screen.queryByText(/^(Offline|Unknown|Failed)$/)).not.toBeOnTheScreen();
   });
 
   test('reopen offline with the same agents and when they loaded', async () => {
@@ -397,10 +401,10 @@ describe('the groups', () => {
     await row('Builder', 'Working');
     // The first frame with rows already has each in its place.
     expect(groups()).toEqual(['Needs attention, 1', 'Working, 1', 'Idle, 1']);
-    expect(screen.getAllByText('last known')).toHaveLength(2);
-    expect(screen.queryByText(/ min$/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/ min$|last known/)).not.toBeOnTheScreen();
     await repeatsPass();
-    expect(screen.getAllByText('last known')).toHaveLength(2);
+    // The date above the rows says it once for all of them.
+    expect(screen.queryByText(/ min$|last known/)).not.toBeOnTheScreen();
     expect(date()).toBeOnTheScreen();
   });
 
@@ -430,7 +434,7 @@ describe('the groups', () => {
       expect(screen.queryAllByTestId(/^agent /)).toEqual([]);
 
       await act(async () => released.resolve());
-      await row('Tester', 'Idle');
+      await row('Tester', 'Needs attention');
       expect(groups()).toEqual(['Needs attention, 1', 'Working, 1']);
     },
   );
@@ -509,6 +513,7 @@ describe('the date of a saved copy', () => {
 
     stub.offline = false;
     agents(agent('Builder', { status: 'working' }));
+    stub.tasks = () => json(200, [task('one', 'Builder', 'running')]);
     await pass(parameters.liveResumeBound);
     expect(await row('Builder', 'Working')).toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();
@@ -534,8 +539,8 @@ describe('the date of a saved copy', () => {
     stub.live = 'guest';
     agents(agent('Builder', { status: '' }));
     await start();
-    expect(await row('Builder', 'Unknown')).toBeOnTheScreen();
-    expect(await screen.findByText(/^Updated /)).toBeOnTheScreen();
+    expect(await row('Builder', 'Idle')).toBeOnTheScreen();
+    expect(await screen.findByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     await pass(Duration.minutes(5));
     expect(stub.sockets).toHaveLength(1);
     expect(date()).toBeOnTheScreen();
@@ -553,7 +558,7 @@ describe('the date of a saved copy', () => {
     await event('agent:status');
     await screen.findByText('Sign in again');
     await act(async () => navigation.goBack());
-    expect(await screen.findByText(/^Updated /)).toBeOnTheScreen();
+    expect(await screen.findByText(/^Saved (?!copies)/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
     expect(controls()).toHaveLength(0);
   });
@@ -576,6 +581,8 @@ describe('a failed reload', () => {
     expect(await row('Builder', 'Idle')).toBeOnTheScreen();
 
     agents(agent('Builder', { status: 'working' }));
+    stub.tasks = () => json(200, [task('one', 'Builder', 'running')]);
+    await event('task:dispatch');
     await pass(loadPolicy.retry.first);
     expect(await row('Builder', 'Working')).toBeOnTheScreen();
     expect(date()).not.toBeOnTheScreen();

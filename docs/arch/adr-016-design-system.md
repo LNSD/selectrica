@@ -93,34 +93,33 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 8b. **Display elements.** Each display element kind has its own form. A dated line gives the load time, and the task
    text, when present, joins that line only after the short delay. The load time is never moved or hidden. A step line
-   says where the person is in a flow of a few pages: the steps by name and the count, on one line of small text under
-   the app bar. The active step is bold, a finished one has a tick before it, and one to come has neither. It is an
-   indicator, not navigation: nothing in it can be tapped. A flow's first question, asked before the steps are known,
-   has no step line. A status card says one verdict in a symbol and words, with why and the one next step under it,
-   and at most one quieter action below that, for when the next step does not help. Its leading edge and symbol take
-   the state's colour, its text never does, and a screen reader reads the verdict as one element. A stepper says of
-   each step in order whether it ran and what it found, with a solid line to a step that ran and a dotted one to a
-   step that did not. A fact tile holds one fact. Tiles stand side by side while each has room for its words, and one
-   under another where it has not. A menu tile is one button that opens a view: its icon, its name and a line of its
-   state, with no chevron. Tiles stand in two columns while each has at least 132 units of width, multiplied by the
-   text scale, with 12 between them; under that in one, and never in three. A last tile alone on its row takes all of
-   it, and no placeholder is drawn. The tile of a group, which opens more than one view, always takes a full row,
-   before the others. A menu may part its tiles into sections, each laid out by itself under its title. The title is a
-   heading in small secondary text, with no count, a rank under the headings of a summary, and none stands over
-   nothing. Tiles of one row are equally tall. A tile of at least 280 units, multiplied by the text scale, has its icon
-   beside its words, a narrower one above them. A state wraps between its parts, then between words, and is never cut.
-   Of two tiles side by side with the icon above, each keeps room for two lines of state, so neither grows when a state
-   that long arrives. For a saved copy that is not current, a menu tile says when it loaded: the time of a copy from
-   today, and the day alone of an older one, whose time is in the view it opens. The Auto tile keeps its counts
-   instead, since a run that failed stays failed, and drops what speaks of now: what runs, what is late and what is
-   next. A state that asks for a person has a warning, failure or offline symbol before its first part, and the Auto
-   tile has a symbol for each state its words name. The summary of a group is a heading with its count over a few rows,
-   each one button; a group that lists only some of its items has a button for all of them in place of the count. The
-   summary and the menu under it stand side by side where each has 280 units, multiplied by the text scale. An outcome
-   strip draws one block for each outcome, the oldest first; a failure differs in height as well as colour. A duration
-   bar shows the part of a limit something took, with the value in words beside it. A screen reader skips both, since
-   the words say the same. A timeline row is one button and one spoken sentence, and something that only happened has a
-   smaller mark.
+   says where the person is in a flow of a few pages: the steps by name, on one line of small text under the app bar,
+   read out as one item with the number of the active step. The active step is bold, a finished one has a tick before
+   it, and one to come has neither. It is an indicator, not navigation: nothing in it can be tapped. A flow's first
+   question, asked before the steps are known, has no step line. A status card says one verdict in a symbol and words,
+   with why and the one next step under it, and at most one quieter action below that, for when the next step does not
+   help. Its leading edge and symbol take the state's colour, its text never does, and a screen reader reads the
+   verdict as one element. A stepper says of each step in order whether it ran and what it found, with a solid line to
+   a step that ran and a dotted one to a step that did not. A fact tile holds one fact. Tiles stand side by side while
+   each has room for its words, and one under another where it has not. A menu tile is one button that opens a view:
+   its icon, its name and a line of its state, with no chevron. Tiles stand in two columns while each has at least 132
+   units of width, multiplied by the text scale, with 12 between them; under that in one, and never in three. A last
+   tile alone on its row takes all of it, and no placeholder is drawn. The tile of a group, which opens more than one
+   view, always takes a full row, before the others. Tiles of one row are equally tall. A tile of at least 280 units,
+   multiplied by the text scale, has its icon beside its words, a narrower one above them. A state wraps between its
+   parts, then between words, and is never cut. Of two tiles side by side with the icon above, each keeps room for two
+   lines of state, so neither grows when a state that long arrives. For a saved copy that is not current, the tile of
+   a group says when it loaded: the time of a copy from today, and the day alone of an older one, whose time is in the
+   view it opens. The other tiles keep their counts, and the view they stand on says once when the lists were saved.
+   The Auto tile keeps its counts too, since a run that failed stays failed, and drops what speaks of now: what runs,
+   what is late and what is next. A state that asks for a person has a warning, failure or offline symbol before its
+   first part, and the Auto tile has a symbol for each state its words name. The summary of a group is a heading with
+   its count over a few rows, each one button; a group that lists only some of its items has a button for all of them
+   in place of the count. The summary and the menu under it stand side by side where each has 280 units, multiplied by
+   the text scale. An outcome strip draws one block for each outcome, the oldest first; a failure differs in height as
+   well as colour. A duration bar shows the part of a limit something took, with the value in words beside it. A
+   screen reader skips both, since the words say the same. A timeline row is one button and one spoken sentence, and
+   something that only happened has a smaller mark.
 
 9. **Disabled is shown by shape.** A disabled state is distinguishable without colour, and its text stays
    readable under the normal-text target.
@@ -228,8 +227,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 21. **Day bars.** A display element of decision 8b that shows, at a glance, how busy each of the last days was and on
     which of them something failed. It is drawn with plain views, so the app carries no charting library.
-    - **What it takes.** The days in order, oldest first, each with a total and a failed count, a caption, and one
-      sentence that stands for the whole chart. The number of days is the list's.
+    - **What it takes.** The days in order, oldest first, each with a total and a failed count, and one sentence that
+      stands for the whole chart. What the bars count is said above them, so the chart has no caption. The number of
+      days is the list's.
     - **What it refuses.** A colour, a date, a label or an action for one bar, and any knowledge of what is counted. It
       has no axis and no motion.
     - **Heights.** A bar's height is in proportion to the highest total of the list. A part that counts something is
@@ -239,13 +239,13 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       failed keeps the gap by standing on a stub, so shape and position tell a failure without the colour.
     - **Colour.** The bars, the stubs and the failed part are palette members measured as non-text on every surface, so
       any card can hold the chart.
-    - **Loading and empty.** The loading form is as large as the chart it stands for, so nothing moves when the numbers
-      arrive, and its task text takes the caption's line. An empty list draws nothing and takes no room.
+    - **Loading and empty.** The loading form is as tall as the chart it stands for, so nothing moves when the numbers
+      arrive, and its task text stands in its place. An empty list draws nothing and takes no room.
 
 22. **History.** A few things that are over, read from top to bottom: a column of entries, each with a mark for how it
     ended, and a line that joins the marks. It is a display element of decision 8b. The stepper there tells how far a
     check got, and the timeline row there is a button that opens a detail. A history is only read.
-    - **What it takes.** An ordered list of entries, each with a kind, a short line and a title, and optionally a few
+    - **What it takes.** An ordered list of entries, each with a kind and a short line, and optionally a title, a few
       words at the right of the short line and a detail under the title. One optional action stands under the last
       entry. Its loading form takes a number of rows.
     - **What it refuses.** A colour or a symbol from the screen, and any knowledge of what an entry is about. An entry is

@@ -31,6 +31,8 @@ export interface ControlProps {
   readonly heldPressed?: boolean;
   /** Whether it is the one chosen, for a control the person picks one of. */
   readonly checked?: boolean;
+  /** Whether it stands for what is shown now, for a control that opens one of several. */
+  readonly selected?: boolean;
   /** The fill and outline shown while pressed; only the primary button differs from the defaults. */
   readonly pressedFill?: Member;
   readonly pressedOutline?: Member;
@@ -53,6 +55,7 @@ export const Control = ({
   busy = false,
   heldPressed = false,
   checked,
+  selected,
   pressedFill = 'pressed',
   pressedOutline = 'textPrimary',
   radius,
@@ -70,6 +73,7 @@ export const Control = ({
       role={role}
       accessibilityLabel={name}
       aria-checked={checked}
+      aria-selected={selected}
       disabled={disabled}
       hitSlop={hitSlop}
       onFocus={() => onFocusChange?.(true)}

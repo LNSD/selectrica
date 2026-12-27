@@ -59,7 +59,7 @@ const expectHome = (side: Side) =>
     besideTheSummary: false,
   });
 /**
- * Agents and Squads each take the row of their section, under the summary or, with the phone on its side, beside it.
+ * Agents and Squads each take a row of their own, under the summary or, with the phone on its side, beside it.
  * Skills and Runtimes share the row under them, which is below the fold on its side.
  */
 const expectTeam = async (side: Side) => {

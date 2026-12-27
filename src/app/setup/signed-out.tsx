@@ -46,7 +46,7 @@ const UnfinishedSignOut = () => {
   );
 };
 
-/** That a sign-out runs, in place of Welcome's word that nothing is sent: a withdrawal may be, and nothing moves for it. */
+/** That a sign-out runs, under the choices it holds back: no server can be chosen until it ends. */
 export const SignOutProgress = ({ stopped }: { readonly stopped: boolean }) =>
   stopped ? null : <Waiting mode="line" text={signingOutText} />;
 

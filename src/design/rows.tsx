@@ -27,14 +27,20 @@ const RowText = ({ title, below }: { readonly title: string; readonly below?: Re
   </View>
 );
 
-/** A row the person picks one of: selected, it takes the selected fill and a trailing `check` in the accent. */
+/**
+ * One of several things a tap goes to, such as a workspace: the one shown now is selected, and takes the selected fill
+ * and a trailing `check` in the accent.
+ */
 export const SelectableRow = ({
+  name,
   title,
   subtitle,
   leading,
   selected,
   onPress,
 }: {
+  /** What a screen reader says: the row's words, and what a tap does. */
+  readonly name: string;
   readonly title: string;
   readonly subtitle?: string;
   /** A decorative mark before the title, such as an avatar. */
@@ -45,8 +51,9 @@ export const SelectableRow = ({
   const { colors } = useTheme();
   return (
     <Control
-      role="radio"
-      name={subtitle === undefined ? title : `${title}, ${subtitle}`}
+      role="button"
+      name={name}
+      selected={selected}
       onPress={onPress}
       radius={0}
       style={[styles.row, selected ? { backgroundColor: colors.selected } : undefined]}

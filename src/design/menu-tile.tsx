@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { Children, createContext, type ReactElement, type ReactNode, useContext } from 'react';
+import { Children, createContext, type ReactNode, useContext } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { autopilotMark } from './autopilot-row';
 import { computerState } from './computer-card';
@@ -75,27 +75,6 @@ export const MenuTiles = ({
   );
 };
 
-/**
- * Tiles of a menu under the title of what they share, laid out among themselves. It takes at least one, so a title never
- * stands over nothing.
- */
-export const MenuSection = ({
-  title,
-  width,
-  children,
-}: {
-  readonly title: string;
-  readonly width: number;
-  readonly children: ReactElement | readonly [ReactElement, ...ReadonlyArray<ReactElement>];
-}) => (
-  <View>
-    <Text variant="subhead" color="textSecondary" role="heading" style={styles.title}>
-      {title}
-    </Text>
-    <MenuTiles width={width}>{children}</MenuTiles>
-  </View>
-);
-
 /** One view a menu opens: its icon, its name and its state. The whole tile is one button. */
 export const MenuTile = ({
   symbol,
@@ -159,7 +138,6 @@ const StateLine = ({ state, lines }: { readonly state: TileState; readonly lines
 };
 
 const styles = StyleSheet.create({
-  title: { marginBottom: space[2] },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: tileGap },
   tile: { borderWidth: 1 },
   // Shares as a width, not as a flexBasis: the layout works a percentage basis out once and keeps it when the phone turns.

@@ -1,6 +1,6 @@
 import { Option } from 'effect';
 import { SavedDate } from '../request-state/saved-data';
-import { loadedText } from '../workspace/messages';
+import { savedText } from '../workspace/messages';
 import type { WorkspaceAgents } from './view';
 
 /**
@@ -27,7 +27,7 @@ export const ComputersDate = ({
   return (
     <SavedDate
       stale={savedCopy || (Option.isSome(agents.copy) && agents.savedCopy)}
-      loadTime={loadedText(Math.min(loadedAt, agentsLoadedAt), now)}
+      loadTime={savedText(Math.min(loadedAt, agentsLoadedAt), now)}
       refreshing={refreshing}
     />
   );

@@ -9,7 +9,7 @@ import { type Copy, type Listed, sharedNames } from '../../services/workspace';
 import { unreadableItemText } from '../request-state/messages';
 import { SavedDate } from '../request-state/saved-data';
 import { WorkspaceAvatar } from './avatar';
-import { loadedText, lostText, notLoadedYetText, shownNowText } from './messages';
+import { lostText, notLoadedYetText, savedText, shownNowText, switchToThisText } from './messages';
 import { dismissLost } from './view';
 
 /** When the list loaded, while it may be out of date. It has nothing to press: the list catches up by itself. */
@@ -23,17 +23,16 @@ export const DatedRow = ({
   readonly copy: Copy;
   readonly now: number;
   readonly refreshing: boolean;
-}) => <SavedDate stale={stale} loadTime={loadedText(copy.loadedAt, now)} refreshing={refreshing} />;
+}) => <SavedDate stale={stale} loadTime={savedText(copy.loadedAt, now)} refreshing={refreshing} />;
 
 /**
- * The listed workspaces, one of them selected; a tap only moves the selection. The workspace on screen says so in
- * words, and while the list may be out of reach, one whose agents were never loaded says that.
+ * The listed workspaces, the one on screen selected. It says so in words too, and while the list may be out of reach,
+ * one whose agents were never loaded says that.
  */
 export const WorkspaceRows = ({
   workspaces,
   unreadable,
   shownNow,
-  selected,
   notLoaded,
   onSelect,
 }: {
@@ -41,7 +40,6 @@ export const WorkspaceRows = ({
   /** How many entries could not be read; each shows as a placeholder after the rows. */
   readonly unreadable: number;
   readonly shownNow: WorkspaceId | undefined;
-  readonly selected: WorkspaceId | undefined;
   readonly notLoaded: ReadonlySet<WorkspaceId>;
   readonly onSelect: (id: WorkspaceId) => void;
 }) => {
@@ -58,10 +56,11 @@ export const WorkspaceRows = ({
         return (
           <SelectableRow
             key={id}
+            name={[name, ...lines, ...(id === shownNow ? [] : [switchToThisText])].join(', ')}
             title={name}
             subtitle={lines.length === 0 ? undefined : lines.join('\n')}
             leading={<WorkspaceAvatar workspace={workspace} />}
-            selected={id === selected}
+            selected={id === shownNow}
             onPress={() => onSelect(id)}
           />
         );

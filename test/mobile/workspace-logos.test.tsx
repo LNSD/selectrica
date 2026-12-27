@@ -67,7 +67,7 @@ const openPicker = async () => {
   await userEvent.press(await bar());
   await screen.findByRole('button', { name: 'Close' });
 };
-const row = (name: RegExp) => screen.getByRole('radio', { name });
+const row = (name: RegExp) => screen.getByRole('button', { name });
 /** Loads the workspace list again, as opening the picker does. */
 const reloadList = async () => {
   await openPicker();
@@ -296,7 +296,7 @@ describe('a workspace’s logo', () => {
     await openPicker();
     for (const [name, spoken] of [
       [/^Acme/, 'Acme, Shown now'],
-      [/^Beta/, 'Beta'],
+      [/^Beta/, 'Beta, switch to this workspace'],
     ] as const) {
       expect(row(name)).toHaveAccessibleName(spoken);
       expect(inner(row(name))).toEqual([]);

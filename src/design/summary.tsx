@@ -55,15 +55,14 @@ export const SummaryGroup = ({
 );
 
 /**
- * One thing the summary names, which it opens: its picture, its name with its state at the end of the same line, and under
- * them one line about it, with a time at the end. At the default text size what does not fit on a line is cut; with larger
- * text everything wraps, and the state and the time go under what they no longer fit beside.
+ * One thing the summary names, which it opens: its picture, its name, and under it one line about it, with a time at the
+ * end. The heading of its group says its state. At the default text size what does not fit on a line is cut; with larger
+ * text everything wraps, and the time goes under what it no longer fits beside.
  */
 export const SummaryRow = ({
   name,
   title,
   lead,
-  state,
   line,
   last,
   onPress,
@@ -72,7 +71,6 @@ export const SummaryRow = ({
   readonly name: string;
   readonly title: string;
   readonly lead: ReactNode;
-  readonly state: ReactNode;
   readonly line?:
     | { readonly kind: NoteKind; readonly text: string; readonly aside?: string | undefined }
     | undefined;
@@ -102,12 +100,9 @@ export const SummaryRow = ({
           ]}
         >
           <View style={styles.first}>
-            <View style={[styles.named, wraps ? styles.wraps : undefined]}>
-              <Text variant="headline" numberOfLines={lines} style={styles.words}>
-                {title}
-              </Text>
-              {state}
-            </View>
+            <Text variant="headline" numberOfLines={lines} style={styles.fill}>
+              {title}
+            </Text>
             <Icon icon={ChevronRight} size={20} color="textSecondary" />
           </View>
           {line === undefined ? null : (
@@ -206,15 +201,6 @@ const styles = StyleSheet.create({
   },
   parted: { borderBottomWidth: StyleSheet.hairlineWidth },
   first: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  named: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    columnGap: space[2],
-  },
-  wraps: { flexWrap: 'wrap' },
-  words: { flexShrink: 1 },
   about: { flexDirection: 'row', alignItems: 'flex-start', gap: space[1] },
   beside: { flex: 1, flexDirection: 'row', gap: space[3] },
   stacked: { flex: 1 },

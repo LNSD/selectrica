@@ -57,7 +57,7 @@ export const cannotStartText = (total: number) => `${agentsText(total)} cannot s
 
 /** The parts of one computer's screen. */
 export const detailText = {
-  tools: 'Tools on this computer',
+  tools: 'Tools',
   multica: 'Multica version',
   owner: 'Owner',
   heldBack: 'Its agents cannot start',
@@ -67,11 +67,7 @@ export const detailText = {
 /** When an offline computer was last seen, on its own screen: "Last seen today at 09:12". */
 export const lastSeenOnText = (at: number, now: number) => `Last seen ${dayAtTime(at, now)}`;
 
-/** A tool's version, exactly as the tool words it. */
-export const versionText = (version: string) => `Version ${version}`;
-
-export const agentsHereText = (count: number) =>
-  count === 0 ? 'No agents on this computer' : `${agentsText(count)} on this computer`;
+export const agentsHereText = (count: number) => (count === 0 ? noAgentsText : `Agents · ${count}`);
 
 /** An open computer the list no longer has, or may have in a form this app cannot read. */
 export const goneText = (name = 'This computer') => `${name} is no longer in this workspace.`;
