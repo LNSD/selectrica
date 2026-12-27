@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';

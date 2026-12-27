@@ -1,5 +1,6 @@
 import { Cause, Context, Data, DateTime, Effect, Option, Schema } from 'effect';
-import { HttpClientError, type HttpClientResponse } from 'effect/http';
+import * as HttpClientError from 'effect/http/HttpClientError';
+import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 
 /** Why the user is not allowed. HYP-001: the disabled-account and app-credential 403s are not yet told apart. */
 export type NotAllowedReason = 'account-deleted' | 'not-allowed-on-server' | 'role';

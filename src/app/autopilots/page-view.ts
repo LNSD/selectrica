@@ -1,6 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Data, Effect, Option, Stream } from 'effect';
-import { AsyncResult, Atom } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Atom from 'effect/reactivity/Atom';
 import { Linking } from 'react-native';
 import type { AccountId } from '../../client/account';
 import type { AutopilotId } from '../../client/autopilots';

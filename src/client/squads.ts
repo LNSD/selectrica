@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { AccountId } from './account';
 import { AgentId } from './agents';
 import { readSignedIn } from './call';

@@ -12,7 +12,9 @@ import {
   Schema,
   Stream,
 } from 'effect';
-import { HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import { type CheckEnd, elapsedSince, type RequestName, timed } from './activity';
 import {
   type ApiRoot,

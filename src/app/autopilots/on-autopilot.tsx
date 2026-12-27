@@ -1,7 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { StackActions, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { ComponentProps, ReactNode } from 'react';
 import { View } from 'react-native';
 import { AgentId } from '../../client/agents';

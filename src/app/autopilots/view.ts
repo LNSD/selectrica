@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useIsFocused } from '@react-navigation/native';
 import { Effect, Option, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useEffect, useState } from 'react';
 import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';

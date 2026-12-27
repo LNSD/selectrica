@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { readSignedIn } from './call';
 import type { SquadId } from './squads';
 import { isUnreadable, tolerantArray, tolerantOptional } from './tolerant';

@@ -1,7 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Effect } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

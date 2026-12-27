@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Data, Option, Stream } from 'effect';
-import { AsyncResult, Atom } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Atom from 'effect/reactivity/Atom';
 import { StyleSheet, View } from 'react-native';
 import { Waiting } from '../../design/busy';
 import { space } from '../../design/space';

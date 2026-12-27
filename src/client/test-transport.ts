@@ -1,10 +1,8 @@
 import { Effect, Layer, Option, Redacted, Ref } from 'effect';
-import {
-  HttpClient,
-  HttpClientError,
-  type HttpClientRequest,
-  HttpClientResponse,
-} from 'effect/http';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientError from 'effect/http/HttpClientError';
+import type * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import type { Socket } from 'effect/socket';
 import { Credential, type CredentialUnavailable, RefusedCredential } from './credential';
 import * as Image from './image';

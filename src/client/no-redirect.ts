@@ -1,5 +1,6 @@
 import { Context, Effect, Layer } from 'effect';
-import { FetchHttpClient, HttpClient } from 'effect/http';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
 import { type ClientIdentity, transport } from './transport';
 
 /**

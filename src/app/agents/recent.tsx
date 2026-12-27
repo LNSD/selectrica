@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Data, Option, Stream } from 'effect';
-import { AsyncResult, Atom } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Atom from 'effect/reactivity/Atom';
 import { View } from 'react-native';
 import type { AgentId } from '../../client/agents';
 import { History, HistoryLoading } from '../../design/history';

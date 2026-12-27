@@ -1,5 +1,6 @@
 import { Cause, Effect, Option, Redacted, Schema } from 'effect';
-import { HttpClient, HttpClientRequest } from 'effect/http';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { readSignedIn, readUnder } from './call';
 import type { IssuedCredential } from './credential';
 import { recordRejection } from './evidence';

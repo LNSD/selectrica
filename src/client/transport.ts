@@ -1,5 +1,7 @@
 import { Context, Effect, Layer, Random } from 'effect';
-import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 
 /** Who the client is, for the `X-Client-*` headers (adr-004 decision 3). */
 export class ClientIdentity extends Context.Service<

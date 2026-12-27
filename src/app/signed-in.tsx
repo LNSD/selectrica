@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { Message } from '../design/message';

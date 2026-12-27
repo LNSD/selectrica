@@ -31,6 +31,9 @@ feature keeps between screens runs in a plain test, without a phone.
 - **Only `src/runtime/` builds the runtime.** A screen reaches services through the runtime and its atoms; it
   never composes layers of its own, so the app holds one session and one workspace choice.
 - **Tests sit beside their subject.** A check that spans modules goes under `test/`.
+- **App code imports a part of an Effect subpackage from its own module**, `effect/reactivity/Atom` and not
+  `effect/reactivity`. The bundler drops no unused export, so an index puts its whole package, HTTP server and RPC
+  included, on the phone. An `import type` costs nothing and may name the index.
 
 The lint enforces the import column: it refuses a file under `src/services/` that imports React, React Native,
 Expo, `src/runtime/`, `src/app/` or `src/design/`, and a file under `src/runtime/` that imports `src/app/`. A later Biome override replaces an earlier one's import patterns, so the `src/runtime/` override repeats the design-system patterns of the `src/**` override: change both together.
@@ -41,7 +44,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const readSavedServers = Effect.promise(() => AsyncStorage.getItem('servers'));
 
 // ✅ Good — the service asks for a store; src/runtime/ provides the phone's, the logic test an in-memory one.
-// Imported from its own module: the 'effect/persistence' index puts the whole package in the app's bundle.
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 export const readSavedServers = Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.get('servers'));
 ```
@@ -54,6 +56,7 @@ Before committing, verify:
 - [ ] A file under `src/services/` imports nothing from React, React Native, Expo, `src/runtime/`, `src/app/` or `src/design/`
 - [ ] A new phone adapter lives in `src/runtime/` and provides a service a service or the client declares
 - [ ] Nothing under `src/runtime/` imports `src/app/`
+- [ ] No value import in app code names an Effect subpackage's index, such as `effect/http`
 
 ## References
 

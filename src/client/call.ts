@@ -1,11 +1,9 @@
 import { Context, Duration, Effect, Option, Random, type Redacted, Schedule, Schema } from 'effect';
-import {
-  Headers,
-  HttpClient,
-  type HttpClientError,
-  HttpClientRequest,
-  type HttpClientResponse,
-} from 'effect/http';
+import * as Headers from 'effect/http/Headers';
+import * as HttpClient from 'effect/http/HttpClient';
+import type * as HttpClientError from 'effect/http/HttpClientError';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import type { Activity, RequestName } from './activity';
 import { Credential, type IssuedCredential, RefusedCredential } from './credential';
 import { recordRejection } from './evidence';

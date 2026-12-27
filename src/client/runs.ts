@@ -1,5 +1,5 @@
 import { Option, Schema } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import type { AgentId } from './agents';
 import { readPartSignedIn } from './call';
 import { TaskId, TaskState } from './tasks';
