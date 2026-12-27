@@ -5,6 +5,7 @@ import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
 import { spokenState } from '../../design/status-card';
 import { aboutTitle, installedVersion } from '../about';
+import { usePersonPicture } from '../account/picture';
 import { hostOf } from '../connection/shown';
 import { useConnectionStatus } from '../connection/view';
 import { NothingYet } from '../launch-screen';
@@ -22,6 +23,7 @@ export default function Settings() {
 
 const Menu = ({ session, account }: SignedInShown) => {
   const navigation = useNavigation();
+  const picture = usePersonPicture(account.id);
   const status = useConnectionStatus();
   if (status === undefined) return <NothingYet />;
   // The account's own fact: it stays so while the phone is offline, when the connection's word is another.
@@ -31,7 +33,7 @@ const Menu = ({ session, account }: SignedInShown) => {
     <ScreenScroll gap={space[6]}>
       <Group title={groupTitles.account}>
         <NavigationRow
-          lead={{ initials: account.name }}
+          lead={{ person: account.name, image: picture }}
           title={account.name}
           below={account.email}
           state={ended}

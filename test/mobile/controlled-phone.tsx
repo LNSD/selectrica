@@ -14,6 +14,7 @@ import {
 } from '../../src/client/test-transport';
 import { closeApp, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
+import { testAccount } from './signed-in';
 
 /** A request the server has received and not answered. */
 interface Held {
@@ -29,9 +30,10 @@ interface Held {
  * `pass`. Call `reset` after each test.
  */
 export const controlledPhone = (now: Date) => {
-  // Read on every start, whatever a test is about: a workspace with no computers, tasks, activity, autopilots or
-  // squads unless the test answers otherwise.
+  // Read on every start, whatever a test is about: the person signed in, and a workspace with no computers, tasks,
+  // activity, autopilots or squads unless the test answers otherwise.
   const quiet: ReadonlyArray<[string, Answer]> = [
+    ['/api/me', () => json(200, testAccount)],
     ['/api/runtimes', () => json(200, [])],
     ['/api/agent-task-snapshot', () => json(200, [])],
     ['/api/agent-activity-30d', () => json(200, [])],

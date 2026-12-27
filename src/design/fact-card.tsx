@@ -5,20 +5,27 @@ import { minimumTarget, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-/** Facts in one card, each a label and its value on one line, with a separator between them. */
-export const FactCard = ({
-  facts,
-}: {
+interface Facts {
   readonly facts: ReadonlyArray<{
     readonly label: string;
     readonly value: string;
     /** A small symbol before the value, such as a `RuntimeMark`. */
     readonly mark?: ReactNode;
   }>;
-}) => {
+}
+
+/** Facts in one card, each a label and its value on one line, with a separator between them. */
+export const FactCard = ({ facts }: Facts) => (
+  <Panel style={styles.card}>
+    <FactRows facts={facts} />
+  </Panel>
+);
+
+/** The rows of a `FactCard`, for a `Group` that gives them their title and container. */
+export const FactRows = ({ facts }: Facts) => {
   const { colors } = useTheme();
   return (
-    <Panel style={styles.card}>
+    <View style={styles.rows}>
       {facts.map(({ label, value, mark }, index) => (
         <View
           key={label}
@@ -40,13 +47,14 @@ export const FactCard = ({
           </View>
         </View>
       ))}
-    </Panel>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  card: { padding: 0 },
   // The separators reach the card's trailing edge, so each fact holds its own padding.
-  card: { padding: 0, paddingLeft: space[4] },
+  rows: { paddingLeft: space[4] },
   fact: {
     flexDirection: 'row',
     alignItems: 'center',

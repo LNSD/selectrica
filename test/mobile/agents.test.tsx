@@ -17,7 +17,7 @@ import {
 import { loadPolicy } from '../../src/services/load-policy';
 import { press, record } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
-import { signedIn } from './signed-in';
+import { signedIn, testAccount } from './signed-in';
 
 // Only the transport is replaced: the session, the workspace choice, the agent list and the screens run as they ship.
 type Reply = (request: HttpClientRequest.HttpClientRequest) => ReturnType<Answer>;
@@ -56,6 +56,7 @@ const stubClient = appClientLayer(
     if (request.url.endsWith('/api/squads')) return json(200, []);
     if (request.url.endsWith('/members')) return json(200, []);
     if (request.url.endsWith('/api/runtimes')) return json(200, stub.runtimes);
+    if (request.url.endsWith('/api/me')) return json(200, testAccount);
     if (!request.url.endsWith('/api/agents')) return json(200, [acme]);
     stub.agentRequests += 1;
     return stub.agents(request);

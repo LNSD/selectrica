@@ -43,7 +43,8 @@ const beta = entry('b', 'Beta');
 const gamma = entry('c', 'Gamma');
 
 const listing = (...workspaces: ReadonlyArray<unknown>) => {
-  stub.answer = () => json(200, workspaces);
+  stub.answer = ({ url }) =>
+    json(200, new URL(url).pathname === '/api/me' ? testAccount : workspaces);
 };
 const offline = () => {
   stub.answer = (request) => transportFailure(request);

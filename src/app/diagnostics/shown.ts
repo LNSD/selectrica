@@ -24,6 +24,7 @@ import {
   notKnownText,
   notOnlineText,
   onlineText,
+  personPictureTitle,
   picturesTitle,
   requestTitles,
   serverCheckTitle,
@@ -103,7 +104,7 @@ export const networkWords = ({ type, online }: NetworkState) =>
 const imageWords = ({
   loaded,
   failed,
-}: Extract<Entry, { _tag: 'LogosLoaded' | 'PicturesLoaded' }>) => [
+}: Extract<Entry, { _tag: 'LogosLoaded' | 'PicturesLoaded' | 'PersonPictureLoaded' }>) => [
   `${loaded} loaded`,
   ...Record.keys(imageFailureText).flatMap((reason) => {
     const count = failed[reason];
@@ -173,6 +174,8 @@ const describe = (
       return { title: logosTitle, sentences: imageWords(entry) };
     case 'PicturesLoaded':
       return { title: picturesTitle, sentences: imageWords(entry) };
+    case 'PersonPictureLoaded':
+      return { title: personPictureTitle, sentences: imageWords(entry) };
   }
 };
 

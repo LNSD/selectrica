@@ -1059,6 +1059,8 @@ describe('renewing a session', () => {
           const [renewal] = server.sent;
           expect(renewal?.headers.cookie).toBe('multica_auth=session-one');
           expect(renewal?.headers.authorization).toBeUndefined();
+          // The reply carries the person's details, and sign-out does not reach the platform's HTTP cache.
+          expect(renewal?.headers['cache-control']).toBe('no-store');
           expect(yield* currentSecret(app)).toEqual(Option.some('session-two'));
         }),
       ),

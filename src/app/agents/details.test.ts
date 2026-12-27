@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentId } from '../../client/agents';
 import type { Kept } from '../../services/agents';
-import { accessWords, factsOf, setupOf, startOf } from './details';
+import { accessWords, factsOf, setupOf } from './details';
 
 const agent = (fields: Partial<Kept>): Kept => ({
   id: AgentId.make('agent'),
@@ -50,16 +50,5 @@ describe('the facts of an agent', () => {
 
   it('leave out a creation time that cannot be read', () => {
     expect(factsOf(agent({ created: 'soon' }), undefined, undefined, false)).toEqual([]);
-  });
-});
-
-describe('the start of a text', () => {
-  it.each([
-    ['one short line', 'Be kind.', undefined],
-    ['three short lines', 'a\nb\nc', undefined],
-    ['four short lines', 'a\nb\nc\nd', 3],
-    ['one long line', 'x'.repeat(121), 3],
-  ])('of %s shows %s', (_, text, lines) => {
-    expect(startOf(text)?.lines).toBe(lines);
   });
 });

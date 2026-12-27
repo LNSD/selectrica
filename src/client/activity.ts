@@ -132,7 +132,9 @@ export type Entry =
   /** The logos one refresh of the workspace list loaded (adr-019 decision 10). */
   | ({ readonly _tag: 'LogosLoaded' } & ImagesLoaded)
   /** The agent pictures one agent list loaded (adr-020 decision 13). */
-  | ({ readonly _tag: 'PicturesLoaded' } & ImagesLoaded);
+  | ({ readonly _tag: 'PicturesLoaded' } & ImagesLoaded)
+  /** The signed-in person's picture, loaded after one read of the account (adr-019 decision 13). */
+  | ({ readonly _tag: 'PersonPictureLoaded' } & ImagesLoaded);
 
 /** An entry as it is added: the record itself knows the phone when a request ends. */
 export type NewEntry = Omit<RequestEntry, 'phone'> | Exclude<Entry, RequestEntry>;

@@ -39,6 +39,14 @@ export const dayAtTime = (at: number, now: number) => {
   return `${day} at ${time}`;
 };
 
+/** The day of a time a server wrote, in the phone's language and time zone; none for any other text. */
+export const dayWithYear = (written: string) => {
+  const at = new Date(written);
+  return Number.isNaN(at.getTime())
+    ? undefined
+    : at.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
 const months = [
   'Jan',
   'Feb',

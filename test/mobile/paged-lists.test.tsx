@@ -11,14 +11,16 @@ import { type Answer, appClientLayer, json } from '../../src/client/test-transpo
 import { cursorPager, type Item, offsetPager } from './fixtures/paging-styles';
 import { pullToRefresh } from './helpers';
 import { renderApp } from './render-app';
-import { signedIn } from './signed-in';
+import { signedIn, testAccount } from './signed-in';
 
 // SC-008, FR-039, FR-041 and FR-084 over the two test-only adapters of SEL-114.
 
 const stub = { answer: (() => Effect.never) as Answer, requests: 0 };
-// The workspace list the signed-in app loads on start is answered apart, so only the list under test is counted.
+// What the signed-in app loads on start is answered apart, so only the list under test is counted.
 const stubClient = appClientLayer((request) => {
-  if (new URL(request.url).pathname === '/api/workspaces') return json(200, []);
+  const { pathname } = new URL(request.url);
+  if (pathname === '/api/workspaces') return json(200, []);
+  if (pathname === '/api/me') return json(200, testAccount);
   stub.requests += 1;
   return stub.answer(request);
 });
@@ -137,7 +139,7 @@ describe('a long list', () => {
     expect(await screen.findByText('Item 0')).toBeOnTheScreen();
 
     await scrollToEnd();
-    expect(stub.requests).toBe(2);
+    await vi.waitFor(() => expect(stub.requests).toBe(2));
     expect(screen.getByText('Item 2')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
   });

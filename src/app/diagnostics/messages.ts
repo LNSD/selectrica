@@ -39,6 +39,7 @@ export const liveLostTitle = 'Live updates lost';
 export const liveClosedTitle = 'Live updates closed';
 export const logosTitle = 'Load workspace logos';
 export const picturesTitle = 'Load agent pictures';
+export const personPictureTitle = 'Load your picture';
 
 export const answeredText = 'Answered';
 export const failedText = 'Failed';

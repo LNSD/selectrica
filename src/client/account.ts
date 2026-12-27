@@ -7,6 +7,7 @@ import { ClientFailure, classify, tookTooLong } from './failure';
 import { parameters } from './parameters';
 import { type NoteTries, recordRequest } from './record-request';
 import { runOn } from './server';
+import { tolerantOptional } from './tolerant';
 
 /**
  * The server-issued ID of an account: data is kept under it (adr-014 decision 13). Only a decoder makes one, so it is
@@ -18,7 +19,8 @@ export const AccountId = Schema.String.pipe(Schema.brand('AccountId'));
 export type AccountId = typeof AccountId.Type;
 
 /**
- * The signed-in account, as `GET /api/me` and the reply to a code check carry it: only what the app reads.
+ * The signed-in account, as `GET /api/me` and the reply to a code check carry it: only what the app reads. The recorded
+ * replies at both bounds carry every field; one the app cannot read is null, so it never costs the sign-in.
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
@@ -26,11 +28,25 @@ export const Account = Schema.Struct({
   id: AccountId,
   name: Schema.String,
   email: Schema.String,
+  /** Where the person's picture is, in any form `personPictureLoad` tells apart. */
+  avatar_url: tolerantOptional(Schema.String),
+  /** The GitHub account linked to this one. */
+  github_login: tolerantOptional(Schema.String),
+  /** When the account was made, as the server writes a time. */
+  created_at: tolerantOptional(Schema.String),
+  /** What the person wrote about themselves for agents to read, empty when nothing. */
+  profile_description: tolerantOptional(Schema.String),
 });
 export type Account = typeof Account.Type;
 
 /** @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence") */
 const accountPath = '/api/me';
+
+/**
+ * Keeps the reply, which carries the person's details and their picture's address, out of the platform's HTTP cache on
+ * disk, which sign-out would not reach.
+ */
+const uncached = { headers: { 'cache-control': 'no-store' } };
 
 /**
  * The account a credential belongs to, sent under that credential and not the current one: the check of a pasted
@@ -40,17 +56,17 @@ const accountPath = '/api/me';
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const readAccountWith = (credential: IssuedCredential) =>
-  readUnder(credential, 'check account', HttpClientRequest.get(accountPath), Account);
+  readUnder(credential, 'check account', HttpClientRequest.get(accountPath, uncached), Account);
 
 /**
- * The account the current credential signs in, asked to learn whether the server still accepts it. It changes nothing on
- * the phone when it does; a refusal ends the sign-in, as any request's does (adr-004 decision 13).
+ * The account the current credential signs in. Reading it changes nothing on the phone; a refusal ends the sign-in, as
+ * any request's does (adr-004 decision 13).
  *
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const readAccount = readSignedIn(
   'check account',
-  HttpClientRequest.get(accountPath),
+  HttpClientRequest.get(accountPath, uncached),
   Account,
 );
 
@@ -88,7 +104,7 @@ const renewAt = (url: string, session: Redacted.Redacted<string>, noteTries: Not
       noteTries,
       HttpClient.withScope,
     );
-    const request = HttpClientRequest.get(`${url}${accountPath}`).pipe(
+    const request = HttpClientRequest.get(`${url}${accountPath}`, uncached).pipe(
       HttpClientRequest.setHeader('Cookie', `${sessionCookie}=${Redacted.value(session)}`),
     );
     const response = yield* client.execute(request);

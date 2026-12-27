@@ -80,10 +80,6 @@ export const accessText = {
   unknown: 'Unknown',
 } as const;
 
-/** The day an agent was created, in the phone's language and time zone. */
-export const createdText = (at: Date) =>
-  at.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-
 /** An open agent the list no longer has, or has in a form this app cannot read. */
 export const agentGoneText = 'This agent is no longer in the workspace.';
 export const agentUnreadableText =

@@ -14,6 +14,7 @@ import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, textStyles } from '../../design/text';
+import { startOf } from '../../design/text-start';
 import type { Kept } from '../../services/agents';
 import type { Place } from '../../services/workspace-list';
 import { useClock } from '../clock';
@@ -23,7 +24,7 @@ import { SignedIn } from '../signed-in';
 import { underTeamViews, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
-import { factsOf, setupOf, startOf } from './details';
+import { factsOf, setupOf } from './details';
 import {
   agentGoneText,
   agentUnreadableText,

@@ -10,6 +10,7 @@ import {
   logoLoad,
   over,
   overFetch,
+  personPictureLoad,
   pictureLoad,
 } from './logo';
 import { parameters } from './parameters';
@@ -343,6 +344,62 @@ describe('the load of a logo', () => {
         new ReadableStream({ start: (body) => body.enqueue(pngOf(1, 1)) }),
       );
       expect((yield* load(cloud, signed, () => stuck)).end).toBe('timed out');
+    }),
+  );
+});
+
+describe('the signed-in person’s picture', () => {
+  const loadPicture = (server: string, listed: string, answer?: Answer) =>
+    load(server, listed, answer, personPictureLoad);
+
+  it.effect.each([
+    ['a signed path', cloud, signed, `${cloud}${signed}`],
+    [
+      "a signed path behind the server's public address",
+      home,
+      `https://public.test${signed}`,
+      `${home}${signed}`,
+    ],
+    [
+      "an address of the server's own origin",
+      cloud,
+      `${cloud}/files/a.png`,
+      `${cloud}/files/a.png`,
+    ],
+  ])('is asked for at %s, from the server alone', ([, server, listed, expected]) =>
+    Effect.gen(function* () {
+      expect(yield* loadPicture(server, listed)).toEqual({ sent: [expected], end: 'loaded' });
+    }),
+  );
+
+  it.effect.each([
+    ['another host', 'https://lh3.example.test/a/person.png'],
+    ['another port of the server', `${cloud}:8443/a.png`],
+    ['the server’s host over http', `${cloud.replace('https:', 'http:')}/a.png`],
+  ])('is not usable on %s, and nothing is sent', ([, listed]) =>
+    Effect.gen(function* () {
+      expect(yield* loadPicture(cloud, listed)).toEqual({ sent: [], end: 'no usable address' });
+    }),
+  );
+
+  it.effect('follows a redirect on the server, and sends nothing to where one leaves it', () =>
+    Effect.gen(function* () {
+      const within = `${cloud}/files/a.png`;
+      const replies = {
+        [`${cloud}${signed}`]: () => redirectTo('/files/a.png'),
+        [within]: () => redirectTo('https://store.test/a?sig=1'),
+      };
+      expect(yield* loadPicture(cloud, signed, at(replies))).toEqual({
+        sent: [`${cloud}${signed}`, within],
+        end: 'redirect refused',
+      });
+      expect(
+        (yield* loadPicture(
+          cloud,
+          signed,
+          at({ [`${cloud}${signed}`]: () => redirectTo('/files/a.png') }),
+        )).end,
+      ).toBe('loaded');
     }),
   );
 });

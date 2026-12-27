@@ -8,3 +8,6 @@ export const signInKindText: { readonly [K in SignInKind]: string } = {
   session: 'With an emailed code',
   token: 'With a personal access token',
 };
+export const detailsTitle = 'Details';
+export const detailLabels = { github: 'GitHub', joined: 'Joined' } as const;
+export const aboutPersonTitle = 'What agents are told about you';

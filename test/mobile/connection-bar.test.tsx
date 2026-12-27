@@ -13,7 +13,7 @@ import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, openTeamView, press, touchEvent } from './helpers';
+import { inBar, listLoaded, openTeamView, press, touchEvent } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -41,13 +41,14 @@ const tryAgainControls = () =>
 /** Lets a failed request's repeats run out. */
 const repeatsPass = () => phone.pass('5 seconds');
 
-/** A signed-in phone showing its agents. */
+/** A signed-in phone showing its agents, with nothing of the workspace list still loading. */
 const showingAgents = async (listed: ReadonlyArray<unknown> = workspacesReply.response.body) => {
   await signedIn();
   phone.answer(workspaces, () => json(200, listed));
   phone.answer(agents, () => json(200, agentsReply.response.body));
   await phone.start('/workspace');
   await screen.findByTestId(agentRow);
+  await listLoaded();
 };
 /** The server away, with no word from the phone's network, and a try that found it so. */
 const losingServer = async () => {
