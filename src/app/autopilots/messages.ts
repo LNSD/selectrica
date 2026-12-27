@@ -68,7 +68,7 @@ export const narrowingLabel = (narrowing: Narrowing, count: number) =>
   `${{ all: 'All', active: 'Active', paused: 'Paused' }[narrowing]} ${count}`;
 
 /** The day the allowance starts again, or its time when that is today or tomorrow. */
-const resetText = (at: number, now: number) => {
+export const resetText = (at: number, now: number) => {
   const { day } = dayAndTime(at, now);
   return day === 'today' || day === 'tomorrow' ? timeOrDayAndTime(at, now) : day;
 };

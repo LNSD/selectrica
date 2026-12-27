@@ -1,7 +1,9 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import { Control } from './control';
 import { Icon } from './icon';
 import {
+  ChevronRight,
   Circle,
   CircleCheck,
   CircleMinus,
@@ -35,7 +37,7 @@ export const autopilotMark: {
 
 /**
  * One autopilot, read as one: its mark, its title whole however long, whether it ran since the last visit, a sentence
- * on how it stands and who runs it. It opens nothing.
+ * on how it stands and who runs it. It opens the autopilot.
  */
 export const AutopilotRow = ({
   mark,
@@ -44,6 +46,7 @@ export const AutopilotRow = ({
   who,
   isNew,
   last,
+  onPress,
 }: {
   readonly mark: AutopilotMark;
   readonly title: string;
@@ -52,13 +55,16 @@ export const AutopilotRow = ({
   readonly isNew: boolean;
   /** The last of its group, which no line parts from what follows. */
   readonly last: boolean;
+  readonly onPress: () => void;
 }) => {
   const { colors } = useTheme();
   return (
-    <View
-      accessible
-      accessibilityLabel={`${title}${isNew ? ', new' : ''}. ${sentence}. ${who}.`}
+    <Control
+      role="button"
+      name={`${title}${isNew ? ', new' : ''}. ${sentence}. ${who}.`}
       testID={`autopilot ${title}`}
+      onPress={onPress}
+      radius={0}
       style={[
         styles.row,
         last
@@ -66,38 +72,37 @@ export const AutopilotRow = ({
           : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
       ]}
     >
-      <View style={styles.mark}>
-        <Icon icon={autopilotMark[mark].icon} size={20} color={autopilotMark[mark].color} />
-      </View>
-      <View style={styles.words}>
-        <View style={styles.first}>
-          <Text variant="headline" style={styles.title}>
-            {title}
-          </Text>
-          {isNew ? (
-            <View style={[styles.chip, { backgroundColor: colors.primaryFill }]}>
-              <Text variant="footnote" color="primaryLabel">
-                New
-              </Text>
-            </View>
-          ) : null}
+      <View style={styles.line}>
+        <View style={styles.mark}>
+          <Icon icon={autopilotMark[mark].icon} size={20} color={autopilotMark[mark].color} />
         </View>
-        <Text variant="subhead">{sentence}</Text>
-        <Text variant="footnote" color="textSecondary">
-          {who}
-        </Text>
+        <View style={styles.words}>
+          <View style={styles.first}>
+            <Text variant="headline" style={styles.title}>
+              {title}
+            </Text>
+            {isNew ? (
+              <View style={[styles.chip, { backgroundColor: colors.primaryFill }]}>
+                <Text variant="footnote" color="primaryLabel">
+                  New
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Text variant="subhead">{sentence}</Text>
+          <Text variant="footnote" color="textSecondary">
+            {who}
+          </Text>
+        </View>
+        <Icon icon={ChevronRight} size={20} color="textSecondary" />
       </View>
-    </View>
+    </Control>
   );
 };
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: space[3],
-    paddingVertical: space[3],
-    paddingHorizontal: space[4],
-  },
+  row: { paddingVertical: space[3], paddingHorizontal: space[4] },
+  line: { flexDirection: 'row', gap: space[3] },
   // Centred on the title's first line.
   mark: { height: textStyles.headline.lineHeight, justifyContent: 'center' },
   words: { flex: 1 },

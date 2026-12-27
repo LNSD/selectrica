@@ -72,6 +72,12 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   what a picture's request carries; the detail opened with no request, its text for a guest and for empty values, an
   agent that leaves the list while open, a screen reader's focus back on the row, lists saved by an earlier build, and the
   phone's stores after signing out. The test says when a transition ended, so only a device shows the focus move.
+- [Autopilots](autopilots.test.tsx): Home's word on whether an autopilot needs you, and the list it opens, over a
+  controlled phone.
+- [Autopilot page](autopilot-page.test.tsx): one autopilot opened from its row: how it stands and its one way on, skipped
+  runs folded, all its runs by twenty, each part that fails alone, the issue handed to the browser or left as words, and
+  offline after a restart. The browser is a stand-in and nothing is laid out, so the real browser and what fits are device
+  checks.
 - [Recovery](recovery.test.tsx): the agents through a held, late and failed reply, an offline restart the next day, a
   lost saved copy and a new phone, and both lists catching up by themselves after a lost connection, over the controls of [`controlled-phone.tsx`](controlled-phone.tsx).
 - [Trying again](retry.test.tsx): the workspace list and the agents, never loaded, tried again twice while the reply is

@@ -34,12 +34,13 @@ export interface Place {
   readonly generation: number;
 }
 
+/** What tells a place from every other, whether or not its sign-in can send requests. */
+export interface PlaceId extends Pick<Place, 'workspace' | 'generation'> {
+  readonly owner: AccountOwner;
+}
+
 /** A place's identity: its server, account, workspace and generation. Compared, never shown. */
-export const placeKey = ({
-  owner,
-  workspace,
-  generation,
-}: Omit<Place, 'owner'> & { readonly owner: AccountOwner }) =>
+export const placeKey = ({ owner, workspace, generation }: PlaceId) =>
   `${owner.environment}/${owner.account}/${workspace}/${generation}`;
 
 const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>

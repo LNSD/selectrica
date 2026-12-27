@@ -18,14 +18,13 @@ export interface Reading {
 /** How long past its time a run may be before it is late: past that the server drops it rather than starting it. */
 export const lateAfter = 5 * 60_000;
 
-/**
- * How the last run went. `untold` ran on a server that does not say how, and `unknown` is a state this app has no
- * word for.
- */
-export type LastRun =
-  'failed' | 'running' | 'made-issue' | 'finished' | 'skipped' | 'never' | 'untold' | 'unknown';
+/** How a run went. `unknown` is a state this app has no word for. */
+export type Outcome = 'failed' | 'running' | 'made-issue' | 'finished' | 'skipped' | 'unknown';
 
-const runStates: ReadonlyMap<string, LastRun> = new Map([
+/** How the last run went, if there was one. `untold` ran on a server that does not say how. */
+export type LastRun = Outcome | 'never' | 'untold';
+
+const runStates: ReadonlyMap<string, Outcome> = new Map([
   ['failed', 'failed'],
   ['pending', 'running'],
   ['running', 'running'],
@@ -34,15 +33,18 @@ const runStates: ReadonlyMap<string, LastRun> = new Map([
   ['skipped', 'skipped'],
 ]);
 
+/** How a run went, by the state the server gives it. */
+export const outcomeOf = (state: string): Outcome => runStates.get(state) ?? 'unknown';
+
 export const lastRunOf = ({ lastRun, lastRunAt }: KeptAutopilot): LastRun => {
   if (lastRun === undefined) return lastRunAt === undefined ? 'never' : 'untold';
-  return runStates.get(lastRun) ?? 'unknown';
+  return outcomeOf(lastRun);
 };
 
 export const isActive = ({ status }: KeptAutopilot) => status === 'active';
-const isPaused = ({ status }: KeptAutopilot) => status === 'paused';
+export const isPaused = ({ status }: KeptAutopilot) => status === 'paused';
 /** Whether the server stopped it, which alone gives a reason. */
-const isStopped = (autopilot: KeptAutopilot) =>
+export const isStopped = (autopilot: KeptAutopilot) =>
   !isActive(autopilot) && autopilot.stopReason !== undefined;
 
 /**

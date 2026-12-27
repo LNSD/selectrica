@@ -213,6 +213,22 @@ The implementation and server evidence remain open.
 
     **An agent's run history is not kept.** Its texts are the start of what people wrote. They are held in memory while the
     agent's page is open, and offline the page says that they are not saved on this phone.
+
+    Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
+    beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot.
+
+    - The autopilots hold, for each: its ID, title, state and why the server stopped it, what each run does, the kinds of
+      its enabled triggers, the IDs of who runs it, who made it and its project, when it was made, when it last ran and how,
+      and when it runs next.
+    - The triggers hold, for each trigger of an opened autopilot: its ID, kind, whether it is on, its schedule and time
+      zone, when it runs next and when it last fired. Those of an autopilot that a complete list no longer has leave with
+      the next save.
+    - **A webhook's address and token can start an autopilot**, so they are credentials. They, its signing secret and its
+      event filters are never decoded, so none can be kept, shown or logged.
+    - **An autopilot's prompt and its runs are not kept**, nor the titles of the issues and the project they name. They
+      are held in memory while its page is open, and offline the page says that they are not saved on this phone.
+    - Whatever removes the agents copy removes both, a copy set aside as unreadable included, and a reply that arrives
+      after that is not saved (decision 14). The formats are version 1, and a build without these copies ignores them.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
     server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.

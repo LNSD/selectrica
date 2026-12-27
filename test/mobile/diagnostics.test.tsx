@@ -51,6 +51,8 @@ const onConnection = async () => {
 /** The same, once a list has failed three times with the server's own words, sent with the token. */
 const withFailure = async () => {
   await onConnection();
+  // Until the lists of the start are saved, a refresh joins their load and asks the server for nothing.
+  await phone.pass('1 second');
   await phone.network('wifi');
   // The check would share a load of the start that is still running, and that one is answered.
   await phone.pass('2 seconds');

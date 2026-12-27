@@ -3,12 +3,20 @@ import { readAccountWith } from '../../src/client/account';
 import { readActivity } from '../../src/client/agent-activity';
 import { AgentId, readAgents } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
-import { readAllowance, readAutopilots } from '../../src/client/autopilots';
+import {
+  AutopilotId,
+  readAllowance,
+  readAutopilot,
+  readAutopilotRuns,
+  readAutopilots,
+} from '../../src/client/autopilots';
 import { readCapabilities } from '../../src/client/capabilities';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
 import { type ImageFailed, type ImageLoad, logoLoad, pictureLoad } from '../../src/client/image';
+import { IssueId, readIssue } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
+import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
@@ -20,6 +28,7 @@ import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
 import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
 import type { RouteCalls } from './check';
+import type { Exchange } from './exchange';
 
 /** The email and code the sign-in calls are built with; the stored exchange keeps neither. */
 export const recordedEmail = 'account@example.test';
@@ -47,6 +56,8 @@ export const pictureAt = imageAt(pictureLoad);
 
 /** The skill a stored request names in its path. */
 const skillIn = ({ path }: { readonly path: string }) => SkillId.make(path.split('/')[3] ?? '');
+/** The ID a request's path names, after `/api` and the collection. */
+const named = ({ request }: Exchange) => request.path.split('/')[3] ?? '';
 
 /** The client's own call for each route, as the app makes it. */
 export const calls: RouteCalls = {
@@ -91,6 +102,23 @@ export const calls: RouteCalls = {
       WorkspaceId.make(inputs.workspace ?? ''),
       SquadId.make(request.path.split('/')[3] ?? ''),
     ),
+  autopilot: (exchange) =>
+    readAutopilot(
+      WorkspaceId.make(exchange.inputs.workspace ?? ''),
+      AutopilotId.make(named(exchange)),
+    ),
+  'autopilot-runs': (exchange) => {
+    const query = new URLSearchParams(exchange.request.query);
+    return readAutopilotRuns(
+      WorkspaceId.make(exchange.inputs.workspace ?? ''),
+      AutopilotId.make(named(exchange)),
+      { limit: Number(query.get('limit')), offset: Number(query.get('offset')) },
+    );
+  },
+  issue: (exchange) =>
+    readIssue(WorkspaceId.make(exchange.inputs.workspace ?? ''), IssueId.make(named(exchange))),
+  project: (exchange) =>
+    readProject(WorkspaceId.make(exchange.inputs.workspace ?? ''), ProjectId.make(named(exchange))),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

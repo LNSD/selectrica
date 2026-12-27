@@ -1,0 +1,96 @@
+{
+  "outcome": "OUT-079",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-26T22:54:20.279Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-066, an autopilot with a prompt, a project and a webhook",
+    "workspace": "3cd8d40c-4d1e-4541-9597-351caa7a233d"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/autopilots/a236f291-5363-4724-855b-15a143c63929",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "3cd8d40c-4d1e-4541-9597-351caa7a233d"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "autopilot": {
+        "id": "a236f291-5363-4724-855b-15a143c63929",
+        "workspace_id": "3cd8d40c-4d1e-4541-9597-351caa7a233d",
+        "title": "Daily recording",
+        "description": "Record the day.",
+        "project_id": "505095a5-44ac-4444-a8f0-909a41dad3e6",
+        "assignee_type": "squad",
+        "assignee_id": "fb7a8669-4900-49b6-b337-bf210de1e859",
+        "status": "active",
+        "pause_reason": null,
+        "execution_mode": "create_issue",
+        "issue_title_template": null,
+        "created_by_type": "member",
+        "created_by_id": "9b16fc61-6755-438f-855e-ce8ab895f4b8",
+        "last_run_at": null,
+        "created_at": "2026-12-26T22:54:20Z",
+        "updated_at": "2026-12-26T22:54:20Z",
+        "subscribers": [],
+        "can_write": true,
+        "can_manage_access": true
+      },
+      "collaborators": [],
+      "triggers": [
+        {
+          "id": "cfa6b59f-1ea5-4f25-b7ff-7052f4084d0a",
+          "autopilot_id": "a236f291-5363-4724-855b-15a143c63929",
+          "kind": "schedule",
+          "enabled": true,
+          "cron_expression": "0 9 * * *",
+          "timezone": "UTC",
+          "next_run_at": "2026-12-27T09:00:00Z",
+          "webhook_token": null,
+          "webhook_path": null,
+          "webhook_url": null,
+          "provider": null,
+          "has_signing_secret": false,
+          "signing_secret_hint": null,
+          "label": null,
+          "last_fired_at": null,
+          "created_at": "2026-12-26T22:54:20Z",
+          "updated_at": "2026-12-26T22:54:20Z"
+        },
+        {
+          "id": "02c32799-0570-40e5-80ab-8608147f5350",
+          "autopilot_id": "a236f291-5363-4724-855b-15a143c63929",
+          "kind": "webhook",
+          "enabled": true,
+          "cron_expression": null,
+          "timezone": null,
+          "next_run_at": null,
+          "webhook_token": "recorded-webhook",
+          "webhook_path": "recorded-webhook",
+          "webhook_url": null,
+          "provider": "generic",
+          "has_signing_secret": false,
+          "signing_secret_hint": null,
+          "label": null,
+          "last_fired_at": null,
+          "created_at": "2026-12-26T22:54:20Z",
+          "updated_at": "2026-12-26T22:54:20Z"
+        }
+      ]
+    }
+  }
+}

@@ -1,48 +1,67 @@
-import { Context, Layer } from 'effect';
+import { Context, Layer, Schema } from 'effect';
 import {
   type Allowance,
   type Autopilot,
-  type AutopilotId,
+  AutopilotId,
   readAllowance,
   readAutopilots,
 } from '../client/autopilots';
+import { ProjectId } from '../client/projects';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { makeWorkspaceList, type WorkspaceList } from './workspace-list';
 
-/** An autopilot as the app holds it. A value is absent when the server gave none, and a time when it is not one. */
-export interface KeptAutopilot {
-  readonly id: AutopilotId;
-  readonly title: string;
+/**
+ * An autopilot as the phone keeps it (adr-014 decision 15). A value is absent when the server gave none, and a time when
+ * it is not one. Its prompt is not among them.
+ */
+const Kept = Schema.Struct({
+  id: AutopilotId,
+  title: Schema.String,
   /** The state as sent, unknown values included. */
-  readonly status: string;
+  status: Schema.String,
   /** Why the server stopped it, as sent. */
-  readonly stopReason?: string;
+  stopReason: Schema.optionalKey(Schema.String),
   /** Who runs it; `kind` is as sent. */
-  readonly runner?: { readonly kind?: string; readonly id: string };
-  readonly lastRunAt?: number;
+  runner: Schema.optionalKey(
+    Schema.Struct({ kind: Schema.optionalKey(Schema.String), id: Schema.String }),
+  ),
+  lastRunAt: Schema.optionalKey(Schema.Number),
   /** How the last run stands, as sent. */
-  readonly lastRun?: string;
-  readonly nextRunAt?: number;
+  lastRun: Schema.optionalKey(Schema.String),
+  nextRunAt: Schema.optionalKey(Schema.Number),
   /** The kinds of its enabled triggers, as sent; empty when the server named none. */
-  readonly triggers: ReadonlyArray<string>;
-}
+  triggers: Schema.Array(Schema.String),
+  /** What each run does, as sent. */
+  mode: Schema.optionalKey(Schema.String),
+  project: Schema.optionalKey(ProjectId),
+  /** Who made it; `kind` is as sent. */
+  creator: Schema.optionalKey(
+    Schema.Struct({ kind: Schema.optionalKey(Schema.String), id: Schema.String }),
+  ),
+  createdAt: Schema.optionalKey(Schema.Number),
+});
+export type KeptAutopilot = typeof Kept.Type;
 
 /** The autopilots of one workspace, and when they loaded. */
-export interface AutopilotCopy {
-  readonly autopilots: ReadonlyArray<KeptAutopilot>;
-  readonly unreadable: number;
-  readonly loadedAt: number;
-}
+const Copy = Schema.Struct({
+  autopilots: Schema.Array(Kept),
+  unreadable: Schema.Number,
+  loadedAt: Schema.Number,
+});
+export type AutopilotCopy = typeof Copy.Type;
 
-const timeOf = (sent: string | null | undefined) => {
+/** A time as sent, in milliseconds; undefined when it is not one. */
+export const timeOf = (sent: string | null | undefined) => {
   const at = Date.parse(sent ?? '');
   return Number.isNaN(at) ? undefined : at;
 };
 
 const keep = (autopilot: Autopilot): KeptAutopilot => {
   const { id, title, status, pause_reason, assignee_type, assignee_id } = autopilot;
+  const { execution_mode, project_id, created_by_type, created_by_id } = autopilot;
   const lastRunAt = timeOf(autopilot.last_run_at);
   const nextRunAt = timeOf(autopilot.next_run_at);
+  const createdAt = timeOf(autopilot.created_at);
   return {
     id,
     title,
@@ -55,6 +74,12 @@ const keep = (autopilot: Autopilot): KeptAutopilot => {
     ...(autopilot.last_run_status ? { lastRun: autopilot.last_run_status } : {}),
     ...(nextRunAt === undefined ? {} : { nextRunAt }),
     triggers: autopilot.trigger_kinds ?? [],
+    ...(execution_mode ? { mode: execution_mode } : {}),
+    ...(project_id ? { project: project_id } : {}),
+    ...(created_by_id
+      ? { creator: { id: created_by_id, ...(created_by_type ? { kind: created_by_type } : {}) } }
+      : {}),
+    ...(createdAt === undefined ? {} : { createdAt }),
   };
 };
 
@@ -79,14 +104,12 @@ export class AutopilotList extends Context.Service<
 /** The kind of live event after which an autopilot, or what is left of the allowance, may differ. */
 const reloadKinds = ['autopilot'];
 
-/**
- * The autopilots of the chosen workspace, kept current as every such list is, and held only while the app runs: what the
- * phone stores is adr-014 decision 15's to say, and it does not name them.
- */
+/** The autopilots of the chosen workspace, kept and kept current as every such list is. */
 export const layer = Layer.effect(
   AutopilotList,
   makeWorkspaceList({
     name: 'autopilot',
+    record: { key: 'autopilots', schema: Copy },
     read: readAutopilots,
     toCopy,
     reloadKinds,

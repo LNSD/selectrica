@@ -62,6 +62,7 @@ describe('the server capabilities', () => {
       expect(capabilities).toStrictEqual({
         supports: { ...allSupported, issue_blockers_supported: false },
         serverVersion: Option.none(),
+        webApp: Option.none(),
       });
     }),
   );

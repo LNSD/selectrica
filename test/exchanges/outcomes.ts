@@ -28,6 +28,10 @@ export type RouteId =
   | 'autopilot-allowance'
   | 'squads'
   | 'squad-members'
+  | 'autopilot'
+  | 'autopilot-runs'
+  | 'issue'
+  | 'project'
   | 'avatar'
   | 'agent-picture';
 
@@ -55,6 +59,10 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'autopilot-allowance': { method: 'GET', path: '/api/autopilots/usage' },
     squads: { method: 'GET', path: '/api/squads' },
     'squad-members': { method: 'GET', path: '/api/squads/{id}/members' },
+    autopilot: { method: 'GET', path: '/api/autopilots/{id}' },
+    'autopilot-runs': { method: 'GET', path: '/api/autopilots/{id}/runs' },
+    issue: { method: 'GET', path: '/api/issues/{id}' },
+    project: { method: 'GET', path: '/api/projects/{id}' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -341,6 +349,27 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-076', route: 'skill-versions', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-077', route: 'skill', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
   { id: 'OUT-078', route: 'skill', expected: { kind: 'not-found' }, lower: owed, upper: owed },
+  // One autopilot, its runs, and the issue and project they name, to an owner and a guest, for the same reason.
+  { id: 'OUT-079', route: 'autopilot', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-080',
+    route: 'autopilot',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  { id: 'OUT-081', route: 'autopilot-runs', expected: { decodes: true }, lower: owed, upper: owed },
+  {
+    id: 'OUT-082',
+    route: 'autopilot-runs',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  { id: 'OUT-083', route: 'issue', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-084', route: 'issue', expected: { kind: 'not-found' }, lower: owed, upper: owed },
+  { id: 'OUT-085', route: 'project', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-086', route: 'project', expected: { kind: 'not-found' }, lower: owed, upper: owed },
 ];
 
 /**
@@ -380,6 +409,10 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'autopilot-allowance',
       'squads',
       'squad-members',
+      'autopilot',
+      'autopilot-runs',
+      'issue',
+      'project',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },
