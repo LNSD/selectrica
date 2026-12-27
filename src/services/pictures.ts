@@ -1,6 +1,6 @@
 import { Context, Layer, Option } from 'effect';
 import type { AgentId } from '../client/agents';
-import { pictureLoad } from '../client/logo';
+import { pictureLoad } from '../client/image';
 import { parameters } from '../client/parameters';
 import type { SquadId } from '../client/squads';
 import type { WorkspaceOwner } from './environment/environments';

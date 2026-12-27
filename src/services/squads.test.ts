@@ -26,7 +26,7 @@ import {
 } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
-import { LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { ImageFiles, layerMemory as imagesInMemory } from './environment/image-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
@@ -182,11 +182,11 @@ const opened = (...args: Parameters<typeof start>) =>
 type App = Effect.Success<ReturnType<typeof opened>>;
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
   );
 
 /** Every key and value in the phone's app storage, as one text. */
@@ -563,7 +563,7 @@ describe('the pictures of the squads', () => {
         const passing = yield* shown;
         yield* app.advance(Duration.seconds(2));
         const [inA, inB, arrived] = yield* Effect.all([app.held('a'), app.held('b'), shown]);
-        const files = yield* LogoFiles;
+        const files = yield* ImageFiles;
         yield* app.session.signOut;
         yield* settle;
 

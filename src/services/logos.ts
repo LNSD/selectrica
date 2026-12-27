@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option } from 'effect';
-import { logoLoad } from '../client/logo';
+import { logoLoad } from '../client/image';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { Workspace, WorkspaceId } from '../client/workspaces';
 import type { AccountOwner } from './environment/environments';

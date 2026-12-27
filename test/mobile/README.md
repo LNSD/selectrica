@@ -11,7 +11,7 @@ Run them through the `/code-test` skill: `just test-mobile`, or `just test-mobil
 
 `vitest-native` renders the real `react-native` for Android and replaces reanimated, worklets,
 `react-native-safe-area-context` and `react-native-screens` by default; it prints the list when a run starts.
-The phone's private files are an in-memory tree in [`file-system.setup.ts`](file-system.setup.ts), under the app's own logo store.
+The phone's private files are an in-memory tree in [`file-system.setup.ts`](file-system.setup.ts), under the app's own image store.
 React Navigation is not replaced: `vitest.config.ts` turns vitest-native's navigation preset off, so a test
 renders the real stack. `renderApp` turns fake timers on; move them with `vi.advanceTimersByTimeAsync`. A test
 goes where no control leads with the `navigation` that `render-app.tsx` exports.

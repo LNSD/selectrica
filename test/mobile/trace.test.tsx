@@ -4,7 +4,7 @@ import { Effect, Layer } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import { appClientLayer, json, recordWith } from '../../src/client/test-transport';
 import { appServices } from '../../src/runtime/runtime';
-import { layerMemory as logosInMemory } from '../../src/services/environment/logo-files';
+import { layerMemory as imagesInMemory } from '../../src/services/environment/image-files';
 import { layerMemory as secretsInMemory } from '../../src/services/environment/secrets';
 import { writeTo } from '../../src/trace/trace';
 
@@ -24,7 +24,7 @@ describe("the app's runtime", () => {
         client,
         KeyValueStore.layerMemory,
         secretsInMemory,
-        logosInMemory,
+        imagesInMemory,
       );
 
       //* When

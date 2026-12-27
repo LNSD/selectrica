@@ -23,7 +23,7 @@ import { AnsweringSocket, fakeSockets } from '../client/test-socket';
 import { type Answer, appClientLayer, json, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
-import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { type ImageFiles, layerMemory as imagesInMemory } from './environment/image-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
@@ -81,11 +81,11 @@ const chosenIn = (view: WorkspaceView) =>
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
   );
 
 describe('the workspace choice', () => {

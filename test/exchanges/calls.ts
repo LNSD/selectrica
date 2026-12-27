@@ -7,7 +7,7 @@ import { readAllowance, readAutopilots } from '../../src/client/autopilots';
 import { readCapabilities } from '../../src/client/capabilities';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
-import { type ImageLoad, type LogoFailed, logoLoad, pictureLoad } from '../../src/client/logo';
+import { type ImageFailed, type ImageLoad, logoLoad, pictureLoad } from '../../src/client/image';
 import { readMembers } from '../../src/client/members';
 import { readRuns } from '../../src/client/runs';
 import { Server } from '../../src/client/server';
@@ -40,7 +40,7 @@ const underCredential = <A, E, R>(
 const imageAt = (load: ImageLoad) => (address: string) =>
   onServerHere(({ url }) => Option.getOrThrow(load(url, address))).pipe(
     Effect.as('loaded' as const),
-    Effect.catch(({ problem }: LogoFailed) => Effect.succeed(problem)),
+    Effect.catch(({ problem }: ImageFailed) => Effect.succeed(problem)),
   );
 export const logoAt = imageAt(logoLoad);
 export const pictureAt = imageAt(pictureLoad);

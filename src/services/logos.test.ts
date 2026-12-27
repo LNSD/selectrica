@@ -12,7 +12,7 @@ import { type Answer, appClientLayer, testServerUrl } from '../client/test-trans
 import type { UnreadableItem } from '../client/tolerant';
 import { type Workspace, WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
-import { LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { ImageFiles, layerMemory as imagesInMemory } from './environment/image-files';
 import { StorageFailure } from './environment/record';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer } from './images';
@@ -103,7 +103,7 @@ const holding = Effect.gen(function* () {
 
 /** Every folder level that holds a logo, by its address: `environment/account/workspace` to address. */
 const onPhone = Effect.gen(function* () {
-  const files = yield* LogoFiles;
+  const files = yield* ImageFiles;
   const held: Record<string, string> = {};
   for (const environment of yield* files.folders(''))
     for (const account of yield* files.folders(environment))
@@ -115,11 +115,11 @@ const onPhone = Effect.gen(function* () {
 });
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
   );
 
 describe('the workspace logos', () => {
@@ -440,14 +440,14 @@ describe('the workspace logos', () => {
     run(
       Effect.gen(function* () {
         //* Given
-        const files = yield* LogoFiles;
-        const full = LogoFiles.of({
+        const files = yield* ImageFiles;
+        const full = ImageFiles.of({
           ...files,
           set: () => Effect.fail(new StorageFailure({ cause: new Error('disk full') })),
         });
         const app = yield* Effect.provideService(
           start(() => imageReply()),
-          LogoFiles,
+          ImageFiles,
           full,
         );
 

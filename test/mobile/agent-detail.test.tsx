@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Effect, Layer } from 'effect';
 import { Socket } from 'effect/socket';
+import { Directory, File, Paths } from 'expo-file-system';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { timeOrDayAndTime } from '../../src/app/when';
@@ -270,6 +271,31 @@ describe('an agent’s row', () => {
     await row(/^Builder/);
     await settle();
     expect(imagesIn(await row(/^Builder/))).toHaveLength(1);
+  });
+
+  // The path is written out: an update that looks elsewhere loses what the phone already holds.
+  test('offline after an update, shows the picture an earlier version of the app saved', async () => {
+    await start();
+    await row(/^Builder/);
+    await settle();
+    await cleanup();
+    for (const item of new Directory(Paths.document).list()) item.delete();
+    const saved = new Directory(
+      Paths.document,
+      'logos-1/e0',
+      testAccount.id,
+      'a/agents/builder/saved',
+    );
+    saved.create({ intermediates: true });
+    new File(saved, 'image').writeSync(new Uint8Array([1]));
+    new File(saved, 'address').writeSync(builder.avatar_url);
+
+    stub.offline = true;
+    await start();
+    await row(/^Builder/);
+    await settle();
+    const [image] = imagesIn(await row(/^Builder/));
+    expect(image?.props.source[0].uri).toBe(new File(saved, 'image').uri);
   });
 
   test('gets a picture that failed to load once the live connection is back', async () => {

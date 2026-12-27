@@ -33,7 +33,7 @@ import {
 } from '../client/test-transport';
 import { readWorkspaces } from '../client/workspaces';
 import * as Environments from './environment/environments';
-import { type LogoFiles, layerMemory as logosInMemory } from './environment/logo-files';
+import { type ImageFiles, layerMemory as imagesInMemory } from './environment/image-files';
 import { EnvironmentKey } from './environment/record';
 import { SecretFailure, SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { chooseServer } from './server-choice';
@@ -190,11 +190,11 @@ const settled = (app: App) =>
 const promptOpen = (app: App) => Effect.map(Stream.runHead(app.session.prompt), Option.getOrThrow);
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+    Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
   );
 
 const locked = Effect.fail(new SecretFailure({ cause: 'locked' }));

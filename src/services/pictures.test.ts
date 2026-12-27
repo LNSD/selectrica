@@ -21,7 +21,7 @@ import { imageReply } from '../client/test-images';
 import { type Answer, appClientLayer, testServerUrl } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
 import * as Environments from './environment/environments';
-import { layerMemory as filesInMemory, type LogoFiles } from './environment/logo-files';
+import { layerMemory as filesInMemory, type ImageFiles } from './environment/image-files';
 import { type SecretStore, layerMemory as secretsInMemory } from './environment/secrets';
 import { layer } from './images';
 import { WorkspaceLogos } from './logos';
@@ -114,7 +114,7 @@ const start = (first: Answer) =>
   });
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | LogoFiles | Scope.Scope>,
+  effect: Effect.Effect<A, E, KeyValueStore.KeyValueStore | SecretStore | ImageFiles | Scope.Scope>,
 ) =>
   effect.pipe(
     Effect.scoped,

@@ -3,7 +3,7 @@
 // follows a change there.
 
 import type { Failure } from '../../src/client/failure';
-import type { LogoProblem } from '../../src/client/logo';
+import type { ImageProblem } from '../../src/client/image';
 import type { Readiness } from '../../src/client/server-check';
 
 export type RouteId =
@@ -79,7 +79,7 @@ export type Expected =
   | { readonly page: 'more' | 'last' }
   | { readonly kind: Failure['kind'] }
   | { readonly readiness: Readiness }
-  | { readonly logo: 'loaded' | LogoProblem };
+  | { readonly image: 'loaded' | ImageProblem };
 
 /** At one bound: owed means an exchange from that bound must be stored; any other status names why none is. */
 export type AtBound =
@@ -290,13 +290,13 @@ export const outcomes: ReadonlyArray<Outcome> = [
   // OUT-041: the list with a workspace whose uploaded logo is listed as a signed path. OUT-042: that path, which serves
   // the image. OUT-043: the path with another signature, which the server answers as it does a missing image.
   { id: 'OUT-041', route: 'workspaces', expected: { decodes: true }, lower: owed, upper: owed },
-  { id: 'OUT-042', route: 'avatar', expected: { logo: 'loaded' }, lower: owed, upper: owed },
-  { id: 'OUT-043', route: 'avatar', expected: { logo: 'error status' }, lower: owed, upper: owed },
+  { id: 'OUT-042', route: 'avatar', expected: { image: 'loaded' }, lower: owed, upper: owed },
+  { id: 'OUT-043', route: 'avatar', expected: { image: 'error status' }, lower: owed, upper: owed },
   // OUT-044: an agent's default picture (adr-020 decision 4), listed here only for the same reason.
   {
     id: 'OUT-044',
     route: 'agent-picture',
-    expected: { logo: 'loaded' },
+    expected: { image: 'loaded' },
     lower: at(
       'absent',
       'first release Multica v0.15.1 (`ad2c3d2f2bed6d0e07b7bb53973fab090d00680e`); the default is an emoji before it',

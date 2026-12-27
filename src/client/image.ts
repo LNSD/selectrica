@@ -15,14 +15,14 @@ import { parameters } from './parameters';
  * sign-in, cookie, client identity or `X-Request-ID`, to any host (adr-019 decision 1, adr-020 decision 1). It follows
  * no redirect, so each one is checked before anything is sent to it.
  */
-export class LogoClient extends Context.Service<LogoClient, HttpClient.HttpClient>()(
-  'client/LogoClient',
+export class ImageClient extends Context.Service<ImageClient, HttpClient.HttpClient>()(
+  'client/ImageClient',
 ) {}
 
-/** A logo client over the given `HttpClient`, which must follow no redirect and add no header or cookie itself. */
+/** An image client over the given `HttpClient`, which must follow no redirect and add no header or cookie itself. */
 export const over = <E, R>(http: Layer.Layer<HttpClient.HttpClient, E, R>) =>
   Layer.effect(
-    LogoClient,
+    ImageClient,
     Effect.map(
       HttpClient.HttpClient,
       // A span of the request would hold the address, and a redirect's target among the reply's headers, which are
@@ -37,7 +37,7 @@ export const over = <E, R>(http: Layer.Layer<HttpClient.HttpClient, E, R>) =>
   ).pipe(Layer.provide(http));
 
 /**
- * A logo client over the given `fetch`, which must honour `redirect: 'manual'` and `credentials: 'omit'`. Its layer is
+ * An image client over the given `fetch`, which must honour `redirect: 'manual'` and `credentials: 'omit'`. Its layer is
  * fresh for the reason `NoRedirectClient`'s are.
  */
 export const overFetch = (fetch: typeof globalThis.fetch) =>
@@ -50,8 +50,8 @@ export const overFetch = (fetch: typeof globalThis.fetch) =>
     ),
   );
 
-/** Why a logo did not load. The names go to the record as they are, so none may carry an address. */
-export type LogoProblem =
+/** Why an image did not load. The names go to the record as they are, so none may carry an address. */
+export type ImageProblem =
   | 'unreachable'
   | 'timed out'
   | 'error status'
@@ -60,14 +60,14 @@ export type LogoProblem =
   | 'not an image'
   | 'too large';
 
-/** A logo that did not load. It holds no cause: the client's own errors quote the address. */
-export class LogoFailed extends Data.TaggedError('LogoFailed')<{
-  readonly problem: LogoProblem;
+/** An image that did not load. It holds no cause: the client's own errors quote the address. */
+export class ImageFailed extends Data.TaggedError('ImageFailed')<{
+  readonly problem: ImageProblem;
   readonly repeatable: boolean;
 }> {}
 
-const failed = (problem: LogoProblem, repeatable = false) =>
-  new LogoFailed({ problem, repeatable });
+const failed = (problem: ImageProblem, repeatable = false) =>
+  new ImageFailed({ problem, repeatable });
 
 /**
  * Where the server serves an uploaded image, under a signature that is its only credential (upstream
@@ -99,7 +99,7 @@ const targetOf = (server: ApiRoot, url: string, mayLoadFrom: MayLoadFrom): Optio
 const pathOf = (address: string) => /^https?:\/\/[^/?#\\]+(\/.*)$/is.exec(address)?.[1];
 
 /**
- * Where a listed logo is loaded from (adr-019 decisions 2 and 3): a signed path from the server the app talks to,
+ * Where a listed image is loaded from (adr-019 decisions 2 and 3): a signed path from the server the app talks to,
  * whatever host the address names, and any other address as given. None when the address cannot be used, so nothing is
  * sent.
  */
@@ -136,7 +136,7 @@ interface Limits {
  */
 const ask = ({ root, path }: Target) =>
   Effect.gen(function* () {
-    const client = (yield* LogoClient).pipe(HttpClient.withScope);
+    const client = (yield* ImageClient).pipe(HttpClient.withScope);
     const request = HttpClientRequest.get(`${rootText(root)}${path}`, {
       headers: { 'cache-control': 'no-store' },
     });
@@ -201,7 +201,7 @@ const attempt = (server: ApiRoot, target: Target, limits: Limits) =>
 export type ImageLoad = (
   serverUrl: string,
   listed: string,
-) => Option.Option<Effect.Effect<Uint8Array, LogoFailed, LogoClient>>;
+) => Option.Option<Effect.Effect<Uint8Array, ImageFailed, ImageClient>>;
 
 /**
  * The load of an image from `listed`, the `avatar_url` its server at `serverUrl` gave; none when that is no address the

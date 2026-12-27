@@ -4,15 +4,15 @@ import { Effect, Fiber, Option, Tracer } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import {
+  type ImageFailed,
   type ImageLoad,
-  type LogoFailed,
-  type LogoProblem,
+  type ImageProblem,
   logoLoad,
   over,
   overFetch,
   personPictureLoad,
   pictureLoad,
-} from './logo';
+} from './image';
 import { parameters } from './parameters';
 import { imageReply, pngOf, redirectTo } from './test-images';
 import { type Answer, answering, transportFailure } from './test-transport';
@@ -42,8 +42,8 @@ const load = (
     // Past every repeat and limit; a load that ends sooner is unaffected.
     yield* TestClock.adjust(parameters.waitLimit);
     const result = yield* Fiber.join(fiber);
-    const end: 'loaded' | LogoProblem =
-      result._tag === 'Success' ? 'loaded' : (result.failure as LogoFailed).problem;
+    const end: 'loaded' | ImageProblem =
+      result._tag === 'Success' ? 'loaded' : (result.failure as ImageFailed).problem;
     return { sent, end };
   });
 
@@ -235,7 +235,7 @@ describe('the load of a logo', () => {
     return imageReply(image);
   };
 
-  it.effect.each<readonly [string, () => Response, LogoProblem]>([
+  it.effect.each<readonly [string, () => Response, ImageProblem]>([
     ['a refusal', () => new Response(null, { status: 401 }), 'error status'],
     [
       'an SVG',

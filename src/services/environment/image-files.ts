@@ -30,8 +30,8 @@ export const personFolder = '_person';
  * whose names are in `besideLogo`, `personFolder` or made by `folderName`. It holds one image at most, and the folders
  * of the agents, squads, workspaces, accounts or servers under it.
  */
-export class LogoFiles extends Context.Service<
-  LogoFiles,
+export class ImageFiles extends Context.Service<
+  ImageFiles,
   {
     /** The image in a folder; none when there is none or its file is gone. */
     readonly get: (folder: string) => Effect.Effect<Option.Option<HeldImage>, StorageFailure>;
@@ -51,7 +51,7 @@ export class LogoFiles extends Context.Service<
     /** The names of the folders directly in a folder; the top one is `''`. */
     readonly folders: (folder: string) => Effect.Effect<ReadonlyArray<string>, StorageFailure>;
   }
->()('environment/LogoFiles') {}
+>()('environment/ImageFiles') {}
 
 /**
  * An ID as a folder's name. A server issued it, so anything but a letter, a digit or `-` is written as its code: no ID
@@ -66,12 +66,12 @@ export const idOfFolder = (name: string) =>
     String.fromCodePoint(Number.parseInt(code, 16)),
   );
 
-export const layerMemory = Layer.sync(LogoFiles, () => {
+export const layerMemory = Layer.sync(ImageFiles, () => {
   const images = new Map<string, HeldImage>();
   let made = 0;
   const within = (folder: string) => (path: string) =>
     folder === '' || path === folder || path.startsWith(`${folder}/`);
-  return LogoFiles.of({
+  return ImageFiles.of({
     get: (folder) => Effect.sync(() => Option.fromUndefinedOr(images.get(folder))),
     set: (folder, address) =>
       Effect.sync(() => {

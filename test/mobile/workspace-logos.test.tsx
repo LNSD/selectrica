@@ -19,7 +19,7 @@ import { openAccount, press, signOut } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
-// Only the transport and the phone's stores are replaced: the lists, the logo store and the screens run as they ship.
+// Only the transport and the phone's stores are replaced: the lists, the image store and the screens run as they ship.
 const signedPath = '/api/avatars/signature/acme.png';
 const named = (id: string, name: string, avatar_url: string | null = null) => ({
   id,

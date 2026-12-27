@@ -31,7 +31,7 @@ import { ClientIdentity } from '../client/transport';
 import { readWorkspaces, WorkspaceId } from '../client/workspaces';
 import { layer as agentsLayer } from '../services/agents';
 import * as Environments from '../services/environment/environments';
-import { layerMemory as logosInMemory } from '../services/environment/logo-files';
+import { layerMemory as imagesInMemory } from '../services/environment/image-files';
 import { records } from '../services/environment/record';
 import { layerMemory as secretsInMemory } from '../services/environment/secrets';
 import { layer as imagesLayer } from '../services/images';
@@ -349,7 +349,7 @@ describe('a list the phone refuses to store', () => {
             Layer.mergeAll(
               Layer.succeed(KeyValueStore.KeyValueStore, full),
               secretsInMemory,
-              logosInMemory,
+              imagesInMemory,
             ),
           ),
         );
@@ -739,7 +739,7 @@ describe('a stored record the app cannot read', () => {
           Effect.scoped(
             Layer.build(Environments.layer.pipe(Layer.provideMerge(Server.layer()))),
           ).pipe(
-            Effect.provide(Layer.merge(secretsInMemory, logosInMemory)),
+            Effect.provide(Layer.merge(secretsInMemory, imagesInMemory)),
             Effect.provideService(KeyValueStore.KeyValueStore, store),
           ),
         ),
@@ -798,7 +798,7 @@ describe('the removal of stored data', () => {
           yield* remove(environments, key);
         }).pipe(
           Effect.scoped,
-          Effect.provide(Layer.merge(secretsInMemory, logosInMemory)),
+          Effect.provide(Layer.merge(secretsInMemory, imagesInMemory)),
           Effect.provide(store),
         );
 
@@ -845,7 +845,7 @@ describe('a sign-out that withdraws a token', () => {
         yield* Context.get(services, Session).signOut;
       }).pipe(
         Effect.scoped,
-        Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+        Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
       );
 
       //* When
@@ -878,7 +878,7 @@ describe('a write to the protected store', () => {
         });
       }).pipe(
         Effect.scoped,
-        Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, logosInMemory)),
+        Effect.provide(Layer.mergeAll(KeyValueStore.layerMemory, secretsInMemory, imagesInMemory)),
       );
 
       //* When

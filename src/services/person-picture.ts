@@ -1,6 +1,6 @@
 import { Context, Layer, Option } from 'effect';
 import type { AccountId } from '../client/account';
-import { personPictureLoad } from '../client/logo';
+import { personPictureLoad } from '../client/image';
 import type { AccountOwner } from './environment/environments';
 import { type HeldImages, makeHeldImages } from './held-images';
 

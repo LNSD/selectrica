@@ -11,7 +11,7 @@ import { readActivity } from '../../src/client/agent-activity';
 import { AgentId, readAgents } from '../../src/client/agents';
 import { readAllowance, readAutopilots } from '../../src/client/autopilots';
 import { readRuntimes } from '../../src/client/computers';
-import { type LogoClient, overFetch } from '../../src/client/logo';
+import { type ImageClient, overFetch } from '../../src/client/image';
 import { readMembers } from '../../src/client/members';
 import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { readRuns } from '../../src/client/runs';
@@ -63,7 +63,7 @@ const send = (url: string, route: RouteId, token: string | undefined) => {
 /** Sends one of the client's calls with the given credential, and captures the last exchange on the wire. */
 const sendCall = async (
   url: string,
-  call: Effect.Effect<unknown, unknown, ClientServices | NoRedirectClient | LogoClient>,
+  call: Effect.Effect<unknown, unknown, ClientServices | NoRedirectClient | ImageClient>,
   token: string | undefined,
 ): Promise<Captured> => {
   let last: Wire | undefined;
