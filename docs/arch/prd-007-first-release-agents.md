@@ -100,6 +100,12 @@ was, its description, and each agent that uses it, which opens that agent's page
 turned off. A long description and a long list of agents show their start, and the rest in place when asked. A skill
 that leaves the list while its page is open is said to be no longer available.
 
+Under that come the paths of its files, if it has any, and last its content, whole, with its Markdown drawn. What the list
+says shows at once, and the content, the files and the version follow when the server answers. A file opens on a page of
+its own, from its path or from a link in the content: Markdown is drawn, and any other file shows as written. Nothing in
+these texts runs, loads an image or leaves the app. A skill that was opened before opens whole offline, as far as the
+phone has room for it, and one that was not says that its content is not saved on the phone.
+
 The line on Team home's Skills tile says how many skills there are, "No skills", when the list loaded once it is not
 current, or that it is loading or not loaded yet. Who uses a skill comes from the agents the phone already has. Where
 that copy is too old to tell, the app says that it does not know yet, never that no agent uses the skill.

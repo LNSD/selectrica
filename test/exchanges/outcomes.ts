@@ -18,6 +18,8 @@ export type RouteId =
   | 'agents'
   | 'runtimes'
   | 'skills'
+  | 'skill'
+  | 'skill-versions'
   | 'tasks'
   | 'activity'
   | 'runs'
@@ -43,6 +45,8 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     agents: { method: 'GET', path: '/api/agents' },
     runtimes: { method: 'GET', path: '/api/runtimes' },
     skills: { method: 'GET', path: '/api/skills' },
+    skill: { method: 'GET', path: '/api/skills/{id}' },
+    'skill-versions': { method: 'GET', path: '/api/skills/{id}/versions' },
     tasks: { method: 'GET', path: '/api/agent-task-snapshot' },
     activity: { method: 'GET', path: '/api/agent-activity-30d' },
     runs: { method: 'GET', path: '/api/agents/{id}/tasks' },
@@ -331,6 +335,12 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-067', route: 'skills', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-068', route: 'skills', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-069', route: 'skills', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
+  // One skill and its history, listed here for the same reason. OUT-075 and OUT-076: the skill of OUT-067 that is used,
+  // which has two files. OUT-077: refused to the guest of OUT-004. OUT-078: a skill that is not there.
+  { id: 'OUT-075', route: 'skill', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-076', route: 'skill-versions', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-077', route: 'skill', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
+  { id: 'OUT-078', route: 'skill', expected: { kind: 'not-found' }, lower: owed, upper: owed },
 ];
 
 /**
@@ -361,6 +371,8 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'agents',
       'runtimes',
       'skills',
+      'skill',
+      'skill-versions',
       'tasks',
       'activity',
       'runs',

@@ -18,7 +18,7 @@ import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
 import { DeviceSignals, networkReturns, returnsAfter } from '../client/signals';
 import type { WorkspaceId } from '../client/workspaces';
-import { Environments } from './environment/environments';
+import { type AccountOwner, Environments } from './environment/environments';
 import { LiveEvents } from './live-events';
 import { loadPolicy, loadsOnArrival, reloadForAsks, retryWhile } from './load-policy';
 import { joinLoad, type LoadStart, makeSharedLoads } from './shared-loads';
@@ -35,7 +35,11 @@ export interface Place {
 }
 
 /** A place's identity: its server, account, workspace and generation. Compared, never shown. */
-export const placeKey = ({ owner, workspace, generation }: Place) =>
+export const placeKey = ({
+  owner,
+  workspace,
+  generation,
+}: Omit<Place, 'owner'> & { readonly owner: AccountOwner }) =>
   `${owner.environment}/${owner.account}/${workspace}/${generation}`;
 
 const samePlace = (a: Option.Option<Place>, b: Option.Option<Place>) =>

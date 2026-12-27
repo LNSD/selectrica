@@ -18,7 +18,7 @@ const Access = Schema.Struct({
 });
 export type Access = typeof Access.Type;
 
-/** In place of instructions the server gave and a stored copy could not hold. */
+/** In place of a text the server gave and a copy could not hold, as an agent's or a squad's instructions, or a skill's file. */
 export const LeftOut = Schema.TaggedStruct('LeftOut', {});
 
 /** One of an agent's skills. `id` is absent when the server gave none and in a copy an earlier build saved. */

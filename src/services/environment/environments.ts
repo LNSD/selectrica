@@ -16,6 +16,7 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import { AccountId } from '../../client/account';
 import { AgentId } from '../../client/agents';
 import { cloudUrl, openSession, Server, type ServerSession } from '../../client/server';
+import type { SkillId } from '../../client/skills';
 import { SquadId } from '../../client/squads';
 import { randomHex } from '../../client/transport';
 import { WorkspaceId } from '../../client/workspaces';
@@ -51,13 +52,15 @@ export type { SignInDetails, SignInId, SignInKind } from './credentials';
 
 /**
  * What stored data belongs to (adr-014 decisions 10 and 14): a server, then an account on it, then a workspace of
- * that account. Two servers or accounts whose workspaces share IDs never share a copy.
+ * that account, then a skill of that workspace. Two servers or accounts whose workspaces share IDs never share a copy.
  */
 export interface Stamp {
   readonly environment: EnvironmentKey;
   readonly account?: {
     readonly id: AccountId;
     readonly workspace?: WorkspaceId;
+    /** A skill of `workspace`, whose record goes with everything of the workspace. */
+    readonly skill?: SkillId;
     /**
      * The `generation` the work began under. Its writes are dropped once this data has been cleared since.
      */
@@ -297,7 +300,8 @@ interface Location {
 const prefixWith = (issuedId: (id: string) => string, { environment, account }: Location) =>
   environmentPrefix(environment) +
   (account === undefined ? '' : `account/${issuedId(account.id)}/`) +
-  (account?.workspace === undefined ? '' : `workspace/${issuedId(account.workspace)}/`);
+  (account?.workspace === undefined ? '' : `workspace/${issuedId(account.workspace)}/`) +
+  (account?.skill === undefined ? '' : `skill/${issuedId(account.skill)}/`);
 
 const stampPrefix = (stamp: Location) => prefixWith((id) => id, stamp);
 

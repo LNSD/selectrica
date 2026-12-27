@@ -14,17 +14,28 @@ export const Section = ({
   readonly children: ReactNode;
 }) => (
   <View style={styles.section}>
-    <View style={styles.title}>
-      <Text variant="headline" role="heading" style={styles.text}>
-        {title}
-      </Text>
-      {aside === undefined ? null : (
-        <Text variant="subhead" color="textSecondary">
-          {aside}
-        </Text>
-      )}
-    </View>
+    <SectionTitle title={title} aside={aside} />
     {children}
+  </View>
+);
+
+/** The heading alone, for a part whose rows a list draws one by one. */
+export const SectionTitle = ({
+  title,
+  aside,
+}: {
+  readonly title: string;
+  readonly aside?: string | number | undefined;
+}) => (
+  <View style={styles.title}>
+    <Text variant="headline" role="heading" style={styles.text}>
+      {title}
+    </Text>
+    {aside === undefined ? null : (
+      <Text variant="subhead" color="textSecondary">
+        {aside}
+      </Text>
+    )}
   </View>
 );
 

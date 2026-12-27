@@ -6,6 +6,8 @@ import { dayWithOtherYear } from '../when';
 export const skillsTitle = 'Skills';
 /** The title of one skill's screen, whose name heads what is under it. */
 export const skillTitle = 'Skill';
+/** The title of the screen of one of a skill's files. */
+export const skillFileTitle = 'Skill file';
 
 export const loadingSkillsText = 'Loading skills…';
 
@@ -35,14 +37,64 @@ export const shortDescription = (description: string | undefined) =>
   description?.replace(/\s+/g, ' ').trim() || undefined;
 
 /** The parts of one skill's screen. */
-export const detailText = { usedBy: 'Used by', showAll: 'Show all' } as const;
+export const detailText = {
+  usedBy: 'Used by',
+  showAll: 'Show all',
+  files: 'Files',
+  content: 'Content',
+} as const;
 
-/** What is under a skill's name: how many agents use it, or no count when that is not known. */
-export const headingLine = (agents: number | undefined) => {
-  if (agents === undefined) return skillTitle;
-  const count = agents === 0 ? 'No agents' : `${agents} ${agents === 1 ? 'agent' : 'agents'}`;
-  return `${skillTitle} · ${count}`;
-};
+/**
+ * What is under a skill's name: how many agents use it, and how many files it has if any; no count of what is not
+ * known.
+ */
+export const headingLine = (agents: number | undefined, files: number | undefined) =>
+  [
+    skillTitle,
+    agents === undefined
+      ? undefined
+      : agents === 0
+        ? 'No agents'
+        : `${agents} ${agents === 1 ? 'agent' : 'agents'}`,
+    files === undefined || files === 0 ? undefined : `${files} ${files === 1 ? 'file' : 'files'}`,
+  ]
+    .filter((part) => part !== undefined)
+    .join(' · ');
+
+export const versionText = (version: number) => `Version ${version}`;
+
+/** What stands in place of a skill's content and files. */
+export const contentTexts = {
+  loading: 'Loading…',
+  notLoaded: 'The content could not be loaded.',
+  notYet: 'The content has not been loaded yet. It loads once you are signed in.',
+  notOnPhone:
+    'The content and files of this skill are not saved on this phone. They load when the connection is back.',
+} as const;
+/** The same under content that loaded before and stays. */
+export const olderContentTexts = {
+  ...contentTexts,
+  notLoaded: 'The content could not be brought up to date.',
+  notYet: 'This is the content as it was last loaded.',
+  notOnPhone: 'This is the content as it was last loaded.',
+} as const;
+/** The same for a file, which the phone may have left out of a skill it holds. */
+export const fileTexts = {
+  loading: 'Loading…',
+  notLoaded: 'The file could not be loaded.',
+  notYet: 'The file has not been loaded yet. It loads once you are signed in.',
+  notOnPhone: 'This file is not saved on this phone. It loads when the connection is back.',
+} as const;
+
+/** A skill, or a file of one, with nothing written in it. */
+export const noContentText = 'Nothing is written here.';
+
+/** What is under a file's path. */
+export const inSkillText = (skill: string) => `In ${skill}`;
+
+/** An open file that the skill no longer has. */
+export const fileGoneText = 'This file is no longer in the skill.';
+export const backToSkillLabel = 'Back to the skill';
 
 export const showAllAgentsText = (count: number) => `Show all ${count} agents`;
 

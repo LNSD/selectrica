@@ -22,6 +22,8 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'load agents': 'Load agents',
   'load runtimes': 'Load computers',
   'load skills': 'Load skills',
+  'load skill': 'Load a skill’s content and files',
+  'load skill version': 'Load a skill’s version',
   'load tasks': 'Load tasks',
   'load activity': 'Load the week of the agents',
   'load runs': 'Load an agent’s recent work',

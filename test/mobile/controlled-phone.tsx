@@ -63,16 +63,24 @@ export const controlledPhone = (now: Date) => {
     });
     return socket;
   });
+  /** What a path that names one thing answers unless the test says otherwise. */
+  const quietOf = (path: string): Answer | undefined => {
+    // The members and the runs name a workspace or an agent in the path, and a version its skill.
+    if (
+      /^\/api\/(workspaces\/[^/]+\/members|agents\/[^/]+\/tasks|skills\/[^/]+\/versions)$/.test(
+        path,
+      )
+    )
+      return () => json(200, []);
+    // A skill with nothing written in it and no files.
+    if (/^\/api\/skills\/[^/]+$/.test(path)) return () => json(200, { content: '', files: [] });
+    return undefined;
+  };
   const answered: Answer = (request) => {
     const { pathname } = new URL(request.url);
     sent.push(pathname);
     if (!connected) return transportFailure(request);
-    const answer =
-      answers.get(pathname) ??
-      // The members and the runs name a workspace or an agent in the path.
-      (/^\/api\/(workspaces\/[^/]+\/members|agents\/[^/]+\/tasks)$/.test(pathname)
-        ? () => json(200, [])
-        : undefined);
+    const answer = answers.get(pathname) ?? quietOf(pathname);
     return answer === undefined
       ? Effect.die(new Error(`The test gave no answer for ${pathname}`))
       : answer(request);

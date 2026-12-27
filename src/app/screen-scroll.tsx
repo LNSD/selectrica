@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../design/space';
 import { useCoveredHeight } from './covered-height';
@@ -60,5 +60,39 @@ export const ScreenScroll = ({
       />
       {below === undefined || below === null ? null : <View style={sides}>{below}</View>}
     </View>
+  );
+};
+
+/**
+ * A screen's content when it can be long: `ScreenScroll` for rows of which only those near the screen are laid out, under
+ * a `top` that always is. A row brings the space over it.
+ */
+export const ScreenList = <Row,>({
+  top,
+  rows,
+  drawRow,
+}: {
+  readonly top: ReactNode;
+  readonly rows: ReadonlyArray<Row>;
+  /** Kept the same between renders while it draws the same, so the rows are not drawn again. */
+  readonly drawRow: (row: Row) => ReactNode;
+}) => {
+  const { bottom, left, right } = useSafeAreaInsets();
+  return (
+    <FlatList
+      data={rows}
+      // The rows of one text never move, and another text replaces them all.
+      keyExtractor={(_, index) => String(index)}
+      renderItem={({ item }) => <>{drawRow(item)}</>}
+      ListHeaderComponent={<View style={{ gap: space[4] }}>{top}</View>}
+      initialNumToRender={12}
+      windowSize={7}
+      contentContainerStyle={{
+        paddingTop: space[4],
+        paddingBottom: space[4] + bottom,
+        paddingLeft: left + space[4],
+        paddingRight: right + space[4],
+      }}
+    />
   );
 };

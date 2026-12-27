@@ -163,8 +163,8 @@ The implementation and server evidence remain open.
     Keep one dated copy of the skills per workspace beside them, by the same rules, in a record of its own.
 
     - It holds, for each skill the reader may see, in the server's order: its ID, its name, its description, when it was
-      last changed, and the kind of place it was imported from. **No content, file, author, address it was imported from
-      or list of who may see it** is decoded, so none can be kept.
+      last changed, and the kind of place it was imported from. **No author, address it was imported from or list of who
+      may see it** is decoded, so none can be kept. Its content and files are kept apart, as below.
     - Which agents use a skill is worked out from the agents copy when it is read, and never stored here. The two copies
       load apart: an agents copy older than the skills can name the agents it knows of, and never says that there are
       none.
@@ -191,6 +191,25 @@ The implementation and server evidence remain open.
     - Whatever removes the agents copy removes it, a copy set aside as unreadable included, and a reply that arrives after
       that is not saved (decision 14).
     - The format is version 1, and a build without this copy ignores the record.
+
+    Keep the content, the files and the version of the skills a person opened, dated, each skill in a record of its own,
+    and beside them one record per workspace that lists them: the size of each, when it was last on screen, and its
+    version.
+
+    - **A skill's content and the paths and text of its files are content.** They are read when the skill's page opens,
+      never at a start, and never logged or put in diagnostics.
+    - One skill keeps at most 1.5 MiB as stored, and all of them, over every workspace, at most 2 MiB. The phone's whole
+      store holds 6 MB, so two thirds stay free for the lists. Android reads one stored value through a window of 2 MB,
+      which 1.5 MiB stays clear of, and it holds a file of the server's largest size, 1 MiB, with the content beside it.
+    - A skill over its limit is kept without the text of its files, and the page of such a file says that it is not on
+      the phone. One whose content alone is over it is not kept. To make room, the skill that was on screen longest ago
+      goes first, never the one on screen.
+    - Whatever removes the agents copy removes all of it, a copy set aside as unreadable included, and a reply that
+      arrives after that is not saved (decision 14). The next reading replaces a skill's text whole. A skill that leaves
+      the list, or that the server says is gone, takes its text with it. A refusal of one skill hides its page and removes
+      nothing by itself, since the app cannot tell it from the refusal of a disabled account, whose data stays
+      (decision 12).
+    - The formats are version 1, and a build without these records ignores them.
 
     **An agent's run history is not kept.** Its texts are the start of what people wrote. They are held in memory while the
     agent's page is open, and offline the page says that they are not saved on this phone.
