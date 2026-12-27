@@ -88,6 +88,12 @@ export const signOut = async () => {
 
 type Shown = ReturnType<typeof screen.getByText>;
 
+/** Every text drawn in a part, hidden ones too, in order. */
+export const textsIn = (part: Shown) =>
+  part
+    .queryAll(({ type }) => type === 'RCTText')
+    .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
+
 /** The list or page that scrolls `inside`. */
 export const scrollerOf = (inside: Shown) => {
   let view: Shown | null = inside;

@@ -64,7 +64,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. One
    more is outside the set and drawn for this app: the mark of Auto, a turning arrow around a bolt, on the set's grid
    and with its stroke. No icon of the set says that an agent starts by itself, and Multica's own is not copied. Any
-   other glyph of the app's own needs an exception recorded here. Spacing comes from
+   other glyph of the app's own needs an exception recorded here. The logos of agent tools are an exception too: they
+   keep their own colours, or take the text's when they have none, under the owner exception in
+   [adr-006](adr-006-multica-compatibility.md). Spacing comes from
    one scale. Paddings are fixed steps, and heights follow from content and padding. Every touch target is at least 48
    units square, including where its visible box is smaller. Outlines are drawn inside the box edge.
 

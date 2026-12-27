@@ -25,6 +25,12 @@ status: "proposed"
 > app keep selectrica's own name, no other screen carries the logo, and the about screen still carries the statement
 > of decisions 6 and 7.
 >
+> Owner exception, 2026-12-26, to the source rule and decision 5: the logos of the agent tools a server supports are
+> copied from the Multica web app and shown beside each tool's name. The owner chose this knowing that it departs from
+> upstream's licence terms as this record reads them, and that no owner of a logo has given permission. Only those
+> images: code and every other asset stay under the rule. `assets/images/tools/README.md` records the upstream file and
+> commit of each and marks them as third-party assets that the project's licences do not cover.
+>
 > Amendment, 2026-12-20, not yet accepted: decisions 22 to 25, and each bullet marked **Amendment** in decisions 4
 > and 13, were added after that acceptance. Each carries its own basis; those marked Proposed wait for the owner.
 >
@@ -801,10 +807,11 @@ in this record.
 ## Checklist
 
 - [ ] Every fact a document takes from `server/` is cited with the commit it was read at
-- [ ] No upstream code, test, wording, translation string or asset is copied, and no file is ported line by line
+- [ ] No upstream code, test, wording, translation string or asset is copied beyond the owner exceptions, and no file is ported line by line
 - [ ] Every fixture names the release, by tag and full commit SHA, or the Cloud recording date it came from
 - [ ] No upstream logo, screenshot, copy text, translation string or asset is in the repository, except, under
-  the owner exceptions, the README title and logo, the launcher name, the app icon, the launch screen and the welcome page's logo
+  the owner exceptions, the README title and logo, the launcher name, the app icon, the launch screen, the welcome page's logo
+  and the agent tools' logos
 - [ ] The README and the about screen carry the independence statement with the upstream link
 - [ ] Every release named is a published, non-draft, non-prerelease GitHub release, written with tag and full
   commit SHA

@@ -36,10 +36,10 @@ export const launcherParts = (
 export const agentRowName = (
   name: string,
   status: string,
-  { model, effort }: { readonly model: string | undefined; readonly effort: string | undefined },
+  { tool, model, effort }: Readonly<Record<'tool' | 'model' | 'effort', string | undefined>>,
   line?: { readonly text: string; readonly aside?: string | undefined },
 ) => {
-  const setup = [model, effort === undefined ? undefined : effortText(effort)]
+  const setup = [tool, model, effort === undefined ? undefined : effortText(effort)]
     .filter((part) => part !== undefined)
     .join(', ');
   const more = [line?.text, line?.aside].filter((part) => part !== undefined).join(', ');

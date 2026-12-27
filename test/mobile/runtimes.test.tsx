@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openTeamView, press, scrollerOf } from './helpers';
+import { openTeamView, press, scrollerOf, textsIn } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -470,9 +470,15 @@ describe('One computer, opened from its card', () => {
     const card = within(screen.getByTestId('computer-status'));
     for (const text of ['Offline', 'build-box', /^Last seen today at/, 'Its agents cannot start'])
       expect(card.getByText(text)).toBeOnTheScreen();
-    const claude = within(screen.getByLabelText(/^Claude, Version/));
-    for (const text of ['Claude', 'Version 2.1.340 (Claude Code)', 'Offline'])
-      expect(claude.getByText(text)).toBeOnTheScreen();
+    // All the row draws, hidden parts too: no letter or initials beside the name.
+    expect(textsIn(screen.getByLabelText(/^Claude, Version/))).toEqual([
+      'Claude',
+      'Version 2.1.340 (Claude Code)',
+      'Offline',
+    ]);
+    // The tool's logo, not the neutral symbol.
+    const claude = screen.getByLabelText(/^Claude, Version/);
+    expect(claude.queryAll(({ type }) => /image/i.test(type))).toHaveLength(1);
     // The owner shows with no Multica version beside it.
     expect(within(screen.getByLabelText('Owner, You')).getByText('You')).toBeOnTheScreen();
   });
