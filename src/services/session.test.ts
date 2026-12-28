@@ -861,6 +861,51 @@ describe('signing in to a replacement server', () => {
     ),
   );
 
+  it.effect('saves nothing when another server is chosen during the save', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const thirdUrl = 'https://third.test';
+        const store = yield* KeyValueStore.KeyValueStore;
+        let beforeWrite = (_key: string): Effect.Effect<void> => Effect.void;
+        const app = yield* signedIn(serverWith({}).answer, 'token').pipe(
+          Effect.provideService(KeyValueStore.KeyValueStore, {
+            ...store,
+            set: (key, value) => Effect.andThen(beforeWrite(key), store.set(key, value)),
+          }),
+        );
+        const { complete } = yield* staging(app);
+        const saving = yield* Deferred.make<void>();
+        const written = yield* Deferred.make<void>();
+        beforeWrite = (key) =>
+          key.endsWith('/account')
+            ? Effect.andThen(Deferred.succeed(saving, undefined), Deferred.await(written))
+            : Effect.void;
+
+        //* When
+        const completing = yield* Effect.forkChild(complete);
+        yield* Deferred.await(saving);
+        // The write holds the lock, so this choice is next in line for it, ahead of the switch.
+        const choosing = yield* Effect.forkChild(app.environments.stage(thirdUrl));
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(written, undefined);
+        const completion = yield* Fiber.join(completing);
+        const third = yield* Fiber.join(choosing);
+
+        //* Then
+        expect(completion).toBe('stale');
+        expect(yield* app.environments.pending).toEqual(Option.some(third));
+        expect(yield* currentSecret(app)).toEqual(Option.some(pasted));
+        expect(yield* view(app)).toMatchObject({
+          status: 'signed-in',
+          url: testServerUrl,
+          account: alice,
+        });
+        expect(yield* (yield* SecretStore).ids).toHaveLength(1);
+      }),
+    ),
+  );
+
   it.effect('does not wait for a sign-out the old server never answers', () =>
     run(
       Effect.gen(function* () {
