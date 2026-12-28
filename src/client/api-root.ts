@@ -22,9 +22,12 @@ interface Parsed {
 export const rootText = ({ scheme, host, port }: ApiRoot) =>
   `${scheme}://${host}${port === undefined ? '' : `:${port}`}`;
 
+/** The four parts of a dotted IPv4 address, or none when it is not one. */
 const ipv4 = (host: string): ReadonlyArray<number> | undefined => {
   const parts = host.split('.');
-  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return undefined;
+  // No leading zero: the platform's URL code reads `010` as octal, so the request would go to another host.
+  if (parts.length !== 4 || !parts.every((part) => /^(0|[1-9]\d{0,2})$/.test(part)))
+    return undefined;
   const octets = parts.map(Number);
   return octets.every((octet) => octet <= 255) ? octets : undefined;
 };
