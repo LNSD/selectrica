@@ -9,15 +9,20 @@ allowed-tools: Bash(nix develop .#android -c just android-build*) Bash(nix devel
 Build in the Android shell. Acquire a target through `/android-target` when ready to install.
 
 The app's Android ID is `es.lnsd.selectrica`, set in `app.json`. The native project in `android/` is
-generated from `app.json` by `expo prebuild` on a cache miss and is not in Git, nor is the debug key that signs the
-APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
+generated from `app.json` and `app.config.ts` by `expo prebuild` on a cache miss and is not in Git, nor is the debug
+key that signs the APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
+
+The version comes from Git, never from a file: `just app-version` prints it, and `README.md` says how a release is
+numbered. `android-build` reads it once and passes it on as `SELECTRICA_VERSION`, which `app.config.ts` takes.
 
 ## Finish editing first
 
-Finish editing source before `android-build`: an edit that can change the app after the build, including one made
-while it runs, makes the APK stale. Every edit counts except one to documents, skills, CI workflows, tests, Markdown,
-or lint, test and editor config; committing does not count either. For release the exact list is `android-source-fingerprint`
-in the `justfile`; for debug see [Reused debug APKs](#reused-debug-apks). Vitest prepares the debug build automatically. `android-install` and `android-test` refuse a stale APK with a message like:
+Finish editing and commit before `android-build`. The APK carries its version, so a commit of any kind, a new release
+tag, or the first uncommitted change to a tracked file makes it stale, in both modes. In a tree that is already dirty,
+an edit that can change the app also does, including one made while the build runs. That is every edit except one to
+documents, skills, CI workflows, tests, Markdown, or lint, test and editor config. For release the exact list is
+`android-source-fingerprint` in the `justfile`; for debug see [Reused debug APKs](#reused-debug-apks). Vitest prepares
+the debug build automatically. `android-install` and `android-test` refuse a stale APK with a message like:
 
 ```text
 android-install: dist/android/selectrica-release.apk was built from <revision> (dirty: true), not from this source; run: just android-build release
@@ -44,7 +49,7 @@ build reuses what any worktree of this user built before, through two caches und
 the C++ of every native module.
 
 `android-build` leaves `dist/android/selectrica-release.apk`, which carries its JavaScript and cold-launches without
-Metro, and `dist/android/selectrica-release.json`, its build record: the source revision, whether the tree was
+Metro, and `dist/android/selectrica-release.json`, its build record: the version, the source revision, whether the tree was
 dirty, a fingerprint of the source including uncommitted changes, the build mode, the ABI, the app ID and the APK's SHA-256
 digest. Use release mode for anything you report as verified.
 
@@ -81,16 +86,17 @@ physical device.
 ## Reused debug APKs
 
 A debug APK holds no JavaScript, so `android-build debug` first computes the native fingerprint
-(`android-fingerprint` in the `justfile`: `@expo/fingerprint --preset strict` for Android, every file under `assets/`, the build recipe,
-`flake.lock` and the ABI). When `$cache/apk/<fingerprint>/` holds an APK, it copies it and runs neither prebuild
-nor Gradle; otherwise it builds and stores the result there. The 5 most recently built or reused entries are kept.
+(`android-fingerprint` in the `justfile`: `@expo/fingerprint --preset strict` for Android, the version, every file
+under `assets/`, the build recipe, `flake.lock` and the ABI). When `$cache/apk/<fingerprint>/` holds an APK, it copies
+it and runs neither prebuild nor Gradle; otherwise it builds and stores the result there. The 5 most recently built or reused entries are kept.
 The build record says `"origin": "built"` or `"reused"`, `builtFrom` (the revision that built it) and
-`fingerprint`. A debug APK is stale only when its native inputs change, so an edit under `src/` keeps it valid;
-a change to `app.json`, a config plugin, a native dependency, the Expo SDK, the recipe or the toolchain rebuilds.
+`fingerprint`. A debug APK is stale only when its version or its native inputs change, so in a tree
+that is already dirty an edit under `src/` keeps it valid; a commit, a change to `app.json`, a config plugin, a native
+dependency, the Expo SDK, the recipe or the toolchain rebuilds.
 
 ## Reused release APKs
 
-Release builds share the same five-entry cache. A hit requires matching app sources, toolchain paths,
+Release builds share the same five-entry cache. A hit requires a matching version, app sources, toolchain paths,
 ABI, environment files, public build variables, catalogue and trace flags. A checksum mismatch causes a
 rebuild. The record names the current checkout and the original build revision. Installation still checks
 the APK digest and source fingerprint.

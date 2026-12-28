@@ -52,8 +52,9 @@ check. Reserve repeated reports for an explicit performance investigation or bud
 
 ## Budgets
 
-Both budgets live in `perf-budgets.json` at the repository root. It is outside the build fingerprint, so changing it
-needs no rebuild.
+Both budgets live in `perf-budgets.json` at the repository root. Changing it, or committing that change, gives the
+source another version, so run `/android-build` and install again before `android-profile`, which otherwise refuses the
+build.
 
 | Budget | Key | Checked by | Fails when |
 |---|---|---|---|

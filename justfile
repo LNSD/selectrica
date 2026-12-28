@@ -497,16 +497,46 @@ ANDROID_ARTIFACTS := "dist/android"
 # The APK and its build record share this name, before .apk and .json
 ANDROID_ARTIFACT_STEM := ANDROID_ARTIFACTS + "/selectrica-"
 
+# Print the version of the app at this checkout: what git describe says against the release tags
+[group: 'android']
+[script('bash')]
+app-version:
+    set -euo pipefail
+    # v0.0.1 on the tagged commit, v0.0.1-3-gfd2a68d after it, v0.0.0-gfd2a68d with no release tag in reach, each
+    # with -dirty when a tracked file has uncommitted changes. v0.0.0 with no Git history to read.
+    if ! git rev-parse --quiet --verify HEAD >/dev/null 2>&1; then
+      echo v0.0.0
+      exit
+    fi
+    # A release tag is v and a semantic version. git describe matches globs, which cannot say that, so it is given
+    # each release tag by name. No character of a semantic version is special in a glob.
+    number='(0|[1-9][0-9]*)'
+    prerelease='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+    semver="^v$number\.$number\.$number(-$prerelease(\.$prerelease)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\$"
+    tags=$(git tag --merged HEAD --list 'v*')
+    release_tags=()
+    while IFS= read -r tag; do
+      if [[ "$tag" =~ $semver ]]; then release_tags+=(--match "$tag"); fi
+    done <<<"$tags"
+    # Seven digits, or more where seven are ambiguous: by default the length grows with the clone's object count,
+    # so one commit would have two versions. With no release tag, --exclude '*' hides every other tag and --always
+    # then prints the commit alone.
+    if ((${#release_tags[@]})); then
+      git describe --tags --abbrev=7 --dirty "${release_tags[@]}"
+    else
+      echo "v0.0.0-g$(git describe --always --abbrev=7 --dirty --exclude '*')"
+    fi
+
 # Print a digest of the app source as it is now, uncommitted changes included
 [private]
 [script('bash')]
 android-source-fingerprint:
     set -euo pipefail
-    # The one rule for which edits make a built APK stale; android-build records this digest and
-    # android-install and android-test compare it. It hashes the path and content of every file,
-    # tracked or untracked and not ignored, except those that cannot reach the APK: documents,
-    # agent skills and settings, CI workflows, tests, Markdown, and lint, test and editor config.
-    # The commit is left out, so committing or a docs-only commit keeps the APK valid.
+    # The digest of the files that can reach the APK, one input to a release build's android-fingerprint, which
+    # android-install and android-test compare. It hashes the path and content of every file, tracked or
+    # untracked and not ignored, except documents, agent skills and settings, CI workflows, tests, Markdown, and
+    # lint, test and editor config. Excluding a file here does not keep a build valid when that file is committed:
+    # android-fingerprint adds the version, which names the commit.
     app_source=(
       .
       ':(exclude)packages/android-runner' ':(exclude)docs' ':(exclude).agents' ':(exclude).claude' ':(exclude).github' ':(exclude)test'
@@ -522,21 +552,26 @@ android-source-fingerprint:
         if [[ -e "$file" ]]; then sha256sum -- "$file"; else echo "deleted $file"; fi
       done | sha256sum | cut -d ' ' -f 1
 
-# Print the digest that ties a MODE build for ABI to what it was built from
+# Print the digest that ties a MODE build for ABI to what it was built from, VERSION being app-version's by default
 [private]
 [script('bash')]
-android-fingerprint MODE ABI:
+android-fingerprint MODE ABI VERSION="":
     set -euo pipefail
+    # The APK carries its version, so another commit, a new tag or a first uncommitted change makes either mode stale.
+    # The debug hash evaluates app.config.ts, which reads the version from the environment.
+    SELECTRICA_VERSION={{quote(VERSION)}}
+    if [[ -z "$SELECTRICA_VERSION" ]]; then SELECTRICA_VERSION=$(just app-version); fi
+    export SELECTRICA_VERSION
     # release bundles the JavaScript, so any edit to the app source makes it stale.
     # debug loads its JavaScript from Metro, so only its native inputs count: @expo/fingerprint's strict hash
-    # of app.json (version included), config plugins, every file of each native dependency and the Expo SDK,
-    # plus the build recipe, the toolchain pin (flake.lock) and the ABI. A change under src/ leaves it as it is.
+    # of the app's configuration, config plugins, every file of each native dependency and the Expo SDK,
+    # plus the version, the build recipe, the toolchain pin (flake.lock) and the ABI.
     case "{{MODE}}" in
     release)
       # Catalogue and trace are separate build record fields. The loop checks both.
       {
         just android-source-fingerprint
-        echo "release {{ABI}}"
+        echo "release {{ABI}} $SELECTRICA_VERSION"
         printf '%s\0' "${ANDROID_HOME:-}" "${JAVA_HOME:-}" "${AAPT2:-}" "$(command -v node)"
         env -0 | LC_ALL=C sort -z | sed -znE '
           /^EXPO_PUBLIC_(TRACE|CATALOGUE)=/d
@@ -557,7 +592,7 @@ android-fingerprint MODE ABI:
           while IFS= read -r -d '' file; do
             if [[ -e "$file" ]]; then sha256sum -- "$file"; else echo "deleted $file"; fi
           done
-        echo "debug {{ABI}}"
+        echo "debug {{ABI}} $SELECTRICA_VERSION"
         just --show android-build
         cat flake.lock
       } | sha256sum | cut -d ' ' -f 1
@@ -601,8 +636,11 @@ android-build MODE="release" ABI="x86_64":
     # Read the source identity before building, so an edit made during the build makes
     # the record stale instead of silently describing a different tree.
     revision=$(git rev-parse HEAD)
+    # The one reading of the version. Prebuild and Gradle each evaluate app.config.ts, which takes it from here.
+    SELECTRICA_VERSION=$(just app-version)
+    export SELECTRICA_VERSION
     source_fingerprint=$(just android-source-fingerprint)
-    fingerprint=$(just android-fingerprint {{MODE}} {{ABI}})
+    fingerprint=$(just android-fingerprint {{MODE}} {{ABI}} "$SELECTRICA_VERSION")
     if [[ -z "$(git status --porcelain)" ]]; then dirty=false; else dirty=true; fi
     app_id=$(node -p "require('./app.json').expo.android.package")
     out={{ANDROID_ARTIFACTS}}
@@ -615,6 +653,7 @@ android-build MODE="release" ABI="x86_64":
     write_record() { # ORIGIN BUILT_FROM
       cat >"$record" <<JSON
     {
+      "version": "$SELECTRICA_VERSION",
       "revision": "$revision",
       "dirty": $dirty,
       "sourceFingerprint": "$source_fingerprint",
@@ -643,7 +682,7 @@ android-build MODE="release" ABI="x86_64":
       exit 0
     fi
 
-    # android/ is generated from app.json and the config plugins, and is not in Git.
+    # android/ is generated from app.json, app.config.ts and the config plugins, and is not in Git.
     CI=1 pnpm exec expo prebuild --platform android --no-install
     # Gradle's build cache for the Java, Kotlin and resource tasks, and ccache for the C++ of every native module.
     mkdir -p "$cache/gradle" "$cache/ccache"
@@ -661,6 +700,13 @@ android-build MODE="release" ABI="x86_64":
     built_id=$("$AAPT2" dump packagename "$apk")
     if [[ "$built_id" != "$app_id" ]]; then
       echo "android-build: the APK is $built_id, but app.json asks for $app_id" >&2
+      exit 1
+    fi
+    # Prebuild writes the version Android shows, and Gradle embeds the one the app itself reads.
+    native_version=$("$AAPT2" dump badging "$apk" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+    embedded_version=$(unzip -p "$apk" assets/app.config | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
+    if [[ "$native_version" != "$SELECTRICA_VERSION" || "$embedded_version" != "$SELECTRICA_VERSION" ]]; then
+      echo "android-build: the APK says $native_version to Android and $embedded_version to the app, not $SELECTRICA_VERSION" >&2
       exit 1
     fi
     write_record built "$revision"

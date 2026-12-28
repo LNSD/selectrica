@@ -90,6 +90,8 @@
             pkgs.maestro
             # The compiler launcher android-build gives CMake, so native modules reuse objects across worktrees.
             pkgs.ccache
+            # Reads the configuration embedded in the APK for `just android-build`.
+            pkgs.unzip
             # flock and setsid for `just android-start`.
             pkgs.util-linux
             # glxinfo, which tells whether the emulator would get a hardware renderer.

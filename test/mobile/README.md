@@ -60,6 +60,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   requests sent with a token, failed ones too, without any private value; the notice after copying on each system; rows
   that stay put until pulled down; the filter; the features; and a failed request's tries. The clipboard is a stand-in
   ([`clipboard.setup.ts`](clipboard.setup.ts)), so the real one and the system's own notice are device checks.
+- [Client identity](client-identity.test.tsx): the installed build's version in a request sent through the app's own
+  identity.
 - [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
   the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
   "Not loaded yet" mark and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch

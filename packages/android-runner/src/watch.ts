@@ -4,6 +4,7 @@ export const GATES = ['fmt-check', 'check', 'lint', 'test', 'test-mobile'] as co
 
 const WATCHED_DIRECTORIES = ['src', 'test', 'assets'];
 const WATCHED_FILES = new Set([
+  'app.config.ts',
   'app.json',
   'package.json',
   'tsconfig.json',
