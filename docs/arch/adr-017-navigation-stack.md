@@ -67,14 +67,17 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    second navigator needs a new record.
 2. **A wrong route is a type error.** A navigation call to a route that does not exist, or with the wrong
    parameters, fails `tsc`. How the types are produced is the build's to choose.
-3. **Links keep their paths.** A linking configuration for the `selectrica://` scheme states each path
+3. **Links keep their paths.** A linking configuration for the `multica://` scheme states each path
    explicitly, rather than generating it. The paths today, from the files under `src/app/` at `6bbd4ad`, are
    `/`, which opens home, and the development paths `/dev/server`, `/dev/workspaces` and `/dev/catalogue`. The first two
    are gone since, with their screens. `/connection` opens the connection to the server in use,
    `/connection/diagnostics` the record of what the app did there, and `/connection/diagnostics/<entry>` one entry of it.
-   `selectrica://` with no path opens home. A path that matches no screen opens home. The router's own screen
+   `multica://` with no path opens home. A path that matches no screen opens home. The router's own screen
    for an unmatched route is not kept. Today expo-router answers an unknown path with that screen; this is
    reported in review and has not been observed on a device.
+   Multica's own apps use the scheme too, and a link meant for one of them can open this app, with a sign-in token in
+   it. Such a link opens home as any unmatched path does. Its path and query are not stored, logged or shown in
+   diagnostics, and no link signs anyone in.
    First-run setup has two pages. `/setup` is the welcome page, which home shows in place on a fresh install, and
    `/setup/self-hosted` is the page for a self-hosted server's address. Back goes one page:
 
@@ -171,7 +174,7 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
   observed on a device).
 - **Web is not a target.** The `web` script, `react-native-web` and the `web` setting in `app.json` are removed
   with the router. The owner decided this on 2026-12-21: no requirement names a browser, and this record's
-  promises, `selectrica://` links and Android back, cannot be checked there.
+  promises, `multica://` links and Android back, cannot be checked there.
 - **Reason 4 is not built.** No wide layout ships with this change. It is one reason the stack is declared; it is
   not delivered by it.
 - **What stays true.** The same screens, titles and app bar look. Every path listed in decision 3, in the build

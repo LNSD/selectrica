@@ -242,7 +242,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       back();
       await waitForText(settingsTitle);
       await openAgents();
-      openLink('selectrica://');
+      openLink('multica://');
       await waitForText(settingsTitle);
       keep('home-by-link');
       back();

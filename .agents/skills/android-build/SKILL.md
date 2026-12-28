@@ -8,7 +8,7 @@ allowed-tools: Bash(nix develop .#android -c just android-build*) Bash(nix devel
 
 Build in the Android shell. Acquire a target through `/android-target` when ready to install.
 
-The app's Android ID is `io.github.lnsd.selectrica.dev`, set in `app.json`. The native project in `android/` is
+The app's Android ID is `es.lnsd.selectrica`, set in `app.json`. The native project in `android/` is
 generated from `app.json` by `expo prebuild` on a cache miss and is not in Git, nor is the debug key that signs the
 APK. Never edit `android/`: change `app.json` or a config plugin and rebuild.
 

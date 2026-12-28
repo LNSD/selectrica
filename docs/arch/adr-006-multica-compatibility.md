@@ -31,6 +31,10 @@ status: "proposed"
 > images: code and every other asset stay under the rule. `assets/images/tools/README.md` records the upstream file and
 > commit of each and marks them as third-party assets that the project's licences do not cover.
 >
+> Owner exception, 2026-12-28, changing one part of that of 2026-12-22: the link scheme is `multica`, in place of
+> selectrica's own. Multica's own apps use that scheme too, so a link meant for one of them can open this app. The
+> project and the package keep selectrica's own name.
+>
 > Amendment, 2026-12-20, not yet accepted: decisions 22 to 25, and each bullet marked **Amendment** in decisions 4
 > and 13, were added after that acceptance. Each carries its own basis; those marked Proposed wait for the owner.
 >
