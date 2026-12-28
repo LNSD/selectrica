@@ -20,7 +20,6 @@ import { readRuntimes } from '../../src/client/computers';
 import { type ImageClient, overFetch } from '../../src/client/image';
 import { IssueId, readIssue, readSquadIssues } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
-import type { NoRedirectClient } from '../../src/client/no-redirect';
 import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
@@ -71,7 +70,7 @@ const send = (url: string, route: RouteId, token: string | undefined) => {
 /** Sends one of the client's calls with the given credential, and captures the last exchange on the wire. */
 const sendCall = async (
   url: string,
-  call: Effect.Effect<unknown, unknown, ClientServices | NoRedirectClient | ImageClient>,
+  call: Effect.Effect<unknown, unknown, ClientServices | ImageClient>,
   token: string | undefined,
 ): Promise<Captured> => {
   let last: Wire | undefined;
@@ -85,6 +84,7 @@ const sendCall = async (
   };
   const http = FetchHttpClient.layer.pipe(
     Layer.provide(Layer.succeed(FetchHttpClient.Fetch, capturing)),
+    Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: 'manual' })),
   );
   const credential = credentialFrom(
     Effect.succeed(token === undefined ? Option.none() : Option.some(Redacted.make(token))),

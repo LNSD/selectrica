@@ -6,7 +6,6 @@ import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import type { Socket } from 'effect/socket';
 import { Credential, type CredentialUnavailable, RefusedCredential } from './credential';
 import * as Image from './image';
-import * as NoRedirect from './no-redirect';
 import * as Server from './server';
 import { noSignals } from './test-signals';
 import { fakeSockets } from './test-socket';
@@ -132,8 +131,6 @@ export const clientServices = (
   );
   return Layer.mergeAll(
     wired,
-    // The no-redirect client runs over the same answers; a test answer follows no redirect by itself.
-    NoRedirect.over(wired),
     Layer.provideMerge(credential, Server.layer(url)),
     refused,
     recording,
@@ -141,8 +138,8 @@ export const clientServices = (
 };
 
 /**
- * What the app's runtime is built over, as `appServices` takes it, over the given answer: the real transport, server
- * and no-redirect client, device signals that never fire, and sockets that never open unless the test supplies its
+ * What the app's runtime is built over, as `appServices` takes it, over the given answer: the real transport and
+ * server, device signals that never fire, and sockets that never open unless the test supplies its
  * own. The credential comes from the app's own session, as in the app.
  */
 export const appClientLayer = (
@@ -157,7 +154,6 @@ export const appClientLayer = (
   const wired = transport.pipe(Layer.provide(answering(answer)), Layer.provide(identity));
   return Layer.mergeAll(
     wired,
-    NoRedirect.over(wired),
     // Over the bare answers, so a header the image client let through would reach them.
     Image.over(answering(answer)),
     Server.layer(url),

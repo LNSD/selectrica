@@ -26,7 +26,6 @@ import {
 } from './api-root';
 import { capabilityNames, ServerConfig, type Support, supportOf } from './capabilities';
 import { recordRejection } from './evidence';
-import { NoRedirectClient } from './no-redirect';
 import { recordRequest } from './record-request';
 import { Server } from './server';
 
@@ -118,7 +117,7 @@ const redirectTarget = (from: ApiRoot, location: string): Result.Result<ApiRoot,
 const send = (name: RequestName, request: HttpClientRequest.HttpClientRequest) =>
   Effect.gen(function* () {
     const { activity } = yield* (yield* Server).current;
-    const client = yield* NoRedirectClient;
+    const client = yield* HttpClient.HttpClient;
     return yield* recordRequest(
       activity,
       name,
@@ -238,7 +237,7 @@ export type Readiness = 'ready' | 'not-ready' | 'unknown';
  */
 export const readReadiness = (
   root: ApiRoot,
-): Effect.Effect<Readiness, never, NoRedirectClient | Server> =>
+): Effect.Effect<Readiness, never, HttpClient.HttpClient | Server> =>
   Effect.gen(function* () {
     const response = yield* askReadiness(root);
     const { status } = yield* Effect.flatMap(response.json, decodeReadiness);
@@ -262,8 +261,8 @@ export const readReadiness = (
 export const check = (
   root: ApiRoot,
   { spare = Duration.zero }: { readonly spare?: Duration.Duration } = {},
-): Stream.Stream<Progress, never, NoRedirectClient | Server> =>
-  Stream.callback<Progress, never, NoRedirectClient | Server>((queue) =>
+): Stream.Stream<Progress, never, HttpClient.HttpClient | Server> =>
+  Stream.callback<Progress, never, HttpClient.HttpClient | Server>((queue) =>
     Effect.gen(function* () {
       const place = yield* Ref.make<Place>({ step: 'reach' });
       const enter = (next: Place) =>
