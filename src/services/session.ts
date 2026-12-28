@@ -82,8 +82,9 @@ const draftKey = 'sign-in/draft';
 /** App settings: set once the phone has signed in to its server, so a later start opens sign-in, not setup. */
 const connectedKey = 'first-connection';
 /**
- * App settings: the address of the server whose sign-out could not confirm that its token was withdrawn. It outlives
- * that server, which is gone from the phone, until the person dismisses the warning or chooses a server.
+ * App settings: the address of the server whose sign-out could not confirm that its token was withdrawn, or found a
+ * sign-in it could not read, which may have been a token. It outlives that server, which is gone from the phone, until
+ * the person dismisses the warning or chooses a server.
  */
 const tokenMayWorkKey = 'token-may-work';
 
@@ -91,7 +92,7 @@ const tokenMayWorkKey = 'token-may-work';
  * What the screens show of the session on the active server. A view may be read after a change of server, so
  * `environment` says which server its account belongs to:
  * - `none`: no server is remembered, before the first one or after signing out; `tokenMayWork` is the address of the
- *   server that could not confirm that the last sign-out's token was withdrawn;
+ *   server where a token of the last sign-out may still work;
  * - `signing-out`: a sign-out has started and its sign-in may still be on the phone; it is no longer used. `stopped`
  *   when the phone refused a step, until a later try finishes it; otherwise it is still running;
  * - `signed-out`: nothing is signed in; `account` is the account whose copy stays readable after a refusal;
@@ -438,8 +439,8 @@ export const layer = Layer.effectContext(
     /**
      * Finishes a started sign-out on the given server, if there is one (adr-014 decision 11). It waits for the server
      * to withdraw a pasted token. The server goes last, and the marker with it, so a failure of any step leaves the rest
-     * to a later try. An unconfirmed withdrawal is recorded before the token is removed, so a restart in between still
-     * warns.
+     * to a later try. An unconfirmed withdrawal, or a sign-in that cannot be read and may have been a token, is recorded
+     * before the sign-in is removed, so a restart in between still warns.
      */
     const finishSignOut = ({ environment, server }: ActiveSession) =>
       Effect.gen(function* () {
@@ -453,6 +454,8 @@ export const layer = Layer.effectContext(
             if (withdrawal === 'unconfirmed') yield* addresses.set(tokenMayWorkKey, server.url);
             else yield* addresses.remove(tokenMayWorkKey);
           }
+        } else if (yield* environments.mayHaveLostToken(environment)) {
+          yield* addresses.set(tokenMayWorkKey, server.url);
         }
         yield* environments.removeSignIn(environment);
         // What follows is a first connection. Before the server goes, while the marker still covers a restart.

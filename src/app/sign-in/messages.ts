@@ -188,10 +188,13 @@ export const startOverLabel = 'Start sign-in over';
 export const savingSignInText = 'Saving your sign-in…';
 
 export const signedOutDone = 'You are signed out.';
-/** It names the server at `url`, which is no longer on the phone. */
+/**
+ * It names the server at `url`, which is no longer on the phone. It holds for a code sign-in too, as the phone cannot
+ * always tell how a sign-in it failed to read was made.
+ */
 export const tokenMayWork = (url: string): FailureMessage => ({
-  what: 'Signed out on this phone, but the token may still work.',
-  next: `${serverName(url)} could not confirm it was withdrawn. Withdraw it in your Multica account settings there, under personal access tokens.`,
+  what: 'Signed out on this phone, but a pasted token may still work.',
+  next: `${serverName(url)} did not confirm that a token was withdrawn. If you signed in with a pasted access token, withdraw it in your Multica account settings there, under personal access tokens.`,
 });
 
 /** The notice on arriving at the workspace. */

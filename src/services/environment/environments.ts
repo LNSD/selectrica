@@ -248,6 +248,14 @@ export class Environments extends Context.Service<
       environment: EnvironmentKey,
     ) => Effect.Effect<Option.Option<SignIn>, StorageFailure | SecretFailure>;
     /**
+     * Whether the server's saved sign-in cannot be used and may have been a pasted token, which then cannot be
+     * withdrawn: its reference cannot be decoded or lacks its details, or the secret of a token is missing. False when
+     * no sign-in is saved, as after a sign-out that removed it and was closed before its end.
+     */
+    readonly mayHaveLostToken: (
+      environment: EnvironmentKey,
+    ) => Effect.Effect<boolean, StorageFailure | SecretFailure>;
+    /**
      * Versioned records of one schema, filed under the stamp (decision 17). A write for a server that is neither
      * active nor staged is dropped, so a retired server's data never comes back (decisions 9 and 14); so is one for
      * an account or workspace cleared since the stamp's generation.
@@ -724,6 +732,16 @@ export const layer = Layer.effect(
           if (kind === undefined || account === undefined) return Option.none();
           const secret = yield* credentials.secret({ environment, signIn: id });
           return Option.map(secret, (value): SignIn => ({ id, kind, account, secret: value }));
+        }),
+      mayHaveLostToken: (environment) =>
+        Effect.gen(function* () {
+          const reference = yield* credentials.reference(environment);
+          if (reference._tag === 'Absent') return false;
+          if (reference._tag === 'Unreadable') return true;
+          const { id, kind, account } = reference.value;
+          if (kind === 'session') return false;
+          if (kind === undefined || account === undefined) return true;
+          return Option.isNone(yield* credentials.secret({ environment, signIn: id }));
         }),
       records: (stamp, schema) => {
         const filed = KeyValueStore.prefix(store, stampPrefix(stamp));

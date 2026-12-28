@@ -831,7 +831,7 @@ describe('signing in with a pasted token', () => {
     // The saved sign-in is known to be a token, so sign-out tried to withdraw it and says it could not.
     expect(sentTo('GET', '/api/tokens')).not.toEqual([]);
     expect(
-      screen.getByText('Signed out on this phone, but the token may still work.'),
+      screen.getByText('Signed out on this phone, but a pasted token may still work.'),
     ).toBeOnTheScreen();
     expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
   });
@@ -1711,7 +1711,7 @@ describe('a dismissed sign-in prompt', () => {
 describe('signing out', () => {
   const removes =
     'This removes your account, the server and what was loaded from this phone. Nothing changes on the server.';
-  const mayWork = 'Signed out on this phone, but the token may still work.';
+  const mayWork = 'Signed out on this phone, but a pasted token may still work.';
 
   test('of a code session promises no withdrawal', async () => {
     await signedIn({ kind: 'session' });
@@ -1722,6 +1722,7 @@ describe('signing out', () => {
     await confirmSignOut();
 
     expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
+    expect(screen.queryByText(mayWork)).not.toBeOnTheScreen();
   });
 
   test('keeps the warning over a restart until it is dismissed', async () => {
@@ -1742,6 +1743,28 @@ describe('signing out', () => {
     await restart();
     expect(await screen.findByText('Multica Cloud')).toBeOnTheScreen();
     expect(screen.queryByText(mayWork)).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ['cannot be decoded', () => AsyncStorage.setItem('environment/e0/sign-in', '{"version":99}')],
+    ['has lost its secret', async () => void secureStore.delete('secret.e0.s0')],
+  ])('names the server and a possible token when the saved sign-in %s', async (_, damage) => {
+    //* Given
+    await signedIn({ kind: 'token' });
+    await damage();
+    await open('/account');
+
+    //* When
+    await signOut();
+
+    //* Then
+    expect(await screen.findByText(mayWork)).toBeOnTheScreen();
+    expect(screen.getByText(/If you signed in with a pasted access token/)).toHaveTextContent(
+      new RegExp(testServerUrl),
+    );
+    expect(screen.queryByText('You are signed out.')).not.toBeOnTheScreen();
+    await restart();
+    expect(await screen.findByText(mayWork)).toBeOnTheScreen();
   });
 
   test('fills in nothing typed for the old server at the next', async () => {
@@ -1782,10 +1805,12 @@ describe('signing out', () => {
     await pause(30_000);
 
     expect(
-      await screen.findByText('Signed out on this phone, but the token may still work.'),
+      await screen.findByText('Signed out on this phone, but a pasted token may still work.'),
     ).toBeOnTheScreen();
     expect(
-      screen.getByText(/^https?:.* could not confirm it was withdrawn\. Withdraw it/),
+      screen.getByText(
+        /^https?:.* did not confirm that a token was withdrawn\. If you signed in with a pasted access token, withdraw it/,
+      ),
     ).toHaveTextContent(new RegExp(testServerUrl));
     expect(routeNames()).toEqual(['Home']);
     expect(secureStore.size).toBeLessThanOrEqual(1);
@@ -1818,7 +1843,7 @@ describe('signing out', () => {
     expect(screen.queryByText(/signed out/i)).not.toBeOnTheScreen();
     await pause(30_000);
     expect(
-      await screen.findByText('Signed out on this phone, but the token may still work.'),
+      await screen.findByText('Signed out on this phone, but a pasted token may still work.'),
     ).toBeOnTheScreen();
   });
 
@@ -1896,7 +1921,7 @@ describe('signing out', () => {
     await open('/');
     await pause(30_000);
     expect(
-      await screen.findByText('Signed out on this phone, but the token may still work.'),
+      await screen.findByText('Signed out on this phone, but a pasted token may still work.'),
     ).toBeOnTheScreen();
     expect(routeNames()).toEqual(['Home']);
     expect([...secureStore.values()]).not.toContain('mul_test');
