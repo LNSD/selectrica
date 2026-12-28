@@ -59,8 +59,9 @@ worktree, when the emulator exits, or when the command that holds the lease is k
 
 A journey usually takes a minute or two, and at most `ANDROID_TEST_TIMEOUT` plus the install. `test-device` starts a server and Metro and usually takes several minutes. A journey refuses a stale build with `stale-build` within seconds. Run it in the foreground when it fits the tool's time limit, or as a tracked background command that tells you when it exits, and read its exit status and output then. Never start it untracked, sleep a fixed time and then read a log: a refusal comes within seconds, and the sleep wastes the rest.
 
-Finish editing source before `/android-build`: an edit that can change the app after the build (see `/android-build`)
-makes the standalone journey refuse with `stale-build` until you rebuild.
+Finish editing and commit before `/android-build`: after the build, a commit, a new release tag, a first edit to any
+tracked file or an edit that can change the app (see `/android-build`) makes the standalone journey refuse with
+`stale-build` until you rebuild.
 
 ## Read the outcome
 
@@ -73,7 +74,7 @@ outcome by name; only `pass`, `assertion` and `crash` say anything about the app
 | 1 | `assertion` | The app ran, but the screen was not what the journey expects | An app result: read `last-screen.png` and the Maestro log |
 | 2 | `usage` | No such journey, or a bad argument | Fix the command |
 | 3 | `no-target` | No target could be obtained: the wait limit passed, the boot failed, the emulator has no lease or the daemon is out of reach. Also a target that is offline or goes away mid-journey | Read the line above it, then `just android-diagnostics` (`/android-target`) |
-| 4 | `stale-build` | No build, a build before an edit that can change the app (see `/android-build`), or a different APK on the device | Rebuild with `/android-build` |
+| 4 | `stale-build` | No build, a build of another version or from before an edit that can change the app (see `/android-build`), or a different APK on the device | Rebuild with `/android-build` |
 | 5 | `crash` | The app crashed or exited during the journey | An app result: read `logcat.txt` |
 | 6 | `timeout` | The journey did not finish in time | Read `last-screen.png`, then report it as unverified |
 | 7 | `missing-tool` | Not in the Android shell, or a tool is missing | Run `android-doctor` (`/android-target`) |

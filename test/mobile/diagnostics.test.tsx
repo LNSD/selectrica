@@ -16,6 +16,10 @@ import { signedIn, testAccount } from './signed-in';
 // The record of what the app did, from the Connection screen to one request and the copied text, over the app's own
 // services. The clipboard, the system's own notice and what a screen reader speaks are device checks.
 
+// The version of the build, which the test environment has none of.
+const build = vi.hoisted(() => ({ version: 'v0.0.1-1-gb22a259-dirty' }));
+vi.mock('expo-constants', () => ({ default: { expoConfig: build } }));
+
 const phone = controlledPhone(new Date(2026, 11, 22, 9, 40));
 const config = '/api/config';
 const agents = '/api/agents';
@@ -435,7 +439,7 @@ describe('the Diagnostics screen', () => {
     expect(failures.at(-1)).toMatch(/^yesterday, 09:40:/);
   });
 
-  test('names the release of Android, as the copied text does', async () => {
+  test('names the build and the release of Android, as the copied text does', async () => {
     await onConnection();
     vi.spyOn(Platform, 'constants', 'get').mockReturnValue({ Release: '12' } as never);
     on('android', 31);
@@ -443,8 +447,8 @@ describe('the Diagnostics screen', () => {
     await press(/^Diagnostics, /);
     await press('Copy diagnostics');
 
-    expect(screen.getByText(/^App \S+ on Android 12$/)).toBeOnTheScreen();
-    expect(clipboard.text).toMatch(/\nApp: \S+ on Android 12\n/);
+    expect(screen.getByText(`App ${build.version} on Android 12`)).toBeOnTheScreen();
+    expect(clipboard.text).toContain(`\nApp: ${build.version} on Android 12\n`);
   });
 
   test('has no connection bar, nor has a request in it, while the server has a problem', async () => {

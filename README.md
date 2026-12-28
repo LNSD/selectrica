@@ -55,6 +55,21 @@ agent skills in `.agents/skills/`, which a person can read as well: `android-tar
 `android-test`, `android-profile`, and `android-loop`, which runs them all in one command. Start with the
 `android-target` skill.
 
+### Releases
+
+A release is numbered by its Git tag and nowhere else: tag the commit, then build it. No file holds the version, so
+there is none to edit first.
+
+```bash
+git tag -a v0.0.1 -m v0.0.1                    # v and a semantic version; any other tag is ignored
+nix develop .#android -c just android-build    # from a clean checkout of the tagged commit
+```
+
+That build calls itself `v0.0.1` to Android, under "About this app" and to the server. Any other build names the
+release tag behind it, the commits since and its own commit, as in `v0.0.1-3-gfd2a68d`, and ends in `-dirty` when a
+tracked file had uncommitted changes. With no release tag behind it, it is `v0.0.0-gfd2a68d`. `just app-version`
+prints what a build of this checkout would be called.
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Pull requests opened by autonomous

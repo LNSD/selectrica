@@ -2,7 +2,6 @@
   "expo": {
     "name": "Multica",
     "slug": "selectrica",
-    "version": "0.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "multica",

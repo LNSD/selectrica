@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-/** The installed release and the phone's system: "0.0.1 on iOS 26". */
+/** The installed release and the phone's system: "v0.0.1 on iOS 26". */
 export const installedText = () => {
   const system =
     Platform.OS === 'android'
