@@ -355,7 +355,7 @@ describe('signing out from the Connection screen', () => {
     //* Then
     await expectWelcome();
     expect(
-      screen.getByText(/^https:\/\/multica\.test could not confirm it was withdrawn/),
+      screen.getByText(/^https:\/\/multica\.test did not confirm that a token was withdrawn/),
     ).toBeOnTheScreen();
   });
 

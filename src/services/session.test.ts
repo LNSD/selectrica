@@ -1876,25 +1876,111 @@ describe('what a sign-out leaves for the next server', () => {
 });
 
 describe('signing out on a phone that fails', () => {
-  it.effect('leaves no secret when the reference of the sign-in cannot be read', () =>
+  /** The app started again after its saved sign-in was damaged: by its reference, or by the loss of its secret. */
+  const restartedDamaged = (damage: 'reference' | 'secret', kind: Environments.SignInKind) =>
+    Effect.gen(function* () {
+      const server = serverWith({ 'GET /api/me': () => json(200, alice) });
+      const store = yield* KeyValueStore.KeyValueStore;
+      const secrets = yield* SecretStore;
+      const environment = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const app = yield* signedIn(server.answer, kind);
+          return Option.getOrThrow(yield* app.environments.active).key;
+        }),
+      );
+      const reference = `environment/${environment}/sign-in`;
+      if (damage === 'reference') yield* store.set(reference, '{"version":99}');
+      else for (const id of yield* secrets.ids) yield* secrets.remove(id);
+      const app = yield* start(server.answer);
+      return { app, reference, secrets, server, store };
+    });
+
+  for (const [name, damage] of [
+    ['its reference cannot be decoded', 'reference'],
+    ['its secret is missing', 'secret'],
+  ] as const) {
+    it.effect(`removes the sign-in and warns of a token when ${name}`, () =>
+      run(
+        Effect.gen(function* () {
+          //* Given
+          const { app, reference, secrets, server, store } = yield* restartedDamaged(
+            damage,
+            'token',
+          );
+
+          //* When
+          yield* app.session.signOut;
+
+          //* Then
+          expect(yield* secrets.ids).toEqual([]);
+          expect(yield* store.has(reference)).toBe(false);
+          expect(yield* view(app)).toEqual(gone(testServerUrl));
+          expect(yield* view(yield* start(server.answer))).toEqual(gone(testServerUrl));
+        }),
+      ),
+    );
+  }
+
+  it.effect('warns of no token when the secret of a code session is missing', () =>
     run(
       Effect.gen(function* () {
         //* Given
-        const { answer } = serverWith({});
-        const app = yield* signedIn(answer, 'token');
-        const store = yield* KeyValueStore.KeyValueStore;
-        const secrets = yield* SecretStore;
-        const environment = Option.getOrThrow(yield* app.environments.active).key;
-        const reference = `environment/${environment}/sign-in`;
-        yield* store.set(reference, '{"version":99}');
-        const restarted = yield* start(answer);
+        const { app } = yield* restartedDamaged('secret', 'session');
 
         //* When
-        yield* restarted.session.signOut;
+        yield* app.session.signOut;
 
         //* Then
-        expect(yield* secrets.ids).toEqual([]);
-        expect(yield* store.has(reference)).toBe(false);
+        expect(yield* view(app)).toEqual(gone());
+      }),
+    ),
+  );
+
+  it.effect('keeps the warning of an unreadable sign-in when a restart finishes it', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const { app, server } = yield* restartedDamaged('reference', 'token').pipe(
+          Effect.provide(phone.layer),
+        );
+        // The reference is removed before the secret, so the next start finds no sign-in to warn of.
+        phone.faults.secrets = { remove: () => locked };
+        const failure = yield* Effect.flip(app.session.signOut);
+        yield* phone.restore;
+
+        //* When
+        const restarted = yield* start(server.answer);
+        yield* settled(restarted);
+
+        //* Then
+        expect(failure._tag).toBe('SignOutUnfinished');
+        expect(yield* view(restarted)).toEqual(gone(testServerUrl));
+        expect(yield* phone.secrets.ids).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('warns of no token when a code sign-out was closed after removing the sign-in', () =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const phone = yield* faultyPhone;
+        const { answer } = serverWith({ 'GET /api/me': () => json(200, alice) });
+        const app = yield* signedIn(answer, 'session', alice, 'session-one').pipe(
+          Effect.provide(phone.layer),
+        );
+        phone.faults.secrets = { remove: () => locked };
+        const failure = yield* Effect.flip(app.session.signOut);
+        yield* phone.restore;
+
+        //* When
+        const restarted = yield* start(answer);
+        yield* settled(restarted);
+
+        //* Then
+        expect(failure._tag).toBe('SignOutUnfinished');
+        expect(yield* view(restarted)).toEqual(gone());
       }),
     ),
   );
