@@ -1147,6 +1147,31 @@ describe('renewing a session', () => {
     ),
   );
 
+  it.effect.each([
+    { reply: 'sets only another cookie', setCookie: 'other=x; Path=/', kept: 'session-one' },
+    { reply: 'clears the cookie', setCookie: 'multica_auth=; Max-Age=0', kept: 'session-one' },
+    {
+      reply: 'sets it after a cookie with an Expires date',
+      setCookie:
+        'other=x; Expires=Wed, 06 Jan 2027 10:00:00 GMT; Path=/, multica_auth=session-two; Path=/',
+      kept: 'session-two',
+    },
+  ])('holds $kept when the reply $reply', ({ setCookie, kept }) =>
+    run(
+      Effect.gen(function* () {
+        //* Given
+        const server = renewing(() => json(200, alice, { 'set-cookie': setCookie }));
+        const app = yield* signedIn(server.answer, 'session', alice, 'session-one');
+
+        //* When
+        yield* app.session.renew;
+
+        //* Then
+        expect(yield* currentSecret(app)).toEqual(Option.some(kept));
+      }),
+    ),
+  );
+
   it.effect('keeps the session when the server refuses it', () =>
     run(
       Effect.gen(function* () {
