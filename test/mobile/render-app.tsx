@@ -22,7 +22,7 @@ export const realWorkEnds = async () => {
 };
 
 interface RenderAppOptions {
-  /** The path the app opens at, as a `selectrica://` link would give it: `/dev/catalogue`. Home when absent. A
+  /** The path the app opens at, as a `multica://` link would give it: `/dev/catalogue`. Home when absent. A
    * promise holds the navigation back until it resolves, as Android does while it reads the link. */
   readonly initialUrl?: string | Promise<string>;
   /** Extra screens used only by tests, keyed by their path: `fixtures/inbox`. */
@@ -38,9 +38,9 @@ export const navigation = createNavigationContainerRef<ReactNavigation.RootParam
 
 let linkListener: ((url: string) => void) | undefined;
 
-const appLink = (path: string) => `selectrica://${path.replace(/^\//, '')}`;
+const appLink = (path: string) => `multica://${path.replace(/^\//, '')}`;
 
-/** Delivers a `selectrica://` link to the app already running, as Android does when one opens it. */
+/** Delivers a `multica://` link to the app already running, as Android does when one opens it. */
 export const openUrl = (path: string) => linkListener?.(appLink(path));
 
 /**

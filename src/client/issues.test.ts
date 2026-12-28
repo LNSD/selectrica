@@ -24,7 +24,7 @@ describe('the web address of an issue', () => {
     ['javascript:alert(1)'],
     ['intent://multica.test#Intent;scheme=https;end'],
     ['file:///data/data'],
-    ['selectrica://workspace'],
+    ['multica://workspace'],
     ['tel:112'],
     ['https://multica.test@evil.test'],
     ['https://person:secret@multica.test'],

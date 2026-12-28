@@ -105,8 +105,8 @@ where this section and the record differ, the record wins.
 - **Selectrica's design is its own** (decision 5). Its look may follow Multica's. By owner exception the
   README keeps the title Multica Mobile and the Multica logo, and the phone shows the app as Multica, with that logo
   as its icon, and with the logo and the name Multica on its launch screen. The welcome page shows the logo too. The logos of agent
-  tools in `assets/images/tools/` are copied from Multica's web app, and its README records the source of each. Nothing
-  else is excepted: no screen inside the app carries the name as its own, and no other screen carries the Multica logo.
+  tools in `assets/images/tools/` are copied from Multica's web app, and its README records the source of each. The link
+  scheme is `multica`. Nothing else is excepted: no screen inside the app carries the name as its own, and no other screen carries the Multica logo.
 
 ## Quick Start
 

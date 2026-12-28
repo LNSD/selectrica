@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, transportFailure } from '../../src/client/test-transport';
 import { record, titleBarShows } from './helpers';
 import { navigation, openUrl, renderApp } from './render-app';
+import { secureStore } from './secure-store.setup';
 import { remembered, signedIn } from './signed-in';
 
 // Every request fails, so a screen shows its own state and nothing leaves the test.
@@ -22,8 +23,8 @@ afterEach(async () => {
 
 const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
-// Each selectrica:// path opens its screen under its title (adr-017 decision 3).
-describe('a selectrica:// link', () => {
+// Each multica:// path opens its screen under its title (adr-017 decision 3).
+describe('a multica:// link', () => {
   test.each([
     ['/setup/self-hosted', 'SelfHosted', 'Self-hosted'],
     ['/about', 'About', 'About this app'],
@@ -59,7 +60,7 @@ describe('a selectrica:// link', () => {
 });
 
 // A link that arrives while the app is open lands on one screen, never a second home over the one left.
-describe('a selectrica:// link to the app already open', () => {
+describe('a multica:// link to the app already open', () => {
   const onServerStep = async () => {
     await openAt('/');
     await screen.findByRole('heading', { name: 'Connect to Multica' });
@@ -81,6 +82,47 @@ describe('a selectrica:// link to the app already open', () => {
     expect(routes()).toEqual(['Home', 'SelfHosted', 'About']);
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('SelfHosted');
+  });
+});
+
+// Multica's own apps use the scheme too, and hand over a sign-in in a link that Android can bring here.
+describe("a link meant for one of Multica's own apps", () => {
+  const link = '/auth/callback?token=handed-over&nonce=one-time';
+  /** All the app holds or has printed since `consoles`. */
+  const kept = async (printed: ReturnType<typeof consoles>) =>
+    JSON.stringify([
+      printed.map((spy) => spy.mock.calls),
+      navigation.getRootState(),
+      await AsyncStorage.multiGet(await AsyncStorage.getAllKeys()),
+      [...secureStore],
+    ]);
+  const consoles = () =>
+    (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
+
+  const people = [
+    ['signed in', signedIn, 'Home'],
+    ['signed out', async () => {}, 'Connect to Multica'],
+  ] as const;
+
+  test.each(people)('opens Home on a cold start, %s, and keeps nothing', async (_, phone, home) => {
+    await phone();
+    const printed = consoles();
+    await openAt(link);
+    expect(await screen.findByRole('heading', { name: home })).toBeOnTheScreen();
+    expect(routes()).toEqual(['Home']);
+    expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
+  });
+
+  test.each(people)('opens Home over a page, %s, and keeps nothing', async (_, phone, home) => {
+    await phone();
+    const printed = consoles();
+    await openAt('/');
+    await screen.findByRole('heading', { name: home });
+    await act(async () => navigation.navigate('About'));
+    await act(async () => openUrl(link));
+    expect(await screen.findByRole('heading', { name: home })).toBeOnTheScreen();
+    expect(routes()).toEqual(['Home']);
+    expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
   });
 });
 

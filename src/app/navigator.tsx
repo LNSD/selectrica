@@ -260,10 +260,13 @@ const RootStack = rootStack({});
 
 type RootParamListOf = StaticParamList<typeof RootStack>;
 
-/** `selectrica://` links. A path that matches no screen opens home (adr-017 decision 3). */
+/**
+ * `multica://` links. A path that matches no screen opens home (adr-017 decision 3). Multica's own apps use the scheme
+ * too, and a link meant for them can carry a sign-in token, so Home gets nothing of a link it stands in for.
+ */
 export const linking = {
   enabled: true,
-  prefixes: ['selectrica://'],
+  prefixes: ['multica://'],
   getStateFromPath: (path, options) =>
     getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
   // A link to Home, to Team home or to a list one of them opens while the app is open returns to the one under the

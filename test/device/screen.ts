@@ -176,7 +176,7 @@ const tapNow = async (text: string, attributes: ReadonlyArray<string>, timeoutMs
   throw new Error(`"${text}" could not be tapped within ${timeoutMs / 1000}s`);
 };
 
-/** Opens a `selectrica://` link in the running app, as another app on the phone does. */
+/** Opens a `multica://` link in the running app, as another app on the phone does. */
 export const openLink = (url: string) =>
   shell(`am start -W -a android.intent.action.VIEW -d '${url}' ${appId}`);
 
@@ -225,7 +225,7 @@ export const typeText = async (text: string) => {
 
 /** Cold-launches the app where a start opens. */
 export const launch = () =>
-  shell(`am start -W -S -a android.intent.action.VIEW -d selectrica:// ${appId}`);
+  shell(`am start -W -S -a android.intent.action.VIEW -d multica:// ${appId}`);
 
 /** The screen as a PNG. The launcher's wallpaper alone, as after a crash, is larger than Node's default buffer. */
 const capture = () =>
