@@ -1,7 +1,7 @@
 /** @module-tag e2e */
 // What the host tests of sign-in and of trying again cannot show, on this worktree's Android emulator: Android's
-// clipboard reaching the code field, both of the field's error lines above the real number pad, and two taps on one
-// spot of the glass. What is submitted and how many requests are sent is checked on the host, in
+// clipboard reaching the code field, "Sign in" and both of the field's error lines above the real number pad, and two
+// taps on one spot of the glass. What is submitted and how many requests are sent is checked on the host, in
 // `test/mobile/sign-in.test.tsx` and `test/mobile/retry.test.tsx`.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +17,7 @@ import {
   refusedCode,
   sendCodeLabel,
   sentTo,
+  signInLabel,
 } from '../../src/app/sign-in/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { barName, switchText } from '../../src/app/workspace/messages';
@@ -88,12 +89,17 @@ const paste = () => shell('input keyevent KEYCODE_PASTE');
 /** How long the server sends one email no second code, with a second to spare. */
 const resendWait = 61_000;
 
-/** Leaves `clipboard` on the clipboard, then asks for a code for `email`. The code step opens with the number pad. */
+/**
+ * Leaves `clipboard` on the clipboard, then asks for a code for `email`. The keyboard stays open from the email to the
+ * code, as in the hand: `tap` would close it first, and Android tells the app nothing when it only changes fields.
+ */
 const openCodeEntry = async (clipboard: string, email: string) => {
   await tap(emailLabel);
   await cut(clipboard);
   await typeText(email);
-  await tap(sendCodeLabel);
+  const send = boundsOf(await readTree(), sendCodeLabel);
+  expect(send.bottom).toBeLessThanOrEqual(keyboardTop());
+  shell(`input tap ${(send.left + send.right) / 2} ${(send.top + send.bottom) / 2}`);
   // UIAutomator reads only a screen that stands still, and the time left to a new code changes each second.
   await sleep(resendWait);
   await waitForText(sentTo(email));
@@ -104,16 +110,13 @@ const pixelsPerUnit = 3;
 const lineHeight = 20;
 const boxHeight = 56;
 
-// `go` is where the emulator's keyboard draws the pad's go key. An Enter sent by adb is a hardware key instead, for which
-// Android closes the pad.
 const layouts = [
-  { name: 'upright, 360 wide', rotation: 0, id: 'portrait', go: '940 2110', titleBarStays: true },
+  { name: 'upright, 360 wide', rotation: 0, id: 'portrait', titleBarStays: true },
   // Too low on its side for the boxes under the title bar, which gives way to them.
   {
     name: 'on its side, 360 tall',
     rotation: 1,
     id: 'landscape',
-    go: '2062 874',
     titleBarStays: false,
   },
 ];
@@ -146,12 +149,16 @@ describe('native input', { tags: 'functional' }, () => {
       shell('wm size 1080x2340; wm density 480');
       await openSignIn(serverAddress);
       await openCodeEntry('hello', 'person@example.test');
-      expect(keyboardTop()).toBeGreaterThan(0);
+      const button = boundsOf(await readTree(), signInLabel);
+      const pad = keyboardTop();
+      keep('sign-in-above-pad');
+      measured['sign-in-above-pad'] = { button, pad };
+      expect(button.bottom).toBeLessThanOrEqual(pad);
     }),
     stepTimeout,
   );
 
-  for (const { name, rotation, id, go, titleBarStays } of layouts)
+  for (const { name, rotation, id, titleBarStays } of layouts)
     it(
       `keeps the boxes and both error lines whole above the number pad, ${name}`,
       step(async () => {
@@ -187,8 +194,8 @@ describe('native input', { tags: 'functional' }, () => {
         paste();
         await expectReadable(notACode, 'rejected-paste');
 
+        // The last digit sends the code.
         await replaceText('000000');
-        shell(`input tap ${go}`);
         await expectReadable(refusedCode, 'refused-code');
 
         // Back closes the pad first, which brings the title bar back, and stays on the page.
@@ -241,7 +248,6 @@ describe('native input', { tags: 'functional' }, () => {
       await tap(changeLabel);
       await openCodeEntry(`${server.code.slice(0, 3)} ${server.code.slice(3)}`, email);
       paste();
-      shell('input keyevent KEYCODE_ENTER');
       await placeOf(barName('Alpha'));
       keep('signed-in-by-paste');
     }),

@@ -106,6 +106,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await cleanup();
+  // The phone remembers an open keyboard, and the next test starts with none.
+  DeviceEventEmitter.emit('keyboardDidHide');
   vi.restoreAllMocks();
   await AsyncStorage.clear();
 });
@@ -157,11 +159,11 @@ describe.each([
     //* Given
     const field = await openCodeEntry();
     await showHeight(300);
-    await userEvent.type(field, '418302');
+    await userEvent.type(field, '41830');
     await scrollPageTo(500);
 
     //* When
-    await press('Sign in');
+    await userEvent.type(field, '2');
 
     //* Then
     expect(await screen.findByText(refused)).toBeOnTheScreen();

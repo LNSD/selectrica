@@ -251,7 +251,6 @@ describe('choosing another server on a phone left signed out', () => {
 
     await askForCode();
     await type(codeField, '123456');
-    await press('Sign in');
 
     expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
     await pause(1_000);
