@@ -164,7 +164,8 @@ source of the toolchain: node, pnpm, just, uv, gitlint and pre-commit, locally a
 in its dev shell, as `nix develop -c just <recipe>`, unless your shell already has it loaded through direnv. Screens live in `src/app/`, grouped by feature in `src/app/<feature>/` and registered in one React Navigation
 native stack declared in `src/app/navigator.tsx` (adr-017). The Multica client is `src/client/`, the design system
 `src/design/`, the Effect services that outlive a screen `src/services/`, and `src/runtime/` alone wires the phone's
-adapters into their layers; `docs/code/modules-layout.md` says what lives where and what each may import, and the
+adapters into their layers. Native Android code the app needs sits in `modules/`, as local Expo modules that
+autolinking adds to the build; `docs/code/modules-layout.md` says what lives where and what each may import, and the
 lint enforces it. Tests sit beside the code as `*.test.ts`, or under `test/`.
 Biome formats and lints, `tsc` type-checks, and Vitest runs every test from one `vitest.config.ts`: the `logic`
 project runs the TypeScript tests, and the `mobile` project runs the screen integration tests in `test/mobile/`

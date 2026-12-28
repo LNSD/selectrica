@@ -62,6 +62,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+# what Gradle writes beside the source of a local native module
+/modules/*/android/build/
 
 ### macOS
 # General
