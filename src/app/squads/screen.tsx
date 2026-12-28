@@ -13,9 +13,8 @@ import { unreadableItemText } from '../request-state/messages';
 import { FailureNotice, HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { openPrompt } from '../session';
 import { SignedIn } from '../signed-in';
-import { HomeView } from '../workspace/home-view';
 import { staleListTitle } from '../workspace/messages';
-import { underTeamViews } from '../workspace/under';
+import { WorkspaceScreen } from '../workspace/screen';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { SquadAvatar } from './avatar';
 import {
@@ -36,7 +35,7 @@ import {
 } from './view';
 
 /**
- * The squads of the chosen workspace, opened from Team home (prd-007, "See which squad needs you"), under the same bar,
+ * The squads of the chosen workspace, opened from Team home (prd-007, "See which squad needs you"),
  * in the server's order. It only reads: nothing here changes a squad or gives it work.
  */
 export default function Squads() {
@@ -45,9 +44,9 @@ export default function Squads() {
   return (
     <SignedIn>
       {({ notice, now }) => (
-        <HomeView under={underTeamViews} notice={notice} refreshControl={refreshControl}>
+        <WorkspaceScreen notice={notice} refreshControl={refreshControl}>
           {({ id }) => <Section workspace={id} now={now} />}
-        </HomeView>
+        </WorkspaceScreen>
       )}
     </SignedIn>
   );

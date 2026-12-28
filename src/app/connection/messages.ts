@@ -6,7 +6,7 @@ import type { Problem } from '../../services/connection-status';
 import { type FailureMessage, failureMessage } from '../request-state/messages';
 import { problemText } from '../setup/messages';
 
-// The words of the connection bar and the Connection screen beside their titles, which the design system holds, and of a
+// The words of the connection notice and the Connection screen beside their titles, which the design system holds, and of a
 // screen with nothing saved, in one place so a later change can revise them at once.
 
 const savedCopiesOnly = 'Saved copies only';

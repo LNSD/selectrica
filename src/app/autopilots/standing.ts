@@ -2,7 +2,7 @@ import type { AutopilotMark } from '../../design/autopilot-row';
 import type { KeptAutopilot } from '../../services/autopilots';
 
 // How each autopilot stands, worked out from what the server sent when it is drawn: the group it is in, its mark, and
-// what the list and Home's tile count. No words are chosen here.
+// what the list, the bar and the full menu count. No words are chosen here.
 
 /** What an autopilot is read against. */
 export interface Reading {

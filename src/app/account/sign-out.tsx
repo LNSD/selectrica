@@ -14,7 +14,7 @@ import {
 /**
  * Signing out after confirming, `withToken` when the sign-in is a pasted token. `prompt` asks, and says what that removes
  * from the phone (prd-007, "Settings and updates"). Once it starts, no screen has an account to show, so each hands over
- * to Home, which says that it runs and then holds Welcome. `notStarted` says that the last try changed nothing.
+ * to the places, which say that it runs and then hold Welcome. `notStarted` says that the last try changed nothing.
  */
 export const useSignOut = (withToken: boolean) => {
   const leave = useAtomSet(signOut, { mode: 'promiseExit' });

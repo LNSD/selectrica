@@ -107,7 +107,7 @@ export const waitForNoText = (text: string, timeoutMs = 60_000) =>
     throw new Error(`"${text}" did not go within ${timeoutMs / 1000}s`);
   });
 
-/** Whether the screen dates a list, as it does only while the list is not current: Home as "Updated", others as "Saved". */
+/** Whether the screen dates a list, as it does only while the list is not current. */
 export const showsDate = async () => /text="(Updated|Saved (?!copies))/.test(await readTree());
 
 /** Waits until the screen dates a list, or no longer does. */
@@ -153,6 +153,10 @@ export const tapTile = (title: string, timeoutMs = 60_000) =>
     tapNow(title, [`content-desc="${quote(title)}(?:, [^"]*)?"`], timeoutMs),
   );
 
+/** Where the floating bar of the places begins on the screen, in pixels, or nowhere without one. */
+export const barTopIn = (tree: string) =>
+  Number(/resource-id="places-bar"[^>]*?bounds="\[\d+,(\d+)\]/.exec(tree)?.[1] ?? Infinity);
+
 const tapNow = async (text: string, attributes: ReadonlyArray<string>, timeoutMs: number) => {
   const until = Date.now() + timeoutMs;
   await hideKeyboard();
@@ -163,9 +167,12 @@ const tapNow = async (text: string, attributes: ReadonlyArray<string>, timeoutMs
   while (Date.now() < until) {
     const tree = await readTree();
     const match = patterns.map((pattern) => pattern.exec(tree)).find((found) => found !== null);
-    if (match) {
-      const [x1, y1, x2, y2] = match.slice(1).map(Number);
-      shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`);
+    const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = match?.slice(1).map(Number) ?? [];
+    const y = Math.round((y1 + y2) / 2);
+    // What reaches under the bar of the places scrolls out first, as the bar would take the tap.
+    const barTop = barTopIn(tree);
+    if (match && (y < barTop || y1 >= barTop)) {
+      shell(`input tap ${Math.round((x1 + x2) / 2)} ${y}`);
       await sleep(500);
       return;
     }

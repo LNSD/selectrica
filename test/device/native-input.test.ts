@@ -19,13 +19,11 @@ import {
   sentTo,
   signInLabel,
 } from '../../src/app/sign-in/messages';
-import { teamTitle } from '../../src/app/team/messages';
-import { barName, switchText } from '../../src/app/workspace/messages';
+import { switchText } from '../../src/app/workspace/messages';
 import { fresh, makeWorkspace, signInAs } from '../bounds/server';
 import {
   evidence,
   keep,
-  placeOf,
   readTree,
   shell,
   tap,
@@ -34,7 +32,7 @@ import {
   waitForNoText,
   waitForText,
 } from './screen';
-import { openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
+import { openMenu, openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
 
 /** The title of the sign-in pages of a self-hosted server. */
 const titleBar = 'Self-hosted';
@@ -248,7 +246,7 @@ describe('native input', { tags: 'functional' }, () => {
       await tap(changeLabel);
       await openCodeEntry(`${server.code.slice(0, 3)} ${server.code.slice(3)}`, email);
       paste();
-      await placeOf(barName('Alpha'));
+      await waitForText('Alpha');
       keep('signed-in-by-paste');
     }),
     stepTimeout,
@@ -259,9 +257,9 @@ describe('native input', { tags: 'functional' }, () => {
     step(async ({ whilePaused }) => {
       await whilePaused(async () => {
         // Alpha opened by itself with the sign-in. Beta's first load has to run out of time, as nothing answers it.
+        await openMenu();
         await tap(switchText);
         await tap('Beta');
-        await tap(teamTitle);
         await tapTile(agentsTitle);
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();

@@ -1,13 +1,12 @@
 /** @module-tag e2e */
-// Where Android draws the tiles of Home and of Team home when the phone turns while they are open, which the renderer of
+// Where Android draws the tiles of Team when the phone turns while it is open, which the renderer of
 // the screen tests does not lay out. What a width and a text size get is checked on the host, in
 // `src/design/tile-layout.test.ts` and `test/mobile/team.test.tsx`.
 import { afterAll, describe, expect, it } from 'vitest';
 import { runtimesTitle } from '../../src/app/computers/messages';
 import { skillsTitle } from '../../src/app/skills/messages';
 import { squadsTitle } from '../../src/app/squads/messages';
-import { teamTitle } from '../../src/app/team/messages';
-import { keep, launch, readTree, shell, tap, waitForText } from './screen';
+import { keep, launch, readTree, shell, waitForText } from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
 
 const rotations = { upright: 0, 'on its side': 1 } as const;
@@ -52,12 +51,6 @@ const expectLayout = (
     .poll(turned, { timeout: 30_000, interval: 500 })
     .toEqual({ side, insideTheScreen: true, ...expected });
 };
-/** Auto and Settings make a pair, under the whole row of Team, however the phone is held. */
-const expectHome = (side: Side) =>
-  expectLayout(side, ['Auto', 'Settings'], {
-    arranged: 'side by side',
-    besideTheSummary: false,
-  });
 /**
  * Agents and Squads each take a row of their own, under the summary or, with the phone on its side, beside it.
  * Skills and Runtimes share the row under them, which is below the fold on its side.
@@ -74,7 +67,7 @@ const expectTeam = async (side: Side) => {
     });
 };
 
-describe('the layout of Home and of Team home', { tags: 'functional' }, () => {
+describe('the layout of Team', { tags: 'functional' }, () => {
   const step = selfHosted();
   // Runs before the hook of `selfHosted`, so the emulator is still there.
   afterAll(() => turn('upright'));
@@ -82,37 +75,26 @@ describe('the layout of Home and of Team home', { tags: 'functional' }, () => {
   const follows = (opened: Side, turned: Side) =>
     step({ needs: 'workspace' }, async () => {
       shell('settings put system accelerometer_rotation 0');
-      const name = (screen: string) => `${screen} ${opened} then ${turned}`.replaceAll(' ', '-');
       turn(opened);
       launch();
-      await expectHome(opened);
-      turn(turned);
-      try {
-        await expectHome(turned);
-      } finally {
-        keep(name('home'));
-      }
-      turn(opened);
-      await expectHome(opened);
-      await tap(teamTitle);
       await waitForText(squadsTitle);
       await expectTeam(opened);
       turn(turned);
       try {
         await expectTeam(turned);
       } finally {
-        keep(name('team'));
+        keep(`team ${opened} then ${turned}`.replaceAll(' ', '-'));
       }
     });
 
   it(
-    'home-turned-to-its-side: lays out its tiles, and those of Team home, for each side when opened upright and then turned',
+    'team-turned-to-its-side: lays out its tiles for each side when opened upright and then turned',
     follows('upright', 'on its side'),
     setupTimeout,
   );
 
   it(
-    'home-turned-upright: lays out its tiles, and those of Team home, for each side when opened on its side and then turned',
+    'team-turned-upright: lays out its tiles for each side when opened on its side and then turned',
     follows('on its side', 'upright'),
     setupTimeout,
   );

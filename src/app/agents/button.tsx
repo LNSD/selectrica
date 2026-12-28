@@ -32,9 +32,15 @@ const stateLine = (
     },
   });
 
+/** The agents' state in one line, unknown while the workspace's own copies are read, never another's. */
+export const useAgentsState = (workspace: WorkspaceId): TileState => {
+  const { ready } = useAgentsOf(workspace);
+  const work = useWork(workspace);
+  return ready !== undefined && work.isRead ? stateLine(ready, work) : 'unknown';
+};
+
 /**
- * Team home's way to the agents, with their state in one line. It reads what the Agents screen reads and asks
- * for nothing. The line stays empty while the workspace's own copies are read, never another's.
+ * Team home's way to the agents, with their state. It reads what the Agents screen reads and asks for nothing.
  */
 export const AgentsButton = ({
   workspace,
@@ -43,18 +49,11 @@ export const AgentsButton = ({
   readonly workspace: WorkspaceId;
   readonly onPress: () => void;
 }) => {
-  const { ready } = useAgentsOf(workspace);
-  const work = useWork(workspace);
-  const isRead = ready !== undefined && work.isRead;
+  const state = useAgentsState(workspace);
   return (
     <>
-      <MenuTile
-        symbol="agents"
-        title={agentsTitle}
-        state={isRead ? stateLine(ready, work) : 'unknown'}
-        onPress={onPress}
-      />
-      {isRead ? null : <NothingYet />}
+      <MenuTile symbol="agents" title={agentsTitle} state={state} onPress={onPress} />
+      {state === 'unknown' ? <NothingYet /> : null}
     </>
   );
 };

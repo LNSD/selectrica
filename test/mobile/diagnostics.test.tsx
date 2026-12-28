@@ -9,7 +9,7 @@ import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { 
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
-import { press, pullToRefresh } from './helpers';
+import { openFromMenu, press, pullToRefresh } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -43,8 +43,8 @@ const onConnection = async () => {
       : json(401, { error: replyWords }),
   );
   await phone.start();
-  await screen.findByRole('button', { name: /^Team, / });
-  await press(/^Settings/);
+  await screen.findByRole('button', { name: /^Agents, / });
+  await openFromMenu(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');
   // The start is over: the check of the screen's opening, during which nothing can be copied, and the lists it loads once

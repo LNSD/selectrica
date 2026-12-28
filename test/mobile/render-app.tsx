@@ -22,7 +22,7 @@ export const realWorkEnds = async () => {
 };
 
 interface RenderAppOptions {
-  /** The path the app opens at, as a `multica://` link would give it: `/dev/catalogue`. Home when absent. A
+  /** The path the app opens at, as a `multica://` link would give it: `/dev/catalogue`. The places when absent. A
    * promise holds the navigation back until it resolves, as Android does while it reads the link. */
   readonly initialUrl?: string | Promise<string>;
   /** Extra screens used only by tests, keyed by their path: `fixtures/inbox`. */

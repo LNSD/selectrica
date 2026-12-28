@@ -14,7 +14,7 @@ interface PartTexts {
   readonly notLoaded: string;
   /** Nothing loads and nothing failed: the sign-in cannot send requests yet. */
   readonly notYet: string;
-  /** Nothing is saved, while the connection bar tells why. */
+  /** Nothing is saved, while the connection notice tells why. */
   readonly notOnPhone: string;
 }
 
@@ -30,13 +30,13 @@ interface PartProps {
 
 /**
  * A server that failed this read may have answered every other: then this part alone is missing, and is tried alone,
- * whatever the connection bar says of the server.
+ * whatever the connection notice says of the server.
  */
 const failedAlone = (failure: PartProps['failure'], problem: Problem | undefined) =>
   problem === 'server-problem' && Option.exists(failure, ({ kind }) => kind === problem);
 
 /**
- * What a part of a page has to say of its read: that it loads, that it failed, nothing beyond what the connection bar
+ * What a part of a page has to say of its read: that it loads, that it failed, nothing beyond what the connection notice
  * tells already, or that nothing was asked yet.
  */
 export const usePartState = ({ failure, loading }: Pick<PartProps, 'failure' | 'loading'>) => {

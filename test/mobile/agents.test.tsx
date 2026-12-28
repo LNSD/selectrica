@@ -281,7 +281,7 @@ describe('a try again of agents that never loaded', () => {
       record({ workspaces: [acme], unreadable: 0, loadedAt: 0 }),
     );
     await start();
-    await screen.findByRole('button', { name: /^Workspace: / });
+    await screen.findByText(acme.name);
     // Each failed dial doubles the wait for the next: the last one here is at least 12 seconds.
     const failedDials = 4;
     for (let failed = 0; failed < failedDials; failed++) {

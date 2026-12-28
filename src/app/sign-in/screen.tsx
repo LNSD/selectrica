@@ -30,7 +30,7 @@ export default function SignIn() {
       key={url}
       on={{ server: 'active', url }}
       after={
-        // With an account to show, setup would only hand over to Home.
+        // With an account to show, setup would only hand over to the places.
         navigation.canGoBack() || homeOf(session) !== 'SignIn' ? null : (
           <NavigationRow title={otherServerLabel} onPress={() => navigation.navigate('Setup')} />
         )

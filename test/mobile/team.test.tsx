@@ -6,7 +6,7 @@ import { resetAllMocks, setDimensions } from 'vitest-native/helpers';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openTeamView, press } from './helpers';
+import { heading, menuLine, openFromMenu, openSwitcher, press, routes } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -63,7 +63,6 @@ const waitingTasks = [
 ];
 const review = task(412, 'Critic', 'running', 'Review the sign-in form', 8);
 
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const back = () => act(async () => navigation.goBack());
 const spoken = (id: RegExp, within_ = screen) =>
   within_.queryAllByTestId(id).map(({ props }) => props.accessibilityLabel as string);
@@ -72,7 +71,7 @@ const groups = () =>
   screen
     .queryAllByTestId(/^summary (?!row)/)
     .map(({ props }) => (props.testID as string).replace('summary ', ''));
-const teamLine = () => screen.getByRole('button', { name: /^Team/ }).props.accessibilityLabel;
+const teamLine = () => menuLine(/^Team/);
 const builderRow = 'Builder, needs attention, Runtime offline, 2 tasks waiting, 12 min';
 const criticRow = 'Critic, working, ACM-412, Review the sign-in form, 8 min';
 
@@ -93,23 +92,20 @@ afterEach(async () => {
   await phone.reset();
 });
 
-describe('the way from Home to what needs a person, and back', () => {
-  test('is two taps, through Team home both ways, with no request for Team home', async () => {
+describe('the way to what needs a person, and back', () => {
+  test('is one tap from the opening place, with no request', async () => {
     await open('/');
-    expect(teamLine()).toBe('Team, 1 needs attention · 1 computer offline');
+    expect(await teamLine()).toBe('Team, 1 needs attention · 1 computer offline');
     const before = phone.sent().length;
-    await press(/^Team/);
-    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
+    expect(heading()).toEqual(['Acme', 'Team', '1 needs attention · 1 computer offline']);
     expect(phone.sent()).toHaveLength(before);
     await press(builderRow);
-    expect(routes()).toEqual(['Home', 'Team', 'Agent']);
+    expect(routes()).toEqual(['Places:Team', 'Agent']);
     expect(
       screen.getByRole('heading', { name: 'Builder, Waiting for its computer' }),
     ).toBeOnTheScreen();
     await back();
     expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
-    await back();
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
     expect(navigation.canGoBack()).toBe(false);
   });
 
@@ -118,8 +114,7 @@ describe('the way from Home to what needs a person, and back', () => {
     await phone.disconnect();
     await phone.restart();
     await phone.pass(dateDelay);
-    expect(teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
-    await press(/^Team/);
+    expect(await teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
     // Said once for the whole view: the tiles and the rows keep what they hold.
     expect(screen.getAllByText(/^(Saved|Updated) |last known/)).toHaveLength(1);
     expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
@@ -140,29 +135,28 @@ describe('the way from Home to what needs a person, and back', () => {
       screen.getByRole('heading', { name: 'Builder, Waiting for its computer' }),
     ).toBeOnTheScreen();
     await back();
-    await back();
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
-  test('opens the computer that is offline, and comes back to Team home', async () => {
+  test('opens the computer that is offline, and comes back to Team', async () => {
     await open();
     await press(/^attic, /);
-    expect(routes()).toEqual(['Home', 'Team', 'Runtime']);
+    expect(routes()).toEqual(['Places:Team', 'Runtime']);
     await back();
-    expect(routes()).toEqual(['Home', 'Team']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 });
 
 describe('a link', () => {
   const attic = `/workspace/runtimes/${encodeURIComponent('["local","attic"]')}`;
   test.each([
-    ['/workspace/team', ['Home', 'Team']],
-    ['/workspace', ['Home', 'Team', 'Agents']],
-    ['/workspace/agent/Builder', ['Home', 'Team', 'Agent']],
-    ['/workspace/runtimes', ['Home', 'Team', 'Runtimes']],
-    ['/workspace/skills', ['Home', 'Team', 'Skills']],
-    [attic, ['Home', 'Team', 'Runtime']],
-  ])('to %s has Team home and Home on its way back, once each', async (path, stack) => {
+    ['/workspace/team', ['Places:Team']],
+    ['/workspace', ['Places:Team', 'Agents']],
+    ['/workspace/agent/Builder', ['Places:Team', 'Agent']],
+    ['/workspace/runtimes', ['Places:Team', 'Runtimes']],
+    ['/workspace/skills', ['Places:Team', 'Skills']],
+    [attic, ['Places:Team', 'Runtime']],
+  ])('to %s has Team on its way back, once', async (path, stack) => {
     await open(path);
     expect(routes()).toEqual(stack);
     for (let left = stack.length - 1; left > 0; left -= 1) {
@@ -171,20 +165,20 @@ describe('a link', () => {
     }
     expect(navigation.canGoBack()).toBe(false);
 
-    // Over Home and over Team home already open, the way back is the same.
+    // Over Team already open, the way back is the same.
     await act(async () => openUrl(path));
     expect(routes()).toEqual(stack);
     await act(async () => openUrl('/workspace/team'));
-    expect(routes()).toEqual(['Home', 'Team']);
+    expect(routes()).toEqual(['Places:Team']);
     await act(async () => openUrl(path));
     expect(routes()).toEqual(stack);
   });
 
   test('to an agent over another screen leads back to that screen', async () => {
     await open('/');
-    await press(/^Settings/);
+    await openFromMenu(/^Settings/);
     await act(async () => openUrl('/workspace/agent/Builder'));
-    expect(routes()).toEqual(['Home', 'Settings', 'Team', 'Agent']);
+    expect(routes()).toEqual(['Places:Team', 'Settings', 'Agent']);
   });
 });
 
@@ -244,7 +238,7 @@ describe('the summary', () => {
       await press(name);
       expect(navigation.getCurrentRoute()).toMatchObject({ name: route, params });
       await back();
-      expect(routes()).toEqual(['Home', 'Team']);
+      expect(routes()).toEqual(['Places:Team']);
     }
   });
 
@@ -272,19 +266,18 @@ describe('the summary', () => {
     expect(screen.getByText('No agent is working · 1 computer online')).toBeOnTheScreen();
   });
 
-  test('follows a run that starts, as the line on Home does, with nothing tapped', async () => {
+  test('follows a run that starts, as the state of Team does, with nothing tapped', async () => {
     answer(agents, [agent('Idler'), agent('Critic')]);
     answer(tasks, []);
     answer(runtimes, [computer('studio')]);
     await open('/');
-    expect(teamLine()).toBe('Team, 2 agents · 1 computer online');
+    expect(await teamLine()).toBe('Team, 2 agents · 1 computer online');
     answer(agents, [agent('Idler'), critic]);
     answer(tasks, [review]);
     await phone.event('agent:status');
     await phone.event('task:dispatch');
     await phone.pass('10 seconds');
-    expect(teamLine()).toBe('Team, 1 working · 2 agents');
-    await press(/^Team/);
+    expect(await teamLine()).toBe('Team, 1 working · 2 agents');
     expect(rows()).toEqual([criticRow]);
   });
 });
@@ -301,8 +294,9 @@ describe('the tiles under the summary', () => {
   test('have no heading of their own, only the name on each', async () => {
     await open();
     const headings = screen.getAllByRole('heading').map((heading) => heading.props.children);
-    // The renderer puts the app bar's title last.
-    expect(headings.slice(-4)).toEqual(['Needs attention', 'Working', 'Computers offline', 'Team']);
+    // The renderer draws the title bar the places do without, which has no title, last.
+    expect(headings.pop()).toBe('');
+    expect(headings).toEqual(['Team', 'Needs attention', 'Working', 'Computers offline']);
     const texts = screen.getAllByText(/^(Agents|Squads|Resources|Skills|Runtimes)$/);
     expect(texts.map(({ props }) => props.children)).toEqual([
       'Agents',
@@ -319,8 +313,7 @@ describe('the lists behind the summary', () => {
     await phone.start('/');
     await act(() => list.asked);
     await phone.pass('1 second');
-    expect(teamLine()).toBe('Team, 1 computer offline · 1 computer online');
-    await press(/^Team/);
+    expect(await teamLine()).toBe('Team, 1 computer offline · 1 computer online');
     await phone.pass('1 second');
     expect(
       within(screen.getByTestId('team-summary')).getByText('Loading agents…'),
@@ -345,24 +338,24 @@ describe('the lists behind the summary', () => {
     expect(screen.queryAllByText('Nothing needs attention')).toHaveLength(claims);
   });
 
-  test('leave the Team tile its name alone while neither has loaded', async () => {
+  test('leave the Team row its name alone while neither has loaded', async () => {
     const lists = [phone.hold(agents), phone.hold(runtimes)];
     await phone.start('/');
     await act(() => Promise.all(lists.map(({ asked }) => asked)));
-    expect(teamLine()).toBe('Team');
+    expect(await teamLine()).toBe('Team');
     for (const list of lists) await list.release(() => json(200, []));
   });
 
   test.each([
     ['agents', agents, 'agent:status'],
     ['runtimes', runtimes, 'daemon:register'],
-  ])('date the tile when only the %s stopped being current', async (_name, path, event) => {
+  ])('date the row when only the %s stopped being current', async (_name, path, event) => {
     await open('/');
     await phone.pass('5 minutes');
     phone.answer(path, () => json(403, {}));
     await phone.event(event);
     await phone.pass('10 seconds');
-    expect(teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
+    expect(await teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
   });
 
   test('move the rows once, when all are in, as the team catches up', async () => {
@@ -477,16 +470,16 @@ describe('the lists behind the summary', () => {
     await open();
     expect(rows()).toHaveLength(3);
     const lists = [phone.hold(agents), phone.hold(tasks), phone.hold(runtimes)];
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
-    expect(routes()).toEqual(['Home', 'Team']);
+    expect(routes()).toEqual(['Places:Team']);
     expect(rows()).toEqual([]);
     for (const list of lists) await list.release(() => json(200, []));
   });
 });
 
-describe('the parts of Team home', () => {
+describe('the parts of Team', () => {
   const phoneOf = (width: number, fontScale = 1) =>
     act(async () => setDimensions({ width, height: 800, scale: 2, fontScale }));
   const direction = () => {
@@ -522,12 +515,12 @@ describe('the parts of Team home', () => {
   });
 });
 
-test('Back from either list returns to Team home', async () => {
+test('Back from either list returns to Team', async () => {
   await open('/');
-  await openTeamView(/^Agents/);
+  await press(/^Agents/);
   await back();
   await press(/^Runtimes/);
-  expect(routes()).toEqual(['Home', 'Team', 'Runtimes']);
+  expect(routes()).toEqual(['Places:Team', 'Runtimes']);
   await back();
-  expect(routes()).toEqual(['Home', 'Team']);
+  expect(routes()).toEqual(['Places:Team']);
 });

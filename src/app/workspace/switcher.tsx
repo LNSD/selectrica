@@ -9,7 +9,6 @@ import { Waiting } from '../../design/busy';
 import { Control } from '../../design/control';
 import { radius, space } from '../../design/space';
 import { Text } from '../../design/text';
-import { useTheme } from '../../design/theme';
 import { useClose } from '../close';
 import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
@@ -17,7 +16,7 @@ import { FailureNotice, HeldNotice, heldTap } from '../request-state/request-vie
 import { useMayBeStale } from '../request-state/saved-data';
 import { openPrompt } from '../session';
 import { SignedIn } from '../signed-in';
-import { closeLabel, loadingWorkspacesText, staleListTitle, swipeTip } from './messages';
+import { closeLabel, loadingWorkspacesText, staleListTitle } from './messages';
 import { DatedRow, LostNotice, WorkspaceRows } from './parts';
 import {
   chooseWorkspace,
@@ -45,10 +44,10 @@ export const CloseButton = () => {
 };
 
 /**
- * The picker, opened from the workspace bar (prd-007): the list with its failure, and its date while it is not current,
+ * The picker, opened from the full menu (prd-007): the list with its failure, and its date while it is not current,
  * the workspace on screen marked and selected. A tap on a workspace switches to it and closes the list; on the one
  * shown now it only closes. Leaving any other way changes nothing. The saved list shows at once, offline too. With no
- * list saved it says that one loads; when none comes, Home takes its place, which says why.
+ * list saved it says that one loads; when none comes, the places take its place, where a page says why.
  */
 export default function SwitchWorkspace() {
   return <SignedIn>{({ now }) => <Picker now={now} />}</SignedIn>;
@@ -57,7 +56,6 @@ export default function SwitchWorkspace() {
 const Picker = ({ now }: { readonly now: number }) => {
   const close = useClose();
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
   const result = useAtomValue(workspaceView);
   const keptResult = useAtomValue(keptWorkspaces);
   const refresh = useAtomSet(refreshWorkspaces);
@@ -88,7 +86,7 @@ const Picker = ({ now }: { readonly now: number }) => {
     return view.refreshing ? (
       <Waiting mode="area" text={loadingWorkspacesText} />
     ) : (
-      <Replace to="Home" />
+      <Replace to="Places" />
     );
   const shownNow = Option.getOrUndefined(Option.map(snapshot.chosen, ({ id }) => id));
   // The list stays in sight while it closes, so only the first tap counts.
@@ -142,13 +140,6 @@ const Picker = ({ now }: { readonly now: number }) => {
           notLoaded={notLoaded}
           onSelect={onSelect}
         />
-        {copy.workspaces.length > 1 ? (
-          <View style={[styles.tip, { borderTopColor: colors.separator }]}>
-            <Text variant="footnote" color="textSecondary">
-              {swipeTip}
-            </Text>
-          </View>
-        ) : null}
       </ScrollView>
     </View>
   );
@@ -159,11 +150,6 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   content: { paddingVertical: space[4], gap: space[4] },
   above: { paddingHorizontal: space[4], gap: space[4] },
-  tip: {
-    marginHorizontal: space[4],
-    paddingTop: space[4],
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
   // Android draws the title right after it.
   close: { paddingVertical: space[3], paddingHorizontal: space[2], marginRight: space[3] },
 });

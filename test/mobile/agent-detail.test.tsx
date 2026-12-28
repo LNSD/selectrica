@@ -494,7 +494,7 @@ describe('an agent’s detail', () => {
     expect(detail().getAllByText('This agent is no longer in the workspace.')).toHaveLength(1);
 
     await press('Back to agents');
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
   });
 
   test('opened by a link with no workspace says so instead of nothing', async () => {
@@ -609,7 +609,7 @@ test('signing out leaves neither instructions nor a picture on the phone', async
   expect(await storedText()).not.toContain('agent-avatars');
   expect(heldImages()).toHaveLength(1);
 
-  await act(() => navigation.navigate('Home', undefined, { pop: true }));
+  await act(() => navigation.navigate('Places', undefined, { pop: true }));
   await openAccount();
   await signOut();
   await screen.findByText('Multica Cloud');
@@ -864,7 +864,7 @@ describe('what an agent is doing now', () => {
     await settle();
     expect(await storedText()).toContain('Title 1');
 
-    await act(() => navigation.navigate('Home', undefined, { pop: true }));
+    await act(() => navigation.navigate('Places', undefined, { pop: true }));
     await openAccount();
     await signOut();
     await settle();

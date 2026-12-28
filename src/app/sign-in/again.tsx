@@ -13,7 +13,7 @@ import { promptIntro } from './messages';
 
 /**
  * The sign-in prompt of adr-004 decision 13, over the screen it interrupted: that screen and its input stay in place
- * beneath it, and closing it, signed in or not, returns there. Opened by a cold link over nothing, signing in opens Home.
+ * beneath it, and closing it, signed in or not, returns there. Opened by a cold link over nothing, signing in opens the places.
  * With no account whose sign-in could be renewed, or while a sign-out runs, the session's home takes its place.
  */
 export default function SignInAgain() {
@@ -26,7 +26,7 @@ export default function SignInAgain() {
   useEffect(() => () => close(), [close]);
   if (!AsyncResult.isSuccess(view)) return <NothingYet />;
   const home = homeOf(view.value);
-  if (home !== 'Home' || view.value.status === 'signing-out') return <Replace to={home} />;
+  if (home !== 'Places' || view.value.status === 'signing-out') return <Replace to={home} />;
   return (
     <FormPage>
       <Text>{promptIntro}</Text>

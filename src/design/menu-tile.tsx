@@ -12,7 +12,8 @@ import { Text, textStyles } from './text';
 import { useTheme } from './theme';
 import { type TilePlace, tileGap, tilePlaces } from './tile-layout';
 
-const symbols = {
+/** What stands for each view a menu opens. */
+export const menuSymbols = {
   agents: Bot,
   autopilots: Auto,
   runtimes: Monitor,
@@ -43,6 +44,10 @@ export type TileState =
       readonly mark?: keyof typeof marks | undefined;
     }
   | 'unknown';
+
+/** What a screen reader says of a view a menu opens: its name, then its state. */
+export const menuName = (title: string, state: TileState) =>
+  state === 'unknown' ? title : `${title}, ${state.parts.join(' · ')}`;
 
 const PlaceContext = createContext<TilePlace>({ paired: false, beside: true });
 
@@ -82,7 +87,7 @@ export const MenuTile = ({
   state,
   onPress,
 }: {
-  readonly symbol: keyof typeof symbols;
+  readonly symbol: keyof typeof menuSymbols;
   readonly title: string;
   readonly state: TileState;
   readonly onPress: () => void;
@@ -92,7 +97,7 @@ export const MenuTile = ({
   return (
     <Control
       role="button"
-      name={state === 'unknown' ? title : `${title}, ${state.parts.join(' · ')}`}
+      name={menuName(title, state)}
       onPress={onPress}
       radius={radius.control}
       style={[
@@ -104,7 +109,7 @@ export const MenuTile = ({
     >
       <View style={beside ? styles.beside : styles.above}>
         <View style={[styles.symbol, { backgroundColor: colors.pressed }]}>
-          <Icon icon={symbols[symbol]} size={24} color="textPrimary" />
+          <Icon icon={menuSymbols[symbol]} size={24} color="textPrimary" />
         </View>
         <View style={beside ? styles.words : undefined}>
           <Text variant="headline">{title}</Text>
@@ -116,7 +121,13 @@ export const MenuTile = ({
 };
 
 /** The state, with room kept for `lines` of it. It wraps between its parts first, then between the words of one. */
-const StateLine = ({ state, lines }: { readonly state: TileState; readonly lines: number }) => {
+export const StateLine = ({
+  state,
+  lines,
+}: {
+  readonly state: TileState;
+  readonly lines: number;
+}) => {
   const { fontScale } = useWindowDimensions();
   // Android enlarges a large text by less than its scale, so this is never short of the lines it holds.
   const minHeight = textStyles.subhead.lineHeight * fontScale * lines;

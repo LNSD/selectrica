@@ -2,16 +2,14 @@ import { useAtomSet } from '@effect/atom-react';
 import type { StaticScreenProps } from '@react-navigation/native';
 import { openPrompt } from '../session';
 import { SignedIn, type SignedInShown } from '../signed-in';
-import { HomeView } from '../workspace/home-view';
-import { underTeamViews } from '../workspace/under';
+import { WorkspaceScreen } from '../workspace/screen';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { ComputersSection } from './parts';
 import { refreshComputers } from './view';
 
 /**
- * The computers that run the chosen workspace's agents, opened from Team home (prd-007, "See which computers are up"), under
- * the same bar. It only reads: nothing here changes a runtime. With `at`, the list opens at the first computer that is
- * offline.
+ * The computers that run the chosen workspace's agents, opened from Team home (prd-007, "See which computers are up").
+ * It only reads: nothing here changes a runtime. With `at`, the list opens at the first computer that is offline.
  */
 export default function Runtimes({
   route,
@@ -38,7 +36,7 @@ const ChosenRuntimes = ({
     reloadComputers();
   };
   return (
-    <HomeView under={underTeamViews} notice={notice}>
+    <WorkspaceScreen notice={notice}>
       {({ id }) => (
         <ComputersSection
           workspace={id}
@@ -49,6 +47,6 @@ const ChosenRuntimes = ({
           onSignInAgain={() => prompt()}
         />
       )}
-    </HomeView>
+    </WorkspaceScreen>
   );
 };

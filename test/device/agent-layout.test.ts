@@ -4,7 +4,6 @@
 // `test/mobile/agent-detail.test.tsx`.
 import { describe, expect, it } from 'vitest';
 import { agentsTitle } from '../../src/app/agents/messages';
-import { teamTitle } from '../../src/app/team/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
 import { makeWorkspace, post } from '../bounds/server';
 import { boundsOf, keep, shell, tap, tapTile, waitForText } from './screen';
@@ -60,7 +59,6 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
       });
       await tap(noWorkspace.checkAgain);
       await waitForText('Acme Mobile');
-      await tap(teamTitle);
       await tapTile(agentsTitle);
       await waitForText(name);
       keep('agent-row');

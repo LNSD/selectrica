@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 
 import { noAgents } from '../../src/app/agents/messages';
+import { autopilotsTitle } from '../../src/app/autopilots/messages';
 import { runtimesTitle } from '../../src/app/computers/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
@@ -29,8 +30,8 @@ import {
   promptIntro,
   signOutLabel,
 } from '../../src/app/sign-in/messages';
+import { teamTitle } from '../../src/app/team/messages';
 import {
-  barName,
   closeLabel,
   fullName,
   noWorkspace,
@@ -51,11 +52,11 @@ import {
   keep,
   launch,
   openLink,
-  placeOf,
   readTree,
   shell,
   showsDate,
   tap,
+  tapTile,
   typeText,
   waitForDate,
   waitForNoText,
@@ -67,7 +68,9 @@ import {
   loadLogo,
   logoImages,
   openAgents,
+  openMenu,
   openSignIn,
+  openSwitcher,
   reloadList,
   selfHosted,
   setupTimeout,
@@ -208,15 +211,19 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
     step({ needs: 'workspace' }, async ({ whilePaused }) => {
       await waitForText(noAgents.title);
       expect(await showsDate()).toBe(false);
-      keep('home');
+      keep('team');
       await openAgents();
       expect(await showsDate()).toBe(false);
       keep('agents-empty');
       await whilePaused(async () => {
         // The app's next ping goes unanswered, and the drop has to last before the date shows.
         await waitForDate(true);
-        // Opening the switcher asks the server, whose silence the bar then tells.
+        // The bar tells the silence once a request meets it, as the one of the switcher does.
+        shell('input keyevent KEYCODE_BACK');
         await reloadList();
+        await waitForText(serverProblem);
+        keep('team-saved-copy');
+        await openAgents();
         await waitForText(serverProblem);
         keep('agents-saved-copy');
       });
@@ -229,26 +236,27 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'home-back: returns from the agents through Team home to the one Home by Back, and by a link, and leaves the app by Back from it',
+    'back: returns from a detail to the opening place by Back and by a link, and from the other place, and leaves the app by Back from it',
     step({ needs: 'workspace' }, async () => {
-      const bar = barName(workspaceName);
       const back = () => shell('input keyevent KEYCODE_BACK');
       launch();
-      await placeOf(bar);
       await openAgents();
       back();
       await waitForText(runtimesTitle);
       keep('team-by-back');
+      await tap(autopilotsTitle);
+      await waitForNoText(runtimesTitle);
+      keep('autopilots');
       back();
-      await waitForText(settingsTitle);
+      await waitForText(runtimesTitle);
       await openAgents();
       openLink('multica://');
-      await waitForText(settingsTitle);
-      keep('home-by-link');
+      await waitForText(runtimesTitle);
+      keep('team-by-link');
       back();
       await expect.poll(inFront, { timeout: 20_000 }).toBe(false);
       launch();
-      await placeOf(bar);
+      await waitForText(runtimesTitle);
     }),
     stepTimeout,
   );
@@ -256,21 +264,25 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   it(
     "logo: shows a workspace's new logo once the list loads again, moving nothing, and a changed one after the next (adr-019)",
     step({ needs: 'workspace', leaves: 'logo' }, async ({ server, signIn }) => {
-      const before = await boundsOf(workspaceName);
-      keep('logo-initial');
+      // The menu alone draws the logo beside the name.
+      const inMenu = async (name: string) => {
+        await openMenu();
+        const bounds = await boundsOf(workspaceName);
+        keep(name);
+        shell('input keyevent KEYCODE_BACK');
+        return bounds;
+      };
+      const before = await inMenu('logo-initial');
       const first = await loadLogo({ server, signIn }, [0, 120, 90]);
       // The drawing itself is not in the tree, on purpose: the screenshots show it.
-      expect(await boundsOf(workspaceName)).toBe(before);
-      keep('logo-bar');
-      await tap(switchText);
-      await waitForText(closeLabel);
+      expect(await inMenu('logo-menu')).toBe(before);
+      await openSwitcher();
       keep('logo-picker');
       await tap(closeLabel);
       const second = await loadLogo({ server, signIn }, [150, 60, 170], first.image);
-      expect(await boundsOf(workspaceName)).toBe(before);
+      expect(await inMenu('logo-changed')).toBe(before);
       expect(filesHolding(first.name)).toEqual([]);
       expect(filesHolding(second.name)).not.toEqual([]);
-      keep('logo-changed');
     }),
     setupTimeout,
   );
@@ -288,7 +300,8 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
           await waitForText(workspaceName);
           await waitForText(phoneOffline);
           expect(logoImages()).toEqual(held);
-          keep('logo-offline-bar');
+          await openMenu();
+          keep('logo-offline-menu');
           await tap(switchText);
           await waitForText(closeLabel);
           keep('logo-offline-picker');
@@ -299,19 +312,14 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       });
       // The bar leaves once the app has loaded over the returned network, after its "Connected".
       await waitForNoText(phoneOffline);
-      // Home's way to Settings keeps the word as text, so the bar is known by its name alone.
-      await expect
-        .poll(async () => (await readTree()).includes('content-desc="Connected"'), {
-          timeout: 60_000,
-        })
-        .toBe(false);
+      await waitForNoText('Connected');
       await waitForDate(false);
     }),
     setupTimeout,
   );
 
   it(
-    'switch-workspace: names the workspace with its slug when another shares its name, and switches by the picker and by a swipe',
+    'switch-workspace: names the workspace with its slug when another shares its name, and switches by the picker',
     step({ needs: 'workspace' }, async ({ server, signIn }) => {
       await makeWorkspace(server.url, workspaceName, 'second', signIn);
       const listed = (await get(server.url, '/api/workspaces', signIn)) as Array<{
@@ -322,20 +330,16 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       const first = listed.find((workspace) => workspace !== second);
       if (!first || !second) throw new Error('two workspaces expected');
       await reloadList();
-      await waitForText(first.slug);
-      keep('bar');
-      await tap(switchText);
-      await waitForText(closeLabel);
+      await waitForText(fullName(workspaceName, first.slug));
+      keep('slug');
+      await openSwitcher();
       keep('switcher');
       await tap(`${fullName(workspaceName, second.slug)}, ${switchToThisText}`);
-      // A drag down from the bar only scrolls and switches nothing; a swipe left on it shows the next workspace.
-      const shown = await placeOf(barName(fullName(workspaceName, second.slug)));
+      await waitForText(fullName(workspaceName, second.slug));
       keep('switched');
-      shell(`input swipe ${shown.x} ${shown.y} ${shown.x + 20} ${shown.y + 700} 400`);
-      const pulled = await placeOf(barName(fullName(workspaceName, second.slug)));
-      shell(`input swipe ${pulled.x} ${pulled.y} ${pulled.x - 400} ${pulled.y + 10} 300`);
-      await placeOf(barName(fullName(workspaceName, first.slug)));
-      keep('swiped');
+      await openSwitcher();
+      await tap(`${fullName(workspaceName, first.slug)}, ${switchToThisText}`);
+      await waitForText(fullName(workspaceName, first.slug));
     }),
     setupTimeout,
   );
@@ -346,9 +350,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       for (let index = 1; index <= 40; index++)
         await makeWorkspace(server.url, `Scroll workspace ${index}`, 'scroll', signIn);
       await reloadList();
-      await waitForText(workspaceName);
-      await tap(switchText);
-      await waitForText(closeLabel);
+      await openSwitcher();
       const [width, height] = (/(\d+)x(\d+)/.exec(shell('wm size')) ?? []).slice(1).map(Number);
       const [top, bottom] = [Math.round(height * 0.3), Math.round(height * 0.8)];
       // Counts only the frames of the scroll: five flings down the list, then five back up.
@@ -388,7 +390,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       );
       keep('scrolled');
       await tap(closeLabel);
-      await waitForText(workspaceName);
+      await waitForText(runtimesTitle);
     }),
     setupTimeout,
   );
@@ -399,19 +401,20 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await server.stopDatabase();
       launch();
       await waitForText(serverProblem);
-      // The bar tells the problem. The date alone is in Home's line, then on the agents.
+      // The bar tells the problem. The date alone is on the page, then on the agents.
       await waitForDate(true);
-      keep('home-stale');
+      keep('team-stale');
       await openAgents();
       await waitForText(serverProblem);
       await waitForDate(true);
-      await waitForText(workspaceName);
       const tree = await readTree();
+      // Its slug follows the name when another workspace shares it.
+      expect(tree).toContain(`text="${workspaceName}`);
       // The button carries its name once; its label inside is a text node of the same control.
       expect(tree.match(new RegExp(`content-desc="${tryAgainLabel}"`, 'g'))).toHaveLength(1);
       keep('agents-stale');
-      await tap(switchText);
-      await placeOf(closeLabel);
+      shell('input keyevent KEYCODE_BACK');
+      await openSwitcher();
       await waitForText(serverProblem);
       expect(await readTree()).not.toContain(`text="${staleListTitle}"`);
       keep('switcher-failure');
@@ -424,13 +427,14 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
     'logo-signed-out: leaves no copy of the logo on the phone after signing out, the HTTP cache included (adr-019)',
     step({ needs: 'logo' }, async ({ serverAddress }) => {
       launch();
-      await waitForText(workspaceName);
+      await waitForText(teamTitle);
       const [image] = logoImages();
       if (image === undefined) throw new Error('no logo to remove');
       const address = shell(`run-as ${appId} cat ${image.replace(/image$/, 'address')}`).trim();
       const digest = digests().get(image);
       expect(digest).toBeDefined();
-      await tap(settingsTitle);
+      await openMenu();
+      await tapTile(settingsTitle);
       await waitForText(groupTitles.connection);
       // The row that opens Account is named by the email. The server cannot tell it: its database is still stopped.
       const [, account] = /content-desc="(Account, [^"]+)"/.exec(await readTree()) ?? [];

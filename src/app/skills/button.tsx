@@ -25,9 +25,14 @@ const stateLine = ({ copy, refreshing }: Extract<SkillsView, { status: 'ready' }
     },
   });
 
+/** The skills' state in one line, unknown while the workspace's own copy is read, never another's. */
+export const useSkillsState = (workspace: WorkspaceId): TileState => {
+  const { ready } = useSkillsOf(workspace);
+  return ready === undefined ? 'unknown' : stateLine(ready);
+};
+
 /**
- * Team home's way to the skills, with their state in one line. It reads what the Skills screen reads and asks for nothing.
- * The line stays empty while the workspace's own copy is read, never another's.
+ * Team home's way to the skills, with their state. It reads what the Skills screen reads and asks for nothing.
  */
 export const SkillsButton = ({
   workspace,
@@ -35,14 +40,11 @@ export const SkillsButton = ({
 }: {
   readonly workspace: WorkspaceId;
   readonly onPress: () => void;
-}) => {
-  const { ready } = useSkillsOf(workspace);
-  return (
-    <MenuTile
-      symbol="skills"
-      title={skillsTitle}
-      state={ready === undefined ? 'unknown' : stateLine(ready)}
-      onPress={onPress}
-    />
-  );
-};
+}) => (
+  <MenuTile
+    symbol="skills"
+    title={skillsTitle}
+    state={useSkillsState(workspace)}
+    onPress={onPress}
+  />
+);

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import { offlineDelay } from '../../src/services/connection-status';
 import { controlledPhone } from './controlled-phone';
-import { aboutTexts, press, textsInFront } from './helpers';
+import { aboutTexts, menuLine, openFromMenu, press, routes, textsInFront } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -16,11 +16,10 @@ vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.2.3' } }
 
 const workspaces = '/api/workspaces';
 const phone = controlledPhone(new Date(2026, 11, 21, 9, 0));
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 /** What each control on the screen in front says, in order. */
 const buttons = () =>
   screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel as string);
-const settingsButton = () => buttons().find((name) => name.startsWith('Settings'));
+const _settingsButton = () => buttons().find((name) => name.startsWith('Settings'));
 const accountRow = `Account, ${testAccount.name}, ${testAccount.email}`;
 const connectionRow = (word: string) => `Connection, multica.test, ${word}`;
 const aboutRow = 'About this app, Version 1.2.3';
@@ -47,7 +46,7 @@ const opensEveryRow = async (account: string, connection: string) => {
     [aboutRow, 'About'],
   ] as const) {
     await press(row);
-    expect(routes()).toEqual(['Home', 'Settings', route]);
+    expect(routes()).toEqual(['Places:Team', 'Settings', route]);
     if (route === 'Account') expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
     // The connection bar may be there too, so its words are left out.
     if (route === 'About') {
@@ -58,7 +57,7 @@ const opensEveryRow = async (account: string, connection: string) => {
       expect(texts.join('\n')).not.toMatch(/selectrica/i);
     }
     await back();
-    expect(routes()).toEqual(['Home', 'Settings']);
+    expect(routes()).toEqual(['Places:Team', 'Settings']);
   }
 };
 
@@ -73,26 +72,25 @@ afterEach(async () => {
   await phone.reset();
 });
 
-describe('Settings, opened from the last button on Home', () => {
+describe('Settings, opened from the full menu', () => {
   test('is three rows, each one tap from its screen and back', async () => {
     await home();
-    expect(buttons().at(-1)).toBe('Settings, Connected');
-    await press('Settings, Connected');
+    await openFromMenu('Settings, Connected');
 
     expect(buttons()).toEqual([accountRow, connectionRow('connected'), aboutRow]);
     await opensEveryRow(accountRow, connectionRow('connected'));
   });
 
-  test('says the same word as Home, which follows a drop and a return without a tap', async () => {
+  test('says the same word as the full menu, which follows a drop and a return without a tap', async () => {
     //* Given
     await home();
 
-    //* When the network goes with Home open
+    //* When the network goes with a place open
     await goOffline();
 
     //* Then
-    expect(settingsButton()).toBe('Settings, Phone offline');
-    await press(/^Settings/);
+    expect(await menuLine(/^Settings/)).toBe('Settings, Phone offline');
+    await openFromMenu(/^Settings/);
     expect(screen.getByRole('button', { name: connectionRow('phone offline') })).toBeOnTheScreen();
     expect(drawnIn('Connection').getByText('Phone offline')).toBeOnTheScreen();
     await opensEveryRow(accountRow, connectionRow('phone offline'));
@@ -106,7 +104,7 @@ describe('Settings, opened from the last button on Home', () => {
     expect(buttons()).toContain(connectionRow('connected'));
     expect(drawnIn('Connection').getByText('Connected')).toBeOnTheScreen();
     await back();
-    expect(settingsButton()).toBe('Settings, Connected');
+    expect(await menuLine(/^Settings/)).toBe('Settings, Connected');
   });
 
   test('opens from what the phone holds when the app starts offline', async () => {
@@ -115,7 +113,7 @@ describe('Settings, opened from the last button on Home', () => {
     await phone.restart();
     await phone.pass('10 seconds');
 
-    await press(/^Settings/);
+    await openFromMenu(/^Settings/);
     const connection = buttons().find((name) => name.startsWith('Connection, ')) ?? '';
     await opensEveryRow(accountRow, connection);
   });
@@ -124,12 +122,11 @@ describe('Settings, opened from the last button on Home', () => {
     //* Given
     phone.answer(workspaces, () => json(401, { error: 'invalid token' }));
     await home();
-    // The prompt to sign in again opens over Home.
+    // The prompt to sign in again opens over Team.
     await back();
 
     //* When
-    expect(settingsButton()).toBe('Settings, Signed out');
-    await press(/^Settings/);
+    await press('Settings, Signed out');
 
     //* Then
     expect(drawnIn('Account').getByText('Signed out')).toBeOnTheScreen();
@@ -148,11 +145,11 @@ describe('Settings, opened from the last button on Home', () => {
   });
 });
 
-test('Home with no workspace leads to Settings too', async () => {
+test('the page that says there is no workspace leads to Settings too', async () => {
   phone.answer(workspaces, () => json(200, []));
   await home();
   await press('Settings, Connected');
-  expect(routes()).toEqual(['Home', 'Settings']);
+  expect(routes()).toEqual(['Places:Team', 'Settings']);
 });
 
 /** How many drawings a control holds: its leading icon, a state's mark and the chevron. */
@@ -166,7 +163,7 @@ test.each([
 ])('on %s a row draws its leading icon only with room for it', async (_, size, drawn) => {
   vi.spyOn(Dimensions, 'get').mockReturnValue({ height: 800, scale: 2, ...size });
   await home();
-  await press(/^Settings/);
+  await openFromMenu(/^Settings/);
 
   expect(drawings(aboutRow)).toBe(drawn);
   expect(screen.getByText('Version 1.2.3')).toBeOnTheScreen();

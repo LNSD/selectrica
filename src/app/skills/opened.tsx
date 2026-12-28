@@ -90,7 +90,7 @@ export const TextState = ({
     onSignInAgain: () => prompt(),
   };
   return isShown ? (
-    // The connection bar and the date at the top say the rest.
+    // The connection notice and the date at the top say the rest.
     Option.isNone(opened.failure) ? null : (
       <PartNotUpdated {...part} texts={olderContentTexts} />
     )

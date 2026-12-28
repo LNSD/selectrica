@@ -200,33 +200,39 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       dismisses a timed toast, the close mark any that has one, and a slide toward its edge any toast. A timed toast
       is dropped when the app goes to the background, so none comes back after its time.
 
-20. **Connection bar.** One strip at the bottom edge says that the connection is down, why, and holds the one action.
-    It is a display element of decision 8b, and beside the Connection screen the only place that announces a lost
-    connection and offers to try again: a screen that shows it adds neither a message about the problem nor an action
-    of its own. A standing label of the connection, Home's Settings line and the Connection row on Settings, still
-    names the current state. It uses the bar's words, reads the same shared status and holds no action.
+20. **Connection notice.** One notice says that the connection is down, why, and holds the one action. It caps
+    whatever owns the bottom edge, the bar of the places being the first, and where nothing does it stands alone there
+    as a pill. It never replaces or covers the bar. It is a display element of decision 8b, and beside the Connection
+    screen the only place that announces a lost connection and offers to try again: a screen that shows it adds
+    neither a message about the problem nor an action of its own. A standing label of the connection, the full menu's
+    Settings line and the Connection row on Settings, still names the current state. It uses the notice's words, reads
+    the same shared status and holds no action.
     - **Forms.** Phone offline, server unreachable, server problem and signed out stay until the state ends and
       cannot be closed. "Connected" follows a problem that was told, once, and leaves by itself after about four
-      seconds or by a slide past half the bar's height.
-    - **The way to more.** While the problem is one a check can look into, the symbol, the title and the detail are one
-      control, with a chevron after the title, that opens the Connection screen. It is separate from the action. The
-      Connection screen tells the same status itself and has no bar, nor have the diagnostics opened from it.
-    - **The sign-in on Account.** Account is about the sign-in, so it says beside the bar that it ended and offers to sign
-      in again. It tells nothing of any other lost connection.
-    - **Its own space.** The screen ends where the bar begins, so a list still scrolls to its last row. The bar
-      covers the bottom inset.
+      seconds or by a slide down past half the notice's height.
+    - **The way to more.** While the problem is one a check can look into, the symbol and the title are one control
+      that opens the Connection screen. It is separate from the action. The Connection screen tells the same status
+      itself and has no notice, nor have the diagnostics opened from it.
+    - **The sign-in on Account.** Account is about the sign-in, so it says beside the notice that it ended and offers
+      to sign in again. It tells nothing of any other lost connection.
+    - **The words.** One line: the symbol, the title and the action. The detail, such as "Check VPN or server", is in the
+      name a screen reader speaks and on the Connection screen, and is not drawn.
+    - **Its own space.** It floats with its host, clear of the bottom inset and the sides. The page keeps room for it under
+      its last row. With the full menu open the cap stays on the bar, undimmed, and the menu rises from its top. While
+      the keyboard is up the bar gives way, and the notice is the pill above the keyboard.
     - **Colour.** The primary fill, with the symbol and the words in the primary label, in both modes. That pairing is measured
       as normal text, the stricter target of decision 3. The symbol's shape and the words tell the form, never a
       colour, and the action is a secondary button, whose own surface sets it off from the fill.
     - **Large text and narrow screens.** The words are never cut. When they and the action do not fit on one line, the
-      action moves under them and takes the whole width.
-    - **Motion.** It slides in and out in about 200 ms, and at once when the phone asks for reduced motion. From one
+      action moves under them.
+    - **Motion.** A cap grows its host upwards and a pill slides in from the edge, in about 200 ms, so what is in
+      the bar does not move. Both leave the same way, and at once when the phone asks for reduced motion. From one
       form to another only the words change.
     - **Screen reader and keyboard.** Each form is announced once, and again when a try the person asked for ends in
-      the same one. Focus never moves to the bar. "Connected" offers a dismiss action in place of the slide, and the
-      action and the words, when they are a control, show a ring in the primary label while they have the keyboard's
-      focus.
-    - **Toasts.** A toast at the bottom sits just above the bar. A timed one is dropped when a problem appears.
+      the same one. Focus never moves to the notice. It is read before the places: its words, then its action.
+      "Connected" offers a dismiss action in place of the slide, and the action and the words, when they are a
+      control, show a ring in the primary label while they have the keyboard's focus.
+    - **Toasts.** A toast at the bottom sits just above the notice. A timed one is dropped when a problem appears.
 
 21. **Day bars.** A display element of decision 8b that shows, at a glance, how busy each of the last days was and on
     which of them something failed. It is drawn with plain views, so the app carries no charting library.

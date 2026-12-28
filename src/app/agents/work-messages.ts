@@ -155,7 +155,7 @@ export const nowText = {
   unreadable: 'Some work in this workspace could not be shown. It may be this agent’s.',
   loading: 'Loading what it is doing now…',
   notLoaded: 'Couldn’t load what it is doing now.',
-  /** While the connection bar tells why, and tries again. */
+  /** While the connection notice tells why, and tries again. */
   notOnPhone: 'Not saved on this phone. It shows here when you are back online.',
   notYet: 'Not loaded yet. It loads once you are signed in.',
 } as const;

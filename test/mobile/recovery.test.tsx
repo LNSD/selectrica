@@ -12,8 +12,7 @@ import { loadPolicy } from '../../src/services/load-policy';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { openTeamView, press, pullToRefresh, signOut } from './helpers';
-import { navigation } from './render-app';
+import { openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -42,8 +41,14 @@ const choose = async (name: string) => {
   await press(new RegExp(`^${name}`));
   await phone.pass('1 second');
 };
-const switchWorkspace = async (from: string, to: string) => {
-  await press(`Workspace: ${from}. Switch workspace`);
+/** Opens the switcher, once its load has ended. */
+const openLoadedSwitcher = async () => {
+  await openSwitcher();
+  await screen.findByRole('button', { name: rowOf(other.name) });
+  await phone.pass('1 second');
+};
+const switchWorkspace = async (to: string) => {
+  await openSwitcher();
   await choose(to);
 };
 
@@ -78,7 +83,7 @@ const showingAgents = async (other?: typeof home) => {
   );
   phone.answer(agents, () => agentReply());
   await phone.start('/workspace');
-  if (other !== undefined) await switchWorkspace(other.name, home.name);
+  if (other !== undefined) await switchWorkspace(home.name);
   await row(agent.name);
   // Live updates run once the server accepted the dial.
   await phone.pass('1 second');
@@ -113,7 +118,7 @@ describe('the agents', () => {
     await reloadAgents();
     await act(() => late.asked);
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
-    await switchWorkspace(home.name, other.name);
+    await switchWorkspace(other.name);
     await row('Other agent');
     expect(phone.waiting()).toBe(1);
 
@@ -171,9 +176,7 @@ describe('the agents', () => {
     await phone.pass('5 seconds');
 
     //* Then
-    expect(
-      await screen.findByRole('button', { name: `Workspace: ${home.name}. Switch workspace` }),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(home.name)).toBeOnTheScreen();
     expect(await screen.findByText('Nothing saved for this screen')).toBeOnTheScreen();
     expect(screen.queryByTestId(`agent ${agent.name}`)).not.toBeOnTheScreen();
     expect(screen.queryByText('No agents in this workspace')).not.toBeOnTheScreen();
@@ -185,11 +188,6 @@ describe('the lists through a lost connection', () => {
   const added = { ...home, id: 'added', name: 'Added workspace', slug: 'added' };
   const listing = (...list: ReadonlyArray<typeof home>) =>
     phone.answer(workspaces, () => json(200, list));
-  const openSwitcher = async () => {
-    await press(`Workspace: ${home.name}. Switch workspace`);
-    await screen.findByRole('button', { name: rowOf(other.name) });
-    await phone.pass('1 second');
-  };
   const controls = () => screen.queryAllByRole('button', { name: /refresh|try again/i });
 
   test('the agents are dated while it is down, then catch up in place with no tap', async () => {
@@ -238,7 +236,7 @@ describe('the lists through a lost connection', () => {
   test('the open switcher catches up in place with no tap, the workspace on screen still selected', async () => {
     //* Given
     await showingAgents(other);
-    await openSwitcher();
+    await openLoadedSwitcher();
     expect(date()).not.toBeOnTheScreen();
     await loseConnection();
     expect(date()).toBeOnTheScreen();
@@ -261,7 +259,7 @@ describe('the lists through a lost connection', () => {
   test('the open switcher drops a workspace that is gone', async () => {
     //* Given
     await showingAgents(other);
-    await openSwitcher();
+    await openLoadedSwitcher();
     await loseConnection();
     listing(home);
 
@@ -276,12 +274,12 @@ describe('the lists through a lost connection', () => {
   test('the switcher loads the list each time it opens', async () => {
     //* Given
     await showingAgents(other);
-    await openSwitcher();
+    await openLoadedSwitcher();
     await press('Close');
     listing(other, home, added);
 
     //* When
-    await openSwitcher();
+    await openLoadedSwitcher();
 
     //* Then
     expect(await screen.findByRole('button', { name: rowOf(added.name) })).toBeOnTheScreen();
@@ -291,7 +289,7 @@ describe('the lists through a lost connection', () => {
   test('neither list loads by pulling it down', async () => {
     //* Given
     await showingAgents(other);
-    await openSwitcher();
+    await openLoadedSwitcher();
     const before = phone.sent().length;
 
     //* When
@@ -387,7 +385,7 @@ describe('a load time through midnight', () => {
   test('says yesterday in the open switcher', async () => {
     //* Given
     const { returnAfterMidnight } = await datedBeforeMidnight();
-    await press(`Workspace: ${home.name}. Switch workspace`);
+    await openLoadedSwitcher();
     await phone.pass('5 seconds');
     expect(date()).not.toHaveTextContent(/yesterday/);
 
@@ -404,7 +402,7 @@ describe('two workspaces through an outage', () => {
   const losingConnection = async () => {
     await showingAgents(other);
     phone.answer(agents, () => agentReply({ id: 'other-agent', name: 'Other agent' }));
-    await switchWorkspace(home.name, other.name);
+    await switchWorkspace(other.name);
     await row('Other agent');
     await phone.disconnect();
   };
@@ -419,7 +417,7 @@ describe('two workspaces through an outage', () => {
     //* Then
     expect(await row('Other agent')).toHaveAccessibleName(idle);
     expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
-    await press(`Workspace: ${other.name}. Switch workspace`);
+    await openSwitcher();
     await phone.pass('5 seconds');
     expect(await screen.findByText('Server unreachable')).toBeOnTheScreen();
     await choose(home.name);
@@ -431,7 +429,7 @@ describe('two workspaces through an outage', () => {
   test('load only the one shown once connected, not the one loaded last', async () => {
     //* Given
     await losingConnection();
-    await switchWorkspace(other.name, home.name);
+    await switchWorkspace(home.name);
     await phone.pass('5 seconds');
     const asked: Array<string | undefined> = [];
     startsWorking();
@@ -472,7 +470,7 @@ describe('a workspace list the server sends after signing out of it', () => {
     await userEvent.press(await screen.findByRole('radio', { name: 'Access token' }));
     await userEvent.type(await screen.findByLabelText('Personal access token'), newToken);
     await press('Sign in');
-    await openTeamView(/^Agents/);
+    await press(/^Agents/);
     await row('Other agent');
 
     //* When
@@ -482,16 +480,10 @@ describe('a workspace list the server sends after signing out of it', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect(
-      screen.getByRole('button', { name: `Workspace: ${other.name}. Switch workspace` }),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(other.name)).toBeOnTheScreen();
     expect(screen.getByTestId('agent Other agent')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
-      'Home',
-      'Team',
-      'Agents',
-    ]);
+    expect(routes()).toEqual(['Places:Team', 'Agents']);
     expect(
       JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null').value.active.url,
     ).toBe(cloudUrl);

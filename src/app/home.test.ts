@@ -36,18 +36,22 @@ describe('the home of a session', () => {
     ['with no server', noServer, 'Setup'],
     ['signed out before a first connection', signedOut(false, false), 'SignIn'],
     ['signed out after one', signedOut(false, true), 'SignIn'],
-    ['signed out with the account kept', signedOut(true, true), 'Home'],
-    ['signed out with the account kept and no connection recorded', signedOut(true, false), 'Home'],
-    ['signing out', { status: 'signing-out', url, stopped: false }, 'Home'],
-    ['with a sign-out the phone stopped', { status: 'signing-out', url, stopped: true }, 'Home'],
-    ['signed in', signedIn(false), 'Home'],
-    ['signed in with a sign-in the phone cannot read', signedIn(true), 'Home'],
+    ['signed out with the account kept', signedOut(true, true), 'Places'],
+    [
+      'signed out with the account kept and no connection recorded',
+      signedOut(true, false),
+      'Places',
+    ],
+    ['signing out', { status: 'signing-out', url, stopped: false }, 'Places'],
+    ['with a sign-out the phone stopped', { status: 'signing-out', url, stopped: true }, 'Places'],
+    ['signed in', signedIn(false), 'Places'],
+    ['signed in with a sign-in the phone cannot read', signedIn(true), 'Places'],
   ])('%s is %3$s', (_name, session, home) => {
     expect(homeOf(session)).toBe(home);
   });
 });
 
-describe('Welcome in place of the launcher on Home', () => {
+describe('Welcome in place of the places', () => {
   it.each<[string, SessionView, boolean]>([
     ['with no server', noServer, true],
     ['signed out before a first connection', signedOut(false, false), true],

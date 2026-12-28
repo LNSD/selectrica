@@ -12,7 +12,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { press, signOut } from './helpers';
+import { openFromMenu, press, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -74,7 +74,7 @@ const files = (of: 'person' | 'logo') =>
   [...phoneFiles.keys()].filter(
     (uri) => uri.endsWith('/image') && uri.includes('/_person/') === (of === 'person'),
   );
-const openSettings = () => press(/^Settings/);
+const openSettings = () => openFromMenu(/^Settings/);
 const openAccount = () => press(/^Account, /);
 
 beforeEach(async () => {

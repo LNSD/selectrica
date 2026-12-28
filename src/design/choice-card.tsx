@@ -16,7 +16,7 @@ const symbols = {
 };
 
 /**
- * One answer to a screen's question, or the way to Settings when Home has no workspace to show: the whole card is a
+ * One answer to a screen's question, or the way to Settings when there is no workspace to show: the whole card is a
  * button that opens what it names (adr-016 decision 6).
  */
 export const ChoiceCard = ({

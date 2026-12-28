@@ -1,6 +1,6 @@
 ---
 name: "adr-017-navigation-stack"
-description: "Replace expo-router with one React Navigation native stack declared in code, keeping every path listed in decision 3, in the build it exists in, with its screen and back step. Load when adding a screen, a route, a link or a sheet."
+description: "Replace expo-router with one React Navigation native stack declared in code, whose first screen holds the app's places as tabs, keeping every path listed in decision 3, in the build it exists in, with its screen and back step. Load when adding a screen, a route, a link or a sheet."
 type: "adr"
 status: "proposed"
 ---
@@ -61,25 +61,37 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
 ## Decision
 
-1. **One native stack, declared in one module.** Every screen is registered in a single React Navigation native
-   stack, declared with the static configuration, which holds each screen with its options and its linking path
-   in one place ([React Navigation, static configuration][rn-static]). No navigator is nested inside it. A
-   second navigator needs a new record.
+1. **One native stack, declared in one module, with the places as its first screen.** Every screen is registered in a
+   single React Navigation native stack, declared with the static configuration, which holds each screen with its options
+   and its linking path in one place ([React Navigation, static configuration][rn-static]). Its first screen is the one
+   navigator nested in it: the places, a tab navigator that has no title bar of its own. No other navigator is nested,
+   and another needs a new record.
+   - **A place** is a screen with the bar under it: Team, where the app opens, and Autopilots. The bar is the app's own
+     component and also holds More, which opens the full menu. Exactly one place is current.
+   - **There is one set of places, at the bottom of the stack**, however a screen was opened. Only the pages of a sign-in
+     left unfinished may lie beneath, which the places hand over to again. The rule is kept by the stack's router, after
+     every step, and by no screen.
+   - **A detail or a sheet is a screen of the root stack**, over the places, so it cannot have the bar.
+   - **Without an account or a workspace there is no bar.** The places then hold Welcome, hand over to setup or sign-in,
+     or say that there is no workspace.
+   - **A tap on a place** switches to it and adds nothing to Back. A tap on the current one scrolls it to its top. A place
+     stays as it was left while another is current.
 2. **A wrong route is a type error.** A navigation call to a route that does not exist, or with the wrong
    parameters, fails `tsc`. How the types are produced is the build's to choose.
 3. **Links keep their paths.** A linking configuration for the `multica://` scheme states each path
    explicitly, rather than generating it. The paths today, from the files under `src/app/` at `6bbd4ad`, are
-   `/`, which opens home, and the development paths `/dev/server`, `/dev/workspaces` and `/dev/catalogue`. The first two
+   `/`, which opens the places, and the development paths `/dev/server`, `/dev/workspaces` and `/dev/catalogue`. The first two
    are gone since, with their screens. `/connection` opens the connection to the server in use,
    `/connection/diagnostics` the record of what the app did there, and `/connection/diagnostics/<entry>` one entry of it.
-   `multica://` with no path opens home. A path that matches no screen opens home. The router's own screen
+   `multica://` with no path opens the places, and so does a path that matches no screen. The router's own screen
    for an unmatched route is not kept. Today expo-router answers an unknown path with that screen; this is
    reported in review and has not been observed on a device.
    Multica's own apps use the scheme too, and a link meant for one of them can open this app, with a sign-in token in
-   it. Such a link opens home as any unmatched path does. Its path and query are not stored, logged or shown in
+   it. Such a link opens the places as any unmatched path does. Its path and query are not stored, logged or shown in
    diagnostics, and no link signs anyone in.
-   First-run setup has two pages. `/setup` is the welcome page, which home shows in place on a fresh install, and
-   `/setup/self-hosted` is the page for a self-hosted server's address. Back goes one page:
+   First-run setup has two pages. `/setup` is the welcome page, which the places show in place on a fresh install, and
+   `/setup/self-hosted` is the page for a self-hosted server's address. The top arrow, Android's Back button and the Back
+   gesture do the same thing:
 
    | From | Back goes to |
    |---|---|
@@ -88,30 +100,26 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Email or token, after Multica Cloud | Welcome |
    | Email or token, after a self-hosted server | The server page, with its passed check still shown |
    | Code | Email, with the address kept |
-   | Home, after signing in | Out of the app |
-   | Team home | Home |
-   | Autopilots | Home |
-   | Autopilot | Autopilots |
-   | Runs of an autopilot | The autopilot, or Autopilots from a link |
-   | Agents | Team home |
-   | Runtimes | Team home |
-   | Squads | Team home |
-   | Skills | Team home |
-   | Agent | The screen that opened it, or Team home from a link |
-   | Runtime | The screen that opened it, or Team home from a link |
-   | Squad | The screen that opened it, or Team home from a link |
-   | Skill | The screen that opened it, or Team home from a link |
-   | A skill's file | The skill or the file that opened it, or Team home from a link |
+   | A sheet: the full menu, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
+   | An agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
+   | A skill's file, the runs of an autopilot | The screen that opened it |
+   | The lists of agents, runtimes, squads and skills | Team |
+   | A place other than the opening one | The opening place |
+   | The opening place | Out of the app |
+   | A detail opened by a cold link | Its own place, then as above |
+   | A place opened by a cold link | The opening place, though the person has not visited it |
 
-   Signed in, `/` is Home itself, the launcher, and there is only ever one. `/workspace/team` opens Team home and
-   `/workspace/autopilots` the autopilots, each with Home under it. `/workspace/autopilots/<id>` opens one autopilot and
-   `/workspace/autopilots/<id>/runs` its runs, each with the autopilots and Home under it. `/workspace` opens the agents,
-   `/workspace/squads` the squads, `/workspace/runtimes` the runtimes and `/workspace/skills` the skills, each with Team
-   home and Home under it, as a page of one agent, squad, computer or skill has when a link opens it over nothing. A link
-   never adds a second Home or Team home. `/workspace/runtimes/<computer>` opens one computer of them, named by the key
-   the app groups its tools under, and `/workspace/squads/<squad>` one squad and `/workspace/skills/<skill>` one skill,
-   each named by its ID. `/workspace/skills/<skill>/file/<path>` opens one of a skill's files, whose path is one encoded
-   segment.
+   The full menu closes as a screen opens over it, so Back never returns to it.
+
+   Signed in, `/` is the opening place. `/workspace/team` and `/workspace/autopilots` open a place. The rest open a screen
+   over its own place: `/workspace/autopilots/<id>` one autopilot and `/workspace/autopilots/<id>/runs` its runs, over
+   Autopilots, and over Team `/workspace` the agents, `/workspace/squads` the squads, `/workspace/runtimes` the runtimes
+   and `/workspace/skills` the skills, and a page of one of them. `/workspace/runtimes/<computer>` names a computer by the
+   key the app groups its tools under. `/workspace/squads/<squad>` and `/workspace/skills/<skill>` name theirs by ID.
+   `/workspace/skills/<skill>/file/<path>` opens one of a skill's files, whose path is one encoded segment.
+
+   With the app open, a link to a place switches to it and closes what is over it, and a link to one of Team's four lists
+   opens it over Team. A link to any other screen opens over what the person sees. No link adds a second set of places.
 
    Signing in has two pages. `/sign-in` takes an email or a personal access token, which are two sides of one
    page, and `/sign-in/code` takes the emailed code. Signing in to a server chosen while another is in use has
@@ -134,12 +142,55 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    sheet. A prompt that needs no path may be a component over the screen; the change that adds it says why.
 6. **Development-only routes stay out of release builds.** A release build registers no development screen: no
    route and no screen, so neither a tap nor a link reaches one. In a release build a development path is a path
-   that matches no screen, and opens home. Today each development route exists in a release build and renders
+   that matches no screen, and opens the places. Today each development route exists in a release build and renders
    nothing there (`src/app/dev/`, at `6bbd4ad`); this decision removes the route itself.
 7. **Screens and the navigator live in `src/app/`.** The navigator module sits there beside the screens, and the
    development screens stay in `src/app/dev/`. File names there carry no routing meaning.
 8. **React Navigation is a direct dependency.** Its packages are added at the versions `npx expo install` selects
    for the Expo SDK, and upgraded with it.
+
+## How the places work
+
+The drawings show the design as accepted. They already have Chats as the opening place, and New chat beside the bar; both
+come with the conversation list. Until then the bar holds Team, Autopilots and More, and the app opens on Team.
+Storyboards C and D also show the choice of the bar's style and a conversation, which are not part of this record.
+
+![Navigation map. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
+
+![Frames F1 to F5. F1: Team with its groups and tiles, the floating bar under it. F2: the full menu as a card over the dimmed place, above the bar, with the workspace, Switch and a row for each view. F3: Chats. F4: the New chat sheet. F5: a conversation with Back and no bar.](../assets/navigation/frames-f1-f5.png)
+
+![Storyboards A and B. A: from Chats to Team, a new chat sent from there, and Back to Team. B: from Chats to Team to Autopilots, then Back to Chats in one step, then out of the app.](../assets/navigation/storyboards-a-b.png)
+
+![Storyboards C and D. C: from Team to the full menu, Settings and Appearance, and Back to Team. D: a conversation left with an unsent message, found again under Chats.](../assets/navigation/storyboards-c-d.png)
+
+### Interaction sequence
+
+1. **The app opens** on the opening place (F3, here Team), from what the phone holds.
+2. **A place is tapped** in the bar (storyboard B, frames 1 to 3). It takes the current one's place, as it was left.
+3. **Back** from it shows the opening place in one step, whatever was tapped before (B, frame 4). Back again leaves the
+   app (B, frame 5).
+4. **A row or a tile is tapped** on a place. The detail covers the place and its bar (F5 has the shape). Back uncovers the
+   place where the person left it (A, frame 5).
+5. **More is tapped** (C, frame 1). The full menu opens over the place and dims it; the bar stays in reach (F2).
+6. **A row of the menu is tapped.** A place becomes current. A screen takes the menu's place, so Back from it leads to
+   the place (C, frames 2 to 5). A tap outside, More again or Back closes the menu.
+
+### Walkthrough
+
+- **Switching place.** Ada is on Team, scrolled to the offline computers. She taps Autopilots, reads that a run failed,
+  and taps Team. Team is where she left it. She taps Team again and it scrolls to its top.
+- **Opening and leaving a detail.** She taps an agent on Team. The agent's page has a Back arrow and no bar. Back returns
+  to the same row. Had she opened the list of agents first, Back would lead to the list and then to Team.
+- **Opening and closing a sheet.** On Autopilots she taps More, then Switch. The switcher takes the menu's place. She
+  presses Back and is on Autopilots, with the same workspace.
+- **A cold link to a detail.** A link to an agent starts the app on that agent. Back shows Team, then leaves the app. A
+  link to an autopilot has Autopilots under it, then Team.
+- **A cold link to a place.** A link to Autopilots starts the app there, with the bar. Back shows Team, then leaves the
+  app.
+- **A link with no account or no workspace.** With no account the link ends on the page a start opens: Welcome, or the
+  step of sign-in the person left. Nothing of the workspace and no bar is shown, and Back does not lead to the screen
+  the link named. With an account and no workspace the places say so, with a way to check again and to Settings. Once a
+  workspace exists the opening place and the bar take that page's place.
 
 ## Alternatives
 
@@ -169,14 +220,19 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 - **A new build.** The entry point and an Expo config plugin change, so the change reaches a phone through a new
   build, not an over-the-air update. No build has been published yet; landing it before the first one means no
   installed app is affected.
-- **A development link opens home in a release build**, where today it opens an empty screen with an app bar.
-- **An unknown path opens home**, where today it opens the router's screen for an unmatched route (reported, not
+- **A development link opens the places in a release build**, where today it opens an empty screen with an app bar.
+- **An unknown path opens the places**, where today it opens the router's screen for an unmatched route (reported, not
   observed on a device).
 - **Web is not a target.** The `web` script, `react-native-web` and the `web` setting in `app.json` are removed
   with the router. The owner decided this on 2026-12-21: no requirement names a browser, and this record's
   promises, `multica://` links and Android back, cannot be checked there.
 - **Reason 4 is not built.** No wide layout ships with this change. It is one reason the stack is declared; it is
   not delivered by it.
+- **The launcher is gone.** What it reached is in the bar, in the full menu or on Team, with the same line of state. A
+  screen needs no code of its own to have the right screens beneath.
+- **A second navigator to keep in step.** The tab navigator and the stack share one version of React Navigation's core,
+  and the rule of one set of places relies on a hook of the stack's router that the library marks as unstable. The screen
+  tests hold it over random taps, links and Back.
 - **What stays true.** The same screens, titles and app bar look. Every path listed in decision 3, in the build
   it exists in, opens the same screen with the same back behaviour.
 

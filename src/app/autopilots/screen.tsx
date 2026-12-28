@@ -1,25 +1,24 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
+import type { WorkspaceId } from '../../client/workspaces';
+import { PlaceHeading, PlacePage } from '../places/page';
 import { usePullControl } from '../pull-control';
-import { SignedIn, type SignedInShown } from '../signed-in';
-import { HomeView } from '../workspace/home-view';
-import type { Under } from '../workspace/under';
+import { autopilotsTitle } from './messages';
 import { AutopilotsSection } from './parts';
+import { useAutopilotsState } from './state';
 import { pullAutopilots } from './view';
 
-const under: ReadonlyArray<Under> = ['Home'];
-
-/** The autopilots of the chosen workspace, opened from Home (prd-007, "Check the autopilots"), under the same bar. */
+/** The autopilots of the chosen workspace, one of the app's places (prd-007, "Check the autopilots"). */
 export default function Autopilots() {
-  return <SignedIn>{(shown) => <ChosenAutopilots {...shown} />}</SignedIn>;
-}
-
-const ChosenAutopilots = ({ notice }: SignedInShown) => {
   const pull = useAtomSet(pullAutopilots);
   const { waiting } = useAtomValue(pullAutopilots);
   const refreshControl = usePullControl({ refreshing: waiting, onRefresh: () => pull() });
   return (
-    <HomeView under={under} notice={notice} refreshControl={refreshControl}>
+    <PlacePage heading={({ id }) => <Heading workspace={id} />} refreshControl={refreshControl}>
       {({ id }) => <AutopilotsSection workspace={id} />}
-    </HomeView>
+    </PlacePage>
   );
-};
+}
+
+const Heading = ({ workspace }: { readonly workspace: WorkspaceId }) => (
+  <PlaceHeading title={autopilotsTitle} state={useAutopilotsState(workspace)} />
+);

@@ -2,44 +2,56 @@ import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Effect } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cloudUrl } from '../client/server';
-import { appRuntime } from '../runtime/runtime';
-import { type LeftOff, leftOff } from '../services/server-choice';
-import { holdsWelcome } from './home';
-import { NothingYet } from './launch-screen';
-import { WelcomeScreen, welcomeTitle } from './setup/welcome';
-import { pagesOf } from './sign-in/pages';
-import { SignedIn } from './signed-in';
-import { Launcher } from './workspace/launcher';
-
-/** Its name in the navigator while it is the launcher, which has no app bar to show it in. */
-export const homeTitle = 'Home';
+import { cloudUrl } from '../../client/server';
+import { appRuntime } from '../../runtime/runtime';
+import { type LeftOff, leftOff } from '../../services/server-choice';
+import { WithPill } from '../connection/layout';
+import { holdsWelcome } from '../home';
+import { NothingYet } from '../launch-screen';
+import { WelcomeScreen, welcomeTitle } from '../setup/welcome';
+import { pagesOf } from '../sign-in/pages';
+import { SignedIn, type SignedInShown } from '../signed-in';
+import { useChosen } from '../workspace/page';
+import { NoWorkspace } from './no-workspace';
 
 /**
- * Home, where a start opens: the launcher with an account to show (prd-007, "Choose a workspace and read its agents").
- * It hands over to nothing then, so there is only ever one. With no account, a start opens the page left before a
- * restart, over the ones that lead to it; Welcome when there is none. A sign-out runs behind Welcome.
+ * Holds the places, and so their bar, back until there is an account and a workspace to show. With no account, a start
+ * opens the page left before a restart, over the ones that lead to it; Welcome when there is none. A sign-out runs behind
+ * Welcome. With no workspace, a page says why.
  */
-export default function Home() {
+export const Gate = ({ children }: { readonly children: ReactNode }) => (
+  <SignedIn
+    otherwise={(session) => (
+      <Resume connected={!holdsWelcome(session)} signingOut={session.status === 'signing-out'} />
+    )}
+  >
+    {(shown) => <WithWorkspace shown={shown}>{children}</WithWorkspace>}
+  </SignedIn>
+);
+
+const WithWorkspace = ({
+  shown,
+  children,
+}: {
+  readonly shown: SignedInShown;
+  readonly children: ReactNode;
+}) => {
   const { top } = useSafeAreaInsets();
+  const { view, chosen, lost } = useChosen();
+  if (view === undefined) return <NothingYet />;
+  if (chosen !== undefined) return children;
   return (
-    <SignedIn
-      otherwise={(session) => (
-        <Resume connected={!holdsWelcome(session)} signingOut={session.status === 'signing-out'} />
-      )}
-    >
-      {(shown) => (
-        // With no app bar, this keeps what scrolls clear of the status bar.
-        <View style={[styles.launcher, { paddingTop: top }]}>
-          <Launcher {...shown} />
-        </View>
-      )}
-    </SignedIn>
+    // With no title bar, this keeps what scrolls clear of the status bar.
+    <View style={[styles.page, { paddingTop: top }]}>
+      <WithPill>
+        <NoWorkspace {...shown} view={view} lost={lost} />
+      </WithPill>
+    </View>
   );
-}
+};
 
 /** The pages of a sign-in left unfinished, first to last, so Back goes through them as before the restart. */
 const signInPages = ({ server, enteringCode }: Extract<LeftOff, { at: 'sign-in' }>) => {
@@ -78,11 +90,11 @@ const Resume = ({
 }) => {
   const navigation = useNavigation();
   const focused = useIsFocused();
-  // Only the launcher goes without the app bar: Welcome, drawn here in place, has its own page's bar and title.
-  // The launcher can take its place on this same screen, as when a sign-in ends after the person went back.
+  // Only the places go without the title bar: Welcome, drawn here in place, has its own page's bar and title.
+  // The places can take its place on this same screen, as when a sign-in ends after the person went back.
   useLayoutEffect(() => {
     navigation.setOptions({ title: welcomeTitle, headerShown: true });
-    return () => navigation.setOptions({ title: homeTitle, headerShown: false });
+    return () => navigation.setOptions({ title: '', headerShown: false });
   }, [navigation]);
   const [atOpening] = useState(() => ({
     connected,
@@ -98,7 +110,7 @@ const Resume = ({
       navigation.dispatch(({ routes }) =>
         CommonActions.reset({
           index: pages.length - 1,
-          // A page already open, as when a link to home arrives, stays as the person left it.
+          // A page already open, as when a link to a place arrives, stays as the person left it.
           routes: pages.map((name) => {
             const open = routes.find((route) => route.name === name);
             return open === undefined ? { name } : { name, key: open.key, params: open.params };
@@ -106,7 +118,9 @@ const Resume = ({
         }),
       );
   }, [navigation, left, atOpening, focused]);
-  return left?.at === 'welcome' ? <WelcomeScreen /> : <NothingYet />;
+  if (left?.at === 'welcome') return <WelcomeScreen />;
+  // Under a screen a link opened, it waits its turn, and must not keep the launch screen over that one.
+  return focused ? <NothingYet /> : null;
 };
 
-const styles = StyleSheet.create({ launcher: { flex: 1 } });
+const styles = StyleSheet.create({ page: { flex: 1 } });

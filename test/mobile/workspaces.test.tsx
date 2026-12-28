@@ -13,7 +13,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import { inBar, openAccount, openTeamView, press, signOut } from './helpers';
+import { inBar, openAccount, openSwitcher, press, routes, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -50,7 +50,7 @@ const offline = () => {
   stub.answer = (request) => transportFailure(request);
 };
 
-/** Starts the app as a person opening it does: a start that is signed in opens Home. */
+/** Starts the app as a person opening it does: a start that is signed in opens the places. */
 const start = () => renderApp({ client: stubClient });
 
 /** Stops the app and starts it again over the same phone storage. */
@@ -65,8 +65,7 @@ const repeatsPass = async () => {
   for (let step = 0; step < 10; step += 1) await act(() => vi.advanceTimersByTimeAsync(500));
 };
 
-const bar = (name: string) =>
-  screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });
+const bar = (name: string) => screen.findByText(name);
 
 /** Waits until the choice of this workspace is saved: an app stopped before that opens on the one before it. */
 const choiceSaved = async (id: string) => {
@@ -95,9 +94,9 @@ const tapRowTwice = async (name: string) => {
     onClick(tap);
   });
 };
-/** Switches as a person does in the picker, opened from the bar. */
+/** Switches as a person does in the picker. */
 const switchTo = async (name: string) => {
-  await userEvent.press(await screen.findByRole('button', { name: /^Workspace: / }));
+  await openSwitcher();
   await tapRow(name);
 };
 
@@ -150,7 +149,7 @@ describe('a start, signed in', () => {
     await start();
     expect(await bar('Acme')).toBeOnTheScreen();
     expect(screen.queryByText('Choose a workspace')).not.toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
   });
 
   test('with several opens the first in the server order, then reopens on the one switched to', async () => {
@@ -266,7 +265,7 @@ describe('the picker over another screen', () => {
     await act(async () => navigation.navigate('SwitchWorkspace'));
     await tapRow('Beta');
 
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home', 'About']);
+    expect(routes()).toEqual(['Places:Team', 'About']);
     await act(async () => navigation.goBack());
     expect(await bar('Beta')).toBeOnTheScreen();
   });
@@ -279,13 +278,13 @@ describe('the picker over another screen', () => {
     await act(async () => navigation.navigate('SwitchWorkspace'));
     await tapRowTwice('Beta');
 
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home', 'About']);
+    expect(routes()).toEqual(['Places:Team', 'About']);
   });
 
-  test('keeps Home under it when a workspace is tapped twice at once', async () => {
+  test('keeps the places under it when a workspace is tapped twice at once', async () => {
     listing(acme, beta);
     await start();
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     const under = navigation.getRootState()?.routes[0]?.key;
     await tapRowTwice('Beta');
 
@@ -310,7 +309,7 @@ describe('a switch', () => {
     stub.asked = 0;
 
     // Opening the picker loads the list.
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     await press('Close');
     expect(stub.asked).toBeGreaterThan(0);
@@ -329,7 +328,7 @@ describe('a switch', () => {
         ? json(200, [agent(request.headers['x-workspace-id'] === 'a' ? 'Builder' : 'Critic')])
         : json(200, [acme, beta]);
     await start();
-    await openTeamView(/^Agents/);
+    await press(/^Agents/);
     await switchTo('Beta');
     await screen.findByTestId('agent Critic');
     await switchTo('Acme');
@@ -356,7 +355,7 @@ describe('signed out, with a saved list', () => {
     await restart();
     await screen.findAllByText('Signed out', { includeHiddenElements: true });
     await restart();
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await screen.findByRole('button', { name: rowOf('Beta, Not loaded yet') });
     expect(screen.getByRole('button', { name: 'Sign in again' })).toBeOnTheScreen();
     expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
@@ -392,13 +391,12 @@ describe('the picker opened from a cold link', () => {
     listing(acme, beta);
     await renderApp({ initialUrl: '/workspace/switch', client: stubClient });
   };
-  const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
   test('closes onto the workspace switched to, which a restart opens again', async () => {
     await openPicker();
     await tapRow('Beta');
     expect(await bar('Beta')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
 
     await choiceSaved('b');
     offline();
@@ -411,7 +409,7 @@ describe('the picker opened from a cold link', () => {
     await screen.findByRole('button', { name: rowOf('Beta') });
     await press('Close');
     expect(await bar('Acme')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 });
 
@@ -472,7 +470,7 @@ describe('a lost workspace', () => {
     expect(await bar('Beta')).toBeOnTheScreen();
     await act(async () => {});
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
-    await press('Workspace: Beta. Switch workspace');
+    await openSwitcher();
     expect(await screen.findByRole('button', { name: 'Beta, Shown now' })).toBeOnTheScreen();
 
     // The list saved from that reply still has Beta, so an offline start opens on it.
@@ -491,7 +489,7 @@ describe('a lost workspace', () => {
     await restart();
     await repeatsPass();
     expect(await bar('Beta')).toBeOnTheScreen();
-    await press('Workspace: Beta. Switch workspace');
+    await openSwitcher();
     expect(await screen.findByText('Server unreachable')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
   });
@@ -511,7 +509,7 @@ describe('a refresh that ends late', () => {
     await act(async () => {});
     const saving = holdWrite('/workspaces');
     // The picker loads the list as it opens.
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await act(() => saving.held);
 
     await press('Dismiss');

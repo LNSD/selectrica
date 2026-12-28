@@ -20,7 +20,7 @@ import { SignOutNotice, SignOutProgress } from './signed-out';
 const logo = require('../../../assets/images/logo-rounded.png');
 
 /**
- * Its app bar carries no title, also where Home shows it in place: the logo and the heading say where the person is.
+ * Its app bar carries no title, also where the places show it in place: the logo and the heading say where the person is.
  */
 export const welcomeTitle = '';
 

@@ -14,6 +14,7 @@ import { Text } from '../../design/text';
 import type { AutopilotCopy } from '../../services/autopilots';
 import type { ReadyList } from '../../services/workspace-list';
 import { NothingYet } from '../launch-screen';
+import { useIsCurrentPlace } from '../places/current';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { SavedDate } from '../request-state/saved-data';
@@ -55,7 +56,10 @@ import {
 export const AutopilotsSection = ({ workspace }: { readonly workspace: WorkspaceId }) => {
   const { ready, refused, copy, readingOf } = useAutopilotsOf(workspace);
   const reload = useAtomSet(reloadAutopilots);
-  useEffect(() => reload(), [reload]);
+  const isCurrent = useIsCurrentPlace();
+  useEffect(() => {
+    if (isCurrent) reload();
+  }, [isCurrent, reload]);
 
   if (ready === undefined) return <NothingYet />;
   if (refused) return <Centred title={notAvailable.title} body={notAvailable.body} />;

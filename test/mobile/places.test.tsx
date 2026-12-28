@@ -1,0 +1,734 @@
+/** @module-tag integration */
+
+import { describe, expect, it } from '@effect/vitest';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
+import { Arbitrary, Effect, Schema } from 'effect';
+import { AccessibilityInfo, DeviceEventEmitter, StyleSheet } from 'react-native';
+import { afterEach, beforeEach, test, vi } from 'vitest';
+import { parameters } from '../../src/client/parameters';
+import { json } from '../../src/client/test-transport';
+import { connectedTime } from '../../src/design/connection-notice';
+import { barHeight } from '../../src/design/places-bar';
+import { offlineDelay } from '../../src/services/connection-status';
+import { controlledPhone } from './controlled-phone';
+import {
+  goTo,
+  heading,
+  inBar,
+  inPlaces,
+  menuLine,
+  openFromMenu,
+  openMenu,
+  press,
+  record,
+  routes,
+  scrollerOf,
+  signOut,
+} from './helpers';
+import { phoneInsets } from './phone-insets';
+import { navigation, openUrl } from './render-app';
+import { leftSignedOut, remembered, signedIn, testAccount } from './signed-in';
+
+// The places and the bar over the app's own services: where every tap, link and Back leads, and what the bar tells. The
+// renderer lays nothing out, so where the last row ends on the screen and the kept scroll position are device checks.
+
+const phone = controlledPhone(new Date(2026, 11, 24, 10, 42));
+const time = (hour: number) => new Date(2026, 11, 24, hour).toISOString();
+const agent = (id: string, over: object = {}) => ({
+  id,
+  workspace_id: 'a',
+  name: id,
+  status: 'idle',
+  runtime_bound: true,
+  runtime_id: 'studio',
+  ...over,
+});
+const computer = (host: string, status: string) => ({
+  id: host,
+  workspace_id: 'a',
+  name: `Claude (${host})`,
+  provider: 'claude',
+  runtime_mode: 'local',
+  daemon_id: host,
+  status,
+  last_seen_at: time(9),
+  owner_id: 'someone-else',
+  metadata: {},
+});
+const onAttic = { runtime_id: 'attic', runtime_availability: 'offline' };
+const waiting = {
+  id: 't',
+  agent_id: 'Builder',
+  status: 'queued',
+  issue_id: 'i',
+  issue_identifier: 'ACM-1',
+  issue_title: 'Older',
+  created_at: time(9),
+  started_at: null,
+};
+const autopilot = (id: string, over: object = {}) => ({
+  id,
+  title: id,
+  status: 'active',
+  pause_reason: null,
+  assignee_type: 'agent',
+  assignee_id: 'Builder',
+  last_run_at: time(9),
+  last_run_status: 'issue_created',
+  next_run_at: time(18),
+  trigger_kinds: ['schedule'],
+  ...over,
+});
+const failing = { last_run_status: 'failed' };
+
+/** Signed in, to a workspace where one agent and two autopilots need the person. */
+const ready = async () => {
+  await signedIn();
+  phone.reconnect();
+  phone.answer('/api/workspaces', () => json(200, [{ id: 'a', name: 'Acme', slug: 'acme' }]));
+  phone.answer('/api/agents', () => json(200, [agent('Builder', onAttic), agent('Critic')]));
+  phone.answer('/api/runtimes', () =>
+    json(200, [computer('studio', 'online'), computer('attic', 'offline')]),
+  );
+  phone.answer('/api/agent-task-snapshot', () => json(200, [waiting]));
+  const listed = [autopilot('Audit', failing), autopilot('Sweep', failing), autopilot('Triage')];
+  phone.answer('/api/autopilots', () => json(200, { autopilots: listed, total: listed.length }));
+};
+const start = async (at = '/') => {
+  await phone.start(at);
+  await phone.pass('1 second');
+};
+const link = (path: string) => act(async () => openUrl(path));
+/** A place with another key is built again, and loses its scroll and its filter. */
+const keysOfPlaces = () =>
+  navigation.getRootState()?.routes[0]?.state?.routes.map(({ key }) => key);
+const back = () => act(async () => navigation.goBack());
+/** The bars in sight: that of a place, and the menu's own over it. */
+const bars = () => screen.queryAllByTestId('places-bar');
+const marked = () =>
+  within(bars().slice(-1)[0])
+    .getAllByRole('tab', { selected: true })
+    .map(({ props }) => (props.accessibilityLabel as string).replace(/,.*/, ''));
+
+beforeEach(() => {
+  vi.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+});
+afterEach(async () => {
+  await phone.reset();
+  vi.restoreAllMocks();
+});
+
+describe('the places', () => {
+  const steps = {
+    'tap Team': () => tapPlace(/^Team/),
+    'tap Autopilots': () => tapPlace(/^Autopilots/),
+    'tap More': () => tapPlace('More'),
+    'open Agents from the menu': () => pick(/^Agents/),
+    'open Settings from the menu': () => pick(/^Settings/),
+    'open Team from the menu': () => pick(/^Team/),
+    'open the switcher from the menu': () => pick(/^Workspace: /),
+    'open an agent': async () => {
+      const row = screen.queryByTestId('agent Critic');
+      if (row !== null) await userEvent.press(row);
+    },
+    Back: async () => {
+      if (navigation.canGoBack()) await back();
+    },
+    'link to /': () => link('/'),
+    'link to a path of no screen': () => link('/nowhere'),
+    'link to Team': () => link('/workspace/team'),
+    'link to Autopilots': () => link('/workspace/autopilots'),
+    'link to the agents': () => link('/workspace'),
+    'link to an agent': () => link('/workspace/agent/Critic'),
+    'link to an autopilot': () => link('/workspace/autopilots/Audit'),
+    'link to the switcher': () => link('/workspace/switch'),
+    'link to Account': () => link('/account'),
+    'link to setup': () => link('/setup'),
+  } as const satisfies Record<string, () => Promise<void>>;
+  type Step = keyof typeof steps;
+  const tapPlace = async (name: string | RegExp) => {
+    if (bars().length > 0) await userEvent.press(inPlaces(name));
+  };
+  const pick = async (name: RegExp) => {
+    const menu = screen.queryByTestId('full-menu');
+    if (menu !== null) await userEvent.press(within(menu).getByRole('button', { name }));
+  };
+
+  const holds = () => {
+    const open = routes() ?? [];
+    expect(open.filter((name) => name.startsWith('Places'))).toEqual([open[0]]);
+    expect(open[0]).toMatch(/^Places:(Team|Autopilots)$/);
+    const front = open.at(-1) ?? '';
+    expect(open.slice(0, -1)).not.toContain('Menu');
+    if (front === 'Menu') expect(marked()).toEqual(['More']);
+    else if (front === open[0]) {
+      expect(bars()).toHaveLength(1);
+      expect(marked()).toEqual([front.replace('Places:', '')]);
+    } else expect(bars()).toEqual([]);
+  };
+
+  const Walk = Arbitrary.array(
+    Arbitrary.schema(Schema.Literals(Object.keys(steps) as ReadonlyArray<Step> as [Step])),
+    { minLength: 8, maxLength: 14 },
+  );
+
+  it.effect.prop(
+    'are open once and never built again, under everything, with one current and its bar in no detail or sheet, wherever taps, links and Back lead',
+    { from: Arbitrary.schema(Schema.Literals(['/', '/workspace/autopilots'])), walk: Walk },
+    ({ from, walk }) =>
+      Effect.tryPromise(async () => {
+        try {
+          await ready();
+          await start(from);
+          holds();
+          const built = keysOfPlaces();
+          for (const step of walk) {
+            await steps[step]();
+            await act(async () => {});
+            holds();
+            expect(keysOfPlaces()).toEqual(built);
+          }
+        } finally {
+          await phone.reset();
+        }
+      }),
+    { timeout: 60_000, arbitrary: { runs: 8, maxShrinks: 30 }, tags: 'property' },
+  );
+});
+
+describe('Back', () => {
+  /** Each row of the Back table: where the person came from, and the screens open before and after Back. */
+  test.each<[string, () => Promise<unknown>, ReadonlyArray<string>, ReadonlyArray<string>]>([
+    ['the full menu', () => openMenu(), ['Places:Team', 'Menu'], ['Places:Team']],
+    [
+      'the workspace switcher',
+      () => openFromMenu(/^Workspace: /),
+      ['Places:Team', 'SwitchWorkspace'],
+      ['Places:Team'],
+    ],
+    [
+      'the sign-in prompt',
+      () => act(async () => navigation.navigate('SignInAgain')),
+      ['Places:Team', 'SignInAgain'],
+      ['Places:Team'],
+    ],
+    [
+      'an agent opened from its list',
+      async () => {
+        await press(/^Agents, /);
+        await userEvent.press(await screen.findByTestId('agent Critic'));
+      },
+      ['Places:Team', 'Agents', 'Agent'],
+      ['Places:Team', 'Agents'],
+    ],
+    [
+      'an agent opened from Team',
+      () => press(/^Builder, needs attention/),
+      ['Places:Team', 'Agent'],
+      ['Places:Team'],
+    ],
+    [
+      'a runtime opened from its list',
+      async () => {
+        await press(/^Runtimes, /);
+        await press(/^studio/);
+      },
+      ['Places:Team', 'Runtimes', 'Runtime'],
+      ['Places:Team', 'Runtimes'],
+    ],
+    [
+      'an autopilot',
+      async () => {
+        await goTo(/^Autopilots/);
+        await press(/^Audit/);
+      },
+      ['Places:Autopilots', 'Autopilot'],
+      ['Places:Autopilots'],
+    ],
+    [
+      'a page of Settings',
+      async () => {
+        await openFromMenu(/^Settings/);
+        await press(/^Account, /);
+      },
+      ['Places:Team', 'Settings', 'Account'],
+      ['Places:Team', 'Settings'],
+    ],
+    [
+      'Settings opened from the menu, which stays closed',
+      async () => {
+        await goTo(/^Autopilots/);
+        await openFromMenu(/^Settings/);
+      },
+      ['Places:Autopilots', 'Settings'],
+      ['Places:Autopilots'],
+    ],
+    [
+      'the agents opened from the menu on another place',
+      async () => {
+        await goTo(/^Autopilots/);
+        await openFromMenu(/^Agents/);
+      },
+      ['Places:Team', 'Agents'],
+      ['Places:Team'],
+    ],
+    [
+      'the runtimes opened from the menu on another place',
+      async () => {
+        await goTo(/^Autopilots/);
+        await openFromMenu(/^Runtimes/);
+      },
+      ['Places:Team', 'Runtimes'],
+      ['Places:Team'],
+    ],
+    ['another place', () => goTo(/^Autopilots/), ['Places:Autopilots'], ['Places:Team']],
+  ])('from %s returns to what is under it', async (_, open, before, after) => {
+    await ready();
+    await start();
+    await open();
+    expect(routes()).toEqual(before);
+    await back();
+    expect(routes()).toEqual(after);
+  });
+
+  test('from a list Team opens leads to Team, also when a link opened the app on another place', async () => {
+    await ready();
+    await start('/workspace/autopilots');
+    await openFromMenu(/^Agents/);
+    expect(routes()).toEqual(['Places:Team', 'Agents']);
+    await back();
+    expect(routes()).toEqual(['Places:Team']);
+  });
+
+  test('from the first list opened finds Team as it was left', async () => {
+    await ready();
+    await start();
+    const built = keysOfPlaces();
+    await press(/^Agents, /);
+    await back();
+    expect(keysOfPlaces()).toEqual(built);
+  });
+
+  test('from the opening place leaves the app, however often the places were switched', async () => {
+    await ready();
+    await start();
+    expect(navigation.canGoBack()).toBe(false);
+    await goTo(/^Autopilots/);
+    await goTo(/^Team/);
+    await goTo(/^Autopilots/);
+    await back();
+    expect(routes()).toEqual(['Places:Team']);
+    expect(navigation.canGoBack()).toBe(false);
+  });
+});
+
+describe('a link', () => {
+  const runtime = encodeURIComponent('["local","studio"]');
+  const links = [
+    ['/', 'Places:Team', undefined],
+    ['/workspace/team', 'Places:Team', undefined],
+    ['/workspace/autopilots', 'Places:Autopilots', undefined],
+    ['/workspace', 'Places:Team', 'Agents'],
+    ['/workspace/agent/Critic', 'Places:Team', 'Agent'],
+    ['/workspace/runtimes', 'Places:Team', 'Runtimes'],
+    [`/workspace/runtimes/${runtime}`, 'Places:Team', 'Runtime'],
+    ['/workspace/squads', 'Places:Team', 'Squads'],
+    ['/workspace/squads/Dev', 'Places:Team', 'Squad'],
+    ['/workspace/skills', 'Places:Team', 'Skills'],
+    ['/workspace/skills/commit', 'Places:Team', 'Skill'],
+    ['/workspace/skills/commit/file/notes.md', 'Places:Team', 'SkillFile'],
+    ['/workspace/autopilots/Audit', 'Places:Autopilots', 'Autopilot'],
+    ['/workspace/autopilots/Audit/runs', 'Places:Autopilots', 'AutopilotRuns'],
+    ['/workspace/switch', 'Places:Team', 'SwitchWorkspace'],
+    ['/settings', 'Places:Team', 'Settings'],
+    ['/account', 'Places:Team', 'Account'],
+    ['/connection', 'Places:Team', 'Connection'],
+    ['/connection/diagnostics', 'Places:Team', 'Diagnostics'],
+    ['/about', 'Places:Team', 'About'],
+  ] as const;
+
+  test.each(links)('to %s opens over %s on a cold start, then Back leads out', async (...row) => {
+    const [path, place, opened] = row;
+    await ready();
+    await start(path);
+    expect(routes()).toEqual(opened === undefined ? [place] : [place, opened]);
+    if (opened !== undefined) {
+      expect(bars()).toEqual([]);
+      await back();
+    }
+    expect(routes()).toEqual([place]);
+    expect(bars()).toHaveLength(1);
+    if (place !== 'Places:Team') await back();
+    expect(routes()).toEqual(['Places:Team']);
+    expect(navigation.canGoBack()).toBe(false);
+  });
+
+  // A place or a list of Team's returns to the one there is; any other screen opens over what the person sees.
+  const lists = ['Agents', 'Runtimes', 'Skills', 'Squads'];
+  test.each(links)('to %s with the app open keeps the one set of places', async (...row) => {
+    const [path, place, opened] = row;
+    await ready();
+    await start();
+    await goTo(/^Autopilots/);
+    const [{ key } = { key: '' }] = navigation.getRootState()?.routes ?? [];
+    await link(path);
+    const under = opened === undefined || lists.includes(opened) ? place : 'Places:Autopilots';
+    expect(routes()).toEqual(opened === undefined ? [under] : [under, opened]);
+    expect(navigation.getRootState()?.routes[0]?.key).toBe(key);
+    await back();
+    expect(routes()).toEqual(
+      opened === undefined ? ['Places:Team'] : [lists.includes(opened) ? 'Places:Team' : under],
+    );
+  });
+});
+
+describe('a link to setup, which an account has no use for', () => {
+  test.each(['/setup', '/setup/sign-in'])(
+    '%s with the app open leaves the place as it was',
+    async (path) => {
+      await ready();
+      await start();
+      await goTo(/^Autopilots/);
+      await act(async () => screen.getByRole('radio', { name: 'Paused 0' }).props.onClick());
+      const built = keysOfPlaces();
+      await link(path);
+      await phone.pass('1 second');
+      expect(routes()).toEqual(['Places:Autopilots']);
+      expect(keysOfPlaces()).toEqual(built);
+      expect(screen.getByRole('radio', { name: 'Paused 0' })).toBeChecked();
+    },
+  );
+});
+
+describe('a session with nothing to show in the places', () => {
+  const at = `environment/e0/account/${testAccount.id}/workspaces`;
+  const saved = (workspaces: ReadonlyArray<object>) =>
+    AsyncStorage.setItem(at, record({ workspaces, unreadable: 0, loadedAt: 0 }));
+
+  test('forgets on a sign-out which place was current, so the next account opens on Team', async () => {
+    await ready();
+    await start();
+    await goTo(/^Autopilots/);
+    await openFromMenu(/^Settings/);
+    await press(/^Account, /);
+    await signOut();
+    await phone.pass('5 seconds');
+    expect(bars()).toEqual([]);
+    expect(routes()).toEqual(['Places:Team']);
+  });
+
+  test.each(['/', '/workspace', '/workspace/autopilots', '/workspace/agent/Critic', '/account'])(
+    'never shows the bar without an account, from a cold link to %s or a later one',
+    async (path) => {
+      for (const given of [async () => {}, remembered, leftSignedOut]) {
+        await phone.disconnect();
+        await given();
+        await start(path);
+        expect(bars()).toEqual([]);
+        await link(path);
+        await phone.pass('1 second');
+        expect(bars()).toEqual([]);
+        expect(screen.queryByTestId('workspace-heading')).toBeNull();
+        await phone.reset();
+      }
+    },
+  );
+
+  test.each(['/', '/workspace', '/workspace/autopilots', '/workspace/agent/Critic'])(
+    'never shows the bar without a workspace, from a cold link to %s, and says why',
+    async (path) => {
+      await ready();
+      phone.answer('/api/workspaces', () => json(200, []));
+      await saved([]);
+      await start(path);
+      if (screen.queryByText('No workspace on this server') === null) await back();
+      expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+      expect(bars()).toEqual([]);
+    },
+  );
+});
+
+describe('the bar and the full menu', () => {
+  test('scroll a place to its top on a tap while it is current, not on the tap that opens it', async () => {
+    //* Given
+    const { default: commands } = await vi.importActual<{
+      default: { scrollTo: (list: unknown, x: number, y: number, animated: boolean) => void };
+    }>('react-native/Libraries/Components/ScrollView/ScrollViewCommands');
+    const scrollTo = vi.spyOn(commands, 'scrollTo').mockImplementation(() => {});
+    await ready();
+    await start();
+
+    //* When
+    await goTo(/^Autopilots/);
+    await phone.pass('1 second');
+
+    //* Then
+    expect(routes()).toEqual(['Places:Autopilots']);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    //* When
+    await goTo(/^Autopilots/);
+    await phone.pass('1 second');
+
+    //* Then
+    expect(scrollTo.mock.calls.map(([, , y]) => y)).toEqual([0]);
+    expect(routes()).toEqual(['Places:Autopilots']);
+  });
+
+  test.each([
+    ['outside it', () => press('Close')],
+    ['on More again', () => goTo('More')],
+    ['on the current place in the bar', () => goTo(/^Team/)],
+    ['on the current place in the card', () => press(/^Team, /)],
+  ])('close the menu on a tap %s', async (_, tap) => {
+    await ready();
+    await start();
+    await openMenu();
+    expect(routes()).toEqual(['Places:Team', 'Menu']);
+    await tap();
+    expect(routes()).toEqual(['Places:Team']);
+  });
+
+  test('count what needs the person on a place not opened yet, with no request for it', async () => {
+    //* Given
+    await ready();
+    await start();
+    const before = phone.sent().length;
+
+    //* Then
+    expect(inPlaces('Team, 1 needs attention')).toBeSelected();
+    expect(inPlaces('Autopilots, 2 need attention')).toBeOnTheScreen();
+    expect(within(inPlaces(/^Autopilots/)).getByText('2')).toBeOnTheScreen();
+    expect(await menuLine(/^Autopilots/)).toBe('Autopilots, 2 failed');
+    expect(phone.sent()).toHaveLength(before);
+  });
+
+  test('name the views, each with its state, and mark the one shown', async () => {
+    await ready();
+    await start();
+    await goTo(/^Autopilots/);
+    const menu = await openMenu();
+    expect(menu.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
+      'Workspace: Acme. Switch workspace',
+      'Team, 1 needs attention · 1 computer offline',
+      'Agents, 2 agents · 1 idle',
+      'Squads, No squads',
+      'Skills, No skills',
+      'Runtimes, 1 offline · 2 computers',
+      'Autopilots, 2 failed',
+      'Settings, Connected',
+    ]);
+    expect(menu.getByRole('button', { selected: true })).toHaveAccessibleName(/^Autopilots/);
+    await userEvent.press(menu.getByRole('button', { name: /^Team/ }));
+    expect(routes()).toEqual(['Places:Team']);
+  });
+
+  test('show the workspace as text on a place, with no way to switch it there', async () => {
+    await ready();
+    await start();
+    expect(heading()[0]).toBe('Acme');
+    expect(screen.queryByRole('button', { name: /^Workspace: / })).toBeNull();
+  });
+});
+
+describe('the connection notice', () => {
+  type Told = {
+    readonly tell: () => Promise<void>;
+    readonly title: string;
+    readonly spoken: string;
+    readonly undrawn?: RegExp;
+    readonly action?: string;
+  };
+  /** Any request, which finds how the server is. */
+  const asks = async () => {
+    await phone.event('agent:status');
+    await phone.pass('5 seconds');
+  };
+  const notices: Record<string, Told> = {
+    'phone offline': {
+      tell: async () => {
+        await phone.disconnect();
+        await phone.network('none');
+        await phone.pass(offlineDelay);
+      },
+      title: 'Phone offline',
+      spoken: 'Phone offline. Saved copies only.',
+      undrawn: /Saved copies only/,
+      action: 'Try again',
+    },
+    'server unreachable': {
+      tell: async () => {
+        await phone.disconnect();
+        await phone.pass(parameters.pauseDelay);
+        await phone.pass('10 seconds');
+      },
+      title: 'Server unreachable',
+      spoken: 'Server unreachable. Check VPN or server.',
+      undrawn: /Check VPN/,
+      action: 'Try again',
+    },
+    'server problem': {
+      tell: async () => {
+        phone.answer('/api/agents', () => json(503, {}));
+        await asks();
+      },
+      title: 'Server problem',
+      spoken: 'Server problem. Saved copies only.',
+      undrawn: /Saved copies only/,
+      action: 'Try again',
+    },
+    'signed out': {
+      tell: async () => {
+        phone.answer('/api/agents', () => json(401, {}));
+        await asks();
+        if (navigation.getCurrentRoute()?.name === 'SignInAgain') await back();
+      },
+      title: 'Signed out',
+      spoken: 'Signed out. Saved copies only.',
+      undrawn: /Saved copies only/,
+      action: 'Sign in again',
+    },
+  };
+  const hosts = [
+    ['a place', '/', true],
+    ['a detail', '/workspace/agent/Critic', false],
+  ] as const;
+  const cases = Object.entries(notices).flatMap(([name, told]) =>
+    hosts.map(([on, path, hasBar]) => [name, on, { ...told, path, hasBar }] as const),
+  );
+
+  test.each(cases)('says %s once on %s, with its one action', async (_, __, given) => {
+    const { tell, title, spoken, undrawn, action, path, hasBar } = given;
+    //* When
+    await ready();
+    await start(path);
+    await tell();
+
+    //* Then
+    const notice = within(screen.getByTestId('connection-bar'));
+    expect(notice.getByText(title)).toBeOnTheScreen();
+    expect(notice.getByLabelText(spoken)).toBeOnTheScreen();
+    expect(notice.queryByText(undrawn ?? /^$/)).toBeNull();
+    expect(notice.getByRole('button', { name: action })).toBeOnTheScreen();
+    expect(screen.getAllByText(title)).toHaveLength(1);
+    const cap = bars().flatMap((bar) => within(bar).queryAllByTestId('connection-bar'));
+    expect(cap).toHaveLength(hasBar ? 1 : 0);
+
+    //* When its words are tapped
+    if (title === 'Signed out') {
+      expect(notice.queryByRole('button', { name: spoken })).toBeNull();
+      await userEvent.press(notice.getByRole('button', { name: action }));
+      expect(routes()?.at(-1)).toBe('SignInAgain');
+      return;
+    }
+    await userEvent.press(notice.getByRole('button', { name: spoken }));
+    expect(routes()?.at(-1)).toBe('Connection');
+    expect(screen.queryByTestId('connection-bar')).toBeNull();
+    await back();
+
+    //* When it is tried again with the server back
+    await ready();
+    await phone.network('wifi');
+    if (screen.queryByRole('button', { name: action }) !== null) await press(action ?? '');
+    await phone.pass('1 second');
+
+    //* Then
+    expect(inBar('Connected')).toBeOnTheScreen();
+    expect(screen.getAllByText('Connected')).toHaveLength(1);
+    expect(within(screen.getByTestId('connection-bar')).queryByRole('button')).toBeNull();
+    await phone.pass(connectedTime + 1000);
+    expect(screen.queryByTestId('connection-bar')).toBeNull();
+  });
+
+  test.each([
+    ['Team', /^Runtimes, /],
+    ['Autopilots', /^Triage/],
+  ])(
+    'leaves room under the last row of %s for the bar, and for itself as its cap',
+    async (place, row) => {
+      //* Given
+      phoneInsets({ bottom: 48 });
+      await ready();
+      await start();
+      await goTo(new RegExp(`^${place}`));
+      await phone.pass('1 second');
+      const room = () => {
+        const list = scrollerOf(screen.getByRole('button', { name: row }));
+        return StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom;
+      };
+      const { bottom } = StyleSheet.flatten(bars()[0].parent?.props.style);
+      const before = room();
+
+      //* Then
+      expect(bottom).toBeGreaterThan(48);
+      expect(before).toBeGreaterThanOrEqual(bottom + barHeight);
+
+      //* When
+      await notices['server problem']?.tell();
+      const [cap] = within(bars()[0]).getByTestId('connection-bar').children;
+      if (cap === undefined || typeof cap === 'string') throw new Error('The cap holds nothing.');
+      await fireEvent(cap, 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 336, height: 40 } },
+      });
+
+      //* Then
+      expect(room()).toBe(before + 40);
+    },
+  );
+
+  test('stays on the bar with the full menu open, where its action works', async () => {
+    await ready();
+    await start();
+    await notices['server problem']?.tell();
+    const menu = await openMenu();
+    expect(inBar('Server problem')).toBeOnTheScreen();
+    await ready();
+    await press('Try again');
+    await phone.pass('1 second');
+    expect(inBar('Connected')).toBeOnTheScreen();
+    expect(menu.getByRole('button', { name: /^Settings/ })).toBeOnTheScreen();
+    expect(routes()).toEqual(['Places:Team', 'Menu']);
+  });
+
+  test('stands above the keyboard, which takes the place of the bar', async () => {
+    await ready();
+    await start();
+    await notices['server problem']?.tell();
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+    expect(bars()).toEqual([]);
+    expect(inBar('Server problem')).toBeOnTheScreen();
+    await act(() => DeviceEventEmitter.emit('keyboardDidHide'));
+    expect(bars()).toHaveLength(1);
+    expect(within(bars()[0]).getByText('Server problem')).toBeOnTheScreen();
+  });
+
+  test('is on every signed-in screen but the ones that tell the connection themselves', async () => {
+    await ready();
+    await start();
+    await notices['server problem']?.tell();
+    const told = async (path: string) => {
+      await link(path);
+      await phone.pass('500 millis');
+      return screen.queryAllByTestId('connection-bar').length;
+    };
+    const paths = [
+      '/workspace/team',
+      '/workspace/autopilots',
+      '/workspace',
+      '/workspace/runtimes',
+      '/workspace/skills',
+      '/workspace/squads',
+      '/workspace/autopilots/Audit',
+      '/workspace/autopilots/Audit/runs',
+      '/workspace/switch',
+      '/settings',
+      '/account',
+    ];
+    for (const path of paths) expect([path, await told(path)]).toEqual([path, 1]);
+    for (const path of ['/connection', '/connection/diagnostics'])
+      expect([path, await told(path)]).toEqual([path, 0]);
+  });
+});

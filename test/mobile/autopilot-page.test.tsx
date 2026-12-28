@@ -7,7 +7,7 @@ import { Linking } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { inBar, press, pullToRefresh, signOut } from './helpers';
+import { goTo, inBar, press, pullToRefresh, routes, signOut } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -111,7 +111,6 @@ const answerIssue = (id: string, identifier: string, title: string) =>
   phone.answer(`/api/issues/${id}`, () => json(200, { id, identifier, title }));
 
 const requests = (path: string) => phone.sent().filter((sent) => sent === path).length;
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 /** With every time as on a 24-hour clock and a day before its month, whatever the locale of the test. */
 const plain = (text: string) =>
   text
@@ -178,7 +177,7 @@ describe('one whose last run failed', () => {
   test('opens from its row, says why and what is next, and goes back to the list', async () => {
     await phone.start();
     await phone.pass('1 second');
-    await press(/^Auto/);
+    await goTo(/^Autopilots/);
     await press(/^Dependency audit\. Failed/);
     await phone.pass('2 seconds');
 
@@ -203,7 +202,7 @@ describe('one whose last run failed', () => {
     expect(routes()).toContain('Agent');
     await back();
     await back();
-    expect(routes()).toEqual(['Home', 'Autopilots']);
+    expect(routes()).toEqual(['Places:Autopilots']);
   });
 
   test('shows its triggers and properties, and none of what a webhook is called with', async () => {
@@ -456,7 +455,7 @@ describe('what a run came to', () => {
     expect(answered('Last run')).toContain('Builder’s runtime was offline, so nothing ran.');
     await press('Open Runtimes');
     await phone.pass('1 second');
-    const opened = ['Home', 'Autopilots', 'Autopilot', 'Runtimes'];
+    const opened = ['Places:Autopilots', 'Autopilot', 'Runtimes'];
     expect(routes()).toEqual(opened);
 
     await press(/Alpha/);
@@ -745,6 +744,6 @@ describe('kept current', () => {
     await phone.pass('3 seconds');
     expect(screen.getByText('This autopilot is no longer in the workspace.')).toBeOnTheScreen();
     await press('Back to autopilots');
-    expect(routes()).toEqual(['Home', 'Autopilots']);
+    expect(routes()).toEqual(['Places:Autopilots']);
   });
 });

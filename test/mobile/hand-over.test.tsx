@@ -6,7 +6,7 @@ import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, openAccount, openTeamView, press, record, signOut } from './helpers';
+import { inBar, openAccount, press, record, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -46,8 +46,6 @@ const states = {
   'a sign-in that ended, with no list saved': ended,
 };
 
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
-
 beforeEach(() => phone.disconnect());
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -57,47 +55,47 @@ afterEach(async () => {
 const welcome = 'Multica Cloud';
 const signInForm = `Sign in to ${testServerUrl}`;
 const nothingSaved = 'Nothing saved for this screen';
-const agentsOf = `Workspace: ${workspace.name}. Switch workspace`;
+const agentsOf = workspace.name;
 
 describe('a screen opened by its link', () => {
   test.each<[string, keyof typeof states, string, string | RegExp]>([
     ['/setup', 'no server', 'Setup', welcome],
-    ['/workspace', 'no server', 'Setup', welcome],
-    ['/workspace/switch', 'no server', 'Setup', welcome],
-    ['/account', 'no server', 'Setup', welcome],
-    ['/settings', 'no server', 'Setup', welcome],
+    ['/workspace', 'no server', 'Places:Team', welcome],
+    ['/workspace/switch', 'no server', 'Places:Team', welcome],
+    ['/account', 'no server', 'Places:Team', welcome],
+    ['/settings', 'no server', 'Places:Team', welcome],
     ['/sign-in', 'no server', 'Setup', welcome],
     ['/sign-in/code', 'no server', 'Setup', welcome],
     ['/setup', 'a server and no sign-in', 'Setup', welcome],
     ['/setup/self-hosted', 'a server and no sign-in', 'SelfHosted', 'Server address'],
-    ['/setup', 'signed in', 'Home', agentsOf],
-    ['/setup/self-hosted', 'signed in', 'Home', agentsOf],
-    ['/setup', 'a sign-in that ended, its copy kept', 'Home', agentsOf],
-    ['/setup/self-hosted', 'a sign-in that ended, its copy kept', 'Home', agentsOf],
-    ['/setup', 'a sign-in that ended, with no list saved', 'Home', nothingSaved],
+    ['/setup', 'signed in', 'Places:Team', agentsOf],
+    ['/setup/self-hosted', 'signed in', 'Places:Team', agentsOf],
+    ['/setup', 'a sign-in that ended, its copy kept', 'Places:Team', agentsOf],
+    ['/setup/self-hosted', 'a sign-in that ended, its copy kept', 'Places:Team', agentsOf],
+    ['/setup', 'a sign-in that ended, with no list saved', 'Places:Team', nothingSaved],
     ['/workspace', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
     ['/settings', 'a server and no sign-in', 'SignIn', signInForm],
     ['/sign-in', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace', 'signed in', 'Agents', agentsOf],
-    ['/workspace/runtimes', 'no server', 'Setup', welcome],
+    ['/workspace/runtimes', 'no server', 'Places:Team', welcome],
     ['/workspace/runtimes', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/runtimes', 'signed in', 'Runtimes', agentsOf],
-    ['/workspace/runtimes', 'signed in, with no list saved', 'Home', 'Try again'],
+    ['/workspace/runtimes', 'signed in, with no list saved', 'Places:Team', 'Try again'],
     ['/workspace/runtimes', 'a sign-in that ended, its copy kept', 'Runtimes', agentsOf],
-    ['/workspace', 'signed in, with no list saved', 'Home', 'Try again'],
+    ['/workspace', 'signed in, with no list saved', 'Places:Team', 'Try again'],
     ['/workspace/switch', 'signed in', 'SwitchWorkspace', workspace.name],
     ['/account', 'signed in', 'Account', testAccount.email],
     ['/settings', 'signed in', 'Settings', testAccount.email],
     ['/sign-in', 'signed in', 'SignIn', signInForm],
-    ['/workspace/switch', 'signed in, with no list saved', 'Home', 'Try again'],
+    ['/workspace/switch', 'signed in, with no list saved', 'Places:Team', 'Try again'],
     ['/workspace', 'a sign-in that ended, its copy kept', 'Agents', agentsOf],
     ['/workspace/switch', 'a sign-in that ended, its copy kept', 'SwitchWorkspace', workspace.name],
     ['/account', 'a sign-in that ended, its copy kept', 'Account', testAccount.email],
     ['/settings', 'a sign-in that ended, its copy kept', 'Settings', testAccount.email],
     ['/sign-in', 'a sign-in that ended, its copy kept', 'SignIn', signInForm],
-    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Home', nothingSaved],
+    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Places:Team', nothingSaved],
   ])('%s with %s shows %s', async (path, state, route, shown) => {
     //* Given
     await states[state]();
@@ -107,9 +105,11 @@ describe('a screen opened by its link', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    // A view Team home opens has it and Home under it; any other screen a link opens has nothing.
-    const isView = route === 'Agents' || route === 'Runtimes';
-    expect(routes()).toEqual(isView ? ['Home', 'Team', route] : [route]);
+    // A screen that shows an account has its place under it. With none to show, the app opens as a start does, on the
+    // sign-in left unfinished over the pages that lead to it.
+    const alone = ['Setup', 'SelfHosted', 'Places:Team'].includes(route) || path === '/sign-in';
+    const start = route === 'SignIn' ? ['Setup', 'SelfHosted'] : ['Places:Team'];
+    expect(routes()).toEqual(alone ? [route] : [...start, route]);
     const found = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(found).not.toHaveLength(0);
   });
@@ -132,10 +132,10 @@ describe('a screen opened by its link', () => {
     expect(screen.queryAllByRole('button', { name: 'Choose another server' })).toHaveLength(times);
   });
 
-  test.each<[keyof typeof states, string, string]>([
-    ['no server', 'Setup', welcome],
-    ['a server and no sign-in', 'SignIn', signInForm],
-  ])('/sign-in-again with %s hands over to %s', async (state, route, shown) => {
+  test.each<[keyof typeof states, ReadonlyArray<string>, string]>([
+    ['no server', ['Places:Team'], welcome],
+    ['a server and no sign-in', ['Setup', 'SelfHosted', 'SignIn'], signInForm],
+  ])('/sign-in-again with %s hands over to %j', async (state, stack, shown) => {
     //* Given
     await states[state]();
 
@@ -144,7 +144,7 @@ describe('a screen opened by its link', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    expect(routes()).toEqual([route]);
+    expect(routes()).toEqual(stack);
     expect(screen.getByText(shown)).toBeOnTheScreen();
   });
 
@@ -173,7 +173,7 @@ describe('a screen opened by its link', () => {
     expect(screen.queryAllByText(unreadableNotice.what)).toHaveLength(times);
   });
 
-  test('Home offers to sign in again when the sign-in ended with no list saved', async () => {
+  test('Team’s place offers to sign in again when the sign-in ended with no list saved', async () => {
     //* Given
     await ended();
     await phone.start('/workspace');
@@ -184,7 +184,7 @@ describe('a screen opened by its link', () => {
     await press('Sign in again');
 
     //* Then
-    expect(routes()).toEqual(['Home', 'SignInAgain']);
+    expect(routes()).toEqual(['Places:Team', 'SignInAgain']);
   });
 
   test('the picker says that a first list loads, then shows it', async () => {
@@ -224,7 +224,7 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
     phone.answer('/api/agents', () => json(200, []));
     await phone.start('/sign-in-again');
     await press('Use a personal access token instead');
-    expect(routes()).toEqual(['SignInAgain']);
+    expect(routes()).toEqual(['Places:Team', 'SignInAgain']);
     const listKey = `environment/e0/account/${testAccount.id}/workspaces`;
     const kept = await AsyncStorage.getItem(listKey);
     phone.answer('/api/me', () => json(401, { error: 'invalid token' }));
@@ -234,7 +234,7 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
 
     //* Then
     expect(screen.getByText('The server refused this token.')).toBeOnTheScreen();
-    expect(routes()).toEqual(['SignInAgain']);
+    expect(routes()).toEqual(['Places:Team', 'SignInAgain']);
     expect(kept).not.toBeNull();
     expect(await AsyncStorage.getItem(listKey)).toBe(kept);
 
@@ -243,17 +243,18 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
     await pasteToken('mul_again00000');
 
     //* Then
-    expect(routes()).toEqual(['Home']);
-    expect(screen.getByLabelText(agentsOf)).toBeOnTheScreen();
+    expect(routes()).toEqual(['Places:Team']);
+    expect(screen.getByText(agentsOf)).toBeOnTheScreen();
   });
 });
 
 describe('a hand-over', () => {
-  test('from a link over an open screen keeps that screen under the home', async () => {
+  test('from a link over an open screen, with no account, ends on Welcome', async () => {
     await phone.start('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/account'));
-    expect(routes()).toEqual(['About', 'Setup']);
+    expect(routes()).toEqual(['Places:Team']);
+    expect(screen.getByText(welcome)).toBeOnTheScreen();
   });
 });
 
@@ -263,7 +264,7 @@ describe('a link to a signed-in screen during a first sign-in', () => {
     await press(/^Multica Cloud/);
     await phone.pass('1 second');
     const before = navigation.getRootState()?.routes.map(({ key }) => key);
-    expect(routes()).toEqual(['Home', 'SignIn']);
+    expect(routes()).toEqual(['Places:Team', 'SignIn']);
     await act(async () => openUrl('/account'));
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(before);
   });
@@ -274,33 +275,33 @@ describe.each([
   ['Runtimes', /^Runtimes/, '/workspace/runtimes'],
   ['Skills', /^Skills/, '/workspace/skills'],
 ] as const)('a link with %s open', (route, button, path) => {
-  test('to it or to Home returns to the one already open', async () => {
+  test('to it or to / returns to the one already open', async () => {
     await states['signed in']();
     await phone.start('/');
-    await openTeamView(button);
+    await press(button);
     const keys = () => navigation.getRootState()?.routes.map(({ key }) => key);
     const open = keys();
     await act(async () => navigation.navigate('About'));
     await act(async () => openUrl(path));
     expect(keys()).toEqual(open);
-    expect(routes()).toEqual(['Home', 'Team', route]);
+    expect(routes()).toEqual(['Places:Team', route]);
     await act(async () => openUrl(''));
     expect(keys()).toEqual(open?.slice(0, 1));
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
   });
 });
 
-describe('a link to the agents over a screen with no Home', () => {
-  test('puts Home and Team home under them', async () => {
+describe('a link to the agents over a screen that a link opened', () => {
+  test('leads back to that screen, then to Team', async () => {
     await states['signed in']();
     await phone.start('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/workspace'));
-    expect(routes()).toEqual(['About', 'Home', 'Team', 'Agents']);
+    expect(routes()).toEqual(['Places:Team', 'About', 'Agents']);
+    await act(async () => navigation.goBack());
+    expect(routes()).toEqual(['Places:Team', 'About']);
     await act(async () => navigation.goBack());
     expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
-    await act(async () => navigation.goBack());
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
   });
 });
 
@@ -323,7 +324,7 @@ describe('a sign-out still running', () => {
 
   /** Welcome alone, as on a new phone, with a server to choose. */
   const expectWelcomeAlone = () => {
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     expect(navigation.canGoBack()).toBe(false);
     expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
     expect(screen.queryByText('Signing out…')).not.toBeOnTheScreen();
@@ -331,7 +332,7 @@ describe('a sign-out still running', () => {
 
   test('shows on Welcome, with no signed-in screen left, and ends there with a toast', async () => {
     const withdrawal = await signingOut();
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     expect(screen.getByText('Signing out…')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeDisabled();
     // The withdrawal is being sent.
@@ -357,7 +358,7 @@ describe('a sign-out still running', () => {
       await act(async () => openUrl(path));
 
       //* Then
-      expect(routes()).toEqual(['Home']);
+      expect(routes()).toEqual(['Places:Team']);
       expect(screen.queryByLabelText('Email')).not.toBeOnTheScreen();
       expect(screen.getByText('Signing out…')).toBeOnTheScreen();
       await withdrawal.release(() => json(401, {}));
@@ -367,7 +368,7 @@ describe('a sign-out still running', () => {
   test('hands a signed-in screen opened by link over to Welcome', async () => {
     const withdrawal = await signingOut();
     await act(async () => openUrl('/workspace/switch'));
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
 
     await withdrawal.release(() => json(401, {}));
     await phone.pass('1 second');
@@ -389,7 +390,7 @@ describe('a sign-out still running', () => {
   });
 });
 
-describe('a sign-out from Home', () => {
+describe('a sign-out with no workspace', () => {
   test('ends on Welcome in place, and a server can be chosen at once', async () => {
     await signedIn();
     phone.reconnect();
@@ -404,7 +405,7 @@ describe('a sign-out from Home', () => {
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(home);
     await press(/^Multica Cloud/);
     await phone.pass('1 second');
-    expect(routes()).toEqual(['Home', 'SignIn']);
+    expect(routes()).toEqual(['Places:Team', 'SignIn']);
     expect(screen.getByText('Sign in to Multica Cloud')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Choose another server' })).toBeNull();
   });
@@ -417,7 +418,7 @@ describe('a sign-in refused under an open screen', () => {
     ['Account', testAccount.email],
     ['Agents', agentsOf],
     ['Runtimes', agentsOf],
-    ['Home', agentsOf],
+    ['Team', agentsOf],
   ] as const)('keeps %s and what it shows', async (route, shown) => {
     //* Given
     await states['signed in']();
@@ -426,7 +427,7 @@ describe('a sign-in refused under an open screen', () => {
     const list = phone.hold('/api/workspaces');
     await phone.start();
     await act(() => list.asked);
-    if (route !== 'Home') await act(async () => navigation.navigate(route));
+    if (route !== 'Team') await act(async () => navigation.navigate(route));
 
     //* When
     await list.release(() => json(401, {}));

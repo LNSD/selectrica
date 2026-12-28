@@ -63,7 +63,7 @@ const usePathTitle = (url: string) => {
 };
 
 /**
- * Opens Home once signed in, from whichever page is in front, and says there who signed in. Nothing before it
+ * Opens the places once signed in, from whichever page is in front, and says there who signed in. Nothing before it
  * applies any more, so Back never returns to sign-in. Under another screen it waits for the person to return, and after
  * they left both pages it never runs, so a late reply moves nobody.
  */
@@ -73,7 +73,7 @@ const useArrival = ({ signedInAs: email, end }: SignInAttempt) => {
   const toast = useToast();
   const arrive = useEffectEvent((account: string) => {
     end();
-    navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+    navigation.reset({ index: 0, routes: [{ name: 'Places' }] });
     toast(signedInAs(account));
   });
   useEffect(() => {

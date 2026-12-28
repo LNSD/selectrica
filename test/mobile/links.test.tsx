@@ -3,13 +3,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, transportFailure } from '../../src/client/test-transport';
-import { record, titleBarShows } from './helpers';
+import { openFromMenu, record, routes, titleBarShows } from './helpers';
 import { navigation, openUrl, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn } from './signed-in';
 
 // Every request fails, so a screen shows its own state and nothing leaves the test.
 const offline = appClientLayer(transportFailure);
+
+/** Signed in, with a workspace the phone holds. */
+const signedInWithWorkspace = async () => {
+  await signedIn();
+  await AsyncStorage.setItem(
+    'environment/e0/account/account-1/workspaces',
+    record({
+      workspaces: [{ id: 'a', name: 'Acme', slug: 'acme' }],
+      unreadable: 0,
+      loadedAt: 0,
+    }),
+  );
+};
 
 const openAt = (initialUrl: string) => renderApp({ initialUrl, client: offline });
 
@@ -20,8 +33,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-
-const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
 // Each multica:// path opens its screen under its title (adr-017 decision 3).
 describe('a multica:// link', () => {
@@ -36,22 +47,22 @@ describe('a multica:// link', () => {
     expect(navigation.getCurrentRoute()?.name).toBe(route);
   });
 
-  test('to / opens Home, which names itself on the page', async () => {
+  test('to / opens Welcome in the places, with no account', async () => {
     await openAt('/');
     expect(await screen.findByRole('heading', { name: 'Connect to Multica' })).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(routes()).toEqual(['Places:Team']);
   });
 
-  test('to a path that matches no screen opens home', async () => {
+  test('to a path that matches no screen does too', async () => {
     await openAt('/nowhere/at-all');
     expect(await screen.findByRole('heading', { name: 'Connect to Multica' })).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(routes()).toEqual(['Places:Team']);
   });
 
-  test('to a screen leaves nothing under it, as before', async () => {
+  test('to a screen has the places under it', async () => {
     await openAt('/about');
     await screen.findByRole('heading', { name: 'About this app' });
-    expect(navigation.canGoBack()).toBe(false);
+    expect(routes()).toEqual(['Places:Team', 'About']);
     await act(async () => navigation.navigate('Catalogue'));
     expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
@@ -59,7 +70,7 @@ describe('a multica:// link', () => {
   });
 });
 
-// A link that arrives while the app is open lands on one screen, never a second home over the one left.
+// A link that arrives while the app is open lands on one screen, never on a second set of places.
 describe('a multica:// link to the app already open', () => {
   const onServerStep = async () => {
     await openAt('/');
@@ -67,11 +78,11 @@ describe('a multica:// link to the app already open', () => {
     await act(async () => navigation.navigate('SelfHosted'));
     await screen.findByRole('heading', { name: 'Self-hosted' });
   };
-  test.each(['/nowhere', '/', ''])('to %j returns to the home already open', async (path) => {
+  test.each(['/nowhere', '/', ''])('to %j returns to the places already open', async (path) => {
     await onServerStep();
     const home = navigation.getRootState()?.routes[0]?.key;
     await act(async () => openUrl(path));
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     // The same home, with what the person typed, not a new one in its place.
     expect(navigation.getRootState()?.routes[0]?.key).toBe(home);
   });
@@ -79,7 +90,7 @@ describe('a multica:// link to the app already open', () => {
   test('to a screen opens it over the one the person is on', async () => {
     await onServerStep();
     await act(async () => openUrl('/about'));
-    expect(routes()).toEqual(['Home', 'SelfHosted', 'About']);
+    expect(routes()).toEqual(['Places:Team', 'SelfHosted', 'About']);
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('SelfHosted');
   });
@@ -100,67 +111,73 @@ describe("a link meant for one of Multica's own apps", () => {
     (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
 
   const people = [
-    ['signed in', signedIn, 'Home'],
+    ['signed in', signedInWithWorkspace, 'Team'],
     ['signed out', async () => {}, 'Connect to Multica'],
   ] as const;
 
-  test.each(people)('opens Home on a cold start, %s, and keeps nothing', async (_, phone, home) => {
-    await phone();
-    const printed = consoles();
-    await openAt(link);
-    expect(await screen.findByRole('heading', { name: home })).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
-    expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
-  });
+  test.each(people)(
+    'opens the places on a cold start, %s, and keeps nothing',
+    async (_, phone, title) => {
+      await phone();
+      const printed = consoles();
+      await openAt(link);
+      expect(await screen.findByRole('heading', { name: title })).toBeOnTheScreen();
+      expect(routes()).toEqual(['Places:Team']);
+      expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
+    },
+  );
 
-  test.each(people)('opens Home over a page, %s, and keeps nothing', async (_, phone, home) => {
-    await phone();
-    const printed = consoles();
-    await openAt('/');
-    await screen.findByRole('heading', { name: home });
-    await act(async () => navigation.navigate('About'));
-    await act(async () => openUrl(link));
-    expect(await screen.findByRole('heading', { name: home })).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
-    expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
-  });
+  test.each(people)(
+    'opens the places over a page, %s, and keeps nothing',
+    async (_, phone, title) => {
+      await phone();
+      const printed = consoles();
+      await openAt('/');
+      await screen.findByRole('heading', { name: title });
+      await act(async () => navigation.navigate('About'));
+      await act(async () => openUrl(link));
+      expect(await screen.findByRole('heading', { name: title })).toBeOnTheScreen();
+      expect(routes()).toEqual(['Places:Team']);
+      expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
+    },
+  );
 });
 
-// Signed in, Home is the launcher. With only a sign-in left to do, the start left no Home in the stack, and the link
-// returns to the screen that took its place.
+// With only a sign-in left to do, the start left no places in the stack, and the link returns to the screen that took
+// their place.
 describe('a link to home once a server is chosen', () => {
   const home = ['/', '', '/nowhere'];
   const stack = () => navigation.getRootState()?.routes.map(({ name, key }) => ({ name, key }));
   /** React Navigation reports an action no navigator handled as an error, in development only. */
   const unhandled = () => vi.spyOn(console, 'error');
 
-  test.each(home)('to %j keeps the one Home', async (path) => {
-    await signedIn();
+  test.each(home)('to %j keeps the one opening place', async (path) => {
+    await signedInWithWorkspace();
     const errors = unhandled();
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Home' });
+    await screen.findByRole('heading', { name: 'Team' });
     const before = stack();
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     expect(errors).not.toHaveBeenCalled();
   });
 
-  test.each(home)('to %j closes the screens over Home, and again changes nothing', async (path) => {
-    await signedIn();
+  test.each(home)('to %j closes the screens over it, and again changes nothing', async (path) => {
+    await signedInWithWorkspace();
     const errors = unhandled();
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Home' });
+    await screen.findByRole('heading', { name: 'Team' });
     const before = stack();
-    await userEvent.press(await screen.findByRole('button', { name: /^Settings/ }));
+    await openFromMenu(/^Settings/);
     await screen.findByRole('heading', { name: 'Settings' });
     await act(async () => navigation.navigate('About'));
-    expect(routes()).toEqual(['Home', 'Settings', 'About']);
+    expect(routes()).toEqual(['Places:Team', 'Settings', 'About']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeOnTheScreen();
+    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
     expect(errors).not.toHaveBeenCalled();
   });
 
@@ -194,12 +211,12 @@ describe('a link to home once a server is chosen', () => {
     expect(stack()).toEqual(before);
   });
 
-  test('opens Home over a screen that a link opened first', async () => {
-    await signedIn();
+  test('returns to the places under a screen that a link opened first', async () => {
+    await signedInWithWorkspace();
     await openAt('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/'));
-    expect(routes()).toEqual(['About', 'Home']);
+    expect(routes()).toEqual(['Places:Team']);
     const before = stack();
     await act(async () => openUrl('/nowhere'));
     expect(stack()).toEqual(before);
@@ -210,11 +227,11 @@ describe('a link to home once a server is chosen', () => {
 describe('a link to a development screen in a release build', () => {
   const dev = ['/dev/catalogue'];
 
-  test.each(dev)('to %s opens home', async (path) => {
+  test.each(dev)('to %s opens the places', async (path) => {
     vi.stubGlobal('__DEV__', false);
     await openAt(path);
     await screen.findByRole('heading', { name: 'Connect to Multica' });
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
   test.each(dev)('to %s with the app open leaves the person where they are', async (path) => {
@@ -223,7 +240,7 @@ describe('a link to a development screen in a release build', () => {
     await screen.findByRole('heading', { name: 'Connect to Multica' });
     await act(async () => navigation.navigate('SelfHosted'));
     await act(async () => openUrl(path));
-    expect(routes()).toEqual(['Home', 'SelfHosted']);
+    expect(routes()).toEqual(['Places:Team', 'SelfHosted']);
   });
 
   test('About offers no catalogue', async () => {
@@ -255,10 +272,10 @@ describe('the device-test build', () => {
     expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
   });
 
-  test('with any other value opens home', async () => {
+  test('with any other value opens the places', async () => {
     release('false');
     await openAt('/dev/catalogue');
     await screen.findByRole('heading', { name: 'Connect to Multica' });
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 });

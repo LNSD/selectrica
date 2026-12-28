@@ -30,6 +30,7 @@ import {
   confirmSignOut,
   press,
   record,
+  routes,
   scrollerOf,
   signInAgainOnAccount,
   signOut,
@@ -161,7 +162,6 @@ const otherServer = 'https://api.multica.ai';
 const sentToOther = () => stub.sent.filter((request) => request.origin === otherServer);
 
 const goBack = () => act(async () => navigation.goBack());
-const routeNames = () => navigation.getRootState()?.routes.map((route) => route.name);
 
 /** Chooses another server over the open sign-in, which stays mounted beneath its setup and its own sign-in. */
 const chooseAnother = async () => {
@@ -230,7 +230,7 @@ describe('signing in with an emailed code', () => {
     await type('Code from the email', '123456');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
     // The trace shows the refused code by the kind the person was told, then the sign-in that followed.
     const spans = records.filter((record) => record.type === 'span');
     expect(spans).toContainEqual(
@@ -865,7 +865,7 @@ describe('signing in with a pasted token', () => {
     await type('Personal access token', 'mul_pasted0123');
     await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
 
     await signOut();
     await pause(30_000);
@@ -875,7 +875,7 @@ describe('signing in with a pasted token', () => {
     expect(
       screen.getByText('Signed out on this phone, but a pasted token may still work.'),
     ).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
   test('refuses a token without the prefix before sending anything', async () => {
@@ -980,7 +980,7 @@ describe('switching between the sign-in methods', () => {
     await checking.give(json(200, testAccount));
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
   });
 });
 
@@ -1075,20 +1075,20 @@ describe('a token check that ends after choosing another server', () => {
     await press('Multica Cloud, multica.ai');
     expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
     await type('Email', testAccount.email);
-    const routes = () => navigation.getRootState()?.routes.map((route) => route.key);
-    const before = routes();
+    const keys = () => navigation.getRootState()?.routes.map((route) => route.key);
+    const before = keys();
     await act(() => Effect.runPromise(Deferred.succeed(reading, undefined)));
     await pause(1_000);
 
     // The current route is sign-in even after a reset, so the whole stack is compared.
-    expect(routes()).toEqual(before);
+    expect(keys()).toEqual(before);
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
 
     // Back gives the other server up and returns to the first, which is signed in by now.
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 });
 
@@ -1136,7 +1136,7 @@ describe('a sign-in begun on one server when another is chosen', () => {
   const backToFirst = async () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['SignIn']);
+    expect(routes()).toEqual(['SignIn']);
     expect(screen.getByText(`Sign in to ${testServerUrl}`)).toBeOnTheScreen();
   };
 
@@ -1327,7 +1327,7 @@ describe('leaving setup without choosing another server', () => {
 });
 
 describe('a sign-in that ends after the person left it', () => {
-  const routes = () => navigation.getRootState()?.routes.map((route) => route.key);
+  const _keys = () => navigation.getRootState()?.routes.map((route) => route.key);
 
   const submitToken = async () => {
     await choose('Access token');
@@ -1381,8 +1381,8 @@ describe('a sign-in that ends after the person left it', () => {
 
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    // With a token, the same Home held Welcome, with its title bar, until now.
-    expect(titleBarShows('Home')).toBe(false);
+    // With a token, the same places held Welcome, with its title bar, until now.
+    expect(titleBarShows('')).toBe(false);
     expect(screen.queryByText('Selectrica')).not.toBeOnTheScreen();
   });
 
@@ -1397,7 +1397,7 @@ describe('a sign-in that ends after the person left it', () => {
 
     await act(async () => navigation.goBack());
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
   test('leaves the screen opened after dismissing the prompt as it is', async () => {
@@ -1482,7 +1482,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     await act(async () => navigation.navigate('SignIn'));
     await method.enter();
     await method.leave();
-    expect(routeNames()).not.toContain('SignIn');
+    expect(routes()).not.toContain('SignIn');
     // Longer than a closed page's state is kept.
     await pause(1_000);
     await method.comeBack();
@@ -1502,7 +1502,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
       expect(method.sent()).toHaveLength(1);
       await checking.give(json(200, method.accepted));
       expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-      expect(routeNames()).toEqual(['Home']);
+      expect(routes()).toEqual(['Places:Team']);
     },
   );
 
@@ -1616,7 +1616,7 @@ describe('a refused credential', () => {
     await press('Sign in');
 
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
   });
 
   test('has a read that showed the person signed out sent again once they sign in', async () => {
@@ -1658,7 +1658,6 @@ describe('a refused credential', () => {
     expect(navigation.isReady()).toBe(false);
     return () => act(async () => link.resolve('/'));
   };
-  const screens = () => navigation.getRootState()?.routes.map((route) => route.name);
 
   test('before any screen is up offers sign-in over the first one', async () => {
     //* Given
@@ -1669,7 +1668,7 @@ describe('a refused credential', () => {
 
     //* Then
     expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeOnTheScreen();
-    expect(screens()).toEqual(['Home', 'SignInAgain']);
+    expect(routes()).toEqual(['Places:Team', 'SignInAgain']);
   });
 
   test('before any screen is up is not offered again once dismissed', async () => {
@@ -1683,7 +1682,7 @@ describe('a refused credential', () => {
     await pause(1_000);
 
     //* Then
-    expect(screens()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 });
 
@@ -1855,7 +1854,7 @@ describe('signing out', () => {
         /^https?:.* did not confirm that a token was withdrawn\. If you signed in with a pasted access token, withdraw it/,
       ),
     ).toHaveTextContent(new RegExp(testServerUrl));
-    expect(routeNames()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     expect(secureStore.size).toBeLessThanOrEqual(1);
     expect(await AsyncStorage.getItem('environment/e0/account')).toBeNull();
   });
@@ -1870,7 +1869,7 @@ describe('signing out', () => {
     await signOut();
 
     expect(await screen.findByText('You are signed out.')).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
   test('that is still running is not told as unfinished', async () => {
@@ -1943,7 +1942,7 @@ describe('signing out', () => {
     expect(
       await screen.findByText('This phone could not start signing out. Nothing changed.'),
     ).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
   });
 
   test('that the locked phone cannot end says so, and ends on the next start with its warning', async () => {
@@ -1966,7 +1965,7 @@ describe('signing out', () => {
     expect(
       await screen.findByText('Signed out on this phone, but a pasted token may still work.'),
     ).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     expect([...secureStore.values()]).not.toContain('mul_test');
   });
 
@@ -2076,7 +2075,7 @@ describe('a sign-in left before it is finished', () => {
     await screen.findByLabelText(onCode ? 'Code from the email' : 'Email');
 
     //* Then
-    expect(routeNames()).toEqual(kept.pages);
+    expect(routes()).toEqual(kept.pages);
     if (onCode) {
       expect(screen.getByText(`Sent to ${testAccount.email}`)).toBeOnTheScreen();
       expect(waitingAction()).toBeDisabled();
@@ -2084,7 +2083,7 @@ describe('a sign-in left before it is finished', () => {
     }
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
     await goBack();
-    expect(routeNames()).toEqual(kept.pages.filter((page) => !page.startsWith('SignIn')));
+    expect(routes()).toEqual(kept.pages.filter((page) => !page.startsWith('SignIn')));
     await pause(1_000);
     expect(stub.sent).toEqual([]);
   });
@@ -2178,7 +2177,7 @@ describe('a sign-in left before it is finished', () => {
 
     //* Then
     expect(await screen.findByText('Sign in to Multica Cloud')).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['Setup', 'SignIn']);
+    expect(routes()).toEqual(['Setup', 'SignIn']);
   });
 
   test('comes back to the code page after signing out of a server and asking it for a code', async () => {
@@ -2193,7 +2192,7 @@ describe('a sign-in left before it is finished', () => {
 
     //* Then
     expect(await screen.findByLabelText('Code from the email')).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['SignIn', 'SignInCode']);
+    expect(routes()).toEqual(['SignIn', 'SignInCode']);
   });
 });
 
@@ -2463,7 +2462,7 @@ describe('the code page', () => {
     await pause(500);
 
     //* Then
-    expect(routeNames()).toEqual(['SignIn']);
+    expect(routes()).toEqual(['SignIn']);
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(testAccount.email);
   });
 
@@ -2664,7 +2663,7 @@ describe('the code page', () => {
     await open('/sign-in/code');
 
     expect(await screen.findByLabelText('Email')).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['SignIn']);
+    expect(routes()).toEqual(['SignIn']);
   });
 
   test('left while its code is checked still opens the workspace, from the email', async () => {
@@ -2761,7 +2760,7 @@ describe('the email page', () => {
     //* Then
     expect(await screen.findByLabelText('Code from the email')).toBeOnTheScreen();
     expect(sentTo('POST', '/auth/send-code')).toHaveLength(1);
-    expect(routeNames()).toEqual(['SignIn', 'SignInCode']);
+    expect(routes()).toEqual(['SignIn', 'SignInCode']);
   });
 });
 
@@ -2837,7 +2836,7 @@ describe('the "Signed in" notice', () => {
     await signIn();
 
     expect(await screen.findByText(notice)).toBeOnTheScreen();
-    expect(routeNames()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     for (let passed = 0; passed < 5_000; passed += 50) await pause(50);
     expect(screen.queryByText(notice)).not.toBeOnTheScreen();
 
@@ -2857,7 +2856,7 @@ describe('the "Signed in" notice', () => {
     await press('Sign in');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
     expect(screen.queryByText(notice)).not.toBeOnTheScreen();
   });
 });

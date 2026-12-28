@@ -9,11 +9,11 @@ import { useAnnounceBar } from './connection/announce';
 import { useCoveredHeight } from './covered-height';
 
 // Where the app's toasts sit (adr-016 decision 19). The host is above the navigator, so a toast outlives its screen,
-// and each screen reports what only it can measure: its title bar, the button it pins to the bottom and its connection
-// bar. The bar is announced from here too: every screen draws its own, and only what is above the navigator knows that the
-// next screen's bar says what was already spoken.
+// and each screen reports what only it can measure: its title bar, the button it pins to the bottom and what floats
+// there: the bar of the places, the connection notice. The notice is announced from here too: every screen draws its own,
+// and only what is above the navigator knows that the next screen's says what was already spoken.
 
-/** The connection bar of one screen: its height, 0 when it says nothing, and what it says. */
+/** What floats at the bottom of one screen: how high it reaches, 0 with nothing there, and what the connection notice says. */
 interface Bar {
   readonly height: number;
   readonly words: string | undefined;
@@ -26,15 +26,15 @@ interface Bar {
 interface ScreenEdges {
   readonly titleBar: number;
   readonly pinned: number;
-  /** Undefined on a screen that never has the bar. */
+  /** Undefined on a screen that never has the notice. */
   readonly bar?: Bar | undefined;
 }
 
 const ReportEdgesContext = createContext<(edges: ScreenEdges) => void>(() => {});
 const ReportPinnedContext = createContext<(height: number) => void>(() => {});
-const ReportBarContext = createContext<(bar: Bar) => void>(() => {});
+const ReportBarContext = createContext<(bar: Bar | undefined) => void>(() => {});
 
-/** Tells the toasts, and whoever listens to the phone speak, what the connection bar of this screen says. */
+/** Tells the toasts, and whoever listens to the phone speak, what floats at the bottom of this screen. */
 export const useReportBar = () => useContext(ReportBarContext);
 
 /** The app's one toast host, between the title bar and whatever holds the bottom edge. */
@@ -46,7 +46,7 @@ export const Toasts = ({ children }: { readonly children: ReactNode }) => {
     <ReportEdgesContext.Provider value={setEdges}>
       <ToastHost
         topEdge={titleBar}
-        // The bar's height holds the system bar's, and the keyboard covers both.
+        // What floats there is measured from the screen's bottom edge, the keyboard and the system bar included.
         bottomEdge={Math.max(covered, bar?.height ?? 0) + pinned}
         outranked={bar?.urgent}
       >

@@ -12,7 +12,6 @@ import type { Place } from '../../services/workspace-list';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { ScreenScroll } from '../screen-scroll';
-import { underTeamViews, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import {
   backToSkillsLabel,
@@ -43,7 +42,6 @@ interface Shown {
  * this says why, and once it leaves, that it is gone.
  */
 export const OneSkill = (shown: Shown) => {
-  useUnder(underTeamViews);
   const result = useAtomValue(workspaceView);
   // The phone has yet to say which workspace is chosen, whose skill this is.
   if (!AsyncResult.isSuccess(result) || result.value.status !== 'ready') return <NothingYet />;

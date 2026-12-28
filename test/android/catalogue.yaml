@@ -97,7 +97,7 @@ appId: ${APP_ID}
     element: "Connection, as a row in each state"
     timeout: 120000
 - scrollUntilVisible:
-    element: "Connection bar"
+    element: "Connection notice"
     timeout: 120000
 - scrollUntilVisible:
     element: "Request record"

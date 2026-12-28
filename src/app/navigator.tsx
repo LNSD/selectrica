@@ -34,18 +34,21 @@ import AllRuns from './autopilots/all-runs';
 import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
-import Autopilots from './autopilots/screen';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
 import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
+import { KeepSystemInsets } from './covered-height';
 import { Catalogue, catalogueIncluded } from './dev/catalogue-gate';
 import DiagnosticsEntry from './diagnostics/entry';
 import { diagnosticsTitle } from './diagnostics/messages';
 import Diagnostics from './diagnostics/screen';
-import Home, { homeTitle } from './index';
 import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
+import FullMenu from './places/menu';
+import { moreTitle } from './places/messages';
+import { Places } from './places/navigator';
+import { currentPlace, keepPlaces, linkState, opensOnce } from './places/rules';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { settingsTitle } from './settings/messages';
@@ -66,13 +69,11 @@ import SquadDetail from './squads/detail';
 import { squadsTitle } from './squads/messages';
 import Squads from './squads/screen';
 import { StartupGate } from './startup-gate';
-import { teamTitle } from './team/messages';
-import Team from './team/screen';
 import { ScreenEdgesReport, Toasts } from './toasts';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
 
-// The app's one navigator: a flat native stack, declared here with every screen, its title and its link path
-// (adr-017 decisions 1 and 3). File names under src/app carry no routing meaning.
+// The app's root navigator: a native stack whose first screen is the places, declared here with every other screen, its
+// title and its link path (adr-017 decisions 1 and 3). File names under src/app carry no routing meaning.
 
 declare global {
   namespace ReactNavigation {
@@ -110,14 +111,24 @@ const screenOptions = ({
 });
 
 /**
- * Every screen. Home is where a start opens: the launcher once signed in, else it hands over to setup or sign-in
- * (prd-007, "Connect and sign in"). A release build registers no development screen, so a link to one opens home
- * (adr-017 decision 6); the device-test build keeps the catalogue.
+ * Every screen. The places are where a start opens: Team once signed in, else they hold Welcome or hand over to setup or
+ * sign-in (prd-007, "Connect and sign in"). A release build registers no development screen, so a link to one opens the
+ * places (adr-017 decision 6); the device-test build keeps the catalogue.
  */
 const screens = {
-  // The launcher needs no title bar: its workspace is the first thing on the screen. Welcome, drawn there in place, puts
-  // the bar back.
-  Home: { screen: Home, options: { title: homeTitle, headerShown: false }, linking: '' },
+  // A place heads itself, so it needs no title bar. Welcome, drawn there in place, puts the bar back.
+  Places: { screen: Places, options: { title: '', headerShown: false }, linking: '' },
+  // Over the place and its bar, both still in sight. No link opens it.
+  Menu: {
+    screen: FullMenu,
+    options: {
+      title: moreTitle,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
   Setup: { screen: Setup, options: { title: welcomeTitle }, linking: 'setup' },
   SelfHosted: {
     screen: SelfHosted,
@@ -142,7 +153,6 @@ const screens = {
     options: { title: promptTitle, presentation: 'modal' as const },
     linking: 'sign-in-again',
   },
-  Team: { screen: Team, options: { title: teamTitle }, linking: 'workspace/team' },
   Agents: { screen: Agents, options: { title: agentsTitle }, linking: 'workspace' },
   // Its title is the list it belongs to; the agent's own name heads the screen.
   Agent: {
@@ -155,11 +165,6 @@ const screens = {
     screen: RuntimeDetail,
     options: { title: runtimeTitle },
     linking: 'workspace/runtimes/:computer',
-  },
-  Autopilots: {
-    screen: Autopilots,
-    options: { title: autopilotsTitle },
-    linking: 'workspace/autopilots',
   },
   // As an agent's page, under the title of its list.
   Autopilot: {
@@ -192,8 +197,7 @@ const screens = {
     linking: 'workspace/skills/:skill/file/:file',
   },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
-  // decision 5). Opened from a cold link, it shows over nothing: Back leaves the app, and Close or a choice opens
-  // Home in its place.
+  // decision 5), Team when a cold link opened it.
   SwitchWorkspace: {
     screen: SwitchWorkspace,
     options: {
@@ -231,7 +235,8 @@ export const rootStack = <Extra extends Record<string, { screen: ComponentType; 
   extra: Extra,
 ) =>
   createNativeStackNavigator({
-    initialRouteName: 'Home',
+    initialRouteName: 'Places',
+    UNSTABLE_router: keepPlaces,
     screenOptions,
     // The stack is one pixel taller, past the top of the screen, while a screen's title bar is away. When the phone
     // changes between light and dark meanwhile, Android leaves every view of the stack waiting for a layout, and a
@@ -261,28 +266,24 @@ const RootStack = rootStack({});
 type RootParamListOf = StaticParamList<typeof RootStack>;
 
 /**
- * `multica://` links. A path that matches no screen opens home (adr-017 decision 3). Multica's own apps use the scheme
- * too, and a link meant for them can carry a sign-in token, so Home gets nothing of a link it stands in for.
+ * `multica://` links. A screen opens over the place it belongs to, and a path that matches none opens the first place
+ * (adr-017 decision 3). Multica's own apps use the scheme too, and a link meant for them can carry a sign-in token, so the
+ * places get nothing of a link they stand in for.
  */
 export const linking = {
   enabled: true,
   prefixes: ['multica://'],
-  getStateFromPath: (path, options) =>
-    getStateFromPath(path, options) ?? { routes: [{ name: 'Home' }] },
-  // A link to Home, to Team home or to a list one of them opens while the app is open returns to the one under the
-  // current screen rather than adding a second. With no account, the Home it opens hands over to the screen already
-  // open (`Replace`).
+  getStateFromPath: (path, options) => linkState(getStateFromPath(path, options)),
+  // With the app open, a link to a place or to a list Team opens returns to the one under the current screen rather than
+  // adding a second. Any other opens over what the person sees, so only its own screen counts. With no account, the
+  // places hand over to the screen already open (`Replace`).
   getActionFromState: (state, options) => {
-    const name = state.routes.at(-1)?.name;
-    return name === 'Home' ||
-      name === 'Team' ||
-      name === 'Agents' ||
-      name === 'Runtimes' ||
-      name === 'Autopilots' ||
-      name === 'Skills' ||
-      name === 'Squads'
-      ? CommonActions.navigate({ name, pop: true })
-      : getActionFromState(state, options);
+    const route = state.routes.at(-1);
+    if (route === undefined) return undefined;
+    if (route.name === 'Places')
+      return CommonActions.navigate('Places', { screen: currentPlace(state) }, { pop: true });
+    if (opensOnce(route.name)) return CommonActions.navigate(route.name, undefined, { pop: true });
+    return getActionFromState({ routes: [route] }, options);
   },
 } satisfies Omit<LinkingOptions<RootParamListOf>, 'config'>;
 
@@ -315,17 +316,19 @@ export const NavigationRoot = ({
   readonly navigationRef?: NavigationContainerRefWithCurrent<ReactNavigation.RootParamList>;
 }) => (
   <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-    <ThemeProvider>
-      <LaunchScreen>
-        <ClientProvider>
-          <Toasts>
-            <StartupGate>
-              <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
-            </StartupGate>
-          </Toasts>
-        </ClientProvider>
-      </LaunchScreen>
-    </ThemeProvider>
+    <KeepSystemInsets>
+      <ThemeProvider>
+        <LaunchScreen>
+          <ClientProvider>
+            <Toasts>
+              <StartupGate>
+                <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
+              </StartupGate>
+            </Toasts>
+          </ClientProvider>
+        </LaunchScreen>
+      </ThemeProvider>
+    </KeepSystemInsets>
   </SafeAreaProvider>
 );
 

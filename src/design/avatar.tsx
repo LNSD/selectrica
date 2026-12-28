@@ -16,7 +16,7 @@ export const initialOf = (name: string) =>
 
 /**
  * An image over the tile or circle that holds it, hidden from a screen reader as decoration. It is decoded at that
- * size, and drawn at once instead of faded in, so a swipe between workspaces does not flash.
+ * size, and drawn at once instead of faded in, so a switch between workspaces does not flash.
  */
 export const TileImage = ({
   uri,

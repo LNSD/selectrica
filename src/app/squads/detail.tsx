@@ -25,10 +25,9 @@ import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { refreshingText, unreadableItemText } from '../request-state/messages';
 import { ScreenRetry } from '../request-state/request-view';
 import { SignedIn } from '../signed-in';
-import { HomeView } from '../workspace/home-view';
 import { savedText } from '../workspace/messages';
 import { useContentWidth } from '../workspace/page';
-import { underTeamViews } from '../workspace/under';
+import { WorkspaceScreen } from '../workspace/screen';
 import { SquadAvatar } from './avatar';
 import { Member } from './member';
 import {
@@ -61,9 +60,9 @@ export default function SquadDetail({ route }: StaticScreenProps<{ readonly squa
   return (
     <SignedIn>
       {({ notice, now }) => (
-        <HomeView under={underTeamViews} notice={notice} refreshControl={refreshControl}>
+        <WorkspaceScreen notice={notice} refreshControl={refreshControl}>
           {({ id }) => <Chosen workspace={id} squad={route.params.squad} now={now} />}
-        </HomeView>
+        </WorkspaceScreen>
       )}
     </SignedIn>
   );
