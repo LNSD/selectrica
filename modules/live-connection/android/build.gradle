@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'es.lnsd.selectrica'
+version = '0.0.0'
+
+android {
+  namespace "es.lnsd.selectrica.liveconnection"
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+}
