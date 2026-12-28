@@ -52,17 +52,14 @@ export const Autopilot = Schema.Struct({
 export type Autopilot = typeof Autopilot.Type;
 
 /**
- * The autopilots of one workspace, whole, archived ones left out. A guest is refused. `no-store` keeps the reply, which
- * carries prompts the app never reads, out of the platform's HTTP cache, which sign-out would not reach.
+ * The autopilots of one workspace, whole, archived ones left out. A guest is refused.
  *
  * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
  */
 export const readAutopilots = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load autopilots',
-    HttpClientRequest.get('/api/autopilots', {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get('/api/autopilots').pipe(inWorkspace(workspaceId)),
     Schema.Struct({ autopilots: tolerantArray(Autopilot) }),
   );
 
@@ -102,9 +99,9 @@ export type AutopilotDetail = typeof AutopilotDetail.Type;
 export const readAutopilot = (workspaceId: WorkspaceId, id: AutopilotId) =>
   readSignedIn(
     'load autopilot',
-    HttpClientRequest.get(`/api/autopilots/${encodeURIComponent(id)}`, {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get(`/api/autopilots/${encodeURIComponent(id)}`).pipe(
+      inWorkspace(workspaceId),
+    ),
     AutopilotDetail,
   );
 
@@ -145,7 +142,6 @@ export const readAutopilotRuns = (
     'load autopilot runs',
     HttpClientRequest.get(`/api/autopilots/${encodeURIComponent(id)}/runs`, {
       urlParams: { limit, offset },
-      headers: { 'cache-control': 'no-store' },
     }).pipe(inWorkspace(workspaceId)),
     Schema.Struct({ runs: tolerantArray(AutopilotRun), total: Schema.Number }),
   );
@@ -167,8 +163,6 @@ export type Allowance = typeof Allowance.Type;
 export const readAllowance = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load autopilot allowance',
-    HttpClientRequest.get('/api/autopilots/usage', {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get('/api/autopilots/usage').pipe(inWorkspace(workspaceId)),
     Allowance,
   );

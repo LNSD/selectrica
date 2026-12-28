@@ -234,6 +234,7 @@ describe('every request', () => {
         'x-client-platform': 'mobile',
         'x-client-version': '1.2.3',
         'x-client-os': 'android',
+        'cache-control': 'no-store',
         'x-request-id': expect.stringMatching(/^[0-9a-f]{32}$/),
       });
     }),

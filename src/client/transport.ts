@@ -53,7 +53,9 @@ export const replyForms: ReadonlyArray<string> = [];
 
 /**
  * Adds the client's identity, its reply forms when there are any, and an ID of its own to every request of the given
- * client. A request to an address the app may not send to fails before it is sent (adr-004 decision 1).
+ * client, and keeps every reply out of the platform's HTTP cache on disk, which sign-out would not reach. A call cannot
+ * ask for the cache: what it sets is replaced here. A request to an address the app may not send to fails before it is
+ * sent (adr-004 decision 1).
  */
 export const transport = Layer.effect(
   HttpClient.HttpClient,
@@ -64,6 +66,7 @@ export const transport = Layer.effect(
       [platformHeader]: 'mobile',
       [versionHeader]: identity.version,
       [osHeader]: identity.os,
+      'Cache-Control': 'no-store',
       ...(replyForms.length > 0 ? { [replyFormsHeader]: replyForms.join(',') } : {}),
     };
     // Decision 2: trace propagation is off for every request, so no `b3` or `traceparent` header is sent.

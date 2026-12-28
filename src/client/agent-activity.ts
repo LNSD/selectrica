@@ -41,8 +41,6 @@ export type AgentDay = typeof AgentDay.Type;
 export const readActivity = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load activity',
-    HttpClientRequest.get('/api/agent-activity-30d', {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get('/api/agent-activity-30d').pipe(inWorkspace(workspaceId)),
     tolerantArray(AgentDay),
   );

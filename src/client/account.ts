@@ -44,12 +44,6 @@ export type Account = typeof Account.Type;
 const accountPath = '/api/me';
 
 /**
- * Keeps the reply, which carries the person's details and their picture's address, out of the platform's HTTP cache on
- * disk, which sign-out would not reach.
- */
-const uncached = { headers: { 'cache-control': 'no-store' } };
-
-/**
  * The account a credential belongs to, sent under that credential and not the current one: the check of a pasted
  * token before it is saved (adr-014 decision 4) and of a withdrawn one. It signals nothing, so a refusal raises no
  * sign-in prompt.
@@ -57,7 +51,7 @@ const uncached = { headers: { 'cache-control': 'no-store' } };
  * @server present by Multica v0.15.0, unconfirmed (adr-014, "Server evidence")
  */
 export const readAccountWith = (credential: IssuedCredential) =>
-  readUnder(credential, 'check account', HttpClientRequest.get(accountPath, uncached), Account);
+  readUnder(credential, 'check account', HttpClientRequest.get(accountPath), Account);
 
 /**
  * The account the current credential signs in. Reading it changes nothing on the phone; a refusal ends the sign-in, as
@@ -67,7 +61,7 @@ export const readAccountWith = (credential: IssuedCredential) =>
  */
 export const readAccount = readSignedIn(
   'check account',
-  HttpClientRequest.get(accountPath, uncached),
+  HttpClientRequest.get(accountPath),
   Account,
 );
 
@@ -105,7 +99,7 @@ const renewAt = (url: string, session: Redacted.Redacted<string>, noteTries: Not
       noteTries,
       HttpClient.withScope,
     );
-    const request = HttpClientRequest.get(`${url}${accountPath}`, uncached).pipe(
+    const request = HttpClientRequest.get(`${url}${accountPath}`).pipe(
       HttpClientRequest.setHeader('Cookie', `${sessionCookie}=${Redacted.value(session)}`),
     );
     const response = yield* client.execute(request);

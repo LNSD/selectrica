@@ -24,17 +24,12 @@ export const NamedIssue = Schema.Struct({ identifier: Schema.String, title: Sche
 export type NamedIssue = typeof NamedIssue.Type;
 
 /**
- * `no-store` keeps the issue's text, which the app does not read, out of the platform's HTTP cache, which sign-out would
- * not reach.
- *
  * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
  */
 export const readIssue = (workspaceId: WorkspaceId, id: IssueId) =>
   readSignedIn(
     'load issue',
-    HttpClientRequest.get(`/api/issues/${encodeURIComponent(id)}`, {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get(`/api/issues/${encodeURIComponent(id)}`).pipe(inWorkspace(workspaceId)),
     NamedIssue,
   );
 
@@ -67,9 +62,6 @@ const IssuePage = Schema.Struct({ issues: tolerantArray(Issue) });
  * which arrived in Multica v0.3.2. Such a server ignores it and answers with anyone's issues, so one that is not the
  * squad's tells. `sort` takes `updated_at` from v0.4.5; the releases just before it refuse the request.
  *
- * `no-store` keeps the reply, which carries every description, out of the platform's HTTP cache, which sign-out would
- * not reach.
- *
  * @server present by Multica v0.4.5, unconfirmed (`assignee_filters`, `sort` and `direction` read at every release tag)
  */
 export const readSquadIssues = (workspaceId: WorkspaceId, squadId: SquadId, limit: number) =>
@@ -82,7 +74,6 @@ export const readSquadIssues = (workspaceId: WorkspaceId, squadId: SquadId, limi
         direction: 'desc',
         limit,
       },
-      headers: { 'cache-control': 'no-store' },
     }).pipe(inWorkspace(workspaceId)),
     IssuePage,
   ).pipe(

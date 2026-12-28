@@ -44,17 +44,14 @@ export const Skill = Schema.Struct({
 export type Skill = typeof Skill.Type;
 
 /**
- * The skills of one workspace that the caller may see, whole and in name order. `no-store` keeps the reply out of the
- * platform's HTTP cache, which sign-out would not reach.
+ * The skills of one workspace that the caller may see, whole and in name order.
  *
  * @server present by Multica v0.1.8, unconfirmed (upstream `server/cmd/server/router.go` at that tag, and at both bounds, `2e230d5e` and `1d0a8180`)
  */
 export const readSkills = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load skills',
-    HttpClientRequest.get('/api/skills', { headers: { 'cache-control': 'no-store' } }).pipe(
-      inWorkspace(workspaceId),
-    ),
+    HttpClientRequest.get('/api/skills').pipe(inWorkspace(workspaceId)),
     tolerantArray(Skill),
   );
 
@@ -78,17 +75,16 @@ const SkillDetail = Schema.Struct({
 export type SkillDetail = typeof SkillDetail.Type;
 
 /**
- * The content and files of one skill. A skill that is gone answers 404 and one the caller may not see 403. `no-store`
- * keeps the reply, which carries what people wrote, out of the platform's HTTP cache, which sign-out would not reach.
+ * The content and files of one skill. A skill that is gone answers 404 and one the caller may not see 403.
  *
  * @server present by Multica v0.15.0, unconfirmed (upstream `server/cmd/server/router.go` at both bounds, `2e230d5e` and `1d0a8180`)
  */
 export const readSkill = (workspaceId: WorkspaceId, skillId: SkillId) =>
   readSignedIn(
     'load skill',
-    HttpClientRequest.get(`/api/skills/${encodeURIComponent(skillId)}`, {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get(`/api/skills/${encodeURIComponent(skillId)}`).pipe(
+      inWorkspace(workspaceId),
+    ),
     SkillDetail,
   );
 
@@ -107,8 +103,8 @@ const SkillVersion = Schema.Struct({ version: Schema.Int });
 export const readSkillVersions = (workspaceId: WorkspaceId, skillId: SkillId) =>
   readSignedIn(
     'load skill version',
-    HttpClientRequest.get(`/api/skills/${encodeURIComponent(skillId)}/versions`, {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get(`/api/skills/${encodeURIComponent(skillId)}/versions`).pipe(
+      inWorkspace(workspaceId),
+    ),
     tolerantArray(SkillVersion),
   );
