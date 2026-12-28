@@ -15,6 +15,12 @@ export interface FailureMessage {
 
 const noStep = 'Nothing you can do in the app will fix this.';
 
+/** A saved address that is refused now: only one with leading zeros is, as each was checked when it was entered. */
+const addressNotAllowed: FailureMessage = {
+  what: 'The app no longer sends anything to this server address. Nothing was sent.',
+  next: 'If you are signed in, sign out first. Then connect to the server again and enter its address without leading zeros, such as 10.0.0.1.',
+};
+
 /** The time of day the user may try again, in the phone's locale. */
 export const timeOfDay = (at: DateTime.Utc) =>
   new Date(DateTime.toEpochMillis(at)).toLocaleTimeString(undefined, {
@@ -47,6 +53,8 @@ export const failureMessage = (failure: Failure): FailureMessage => {
       break;
     case 'feature-turned-off':
       return { what: 'This feature is turned off on this server.', next: noStep };
+    case 'address-not-allowed':
+      return addressNotAllowed;
     case 'not-found':
       return { what: 'This was not found, or is not available to you.', next: noStep };
     case 'not-accepted':
@@ -112,6 +120,7 @@ export const liveStopText: { readonly [R in StopReason]: FailureMessage } = {
     what: 'Live updates stopped: you are signed out.',
     next: 'Sign in again to continue.',
   },
+  'address-not-allowed': addressNotAllowed,
   'not-available-in-workspace': {
     what: 'Live updates are not available to you in this workspace.',
     next: noStep,

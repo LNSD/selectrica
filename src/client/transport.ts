@@ -1,7 +1,9 @@
 import { Context, Effect, Layer, Random } from 'effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientError from 'effect/http/HttpClientError';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import { maySendTo } from './api-root';
 
 /** Who the client is, for the `X-Client-*` headers (adr-004 decision 3). */
 export class ClientIdentity extends Context.Service<
@@ -51,7 +53,7 @@ export const replyForms: ReadonlyArray<string> = [];
 
 /**
  * Adds the client's identity, its reply forms when there are any, and an ID of its own to every request of the given
- * client.
+ * client. A request to an address the app may not send to fails before it is sent (adr-004 decision 1).
  */
 export const transport = Layer.effect(
   HttpClient.HttpClient,
@@ -66,6 +68,15 @@ export const transport = Layer.effect(
     };
     // Decision 2: trace propagation is off for every request, so no `b3` or `traceparent` header is sent.
     return client.pipe(
+      HttpClient.mapRequestEffect((request) =>
+        maySendTo(request.url)
+          ? Effect.succeed(request)
+          : Effect.fail(
+              new HttpClientError.HttpClientError({
+                reason: new HttpClientError.InvalidUrlError({ request }),
+              }),
+            ),
+      ),
       HttpClient.mapRequest(HttpClientRequest.setHeaders(headers)),
       // Runs again for each repeat, so every try has an ID of its own.
       HttpClient.mapRequestEffect((request) =>

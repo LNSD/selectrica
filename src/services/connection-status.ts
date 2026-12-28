@@ -242,6 +242,7 @@ const meaning = (
     case 'took-too-long':
     case 'server-problem':
     case 'unreadable':
+    case 'address-not-allowed':
       return 'server-problem';
     case 'signed-out':
     case 'sign-in-unreadable':

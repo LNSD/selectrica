@@ -1,7 +1,7 @@
 /** @module-tag unit */
 import { describe, expect, it } from '@effect/vitest';
 import { Option } from 'effect';
-import { type AfterEnd, afterEnd, type End, type StopReason, type Tally } from './live-end';
+import { type AfterEnd, afterEnd, type End, type Tally } from './live-end';
 import type { Frame } from './live-frame';
 import { parameters } from './parameters';
 
@@ -23,7 +23,10 @@ const backOff = (attempt: number, classifyFirst = false): AfterEnd => ({
 });
 
 const redialAtOnce: AfterEnd = { _tag: 'RedialAtOnce' };
-const stop = (reason: Exclude<StopReason, 'signed-out'>): AfterEnd => ({ _tag: 'Stop', reason });
+const stop = (reason: Extract<AfterEnd, { _tag: 'Stop' }>['reason']): AfterEnd => ({
+  _tag: 'Stop',
+  reason,
+});
 
 /** The next end before `auth_ack` is one that asks the server why. */
 const beforeAsking: Tally = { attempt: 2, endsBeforeAck: parameters.classifyEvery - 1 };

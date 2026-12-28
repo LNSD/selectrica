@@ -21,7 +21,10 @@ export type Failure =
     }
   | { readonly kind: 'signed-out'; readonly nextStep: 'sign-in-again' }
   | { readonly kind: 'not-allowed'; readonly reason: NotAllowedReason; readonly nextStep: 'none' }
-  | { readonly kind: 'feature-turned-off' | 'not-found'; readonly nextStep: 'none' }
+  | {
+      readonly kind: 'feature-turned-off' | 'not-found' | 'address-not-allowed';
+      readonly nextStep: 'none';
+    }
   | { readonly kind: 'not-accepted'; readonly nextStep: 'try-again' | 'none' }
   | {
       readonly kind: 'too-many-requests';
@@ -40,6 +43,9 @@ export const signedOut: Failure = { kind: 'signed-out', nextStep: 'sign-in-again
 export const unreadable: Failure = { kind: 'unreadable', nextStep: 'try-again' };
 /** The sign-in on the phone could not be read; nothing was sent (adr-014 decision 1). */
 export const signInUnreadable: Failure = { kind: 'sign-in-unreadable', nextStep: 'try-again' };
+
+/** The app may not send to the server's saved address; nothing was sent (adr-004 decision 1). */
+const addressNotAllowed: Failure = { kind: 'address-not-allowed', nextStep: 'none' };
 
 /** What the request was: whether the user entered something they can change and send again. */
 export interface RequestContext {
@@ -161,6 +167,9 @@ export const classify = (error: unknown, context: RequestContext): Effect.Effect
       return Effect.succeed(Cause.isTimeoutError(reason.cause) ? tookTooLong : unreachable);
     case 'StatusCodeError':
       return fromFailureStatus(reason.response, context);
+    // How the transport (`transport.ts`) reports an address it refused to send to.
+    case 'InvalidUrlError':
+      return Effect.succeed(addressNotAllowed);
     default:
       return Effect.succeed(unreadable);
   }

@@ -20,6 +20,7 @@ import {
 } from 'effect';
 import * as Socket from 'effect/socket/Socket';
 import type { Activity, NewEntry } from './activity';
+import { maySendTo } from './api-root';
 import { CallRecord } from './call';
 import { Credential, RefusedCredential } from './credential';
 import {
@@ -434,6 +435,7 @@ export const layer = Layer.effect(
           }
           // Dialled on the session the credential belongs to; a change of server closes the connection with it.
           const { secret, server: session } = sentUnder.value;
+          if (!maySendTo(session.url)) return yield* stop('address-not-allowed');
           const { dialled } = yield* Ref.getAndUpdate(control, (c) => ({ ...c, dialled: true }));
           const connection = connectOnce({
             url: dialUrl(session.url, workspaceId, identity),

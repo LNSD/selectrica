@@ -155,6 +155,12 @@ export const parseUrl = (input: string): Result.Result<Parsed, UrlProblem> => {
   });
 };
 
+/**
+ * Whether the app may send to `url`. An address saved by an earlier build was accepted under the rules of that build, so
+ * it is judged again before anything is sent to it.
+ */
+export const maySendTo = (url: string) => Result.isSuccess(parseUrl(url));
+
 /** The statuses of a reply that sends the request on to its `Location`. */
 export const redirectStatuses: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
