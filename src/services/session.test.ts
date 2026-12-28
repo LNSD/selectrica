@@ -1085,10 +1085,13 @@ describe('renewing a session', () => {
 
         //* When
         yield* signals.app('background');
+        yield* TestClock.adjust(parameters.waitLimit);
+        const sentWhileAway = server.sent.slice(before);
         yield* signals.app('active');
         yield* TestClock.adjust(parameters.waitLimit);
 
         //* Then
+        expect(sentWhileAway).toEqual([]);
         const renewals = server.sent
           .slice(before)
           .filter(({ method, url }) => method === 'GET' && new URL(url).pathname === '/api/me');
