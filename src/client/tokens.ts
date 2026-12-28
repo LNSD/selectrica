@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { readUnder, sendIgnoringBodyUnder } from './call';
 import type { IssuedCredential } from './credential';
 

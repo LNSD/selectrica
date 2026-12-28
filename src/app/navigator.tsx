@@ -17,7 +17,7 @@ import {
   createNativeStackNavigator,
   type NativeStackNavigationOptions,
 } from '@react-navigation/native-stack';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, type ComponentType, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';

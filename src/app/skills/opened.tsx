@@ -1,7 +1,8 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Data, Option, Stream } from 'effect';
-import { AsyncResult, Atom } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Atom from 'effect/reactivity/Atom';
 import { type ComponentProps, useCallback, useMemo } from 'react';
 import type { SkillId } from '../../client/skills';
 import type { Links } from '../../design/markdown';

@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Cause, Effect, Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
 import { space } from '../../design/space';

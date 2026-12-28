@@ -1,7 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { StackActions, type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { AgentId } from '../../client/agents';

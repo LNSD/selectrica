@@ -18,7 +18,7 @@ dependent screens and offer a retry that rebuilds the failed dependency.
 
 ```ts
 // ✅ Good — a failed first read leaves a visible action even when there is no previous value.
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 
 export const firstReadLabel = (result: AsyncResult.AsyncResult<number, Error>) =>
   AsyncResult.match(result, {

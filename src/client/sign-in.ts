@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { Account } from './account';
 import { send, sendIgnoringBody } from './call';
 import type { ServerSession } from './server';

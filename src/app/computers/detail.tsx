@@ -1,7 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { StackActions, type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option, Result } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AccountId } from '../../client/account';

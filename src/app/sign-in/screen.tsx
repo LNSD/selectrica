@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { NavigationRow } from '../../design/rows';
 import { homeOf } from '../home';
 import { NothingYet } from '../launch-screen';

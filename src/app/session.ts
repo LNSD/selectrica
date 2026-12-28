@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Effect, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useEffect, useEffectEvent } from 'react';
 import { appRuntime } from '../runtime/runtime';
 import { Session } from '../services/session';

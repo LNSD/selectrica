@@ -1,7 +1,7 @@
 import { Layer } from 'effect';
 import type { KeyValueStore } from 'effect/persistence';
-import { Atom } from 'effect/reactivity';
-import { Socket } from 'effect/socket';
+import * as Atom from 'effect/reactivity/Atom';
+import * as Socket from 'effect/socket/Socket';
 import { devServerUrl } from '../client/dev-server';
 import type { LiveConnection } from '../client/live';
 import * as PhoneEvents from '../client/phone-events';

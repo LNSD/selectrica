@@ -1,6 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Duration, Effect, Option, Stream } from 'effect';
-import { AsyncResult, Atom } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Atom from 'effect/reactivity/Atom';
 import { LiveConnection, type LiveState } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';

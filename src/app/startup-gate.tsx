@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Cause, Exit } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';

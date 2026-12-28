@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useEffect } from 'react';
 import { holdsWelcome, type SessionHome } from './home';
 import { NothingYet } from './launch-screen';

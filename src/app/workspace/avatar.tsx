@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { Avatar } from '../../design/avatar';
 import type { Listed } from '../../services/workspace';
 import { workspaceLogos } from './view';

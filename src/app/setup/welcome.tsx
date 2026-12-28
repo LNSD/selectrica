@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { Image, StyleSheet, View } from 'react-native';
 import { cloudUrl } from '../../client/server';
 import { Button } from '../../design/button';

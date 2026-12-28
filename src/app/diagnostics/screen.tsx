@@ -1,7 +1,7 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { DateTime, Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { activityLimit } from '../../client/activity';

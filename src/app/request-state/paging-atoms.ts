@@ -1,5 +1,5 @@
 import { Cause, Effect, Option } from 'effect';
-import { Atom } from 'effect/reactivity';
+import * as Atom from 'effect/reactivity/Atom';
 import { failureOf } from '../../client/failure';
 import { appendPart, type PagedList, type Pager } from '../../client/paging';
 import { appRuntime } from '../../runtime/runtime';

@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Option, Record, Ref, Schema, Stream, Struct } from 'effect';
-import { type HttpClient, HttpClientRequest } from 'effect/http';
+import type * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { read } from './call';
 import type { ClientFailure } from './failure';
 import { Server, type ServerSession } from './server';

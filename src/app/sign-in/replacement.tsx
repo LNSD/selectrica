@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { Effect, Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useEffect, useState } from 'react';
 import { appRuntime } from '../../runtime/runtime';
 import { Environments, type StagedServer } from '../../services/environment/environments';

@@ -1,7 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { DateTime, Option } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useLayoutEffect } from 'react';
 import type { RequestEntry } from '../../client/activity';
 import { parameters } from '../../client/parameters';

@@ -1,6 +1,6 @@
 import { RegistryContext, useAtomSet, useAtomValue } from '@effect/atom-react';
 import { DateTime, Duration, Effect, Exit, Option, Redacted, Schema } from 'effect';
-import { Atom } from 'effect/reactivity';
+import * as Atom from 'effect/reactivity/Atom';
 import { useContext } from 'react';
 import { readAccountWith } from '../../client/account';
 import type { Failure } from '../../client/failure';

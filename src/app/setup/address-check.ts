@@ -1,6 +1,7 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Data, Result } from 'effect';
-import { AsyncResult, Atom } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Atom from 'effect/reactivity/Atom';
 import { useEffect, useState } from 'react';
 import { type ApiRoot, rootText } from '../../client/api-root';
 import { check, type Progress } from '../../client/server-check';

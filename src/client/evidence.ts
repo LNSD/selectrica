@@ -1,5 +1,5 @@
 import { Effect, Schema, type SchemaIssue } from 'effect';
-import { HttpClientError } from 'effect/http';
+import * as HttpClientError from 'effect/http/HttpClientError';
 
 /** How many places of one decode failure are named; the rest are only counted. */
 const locationLimit = 5;

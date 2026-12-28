@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { ComponentProps } from 'react';
 import { SquadAvatar as Drawn } from '../../design/avatar';
 import type { KeptSquad } from '../../services/squads';

@@ -1,5 +1,5 @@
 import { Layer } from 'effect';
-import { Socket } from 'effect/socket';
+import * as Socket from 'effect/socket/Socket';
 
 type Listener = (event: Socket.WebSocketEvent) => void;
 type EventType = 'open' | 'message' | 'error' | 'close';

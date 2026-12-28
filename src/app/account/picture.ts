@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { Effect, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { AccountId } from '../../client/account';
 import { appRuntime } from '../../runtime/runtime';
 import { PersonPicture } from '../../services/person-picture';

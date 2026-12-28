@@ -1,10 +1,8 @@
 import { Cause, Clock, DateTime, Effect, Exit, Option, Ref } from 'effect';
-import {
-  HttpClient,
-  type HttpClientError,
-  type HttpClientRequest,
-  type HttpClientResponse,
-} from 'effect/http';
+import * as HttpClient from 'effect/http/HttpClient';
+import type * as HttpClientError from 'effect/http/HttpClientError';
+import type * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import {
   type Activity,
   elapsedSince,

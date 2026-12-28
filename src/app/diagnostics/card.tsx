@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
-import { AsyncResult } from 'effect/reactivity';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { StripCard } from '../../design/outcome-strip';
 import { countText, diagnosticsTitle } from './messages';
 import { countOf, outcomesOf, shownEntries } from './shown';

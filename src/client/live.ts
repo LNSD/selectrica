@@ -18,7 +18,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { Socket } from 'effect/socket';
+import * as Socket from 'effect/socket/Socket';
 import type { Activity, NewEntry } from './activity';
 import { CallRecord } from './call';
 import { Credential, RefusedCredential } from './credential';

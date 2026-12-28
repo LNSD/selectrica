@@ -1,10 +1,8 @@
 import { Context, Data, Effect, Layer, Option, Result, Stream } from 'effect';
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientRequest,
-  type HttpClientResponse,
-} from 'effect/http';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import { type ApiRoot, absoluteFrom, parseUrl, redirectStatuses, rootText } from './api-root';
 import { repeatedStatuses, repeatSchedule } from './call';
 import { imageSize } from './image-size';
