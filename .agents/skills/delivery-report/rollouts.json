@@ -1,0 +1,12 @@
+[
+  {
+    "name": "prompt-only",
+    "at": "2026-12-23T18:02:30Z",
+    "evidence": "Multica's skill records: the dispatch, QA dispatch, stall recovery and verification plan skills were all last updated in this second. A record keeps only its latest update, so earlier prompt changes are not known."
+  },
+  {
+    "name": "tooling-enabled",
+    "at": "2026-12-23T21:17:48Z",
+    "evidence": "GitHub's merge times: the evidence record (#208), scenario selection (#210) and evidence comparison (#214) tools. This is the last of the three."
+  }
+]
