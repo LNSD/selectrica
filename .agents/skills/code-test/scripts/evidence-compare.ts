@@ -39,7 +39,7 @@ export interface Comparison {
   readonly version: 1;
   readonly candidate: string;
   readonly decisions: ReadonlyArray<Decision>;
-  /** The tests that changed or import a changed test helper, and the mutation run, by tested revision. */
+  /** The tests that changed or import a changed test helper, by tested revision. */
   readonly testChanges: ReadonlyArray<{
     readonly tested: string;
     readonly commands: ReadonlyArray<string>;
@@ -347,12 +347,10 @@ const testCommands = (tested: string, candidate: string): ReadonlyArray<string> 
       !/^test\/(?:bounds|device)\/|^test\/exchanges\/claim\./.test(path) &&
       [...reach(tree, [path]).files].some((file) => changed.has(file)),
   );
-  const runs = ['test', 'test-mobile'].flatMap((recipe) => {
+  return ['test', 'test-mobile'].flatMap((recipe) => {
     const files = affected.filter((path) => recipeOf(path) === recipe);
     return files.length > 0 ? [`nix develop -c just ${recipe} ${files.join(' ')}`] : [];
   });
-  const mutation = `nix develop -c just test-mutation-changed ${tested} ${candidate}`;
-  return [...runs, `${mutation} --also <each production file the changed tests are about>`];
 };
 
 // --- The comparison ---------------------------------------------------------------------------

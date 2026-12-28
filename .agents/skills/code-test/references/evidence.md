@@ -145,8 +145,8 @@ A record is kept only when none of these holds:
 - **Any change to the app's code rechecks every device record.** A device scenario imports no screen, so nothing shows
   that its record declares all the ones it goes through. Its dependencies only make the reason more precise. A change to
   tests or documents alone keeps it.
-- **A change to the tests is listed apart**, with the tests that changed or import a changed helper, and the mutation run.
-  Name the production files they are about with `--also`: a change to tests alone selects none.
+- **Recheck changed host tests and tests importing a changed helper.** Compare lists the affected
+  logic and mobile commands separately. A test-only repair needs no mutation evidence.
 - **`keep` covers the named criterion only.** Cite it at its original revision. Complete missing tier checks,
   independent review and QA on the candidate. A recheck runs at the
   record's own level: an `L3` record is rechecked on a device, by its scenario alone when it has an ID.

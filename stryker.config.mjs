@@ -1,5 +1,4 @@
-// Mutation testing, report-only: `just test-mutation`. The JSON report is the contract agents read;
-// see the /code-test skill.
+// Base configuration for the report-only weekly QA run on main. See /code-test.
 
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
