@@ -36,7 +36,8 @@ export const over = <E, R>(http: Layer.Layer<HttpClient.HttpClient, E, R>) =>
 
 /**
  * An image client over the given `fetch`, which must honour `redirect: 'manual'` and `credentials: 'omit'`. Its layer is
- * fresh for the reason `NoRedirectClient`'s are.
+ * fresh, so it is built with its own `fetch` and options beside the app's transport, which uses the same
+ * `FetchHttpClient.layer`.
  */
 export const overFetch = (fetch: typeof globalThis.fetch) =>
   over(

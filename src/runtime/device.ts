@@ -8,9 +8,8 @@ import {
 } from 'expo-network';
 import { AppState, Platform } from 'react-native';
 import * as Image from '../client/image';
-import { overFetch } from '../client/no-redirect';
 import { type AppPhase, DeviceSignals, type NetworkState, networkTypes } from '../client/signals';
-import { ClientIdentity } from '../client/transport';
+import { ClientIdentity, overFetch } from '../client/transport';
 
 /** The client's identity read from the device: the app's version and its operating system (adr-004 decision 3). */
 export const identityLayer = Layer.succeed(ClientIdentity, {
@@ -65,8 +64,8 @@ export const signalsLayer = Layer.succeed(DeviceSignals, {
   }),
 });
 
-/** The device's no-redirect client, over Expo's `fetch`. */
-export const noRedirectLayer = overFetch(expoFetch as unknown as typeof fetch).pipe(
+/** The device's transport, over Expo's `fetch`. */
+export const transportLayer = overFetch(expoFetch as unknown as typeof fetch).pipe(
   Layer.provide(identityLayer),
 );
 

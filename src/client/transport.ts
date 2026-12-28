@@ -90,12 +90,23 @@ export const transport = Layer.effect(
 );
 
 /**
- * The one transport of the app, over `fetch` (adr-004 decision 1). It sends no cookie from the platform's store and
- * keeps none it is sent: the only cookie the app sends is the session it renews, set by the call itself, so no
- * session is kept outside the phone's protected store or sent with a request that should carry none (adr-004
- * decision 5, adr-014 decisions 1 and 7).
+ * The one transport of the app, over the given `fetch` (adr-004 decision 1), which must honour `redirect: 'manual'` and
+ * `credentials: 'omit'`. React Native's own `fetch` ignores the first and follows redirects natively, HTTPS to HTTP
+ * included; Expo's honours both.
+ *
+ * It follows no redirect: a request can carry what the user typed for one server or its session, which must not reach
+ * another origin. The caller gets the redirect as the reply and refuses it as unreadable; the server check alone
+ * decides where it leads.
+ *
+ * It sends no cookie from the platform's store and keeps none it is sent: the only cookie the app sends is the session
+ * it renews, set by the call itself, so no session is kept outside the phone's protected store or sent with a request
+ * that should carry none (adr-004 decision 5, adr-014 decisions 1 and 7).
  */
-export const layer = transport.pipe(
-  Layer.provide(FetchHttpClient.layer),
-  Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: 'omit' })),
-);
+export const overFetch = (fetch: typeof globalThis.fetch) =>
+  transport.pipe(
+    Layer.provide(FetchHttpClient.layer),
+    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+    Layer.provide(
+      Layer.succeed(FetchHttpClient.RequestInit, { redirect: 'manual', credentials: 'omit' }),
+    ),
+  );

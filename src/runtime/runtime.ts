@@ -7,7 +7,6 @@ import type { LiveConnection } from '../client/live';
 import * as PhoneEvents from '../client/phone-events';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
-import * as Transport from '../client/transport';
 import * as AgentList from '../services/agents';
 import * as AutopilotTriggers from '../services/autopilot-triggers';
 import * as AutopilotList from '../services/autopilots';
@@ -35,7 +34,7 @@ import * as TaskList from '../services/tasks';
 import * as WeekList from '../services/week';
 import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
-import { identityLayer, imageLayer, noRedirectLayer, signalsLayer } from './device';
+import { identityLayer, imageLayer, signalsLayer, transportLayer } from './device';
 import * as DeviceImages from './device-images';
 import * as DeviceSecrets from './device-secrets';
 import * as DeviceStore from './device-store';
@@ -71,10 +70,9 @@ export type AppServices =
 
 /** The client's services over `fetch`, as the app runs them. */
 export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
-  Transport.layer.pipe(Layer.provide(identityLayer)),
+  transportLayer,
   // Multica Cloud in a release build, until a stored server is read; see devServerUrl.
   Server.layer(devServerUrl),
-  noRedirectLayer,
   imageLayer,
   signalsLayer,
   identityLayer,
