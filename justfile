@@ -228,12 +228,12 @@ _record-source RESULTS TARGET="host":
 evidence *ARGS:
     @node .agents/skills/code-test/scripts/evidence.ts "$@"
 
-# Report which source mutations no test catches, report-only; every mutant runs afresh (stryker run)
+# Full Stryker run (unused by weekly QA). Use test-mutation-changed for the weekly assessment.
 [group: 'test']
 test-mutation *EXTRA_FLAGS:
     pnpm exec stryker run {{EXTRA_FLAGS}}
 
-# Report the same for the production files changed from BASE to HEAD only, in a report of its own (see /code-test)
+# Weekly QA on main only: Coverage Reviewer assesses changes from BASE to pinned HEAD (see /code-test)
 [group: 'test']
 [positional-arguments]
 test-mutation-changed BASE *HEAD_AND_FLAGS:

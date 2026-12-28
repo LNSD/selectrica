@@ -1,4 +1,4 @@
-# Runs every test suite, one job each, so a red pull request names the suite that failed.
+# Runs the CI suites, one job each, so a red pull request names the suite that failed.
 #
 # unit:     the TypeScript and Effect logic (just test).
 # mobile:   the app's real React Navigation screens render and behave (just test-mobile).
@@ -7,8 +7,6 @@
 #           missing one fails the job, the release gate; elsewhere it is a warning (adr-006 decision 13).
 # bounds:   a Multica server at each bound of multica-releases.json starts and is healthy, on Podman
 #           (just test-bounds).
-# mutation: which source mutations no test catches, report-only (just test-mutation). Runs on pushes to main
-#           only: it measures the tests' quality and gates no pull request.
 #
 # A suite that runs no test fails its job.
 name: test
@@ -135,34 +133,3 @@ jobs:
 
       - name: Servers at both bounds
         run: nix develop -c just test-bounds
-
-  # Report-only: not a required check, and Stryker breaks no build (thresholds.break is null).
-  # A quality indicator of the tests, not a gate, so it runs on main only.
-  mutation:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: Install dependencies
-        run: nix develop -c just install
-
-      - name: Mutation testing
-        shell: bash
-        run: |
-          nix develop -c just test-mutation | tee mutation.log
-          { echo '## Mutation score'; echo '```'; grep '|' mutation.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: mutation-report
-          include-hidden-files: true
-          path: |
-            .expo/mutation/report.json
-            .expo/mutation/report.html

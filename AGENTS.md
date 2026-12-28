@@ -132,6 +132,12 @@ and complete missing, invalidated or explicitly challenged checks. Record the re
 Changing roles alone never requires a repeat. Follow `/code-test` for the scope of each result.
 Independent review and manual QA remain due.
 
+Reserve mutation testing for Coverage Reviewer during the scheduled weekly QA assessment on
+`main`. Follow `/code-test` for one scoped, report-only run at the pinned revision, included in the same QA report.
+During development, delivery QA, rechecks and ad hoc reviews, skip Stryker and manual fault injection.
+Never request or require mutation evidence for delivery. Keep ordinary tests and bug regression
+checks, including reproducing the real bug before the fix and verifying the fix.
+
 Skip performance tests during development, including PR review, QA and rechecks. Run only the
 measurements directly required by the issue, such as launch timing for a startup optimization.
 A skipped performance check leaves no gap in routine PR coverage.
@@ -323,7 +329,6 @@ Use these gates before considering work complete:
 | Lint | `/code-check` lint path; findings must be fixed |
 | Generated code | `just gen` after changing a generator's input; `just check-gen` fails when its output is not committed and current |
 | Tests | `/code-test` after checks are green; default to the edited module |
-| Mutation | `just test-mutation-changed <base>` after the tests for a change pass; report-only, read the survivors in the changed files (`/code-test`) |
 | Rules | `/code-rules-check` after tests pass; every violation fixed or justified |
 | Docs write | `/docs-rules` before writing or editing anything under `docs/` |
 | Docs rules | `/docs-rules-check` after editing anything under `docs/`; `lorecraft check` decides the mechanical rules |

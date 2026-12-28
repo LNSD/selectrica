@@ -1,7 +1,7 @@
 ---
 name: code-test
-description: Choose the kind of test a change needs before writing one, then run targeted tests with Vitest after format, type-check and lint are green. Defaults to the tests of the edited module; escalates to the whole suite only on explicit signals.
-allowed-tools: Bash(just test-kind:*) Bash(just test-tier:*) Bash(just test:*) Bash(just test-mobile:*) Bash(just mobile-loop:*) Bash(just test-mutation:*) Bash(just test-mutation-changed:*) Bash(just test-mutation-survivors:*)
+description: Choose the kind of test a change needs before writing one, then run targeted tests with Vitest after format, type-check and lint are green. Defaults to the tests of the edited module; escalates to the whole suite only on explicit signals. Use mutation testing only for the scheduled weekly QA assessment on main.
+allowed-tools: Bash(just test-kind:*) Bash(just test-tier:*) Bash(just test:*) Bash(just test-mobile:*) Bash(just mobile-loop:*) Bash(nix develop -c just test-mutation-changed:*)
 ---
 
 # Code Testing Skill
@@ -48,8 +48,7 @@ cases outside `functional`. A fresh acceptance run uses one device lease for bot
 
 The launch smoke test checks the first screen without timing it. Follow `/android-loop` for the
 release APK journey and the separate pre-release regression check.
-The release-only compatibility claim stays in `just check-claim`. Fixture recording and mutation analysis remain
-explicit operations. Use `/android-test` to target a device scenario.
+The release-only compatibility claim stays in `just check-claim`. Record fixtures separately. Use `/android-test` to target a device scenario.
 
 ## Both suites
 
@@ -161,94 +160,23 @@ the issue. The receiver runs `just evidence review` before relying on any record
 `just evidence compare` says which records still hold and what to run for the others.
 [references/evidence.md](references/evidence.md) has the format, an example and the limits.
 
-## Mutation testing
+## Bug regression checks
 
-After the tests for a change pass, run `just test-mutation-changed <base>` to check that they kill the mutants in
-the files it changed. `just test-mutation` is the full run over `src/**`, which takes over an hour. Both run both
-Vitest projects against each mutant and are report-only: they fail only when Stryker fails or no test ran.
+For a bug fix, exercise the reported input or action at the lowest level that observes the failure.
+During delivery, you can run the same regression check against the actual pre-fix revision and the fix.
+Look for the expected failure before and a pass afterward. Keep both revisions and outcomes.
+If the original failure cannot be reproduced, say so. Never manufacture it by breaking the code.
 
-### Only the changed files
+## Mutation testing only during weekly QA on main
 
-`just test-mutation-changed <base> [<head>]` mutates only the production `.ts` and `.tsx` files changed between
-the merge base of the two commits and `<head>` (default `HEAD`), against both Vitest projects:
+During development, delivery QA, rechecks and ad hoc reviews, run ordinary tests only. Do not run
+Stryker, inject faults manually or request mutation evidence. This includes test-only repairs.
+Missing mutation results never block delivery.
 
-```sh
-just test-mutation-changed origin/main
-```
-
-The head must be checked out with no uncommitted changes. The results go to
-`.expo/mutation/changed/<merge-base>..<head>/`, so the full run's report and incremental results stay as they are.
-Do not pass `--mutate` to `just test-mutation`: that replaces the full report with a partial one.
-
-`run.json` there records the revisions, the files selected and skipped with the reason, the duration, the counts per
-file and the test files of each project that covered it. `report.json` and `report.html` are Stryker's. The run
-prints the survivors. A renamed file is mutated at its new path; deleted files, tests and `test-*.ts` helpers are
-skipped. On a busy host, limit the workers with `--concurrency <n>`.
-
-| Exit | Outcome in `run.json` | Meaning |
-|------|-----------------------|---------|
-| 0 | `tested` | Mutants ran. Read the survivors: this is not a verdict on coverage |
-| 1 | `failed` | Stryker failed; no evidence either way |
-| 2 | none | Wrong invocation: unknown revision, head not checked out, uncommitted changes |
-| 3 | `no applicable targets` or `no testable mutants` | Nothing was tested. Never report it as covered |
-
-A `run.json` that still says `running` is from a run that is not over or was cut short, and is no evidence.
-
-#### Reused results
-
-A run keeps the results of the last tested run in the same worktree, whatever its range, when every tracked file
-outside `docs/`, the installed packages, the Node version and the environment variables that reach the tests
-(`EXPO_*`, `NODE_*`, `CI`, time zone and locale) are the same. So a rerun, a reworded commit or one more `--also`
-file runs only the mutants without a result. The tests themselves always run once first, and a timed-out mutant
-always runs again. Any other change, and missing or unreadable results, mean that every mutant runs.
-
-The run says which it did, and `reuse` in `run.json` records it: `reused` and `executed` count mutants, `since` dates
-the oldest result kept, and `fresh` gives the reason when none was. To run every mutant anyway, pass `--fresh`; do so
-before relying on a survivor or a kill that surprises you.
-
-Limits:
-
-- One changed line in any test, source or configuration file discards everything. Stryker's own reuse is finer, but it
-  keeps a result after a change to a dependency, a shared test helper or a setup file.
-- It does not see a package edited by hand under `node_modules/`, a file Git ignores, or the date. Use `--fresh` then.
-- The results stay in the worktree, in `.expo/mutation/changed/kept.json`. Do not copy that file to another worktree:
-  run there instead. Run one mutation command at a time in a worktree.
-
-#### Selecting more files
-
-The selection does not follow imports. Widen it when a change can alter how unchanged files are tested:
-
-- **A changed or deleted module that others import**, or a weakened test: name each affected production file with
-  `--also src/<file>`.
-- **A test-only change** meant to kill survivors: name the file under test with `--also`.
-- **Shared inputs**, such as `package.json`, the lockfile, `vitest.config.ts`, a `test/*.setup.ts` file or a helper
-  many tests use: name the production files most exposed to it with `--also`. Only `just test-mutation`
-  covers every file, and it outlasts CI's 30 minutes, so say which files you left out instead of starting it for a
-  routine change.
-
-### Survivors
-
-Kill a survivor in the new code with a new or stronger test of the kind the table above picks. A survivor in a
-`StyleSheet` literal is expected: behaviour tests cannot observe it. Leave it.
-
-### Proving a coverage gap
-
-A survivor alone is not a gap. Before asking for a repair, reporting a gap or checking a test-only fix, follow
-[references/coverage-gaps.md](references/coverage-gaps.md): it shows the fault missed and then caught in a disposable
-worktree, and tells a gap from an equivalent mutant, a timeout and a run without tests. It also says what a test-only fix
-must rerun, and when a device is justified.
-
-### The full run
-
-`just test-mutation` runs every mutant. `just test-mutation --incremental` starts from
-`.expo/mutation/incremental.json`, which an interrupted `--incremental` run also leaves behind. It keeps results that a
-changed dependency, helper or setup file may have made wrong, so use it only to resume a run on unchanged code, and add
-`--force` to run every mutant while writing that file.
-
-The JSON report at `.expo/mutation/report.json` is the contract; `.expo/mutation/report.html` is for people.
-To list its survivors, in the files given or in every file without arguments, run
-`just test-mutation-survivors src/<file> ...`. It fails when a file is not in the report or has changed since; no output
-and exit 0 means no survivors in that file, as of the tests the report was made with.
+Only Coverage Reviewer runs mutation testing during the scheduled weekly QA assessment on `main`.
+Use [the weekly coverage guide](references/coverage-gaps.md) to scope one run at the pinned revision,
+assess what the tests detect and include confirmed gaps in that same QA report. Results are
+report-only. Never start a separate workflow, schedule or issue for mutation testing.
 
 ## Controlling the connection, the clock and a restart
 
@@ -284,14 +212,9 @@ await phone.restart({ keep: (key) => !key.endsWith('/agents') }); // lose one sa
 
 A test that asserts an effect did **not** happen (no prompt opened, no request sent, a counter still at zero)
 passes just as well when its observer cannot see the effect at all. Before trusting the zero, prove that the
-same observer, in the same setup, reports the effect when it does happen:
-
-- **A matching positive case**: a sibling test that uses the same observer and setup and expects the effect, such as
-  "raises one prompt" next to "raises none".
-- **A temporary fault**: when no positive case shares the setup and the mutation report does not cover the line,
-  break the code so the forbidden effect happens, in the disposable worktree of
-  [references/coverage-gaps.md](references/coverage-gaps.md) with your test copied in, never in your checkout. Run the
-  focused test and see it fail. Say in the PR's Verification what you broke and how the test failed.
+same observer, in the same setup, reports the effect when it does happen. Use a matching positive
+case such as "raises one prompt" next to "raises none". If none exists, add one using a real input
+that triggers the effect.
 
 Common reasons an observer cannot fire: the layer or scope that runs the effect is closed before the assertion
 (the effect is forked into a scope that ended with a forked fiber), or the assertion runs before the forked effect
@@ -300,8 +223,7 @@ gets a turn (add `Effect.yieldNow`).
 Example: in `src/client/workspaces.test.ts`, "tells a 503 from the credential check as a server problem and
 raises none" first provided the client inside a forked fiber. Its prompt counter stayed at zero even when the
 code signalled on every error, because the client's scope closed with that fiber before the prompt could open.
-The corrected test provides the client around the whole observation and yields before counting. Changing
-`readSignedIn` in `src/client/call.ts` to signal on every error now fails it with `expected 1 to be +0`.
+The corrected test provides the client around the whole observation and yields before counting.
 
 ## Anti-patterns
 
