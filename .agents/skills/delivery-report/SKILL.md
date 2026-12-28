@@ -34,7 +34,8 @@ merge it leaves out, and why. A run of an issue with several pull requests belon
 
 `rollouts.json` dates each change of prompts or tooling, with its evidence. A merge belongs to a cohort only when its
 whole life, from the first run or the opening of the pull request to the merge, fell under it. One that a rollout
-interrupted is shown apart. Add the next rollout there before reading a comparison across it.
+interrupted is shown apart. Add the next rollout there before reading a comparison across it. An entry with
+`"cohort": false` is a date to know, and divides nothing.
 
 ## What Each Figure Means
 
@@ -53,9 +54,12 @@ interrupted is shown apart. Add the next rollout there before reading a comparis
 - **Change scope** comes from the changed files: any screen, design or asset file makes it `screens`. A merge whose
   only production files are `package.json`, the lockfile, `app.json` or `index.ts` is `app setup and dependencies`.
 - **Tokens without a price** are reported as an unknown cost, never as zero.
-- **Repeats** are judged from revisions. `Justified` is an upper bound, and `Unclear` means that revisions alone cannot
-  tell. `Avoidable` is always missing, because a verdict does not say which checks ran. A repeat that had passed on the
-  same head and base can still be the first full device run, so read it before calling it waste.
+- **Repeats** of a verdict or plan row are judged from revisions. `Justified` is an upper bound, and `Unclear` means that
+  revisions alone cannot tell.
+- **Avoidable** counts checks, not verdicts, from the table each verdict ends with (`/code-test`, `references/evidence.md`).
+  It takes two runs that passed at the same level on the same head and base, the second with the reason `none`. Any other
+  reason, a changed result or an incomplete row is never avoidable. It is missing for a merge whose verdicts list no
+  checks, and a lower bound for the rest, because a check whose name changed between verdicts is not matched.
 - **Bug reports to confirm** are bugs reported after the merge that name it. Read each one before calling it an
   escaped regression.
 

@@ -153,6 +153,38 @@ A record is kept only when none of these holds:
 
 A recheck gets a new record beside the old one. When the owner of a kept record agrees, carry it forward.
 
+## In a verdict
+
+A gate's verdict ends with the checks behind it, so that a check run again can be told from evidence carried forward.
+The rows are about the head and base that the verdict names:
+
+```markdown
+| Check | Level | Execution | Result | Reason |
+|---|---|---|---|---|
+| Retry keeps the draft | L2 | ran | passed | first |
+| Sign-in on a device | L3 | ran | passed | required: every device return |
+| Session survives a restart | L1 | carried | passed | 3e8cc5a746de0cbe2c2d9b5e55fa0730db4f09ab: only a document changed since |
+```
+
+- **Check** is the criterion exactly as the verification plan words it. List each once.
+- **Execution** is `ran` when you executed it for this verdict on this head and base, and `carried` when you rely on an
+  earlier pass. A CI job you only read is neither: leave it out.
+- **Result** is `passed`, `failed` or `blocked`. Leave out a check that nobody ran.
+- **Reason** of a check that `ran` starts with one word, and may go on after a colon:
+
+| Word | When |
+|---|---|
+| `first` | No earlier verdict on this pull request lists a run of it. Builder's own runs do not count |
+| `required` | The issue, a tier or a gate asks for it on this revision, as with a due device run |
+| `changed` | The code, the scenario, the build or the environment changed since the last run, or that run did not pass |
+| `challenge` | You doubted the earlier result. Say why |
+| `none` | An earlier verdict lists a pass on this head and base that still held, and nothing asked for another run |
+
+- **Reason** of a check that is `carried` names the full revision it was tested at, and why it still holds.
+- A verdict that ran and carried nothing ends with the line `Checks: none`.
+
+`/delivery-report` reads this table. It counts a row it cannot read as unclear.
+
 ## Carry forward
 
 When you have decided that a record still covers a later revision, add that decision to it:

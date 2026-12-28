@@ -8,5 +8,11 @@
     "name": "tooling-enabled",
     "at": "2026-12-23T21:17:48Z",
     "evidence": "GitHub's merge times: the evidence record (#208), scenario selection (#210) and evidence comparison (#214) tools. This is the last of the three."
+  },
+  {
+    "name": "verdicts list their checks",
+    "at": "2026-12-28T17:33:57Z",
+    "cohort": false,
+    "evidence": "Multica's records: the verification plan skill and Critic's instructions ask for the table since this second. Verdicts carry it only from the merge of #301, which puts its format on main. It does not start a cohort."
   }
 ]

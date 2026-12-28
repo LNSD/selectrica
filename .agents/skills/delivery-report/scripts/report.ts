@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
+  type CheckRow,
   isProduction,
   lengthOf,
   type Merge,
@@ -15,7 +16,13 @@ import {
   within,
 } from './snapshot.ts';
 
-type Rollout = { name: string; at: string | null; evidence: string };
+type Rollout = {
+  name: string;
+  at: string | null;
+  evidence: string;
+  /** False for a date worth noting that does not divide the merges. */
+  cohort?: boolean;
+};
 
 const { values: flags, positionals } = parseArgs({
   allowPositionals: true,
@@ -27,8 +34,10 @@ if (!input) {
   process.exit(1);
 }
 const snapshot: Snapshot = JSON.parse(readFileSync(input, 'utf8'));
-if (snapshot.version !== 1) {
-  console.error(`delivery-report: ${input} has version ${snapshot.version}, not 1`);
+if (snapshot.version !== 2) {
+  console.error(
+    `delivery-report: ${input} has version ${snapshot.version}, not 2: collect it again`,
+  );
   process.exit(1);
 }
 const rollouts: Rollout[] = JSON.parse(
@@ -72,7 +81,9 @@ const deviceOf = (merge: Merge) => {
 /** The rollout a merge's whole life fell under. One that a rollout interrupted belongs to neither side. */
 const cohortOf = (merge: Merge) => {
   const start = Math.min(ms(merge.openedAt), ...merge.runs.map((run) => ms(run.createdAt)));
-  const steps = rollouts.flatMap(({ name, at }) => (at ? [{ name, at: ms(at) }] : []));
+  const steps = rollouts.flatMap(({ name, at, cohort }) =>
+    at && cohort !== false ? [{ name, at: ms(at) }] : [],
+  );
   const nameAt = (time: number) => steps.findLast(({ at }) => at <= time)?.name ?? 'before';
   const [first, last] = [nameAt(start), nameAt(ms(merge.mergedAt))];
   return first === last ? first : 'interrupted by a rollout';
@@ -242,7 +253,8 @@ const sameRevision = (a: string, b: string) => a.startsWith(b) || b.startsWith(a
 const productionAt = (revision: string) =>
   Object.entries(snapshot.production).find(([known]) => sameRevision(known, revision))?.[1] ?? null;
 
-// There is no `avoidable`: neither a verdict nor a plan row says that a repeat checked nothing new.
+// There is no `avoidable` here: neither a verdict as a whole nor a plan row says that a repeat checked nothing new.
+// The checks that a verdict lists do, in `checksIn`.
 type Kind = 'first' | 'justified' | 'unclear';
 
 /** Why a result was observed again. It judges from revisions alone, so `unclear` is a real answer. */
@@ -288,6 +300,74 @@ const repeatsOf = (merge: Merge) => {
     return [
       { pr: merge.pr, source, criterion: observation.criterion, ...classify(observation, before) },
     ];
+  });
+};
+
+type CheckKind = Kind | 'avoidable' | 'carried';
+type Judged = { kind: CheckKind; why: string };
+/** A check that a verdict lists, with the verdict it is from. */
+type Listed = CheckRow & { verdict: Observation; twice: boolean };
+
+const nameOf = ({ check }: CheckRow) =>
+  check
+    .toLowerCase()
+    .replace(/[\s`*]+/g, ' ')
+    .trim();
+const samePair = (a: Observation, b: Observation) => a.head === b.head && a.base === b.base;
+
+/** Whether a check was needed again. It is avoidable only when the records leave no other reading. */
+const judgeCheck = ({ said, verdict, twice }: Listed, earlier: readonly Listed[]): Judged => {
+  const unclear = (why: string): Judged => ({ kind: 'unclear', why });
+  if (!said) return unclear('the row is incomplete');
+  if (twice) return unclear('the verdict lists this check twice');
+  if (said.execution === 'carried') return { kind: 'carried', why: 'evidence carried forward' };
+  const before = earlier.findLast((row) => row.said?.execution !== 'carried');
+  if (said.reason === 'first')
+    return before
+      ? unclear('called the first run, but an earlier one is recorded')
+      : { kind: 'first', why: 'first run' };
+  if (said.reason !== 'none') return { kind: 'justified', why: `reason given: ${said.reason}` };
+  if (!before) return unclear('no reason, and no earlier run is recorded');
+  if (!before.said) return unclear('no reason, and the row of the earlier run is incomplete');
+  if (before.twice) return unclear('no reason, and the earlier verdict lists this check twice');
+  if (!samePair(verdict, before.verdict)) return unclear('no reason, but another head or base');
+  if (before.said.result !== 'passed')
+    return { kind: 'justified', why: 'the run before it did not pass' };
+  if (said.result !== 'passed') return unclear('no reason, but the result changed');
+  if (said.level !== before.said.level) return unclear('no reason, but another level');
+  if (!verdict.runId || !before.verdict.runId)
+    return unclear('no reason, but the two runs cannot be told apart');
+  return { kind: 'avoidable', why: 'it had passed on the same head and base, with no reason' };
+};
+
+/** Every check that the verdicts of a merge list, judged against the runs before it, whichever gate ran them. */
+const checksIn = (merge: Merge) => {
+  const listed: Listed[] = [];
+  const seen = new Set<string>();
+  return merge.observations.flatMap((verdict) => {
+    // One run that posts its verdict twice executed its checks once.
+    const once = `${verdict.role} ${verdict.runId ?? verdict.at} ${verdict.head} ${verdict.base}`;
+    if (!verdict.checks || seen.has(once)) return [];
+    seen.add(once);
+    const names = verdict.checks.map(nameOf);
+    const rows = verdict.checks.map(
+      (row): Listed => ({
+        ...row,
+        verdict,
+        twice: names.filter((name) => name === nameOf(row)).length > 1,
+      }),
+    );
+    const judged = rows.map((row) => ({
+      pr: merge.pr,
+      gate: verdict.criterion,
+      check: row.check,
+      ...judgeCheck(
+        row,
+        listed.filter((one) => nameOf(one) === nameOf(row)),
+      ),
+    }));
+    listed.push(...rows);
+    return judged;
   });
 };
 
@@ -451,8 +531,7 @@ print(
   '',
   'Justified means that the result before it did not pass or that production files changed. It does not show that the',
   'change could affect that check, so it is an upper bound. Unclear needs a record of what the check depends on.',
-  'Avoidable is missing, not zero: no record says which checks a repeat ran. The repeats that had passed on the same',
-  'head and base are the ones to read first.',
+  'Whether a repeat was avoidable shows only in the checks that a verdict lists, in the last table.',
 );
 
 const repeats = snapshot.merges.flatMap(repeatsOf);
@@ -473,11 +552,10 @@ for (const [source, title] of [
   const count = (list: typeof own, kind: Kind) =>
     list.filter((repeat) => repeat.kind === kind).length;
   table(
-    ['Check', 'First', 'Justified', 'Unclear', 'Avoidable'],
+    ['Check', 'First', 'Justified', 'Unclear'],
     rows.map(([name, list]) => [
       name,
       ...(['first', 'justified', 'unclear'] as const).map((kind) => count(list, kind)),
-      'missing',
     ]),
   );
   for (const [why, list] of Map.groupBy(
@@ -493,6 +571,37 @@ print(
   '',
   `Merges with verification plan rows: ${withPlan} of ${measured.length}. The rest have no record by criterion.`,
 );
+
+print('', '### Checks that each verdict lists');
+const verdictsOf = (merge: Merge) => merge.observations.filter((o) => o.source === 'verdict');
+const recording = snapshot.merges.filter((m) => verdictsOf(m).some((o) => o.checks !== null));
+const unrecorded = snapshot.merges.filter((m) => !recording.includes(m));
+const checks = recording.flatMap(checksIn);
+if (recording.length > 0) {
+  const silent = recording.flatMap(verdictsOf).filter((o) => o.checks === null).length;
+  const kinds = ['first', 'carried', 'justified', 'unclear', 'avoidable'] as const;
+  table(
+    ['Gate', 'First', 'Carried forward', 'Justified', 'Unclear', 'Avoidable'],
+    [...Map.groupBy(checks, ({ gate }) => gate)].map(([gate, list]) => [
+      gate,
+      ...kinds.map((kind) => list.filter((check) => check.kind === kind).length),
+    ]),
+  );
+  for (const [why, list] of Map.groupBy(
+    checks.filter(({ kind }) => kind !== 'first' && kind !== 'carried'),
+    ({ kind, why }) => `${kind}: ${why}`,
+  ))
+    print(`- ${why}: ${list.length} (${[...new Set(list.map(({ pr }) => `#${pr}`))].join(', ')})`);
+  print(
+    '',
+    `From ${recording.length} of ${measured.length} merges. The avoidable count is a lower bound, because a check whose name changed between verdicts is not matched. Verdicts of these merges that list no checks: ${silent}.`,
+  );
+}
+if (unrecorded.length > 0)
+  print(
+    '',
+    `Avoidable is missing, not zero, for ${unrecorded.length} of ${measured.length} merges, because none of their verdicts lists its checks: ${unrecorded.map(({ pr }) => `#${pr}`).join(', ')}.`,
+  );
 
 print('', '## Defects', '', '### Found before the merge');
 const found = (rows: readonly Merge[], criterion: string, result: string) =>
@@ -638,5 +747,5 @@ console.log(
 if (flags.json)
   writeFileSync(
     flags.json,
-    `${JSON.stringify({ since: snapshot.since, until: snapshot.until, asOf: snapshot.asOf, rollouts, excluded: snapshot.excluded, merges: measured, repeats, afterMerge, sharedStops: stops.map(({ prs, from, to }) => ({ prs, from: iso(from), to: iso(to) })) }, null, 1)}\n`,
+    `${JSON.stringify({ since: snapshot.since, until: snapshot.until, asOf: snapshot.asOf, rollouts, excluded: snapshot.excluded, merges: measured, repeats, checks, checksMissing: unrecorded.map(({ pr }) => pr), afterMerge, sharedStops: stops.map(({ prs, from, to }) => ({ prs, from: iso(from), to: iso(to) })) }, null, 1)}\n`,
   );
