@@ -222,6 +222,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
     | 503 `pat lookup unavailable` or `failed to verify account access` | Server had a problem | Try again | FR-018 |
     | Any other 5xx, or a proxy's page with a 5xx status (*rule*: fallback by status class; the proxy page Observed) | Server had a problem | Try again | FR-026, FR-027 |
     | 2xx whose body does not decode (*rule*) | Reply could not be read | Try again | FR-027 |
+    | No request sent: decision 1 refuses the saved address (*rule*, the app's own) | Address not allowed | Sign out if signed in, then enter the address again | None |
 
     *Author's choice, not among the settled answers*: any other 401 is told as signed out, because 401 is the
     server's status for a credential it does not accept, and asking the user to sign in again is the step that can
@@ -455,6 +456,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
 
     | Last error frame (Reported) | State | Reconnects | Ends on | Requirement |
     |---|---|---|---|---|
+    | None, and no dial: decision 1 refuses the saved address (*rule*, the app's own) | Stopped: the address is not allowed, with the next step of decision 11 | No | A change of server | None |
     | `invalid token`, `invalid claims`, confirmed by a classifying request | Stopped: signed out; the sign-in prompt of decision 13 | No | Signing in again, a change of server | FR-050 |
     | `not a member of this workspace` | Stopped: "live updates are not available to you in this workspace", in its own wording, no next step | No | App start, choosing a workspace (the same one included), a change of server | FR-066 |
     | `account disabled` | Stopped: the reason of FR-019, no next step | No; a switch of workspace on the same server does not end it | App start, signing in again, a change of server | FR-076 |

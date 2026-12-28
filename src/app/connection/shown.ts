@@ -47,6 +47,11 @@ const isHttps = (url: string) => url.startsWith('https:');
 const serverCause = ({ status, session }: Known): CauseText | undefined => {
   const cause = Option.getOrUndefined(status.cause);
   if (cause === undefined) return undefined;
+  // Told before the check, which could not start on such an address and only says that it stopped.
+  if (cause.end === 'address-not-allowed') {
+    const { what, next } = endText(cause.end);
+    return { title: what, body: next };
+  }
   const check = Option.getOrUndefined(cause.check);
   if (check?._tag === 'Failed') return checkProblemText(check.problem, session.url);
   const { what, next } = check === undefined ? endText(cause.end) : failureMessage(check.failure);

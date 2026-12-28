@@ -7,16 +7,20 @@ import { parameters } from './parameters';
 /** Why live updates stopped (adr-004 decision 20). Each has its own wording and next step on screen. */
 export type StopReason =
   | 'signed-out'
+  | 'address-not-allowed'
   | 'not-available-in-workspace'
   | 'account-disabled'
   | 'account-deleted'
   | 'not-allowed-on-server';
 
+/** The stops the app finds itself, before it dials: no sign-in, or an address it may not send to. */
+type UnsentStop = 'signed-out' | 'address-not-allowed';
+
 /**
  * What the server's last error frame says of an end (decision 20): a reason that stops live updates, or
  * `token-refused`, which is not yet signed out. A request settles that, and its own entry in the record says so.
  */
-type ErrorFrameReason = Exclude<StopReason, 'signed-out'> | 'token-refused';
+type ErrorFrameReason = Exclude<StopReason, UnsentStop> | 'token-refused';
 
 /**
  * Why a connection ended, for its span and the record (decision 14): what the server said, how the connection was
@@ -38,6 +42,7 @@ export type StopEnd = 'sign-in' | 'workspace-chosen' | 'server-change';
 /** What ends each stop, row for row as decision 20's table states it. */
 export const stopEndsOn: Readonly<Record<StopReason, ReadonlySet<StopEnd>>> = {
   'signed-out': new Set(['sign-in', 'server-change']),
+  'address-not-allowed': new Set(['server-change']),
   'not-available-in-workspace': new Set(['workspace-chosen', 'server-change']),
   'account-disabled': new Set(['sign-in', 'server-change']),
   'account-deleted': new Set(['sign-in', 'server-change']),
@@ -131,7 +136,7 @@ export interface Tally {
 /** What the supervisor does after an end. */
 export type AfterEnd =
   /** Live updates stop: the server said why, and dialling again would not change it. */
-  | { readonly _tag: 'Stop'; readonly reason: Exclude<StopReason, 'signed-out'> }
+  | { readonly _tag: 'Stop'; readonly reason: Exclude<StopReason, UnsentStop> }
   /** Dial again with no wait, and nothing changes on screen (decision 23). */
   | { readonly _tag: 'RedialAtOnce' }
   /** Wait out the back-off of `attempt`, after a request that asks the server why when `classifyFirst`. */

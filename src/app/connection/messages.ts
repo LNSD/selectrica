@@ -71,6 +71,7 @@ export const endText = (end: Failure['kind']): FailureMessage => {
     case 'not-found':
     case 'not-accepted':
     case 'feature-turned-off':
+    case 'address-not-allowed':
       return failureMessage({ kind: end, nextStep: 'none' });
     default:
       return failureMessage({ kind: end, nextStep: 'try-again' });

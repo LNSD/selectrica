@@ -184,6 +184,21 @@ const nextDial = (t: { readonly sockets: ReturnType<typeof fakeSockets> }) =>
 
 const stopped = (reason: StopReason): LiveState => ({ state: 'stopped', reason });
 
+describe('a saved server address the app may not send to', () => {
+  it.effect('gets no dial and no token, and live updates say why they stopped', () =>
+    Effect.gen(function* () {
+      const t = yield* setup(undefined, { url: 'http://010.0.0.1' });
+
+      yield* t.live.open('ws-1');
+      yield* advance('1 minute');
+
+      expect(yield* t.state).toEqual(stopped('address-not-allowed'));
+      expect(t.sockets.all).toHaveLength(0);
+      expect(yield* t.requests).toBe(0);
+    }),
+  );
+});
+
 describe('the live connection', () => {
   it.effect('dials /ws by workspace identifier and authenticates with the first frame', () =>
     Effect.gen(function* () {
@@ -859,10 +874,10 @@ describe('the live connection', () => {
 
   it.effect('dials ws: for an http server', () =>
     Effect.gen(function* () {
-      const t = yield* setup(undefined, { url: 'http://self.test:8080' });
+      const t = yield* setup(undefined, { url: 'http://localhost:8080' });
       yield* t.dial();
       const url = new URL(t.sockets.last().url);
-      expect(`${url.protocol}//${url.host}${url.pathname}`).toBe('ws://self.test:8080/ws');
+      expect(`${url.protocol}//${url.host}${url.pathname}`).toBe('ws://localhost:8080/ws');
     }).pipe(Effect.scoped),
   );
 
