@@ -12,9 +12,9 @@ import { useTheme } from './theme';
 /**
  * The code field (adr-016 decision 6): one box per digit, drawn over a single input that takes the keypresses, the
  * paste and the keyboard's suggestion. The code is a run of digits with no holes, so the active box is always the first
- * empty one, and a selection is the whole number or nothing. The code is complete when `value` holds `length` digits;
- * the field never submits by itself. The error is the caller's and clears when the person changes the content; until
- * then a digit typed into a full field starts a new code.
+ * empty one, and a selection is the whole number or nothing. The code is complete when `value` holds `length` digits.
+ * The field reports it, and its caller decides when to check it. The error is the caller's and clears
+ * when the person changes the content; until then a digit typed into a full field starts a new code.
  */
 export const CodeField = ({
   label,

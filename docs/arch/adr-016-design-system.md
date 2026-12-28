@@ -79,7 +79,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    Text is entered through two input elements: the text field, and the code field for a sign-in code. The code
    field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
    first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.
-   It reports what was entered and never submits by itself. While it is disabled by a running check it keeps its
+   It reports what was entered, and its caller checks a code once, with no further tap, as soon as the last digit is
+   in, whether typed, pasted or suggested. Digits completed while a new code is being asked for are checked when that
+   request ends. A refused code is not sent again until its digits change, and one that could not be checked is kept and
+   sent again only when the person asks. While it is disabled by a running check it keeps its
    focus and the keyboard. Its error is told under the boxes, or beside them where there is room, as in
    landscape, where the keyboard leaves no height below. Where the screen is too
    short for the page's header and the code field's boxes above the keyboard, the header gives way while the keyboard is

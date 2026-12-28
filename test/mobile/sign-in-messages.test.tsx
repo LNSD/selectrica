@@ -121,10 +121,9 @@ describe('checking a code', () => {
   test('does not say that the email was refused when the check is', async () => {
     //* Given
     phone.answer('/auth/verify-code', () => json(403, { error: 'refused' }));
-    await enterCode();
 
     //* When
-    await press('Sign in');
+    await enterCode();
 
     //* Then
     expect(await screen.findByText('You are not allowed to do this.')).toBeOnTheScreen();
@@ -160,7 +159,10 @@ describe('signing in with a token', () => {
 });
 
 describe('a sign-in the server refuses with a stated wait', () => {
-  const enterToken = async () => userEvent.type(await openToken(), 'mul_pasted0123');
+  const enterToken = async () => {
+    await userEvent.type(await openToken(), 'mul_pasted0123');
+    await press('Sign in');
+  };
 
   test.each([
     { kind: 'code', path: '/auth/verify-code', enter: enterCode },
@@ -171,10 +173,9 @@ describe('a sign-in the server refuses with a stated wait', () => {
       method.path,
       () => new Response('{}', { status: 429, headers: { 'retry-after': '300' } }),
     );
-    await method.enter();
 
     //* When
-    await press('Sign in');
+    await method.enter();
 
     //* Then
     expect(await screen.findByText('The server refused: too many requests.')).toBeOnTheScreen();

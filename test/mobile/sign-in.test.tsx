@@ -188,6 +188,8 @@ const stored = async () =>
 
 afterEach(async () => {
   await cleanup();
+  // The phone remembers an open keyboard, and the next test starts with none.
+  DeviceEventEmitter.emit('keyboardDidHide');
   vi.restoreAllMocks();
   await AsyncStorage.clear();
 });
@@ -221,13 +223,11 @@ describe('signing in with an emailed code', () => {
     await press('Email me a code');
     expect(await screen.findByText(`Sent to ${testAccount.email}`)).toBeOnTheScreen();
     await type('Code from the email', '000000');
-    await press('Sign in');
     expect(await screen.findByText('This code is wrong or has expired.')).toBeOnTheScreen();
     expectNoStatusCode();
 
     await userEvent.clear(screen.getByLabelText(/^Code from the email/));
     await type('Code from the email', '123456');
-    await press('Sign in');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(navigation.getCurrentRoute()?.name).toBe('Home');
@@ -252,20 +252,68 @@ describe('signing in with an emailed code', () => {
     });
   });
 
-  test('turns "Sign in" on only while all six digits are in', async () => {
+  test('turns "Sign in" on only for a whole code, and checks it again when the server had a problem', async () => {
     //* Given
-    await remembered();
-    await open('/sign-in');
-    await askForCode();
-
+    stub.answers.set('POST /auth/verify-code', () => json(500, { error: 'broken' }));
+    await openCodeEntry();
     await type('Code from the email', '41830');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    await type('Code from the email', '2');
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
 
     //* When
-    await type('Code from the email', '2');
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    await press('Sign in');
 
     //* Then
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(2);
+  });
+
+  test('checks a code whose last digit was typed, deleted and typed again in quick succession', async () => {
+    //* Given
+    stub.answers.set('POST /auth/verify-code', () => json(200, session));
+    const field = await openCodeEntry();
+    await userEvent.type(field, '41830');
+
+    //* When
+    // Both before anything is drawn again.
+    await act(async () => {
+      await Promise.all([
+        fireEvent.changeText(field, '418309'),
+        fireEvent.changeText(field, '41830'),
+      ]);
+    });
+    expect(sentTo('POST', '/auth/verify-code')).toEqual([]);
+    await fireEvent.changeText(field, '418302');
+
+    //* Then
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    const codes = sentTo('POST', '/auth/verify-code').map(({ body }) => JSON.parse(body).code);
+    expect(codes).toEqual(['418302']);
+  });
+
+  test('sends a refused code no second time until its digits change', async () => {
+    //* Given
+    stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
+    const field = await openCodeEntry();
+    await userEvent.type(field, '418302');
+    expect(await screen.findByText('This code is wrong or has expired.')).toBeOnTheScreen();
+
+    //* When
+    await press('Sign in');
+    await fireEvent(field, 'submitEditing');
+    await userEvent.paste(field, '418302');
+    await pause(60_000);
+
+    //* Then
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+    expect(screen.getByText('This code is wrong or has expired.')).toBeOnTheScreen();
+    await userEvent.type(field, '555666');
+    await screen.findByText('This code is wrong or has expired.');
+    const codes = sentTo('POST', '/auth/verify-code').map(({ body }) => JSON.parse(body).code);
+    expect(codes).toEqual(['418302', '555666']);
   });
 
   test('keeps a refused code at the boxes until a digit starts a new one', async () => {
@@ -275,7 +323,6 @@ describe('signing in with an emailed code', () => {
     await open('/sign-in');
     await askForCode();
     await type('Code from the email', '418302');
-    await press('Sign in');
     expect(await screen.findByText('This code is wrong or has expired.')).toBeOnTheScreen();
     expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('418302');
 
@@ -324,7 +371,6 @@ describe('signing in with an emailed code', () => {
     await open('/sign-in');
     await askForCode();
     await type('Code from the email', '418302');
-    await press('Sign in');
     await screen.findByText('This code is wrong or has expired.');
     await waitForResend();
     stub.answers.set('POST /auth/send-code', () => json(500, { error: 'smtp failed' }));
@@ -365,10 +411,10 @@ describe('signing in with an emailed code', () => {
     const field = await openCodeEntry();
 
     //* When
-    await typeAndGo(field, '418302');
+    await userEvent.type(field, '418302');
 
     //* Then
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+    await waitFor(() => expect(field).toBeEnabled());
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
     expect(dismiss).toHaveBeenCalledTimes(closed);
   });
@@ -404,7 +450,6 @@ describe('signing in with an emailed code', () => {
 
     //* When
     await userEvent.paste(field, text);
-    await press('Sign in');
 
     //* Then
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
@@ -504,7 +549,6 @@ describe('signing in with an emailed code', () => {
 
     await sending.give(json(200, { message: 'sent' }));
     await type('Code from the email', '123456');
-    await press('Sign in');
 
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     expect(JSON.parse(sentTo('POST', '/auth/verify-code')[0]?.body ?? '{}')).toEqual({
@@ -519,7 +563,6 @@ describe('signing in with an emailed code', () => {
     await open('/sign-in');
     await askForCode();
     await type('Code from the email', '123456');
-    await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
 
     await signOut();
@@ -568,7 +611,6 @@ describe('signing in with an emailed code', () => {
     expect(screen.getByText('Sent to second@example.test')).toBeOnTheScreen();
     stub.answers.set('POST /auth/verify-code', () => json(400, { error: 'invalid code' }));
     await type('Code from the email', '418302');
-    await press('Sign in');
     expect(sentTo('POST', '/auth/verify-code').map(({ body }) => JSON.parse(body))).toEqual([
       { email: 'second@example.test', code: '418302' },
     ]);
@@ -1060,7 +1102,6 @@ describe('an emailed-code request still running when another server is chosen', 
         stub.answers.set('POST /auth/send-code', () => json(200, { message: 'sent' }));
         await press('Email me a code');
         await type('Code from the email', '111111');
-        await press('Sign in');
         await goBack();
       },
     },
@@ -1133,7 +1174,8 @@ describe('a sign-in begun on one server when another is chosen', () => {
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
     await open('/sign-in');
     await askForCode('first@example.test');
-    await type('Code from the email', '111111');
+    // One digit short, or it would be checked at once.
+    await type('Code from the email', '11111');
     await goBack();
 
     await chooseAnother();
@@ -1145,13 +1187,12 @@ describe('a sign-in begun on one server when another is chosen', () => {
     await expectEmptyFirstStep();
     await askForCode();
     await type('Code from the email', '222222');
-    await press('Sign in');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
     const checks = sentToOther().filter(({ path }) => path === '/auth/verify-code');
     expect(checks.map(({ body }) => JSON.parse(body))).toEqual([
       { email: testAccount.email, code: '222222' },
     ]);
-    expect(JSON.stringify(sentToOther())).not.toMatch(/first@example\.test|111111/);
+    expect(JSON.stringify(sentToOther())).not.toMatch(/first@example\.test|11111/);
   });
 
   test('offers to save an accepted sign-in again only on the server that accepted it', async () => {
@@ -1313,7 +1354,6 @@ describe('a sign-in that ends after the person left it', () => {
     stub.answers.set('POST /auth/verify-code', checking.answer);
     await askForCode();
     await type('Code from the email', '123456');
-    await press('Sign in');
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
     return async () => {
       await checking.give(json(200, session));
@@ -1387,6 +1427,8 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     refused: () => json(400, { error: 'invalid code' }),
     field: 'Code from the email',
     another: '654321',
+    // Its last digit sends it.
+    submit: async () => {},
     accepted: session,
     // Off while the code is checked.
     running: 'Email me a code',
@@ -1420,7 +1462,9 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     enter: async () => {
       await choose('Access token');
       await type('Personal access token', 'mul_pasted0123');
+      await press('Sign in');
     },
+    submit: () => press('Sign in'),
     leave: goBack,
     comeBack: async () => {
       await act(async () => navigation.navigate('SignIn'));
@@ -1437,7 +1481,6 @@ describe('a sign-in page left while its request runs, and opened again', () => {
     await open('/');
     await act(async () => navigation.navigate('SignIn'));
     await method.enter();
-    await press('Sign in');
     await method.leave();
     expect(routeNames()).not.toContain('SignIn');
     // Longer than a closed page's state is kept.
@@ -1475,7 +1518,7 @@ describe('a sign-in page left while its request runs, and opened again', () => {
       await method.tryAgain();
       stub.answers.set(method.request, () => json(200, method.accepted));
       await type(method.field, method.another);
-      await press('Sign in');
+      await method.submit();
 
       //* Then
       expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
@@ -2437,10 +2480,90 @@ describe('the code page', () => {
     expect(field).toBeEnabled();
     await type('Code from the email', '418302');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
-    await asking.give(json(200, { message: 'sent' }));
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
-    expect(field).toHaveDisplayValue('418302');
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(0);
+    await asking.give(json(200, { message: 'sent' }));
+    expect(await screen.findByText('The server cannot be reached')).toBeOnTheScreen();
+    expect(field).toHaveDisplayValue('418302');
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+  });
+
+  test.each([
+    { ending: 'is sent', reply: () => json(200, { message: 'sent' }) },
+    { ending: 'could not be sent', reply: () => json(500, { error: 'smtp failed' }) },
+  ])('checks digits completed while a new code is asked for once it $ending', async ({ reply }) => {
+    //* Given
+    const asking = held();
+    const checking = held();
+    stub.answers.set('POST /auth/verify-code', checking.answer);
+    const field = await openCodeEntry();
+    await waitForResend();
+    stub.answers.set('POST /auth/send-code', asking.answer);
+    await press('Send a new code');
+    await userEvent.type(field, '418302');
+    expect(sentTo('POST', '/auth/verify-code')).toEqual([]);
+
+    //* When
+    await asking.give(reply());
+    await pause(1_000);
+
+    //* Then
+    const codes = sentTo('POST', '/auth/verify-code').map(({ body }) => JSON.parse(body).code);
+    expect(codes).toEqual(['418302']);
+    expect(field).toHaveDisplayValue('418302');
+    await checking.give(json(200, session));
+    expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
+  });
+
+  describe('with the same digits put in again while a new code is asked for', () => {
+    /** Leaves a code the server had a problem with, and asks for a new one with the reply held. */
+    const askAfterProblem = async () => {
+      const asking = held();
+      stub.answers.set('POST /auth/verify-code', () => json(500, { error: 'broken' }));
+      const field = await openCodeEntry();
+      await userEvent.type(field, '418302');
+      await waitForResend();
+      stub.answers.set('POST /auth/send-code', asking.answer);
+      await press('Send a new code');
+      return { field, asking };
+    };
+
+    test.each([
+      { ending: 'is refused', status: 400, told: 'This code is wrong or has expired.' },
+      { ending: 'meets a server problem', status: 500, told: /^The server had a problem/ },
+    ])('keeps them while they are checked and when the check $ending', async (check) => {
+      //* Given
+      const checking = held();
+      const { field, asking } = await askAfterProblem();
+      stub.answers.set('POST /auth/verify-code', checking.answer);
+
+      //* When
+      await fireEvent.changeText(field, '41830');
+      await userEvent.type(field, '2');
+      await asking.give(json(200, { message: 'sent' }));
+      await pause(1_000);
+
+      //* Then
+      expect(field).toHaveDisplayValue('418302');
+      await checking.give(json(check.status, { error: 'refused' }));
+      expect(await screen.findByText(check.told)).toBeOnTheScreen();
+      expect(field).toHaveDisplayValue('418302');
+      // The one before the new code was asked for, and this one.
+      expect(sentTo('POST', '/auth/verify-code')).toHaveLength(2);
+    });
+
+    test('keeps them when they were pasted over themselves, ready to be sent', async () => {
+      //* Given
+      const { field, asking } = await askAfterProblem();
+
+      //* When
+      await userEvent.paste(field, '418302');
+      await asking.give(json(200, { message: 'sent' }));
+
+      //* Then
+      expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+      expect(field).toHaveDisplayValue('418302');
+    });
   });
 
   test('keeps digits typed while a new code is asked for', async () => {
@@ -2460,26 +2583,23 @@ describe('the code page', () => {
     expect(screen.getByLabelText('Code from the email')).toHaveDisplayValue('418');
   });
 
-  test('sends nothing at the sixth digit, and one check however often "Sign in" is tapped', async () => {
+  test('sends one check at the sixth digit, with no tap, and none for a tap while it runs', async () => {
     //* Given
     const checking = held();
     stub.answers.set('POST /auth/verify-code', checking.answer);
     const field = await openCodeEntry();
 
     //* When
-    await userEvent.type(field, '418302');
-    await pause(1_000);
+    await userEvent.type(field, '41830');
+    const afterFifth = sentTo('POST', '/auth/verify-code').length;
+    await userEvent.type(field, '2');
     const afterSixth = sentTo('POST', '/auth/verify-code').length;
-    const signIn = screen.getByRole('button', { name: 'Sign in' });
-    // Two taps before anything is drawn again, then one on the busy button.
-    await act(async () => {
-      await Promise.all([fireEvent.press(signIn), fireEvent.press(signIn)]);
-    });
     await pause(1_100);
     await press('Checking the code…');
 
     //* Then
-    expect(afterSixth).toBe(0);
+    expect(afterFifth).toBe(0);
+    expect(afterSixth).toBe(1);
     expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
     expect(field).toBeDisabled();
     await checking.give(json(400, { error: 'invalid code' }));
@@ -2491,13 +2611,15 @@ describe('the code page', () => {
     const field = await openCodeEntry();
 
     //* When
-    await typeAndGo(field, '418302');
+    await userEvent.type(field, '418302');
 
     //* Then
     expect(await screen.findByText('The server cannot be reached')).toBeOnTheScreen();
     expect(screen.getByText(/^Your code is still here and has not been used\./)).toBeOnTheScreen();
     expect(field).toHaveDisplayValue('418302');
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeOnTheScreen();
+    await pause(60_000);
+    expect(sentTo('POST', '/auth/verify-code')).toHaveLength(1);
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
     await press('Try again');
     expect(await screen.findByText('No workspace on this server')).toBeOnTheScreen();
@@ -2706,13 +2828,13 @@ describe('the "Signed in" notice', () => {
         stub.answers.set('GET /api/me', () => json(200, testAccount));
         await choose('Access token');
         await type('Personal access token', 'mul_pasted0123');
+        await press('Sign in');
       },
     },
   ])('names the account over the workspace after $method, once', async ({ signIn }) => {
     await remembered();
     await open('/');
     await signIn();
-    await press('Sign in');
 
     expect(await screen.findByText(notice)).toBeOnTheScreen();
     expect(routeNames()).toEqual(['Home']);
@@ -2746,10 +2868,9 @@ describe('a sign-in the phone cannot save', () => {
     stub.answers.set('POST /auth/verify-code', () => json(200, session));
     await open('/sign-in');
     await askForCode();
-    await type('Code from the email', '123456');
     protectedStore.locked = true;
 
-    await press('Sign in');
+    await type('Code from the email', '123456');
 
     expect(await screen.findByText('This phone could not save your sign-in.')).toBeOnTheScreen();
     expect(screen.queryByText("The server's reply could not be read.")).not.toBeOnTheScreen();
@@ -2849,6 +2970,25 @@ describe('the room around the sign-in content', () => {
 
     //* Then
     expect(room(scrollerOf(heading()).parent).bottom).toBe(300 + 48);
+  });
+
+  test('keeps "Sign in" above a keyboard that was open before the code page', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    await remembered();
+    await open('/sign-in');
+    await screen.findByLabelText('Email');
+    // Android tells of the keyboard when it opens or changes height, and not again when the next page's field takes it.
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+
+    //* When
+    const field = await askForCode();
+
+    //* Then
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+    expect(room(scrollerOf(field).parent).bottom).toBe(300 + 48);
   });
 
   test('is the same when the sign-in is to a server that will replace the one chosen before', async () => {
