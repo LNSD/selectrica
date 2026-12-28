@@ -56,16 +56,13 @@ export type Runtime = typeof Runtime.Type;
 
 /**
  * The runtimes of one workspace that the caller may see, whole, one entry per tool on a computer (adr-004 decision 32).
- * A guest gets an empty list. `no-store` keeps the reply out of the platform's HTTP cache, which sign-out would not
- * reach.
+ * A guest gets an empty list.
  *
  * @server present by Multica v0.1.8, unconfirmed (adr-004 decision 32)
  */
 export const readRuntimes = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load runtimes',
-    HttpClientRequest.get('/api/runtimes', { headers: { 'cache-control': 'no-store' } }).pipe(
-      inWorkspace(workspaceId),
-    ),
+    HttpClientRequest.get('/api/runtimes').pipe(inWorkspace(workspaceId)),
     tolerantArray(Runtime),
   );

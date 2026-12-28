@@ -18,16 +18,13 @@ export const Member = Schema.Struct({
 export type Member = typeof Member.Type;
 
 /**
- * The members of one workspace, whole. The path names the workspace, so no `X-Workspace-ID` is sent. `no-store` keeps the
- * email addresses in the reply out of the platform's HTTP cache, which sign-out would not reach.
+ * The members of one workspace, whole. The path names the workspace, so no `X-Workspace-ID` is sent.
  *
  * @server present by Multica v0.1.8, unconfirmed (adr-004 decision 36)
  */
 export const readMembers = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load members',
-    HttpClientRequest.get(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, {
-      headers: { 'cache-control': 'no-store' },
-    }),
+    HttpClientRequest.get(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`),
     tolerantArray(Member),
   );

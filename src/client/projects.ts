@@ -25,8 +25,6 @@ export type NamedProject = typeof NamedProject.Type;
 export const readProject = (workspaceId: WorkspaceId, id: ProjectId) =>
   readSignedIn(
     'load project',
-    HttpClientRequest.get(`/api/projects/${encodeURIComponent(id)}`, {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get(`/api/projects/${encodeURIComponent(id)}`).pipe(inWorkspace(workspaceId)),
     NamedProject,
   );

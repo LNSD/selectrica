@@ -95,16 +95,11 @@ export type Agent = typeof Agent.Type;
  * The agents of one workspace, whole, with no paging and archived agents left out (adr-004 decision 31). The
  * workspace is named by `X-Workspace-ID` alone, and no query is sent: a query selector would override it.
  *
- * `no-store` keeps the reply, which carries every agent's instructions, out of the platform's HTTP cache on disk, which
- * sign-out would not reach (adr-018 decision 6).
- *
  * @server present by Multica v0.1.8, unconfirmed (adr-004 decision 31)
  */
 export const readAgents = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load agents',
-    HttpClientRequest.get('/api/agents', { headers: { 'cache-control': 'no-store' } }).pipe(
-      inWorkspace(workspaceId),
-    ),
+    HttpClientRequest.get('/api/agents').pipe(inWorkspace(workspaceId)),
     tolerantArray(Agent),
   );

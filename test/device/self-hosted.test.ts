@@ -443,8 +443,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await waitForText(welcomeQuestion);
       expect(logoImages()).toEqual([]);
       expect([...digests()].filter(([, other]) => other === digest)).toEqual([]);
-      // Android's HTTP cache names an entry by the digest of its address. The cached reply of the workspace list still
-      // holds the logo's address: every reply of the API stays in that cache, which no sign-out clears yet.
+      // Android's HTTP cache names an entry by the digest of its address.
       const entry = createHash('md5').update(`${serverAddress}${address}`).digest('hex');
       expect([...digests().keys()].filter((path) => path.includes(entry))).toEqual([]);
       keep('logo-signed-out');

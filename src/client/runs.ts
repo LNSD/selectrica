@@ -40,8 +40,7 @@ export type Run = typeof Run.Type;
 const nextCursorHeader = 'X-Agent-Tasks-Next-Cursor';
 
 /**
- * One page of an agent's runs, the last created first, whatever their state. A guest is refused. `no-store` keeps the
- * reply, which carries what people wrote, out of the platform's HTTP cache, which sign-out would not reach.
+ * One page of an agent's runs, the last created first, whatever their state. A guest is refused.
  *
  * @server present by Multica v0.1.8, unconfirmed (adr-004 decision 35)
  */
@@ -54,7 +53,6 @@ export const readRuns = (
     'load runs',
     HttpClientRequest.get(`/api/agents/${encodeURIComponent(agentId)}/tasks`, {
       urlParams: { limit, ...(Option.isSome(before) ? { before: before.value } : {}) },
-      headers: { 'cache-control': 'no-store' },
     }).pipe(inWorkspace(workspaceId)),
     tolerantArray(Run),
     nextCursorHeader,

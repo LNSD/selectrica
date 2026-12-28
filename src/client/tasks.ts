@@ -73,16 +73,13 @@ export type Task = typeof Task.Type;
 
 /**
  * The tasks of one workspace that wait or run, and each agent's latest finished one, whole, for the agents the caller may
- * see (adr-004 decision 33). A guest gets an empty list. `no-store` keeps the reply, which carries texts the app never
- * reads, out of the platform's HTTP cache, which sign-out would not reach.
+ * see (adr-004 decision 33). A guest gets an empty list.
  *
  * @server present by Multica v0.2.20, unconfirmed (adr-004 decision 33)
  */
 export const readTasks = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load tasks',
-    HttpClientRequest.get('/api/agent-task-snapshot', {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get('/api/agent-task-snapshot').pipe(inWorkspace(workspaceId)),
     tolerantArray(Task),
   );

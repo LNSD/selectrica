@@ -64,18 +64,14 @@ export const SquadMember = Schema.Union([
 export type SquadMember = typeof SquadMember.Type;
 
 /**
- * The squads of one workspace, whole, the oldest first and archived ones left out. A guest gets none. `no-store` keeps
- * the reply, which carries every squad's instructions, out of the platform's HTTP cache, which sign-out would not
- * reach.
+ * The squads of one workspace, whole, the oldest first and archived ones left out. A guest gets none.
  *
  * @server present by Multica v0.3.0, unconfirmed (adr-004 decision 37)
  */
 export const readSquads = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load squads',
-    HttpClientRequest.get('/api/squads', { headers: { 'cache-control': 'no-store' } }).pipe(
-      inWorkspace(workspaceId),
-    ),
+    HttpClientRequest.get('/api/squads').pipe(inWorkspace(workspaceId)),
     tolerantArray(Squad),
   );
 
@@ -87,8 +83,8 @@ export const readSquads = (workspaceId: WorkspaceId) =>
 export const readSquadMembers = (workspaceId: WorkspaceId, squadId: SquadId) =>
   readSignedIn(
     'load squad members',
-    HttpClientRequest.get(`/api/squads/${encodeURIComponent(squadId)}/members`, {
-      headers: { 'cache-control': 'no-store' },
-    }).pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get(`/api/squads/${encodeURIComponent(squadId)}/members`).pipe(
+      inWorkspace(workspaceId),
+    ),
     tolerantArray(SquadMember),
   );
