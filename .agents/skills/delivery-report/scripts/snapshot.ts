@@ -35,6 +35,18 @@ export type Lease = {
   waitedMs: number | null;
 };
 
+/** Why a check was executed. `none` says that an earlier pass still held and nothing asked for the check again. */
+export const REASONS = ['first', 'required', 'changed', 'challenge', 'none'] as const;
+
+/** One row of the checks that a verdict lists. Null stands for a row that does not say what it must. */
+export type CheckRow = {
+  check: string;
+  said:
+    | { execution: 'ran'; level: string; result: string; reason: (typeof REASONS)[number] }
+    | { execution: 'carried'; level: string; result: string }
+    | null;
+};
+
 /** One recorded result: a verdict on a gate, or a passed, failed or blocked row of a verification plan. */
 export type Observation = {
   source: 'verdict' | 'plan';
@@ -45,6 +57,8 @@ export type Observation = {
   result: string;
   at: string;
   runId: string | null;
+  /** What a verdict says about its checks. Null when it says nothing, and for a plan row. */
+  checks: CheckRow[] | null;
 };
 
 export type Price = {
@@ -79,7 +93,7 @@ export type Merge = {
 export type Span = { from: string; to: string };
 
 export type Snapshot = {
-  version: 1;
+  version: 2;
   since: string;
   until: string;
   asOf: string;

@@ -39,12 +39,14 @@ import {
   TreeEntries,
 } from './replies.ts';
 import {
+  type CheckRow,
   isProduction,
   type Lease,
   lengthOf,
   type Merge,
   ms,
   type Observation,
+  REASONS,
   type Run,
   type Snapshot,
   union,
@@ -289,6 +291,45 @@ const GATES: Record<string, { criterion: string; line: RegExp }> = {
   },
 };
 
+// The format is in ../../code-test/references/evidence.md, under "In a verdict".
+const CHECKS_HEADER = /^\|\s*Check\s*\|.*\bExecution\b/;
+const NO_CHECKS = /^Checks: none\.?\s*$/m;
+const FENCED = /^\s*```[\s\S]*?^\s*```/gm;
+const cellsOf = (line: string) =>
+  line
+    .trim()
+    .split(/(?<!\\)\|/)
+    .slice(1, -1)
+    .map((cell) => cell.trim());
+
+const checkRow = (line: string): CheckRow => {
+  const [check = '', level = '', execution, result = '', why = '', ...rest] = cellsOf(line);
+  const reason = REASONS.find((one) => one === /^\w+/.exec(why)?.[0]);
+  const complete =
+    check !== '' &&
+    /^(?:L[0-4]|gate)\b/.test(level) &&
+    /^(?:passed|failed|blocked)$/.test(result) &&
+    why !== '' &&
+    rest.length === 0;
+  if (complete && execution === 'ran' && reason)
+    return { check, said: { execution, level, result, reason } };
+  // Evidence is carried forward only from a pass at a revision that the row names.
+  if (complete && execution === 'carried' && result === 'passed' && /\b[0-9a-f]{40}\b/.test(why))
+    return { check, said: { execution, level, result } };
+  return { check, said: null };
+};
+
+/** The checks a verdict lists, none when it says that it has none, and null when it does not say. */
+const checksOf = (content: string): CheckRow[] | null => {
+  const lines = content.replace(FENCED, '').split('\n');
+  const header = lines.findIndex((line) => CHECKS_HEADER.test(line));
+  if (header < 0) return NO_CHECKS.test(lines.join('\n')) ? [] : null;
+  const after = lines.slice(header + 2);
+  const end = after.findIndex((line) => !line.startsWith('|'));
+  const rows = (end < 0 ? after : after.slice(0, end)).map(checkRow);
+  return rows.length > 0 ? rows : [{ check: '', said: null }];
+};
+
 const PLAN_HEADER = /^\|\s*Criterion\s*\|\s*Level\s*\|\s*Owner\s*\|/;
 
 const observationsOf = (comment: Comment, role: string): Observation[] => {
@@ -308,6 +349,7 @@ const observationsOf = (comment: Comment, role: string): Observation[] => {
       result,
       at,
       runId,
+      checks: checksOf(comment.content),
     });
   }
   let inPlan = false;
@@ -315,14 +357,20 @@ const observationsOf = (comment: Comment, role: string): Observation[] => {
     if (PLAN_HEADER.test(line)) inPlan = true;
     else if (!line.startsWith('|')) inPlan = false;
     else if (inPlan) {
-      const cells = line
-        .split('|')
-        .slice(1, -1)
-        .map((cell) => cell.trim());
-      const [criterion = '', , owner = '', , , revision = '', result = ''] = cells;
+      const [criterion = '', , owner = '', , , revision = '', result = ''] = cellsOf(line);
       const [head, base = null] = revision.match(/\b[0-9a-f]{7,40}\b/g) ?? [];
       if (head && /^(passed|failed|blocked)$/.test(result))
-        found.push({ source: 'plan', criterion, role: owner, head, base, result, at, runId });
+        found.push({
+          source: 'plan',
+          criterion,
+          role: owner,
+          head,
+          base,
+          result,
+          at,
+          runId,
+          checks: null,
+        });
     }
   }
   return found;
@@ -583,7 +631,7 @@ const collect = async (): Promise<Snapshot> => {
   );
   const others = assigned.others.filter(({ grantedAt }) => inPeriod(grantedAt));
   return {
-    version: 1,
+    version: 2,
     since,
     until,
     asOf,
