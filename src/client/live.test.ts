@@ -1187,6 +1187,65 @@ describe('the live connection', () => {
       }).pipe(jitterAt('high'), Effect.scoped),
     );
 
+    it.effect('a network change after a return pings again', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* running;
+        yield* t.signals.app('background');
+        yield* advance(Duration.seconds(1));
+        yield* t.signals.app('active');
+        yield* settle;
+        expect(pingsSent(t.sockets.last())).toBe(1);
+        t.sockets.last().receive({ type: 'pong' });
+        yield* settle;
+
+        //* When
+        yield* t.signals.networkChange;
+        yield* settle;
+
+        //* Then
+        expect(pingsSent(t.sockets.last())).toBe(2);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a network change in the background sends no ping and dials nothing', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* running;
+        yield* t.signals.app('background');
+        yield* settle;
+
+        //* When
+        yield* t.signals.networkChange;
+        yield* advance(Duration.subtract(parameters.gracePeriod, Duration.millis(1)));
+
+        //* Then
+        expect(pingsSent(t.sockets.last())).toBe(0);
+        expect(t.sockets.all).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect('a network change in the background leaves a waiting back-off to run out', () =>
+      Effect.gen(function* () {
+        //* Given
+        const t = yield* running;
+        yield* t.endWith();
+        yield* t.signals.app('background');
+        yield* settle;
+
+        //* When
+        yield* t.signals.networkChange;
+        yield* settle;
+
+        //* Then
+        // The first wait is 1.2 s at the highest jitter.
+        yield* advance(Duration.millis(1199));
+        expect(t.sockets.all).toHaveLength(1);
+        yield* advance(Duration.millis(1));
+        expect(t.sockets.all).toHaveLength(2);
+      }).pipe(jitterAt('high'), Effect.scoped),
+    );
+
     it.effect('while stopped, neither a return nor a network change dials (SC-010)', () =>
       Effect.gen(function* () {
         const t = yield* setup(refusing);
