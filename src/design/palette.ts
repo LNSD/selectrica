@@ -33,7 +33,8 @@ const members = {
   primaryFill: { L: '#18181b', D: '#e4e4e7' },
   primaryPressed: { L: '#161618', D: '#e7e7e9' },
   primaryLabel: { L: '#fafafa', D: '#18181b' },
-  // The selectrica red: the brand mark and the selected row's check, nothing else (adr-016 decision 4).
+  // The selectrica red: the brand mark, the selected row's check and the mark in the small phones of the mode cards,
+  // nothing else (adr-016 decision 4).
   accent: { L: '#f43c29', D: '#f43c29' },
   working: { L: '#0074c9', D: '#0f92f7' },
   idle: { L: '#1c882d', D: '#4aa651' },
@@ -72,7 +73,7 @@ export const shownOn = [
   { member: 'primaryFill', use: 'non-text', on: ['background', 'raised'] },
   { member: 'primaryPressed', use: 'non-text', on: ['background', 'raised'] },
   { member: 'primaryLabel', use: 'text', on: ['primaryFill', 'primaryPressed'] },
-  { member: 'accent', use: 'non-text', on: ['selected', 'pressed'] },
+  { member: 'accent', use: 'non-text', on: ['background', 'selected', 'pressed'] },
   { member: 'working', use: 'non-text', on: surfaceNames },
   { member: 'idle', use: 'non-text', on: surfaceNames },
   { member: 'failed', use: 'non-text', on: surfaceNames },

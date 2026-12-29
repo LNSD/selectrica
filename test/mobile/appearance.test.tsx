@@ -1,0 +1,376 @@
+/** @module-tag integration */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, screen, userEvent } from '@testing-library/react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import { DeviceEventEmitter, NativeModules, StyleSheet } from 'react-native';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { welcomeQuestion } from '../../src/app/setup/messages';
+import { json } from '../../src/client/test-transport';
+import { colorsOf, type Mode } from '../../src/design/palette';
+import { controlledPhone } from './controlled-phone';
+import { confirmSignOut, openFromMenu, press, record, routes, scrollerOf } from './helpers';
+import { navigation } from './render-app';
+import { remembered, signedIn } from './signed-in';
+
+// Settings → Appearance over a controlled phone. How what Android draws itself looks, such as its navigation buttons, is
+// the device's to show.
+
+vi.mock('expo-splash-screen', () => ({ preventAutoHideAsync: vi.fn(), hide: vi.fn() }));
+const statusBar = vi.hoisted(() => ({ style: '' }));
+vi.mock('expo-status-bar', () => ({
+  StatusBar: ({ style }: { readonly style: string }) => {
+    statusBar.style = style;
+    return null;
+  },
+}));
+
+const key = 'settings/appearance';
+const phone = controlledPhone(new Date(2026, 11, 21, 9, 0));
+
+type Scheme = 'light' | 'dark';
+/** Android's own mode for the app: the phone's, or the one the app asked for. The app hears of a change a moment later. */
+const android = {
+  phone: 'light' as Scheme,
+  asked: undefined as Scheme | undefined,
+  drawn: 'light' as Scheme,
+  redraw: () => {
+    const next = android.asked ?? android.phone;
+    if (next === android.drawn) return;
+    android.drawn = next;
+    DeviceEventEmitter.emit('appearanceChanged', { colorScheme: next });
+  },
+  /** A phone in this mode, and no app that has asked for one. */
+  reset: (scheme: Scheme) => {
+    Object.assign(android, { phone: scheme, asked: undefined, drawn: scheme });
+    NativeModules.Appearance.getColorScheme = () => android.drawn;
+    NativeModules.Appearance.setColorScheme = (asked: string) => {
+      android.asked = asked === 'light' || asked === 'dark' ? asked : undefined;
+      queueMicrotask(android.redraw);
+    };
+    DeviceEventEmitter.emit('appearanceChanged', { colorScheme: scheme });
+  },
+};
+const phoneTurns = (scheme: Scheme) =>
+  act(async () => {
+    android.phone = scheme;
+    android.redraw();
+  });
+
+// The stand-in for app storage is a mock already, so its own behaviour is put back by hand.
+const getItem = vi.mocked(AsyncStorage.getItem);
+const setItem = vi.mocked(AsyncStorage.setItem);
+const reads = getItem.getMockImplementation();
+const writes = setItem.getMockImplementation();
+/** Makes the read of the appearance end as `end` does, and every other read as the phone does. */
+const recordReads = (end: () => Promise<string | null>) =>
+  getItem.mockImplementation(async (asked) =>
+    asked === key ? end() : ((await reads?.(asked)) ?? null),
+  );
+
+/** The mode the text with these words is drawn in. */
+const drawnIn = (words: string) => {
+  const { color } = StyleSheet.flatten(screen.getAllByText(words).slice(-1)[0].props.style);
+  return (['L', 'D'] as const satisfies ReadonlyArray<Mode>).find(
+    (mode) => colorsOf(mode).textPrimary === color,
+  );
+};
+const card = (name: string) => screen.getByRole('radio', { name });
+const choose = (name: string) => userEvent.press(card(name));
+const chosen = () =>
+  ['System', 'Light', 'Dark'].filter(
+    (name) => card(name).props.accessibilityState?.checked === true,
+  );
+const kept = () => AsyncStorage.getItem(key);
+const open = async (at = '/settings/appearance') => {
+  await phone.start(at);
+  await phone.pass('1 second');
+};
+
+beforeEach(async () => {
+  await signedIn();
+  phone.answer('/api/workspaces', () => json(200, [{ id: 'a', name: 'Acme', slug: 'acme' }]));
+  phone.answer('/api/agents', () => json(200, []));
+});
+afterEach(async () => {
+  if (reads !== undefined) getItem.mockImplementation(reads);
+  if (writes !== undefined) setItem.mockImplementation(writes);
+  vi.mocked(SplashScreen.hide).mockClear();
+  await phone.reset();
+  android.reset('light');
+});
+
+describe('Appearance', () => {
+  test('opens from Settings, whose row names the choice, and applies a tap at once', async () => {
+    //* Given
+    android.reset('dark');
+    await open('/');
+    await openFromMenu(/^Settings/);
+    await press('Appearance, System');
+    expect(routes()).toEqual(['Places:Team', 'Settings', 'Appearance']);
+    expect(chosen()).toEqual(['System']);
+    expect(screen.getByText('Follows your phone, which is dark now.')).toBeOnTheScreen();
+    expect([drawnIn('System'), statusBar.style]).toEqual(['D', 'light']);
+
+    //* When
+    await choose('Light');
+
+    //* Then
+    expect(chosen()).toEqual(['Light']);
+    expect(screen.getByText('Always light, whatever your phone is set to.')).toBeOnTheScreen();
+    expect([drawnIn('Light'), statusBar.style]).toEqual(['L', 'dark']);
+    await act(async () => navigation.goBack());
+    expect(screen.getByRole('button', { name: 'Appearance, Light' })).toBeOnTheScreen();
+  });
+
+  test('follows the phone live with System, and ignores it with a choice', async () => {
+    await open();
+    await phoneTurns('dark');
+    expect(drawnIn('System')).toBe('D');
+    expect(screen.getByText('Follows your phone, which is dark now.')).toBeOnTheScreen();
+    await phoneTurns('light');
+    expect(drawnIn('System')).toBe('L');
+
+    await choose('Dark');
+    await phoneTurns('dark');
+    await phoneTurns('light');
+    expect(drawnIn('Dark')).toBe('D');
+    await choose('Light');
+    await phoneTurns('dark');
+    expect([drawnIn('Light'), android.asked]).toEqual(['L', 'light']);
+
+    // Back to System, Android and the app follow the phone again.
+    await choose('System');
+    expect([drawnIn('System'), android.asked]).toEqual(['D', undefined]);
+    await phoneTurns('light');
+    expect(drawnIn('System')).toBe('L');
+  });
+
+  test('keeps the choice over a restart offline and over a sign-out', async () => {
+    //* Given
+    await signedIn({ kind: 'session' });
+    await open();
+    await choose('Dark');
+    await phone.disconnect();
+    await phone.network('none');
+
+    //* When
+    await phone.restart({ at: '/settings/appearance' });
+    await phone.pass('1 second');
+
+    //* Then
+    expect(chosen()).toEqual(['Dark']);
+    expect(drawnIn('Dark')).toBe('D');
+
+    //* When
+    phone.reconnect();
+    await act(async () => navigation.navigate('Account'));
+    await press('Sign out');
+    await confirmSignOut();
+    await phone.pass('30 seconds');
+
+    //* Then
+    expect(drawnIn(welcomeQuestion)).toBe('D');
+    expect(await kept()).toBe(record({ mode: 'dark' }));
+    // The sign-out has removed the server and all under it.
+    expect((await AsyncStorage.getAllKeys()).filter((at) => at.startsWith('environment/'))).toEqual(
+      [],
+    );
+  });
+
+  test('offers a reset only for what was changed, and confirms that of the whole page', async () => {
+    //* Given
+    await open();
+    const unchanged = 'Everything here is as the app came.';
+    const resets = () => screen.queryAllByRole('button', { name: /^Reset/ }).length;
+    expect([resets(), screen.queryByText(unchanged) !== null]).toEqual([0, true]);
+    await choose('Dark');
+    expect([resets(), screen.queryByText(unchanged) !== null]).toEqual([2, false]);
+
+    //* When
+    await press('Reset mode');
+
+    //* Then
+    expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'L']);
+    expect(screen.queryByText('Appearance reset')).not.toBeOnTheScreen();
+
+    //* When
+    await choose('Dark');
+    await press('Reset appearance');
+
+    //* Then
+    expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'L']);
+    expect(screen.getByText('Appearance reset')).toBeOnTheScreen();
+    expect(await kept()).toBe(record({ mode: 'system' }));
+  });
+
+  test('keeps the last of two quick choices, and says nothing of the one it replaced', async () => {
+    //* Given
+    await open();
+    // The phone is still busy with the first when the second comes.
+    const busy = Promise.withResolvers<void>();
+    let saves = 0;
+    setItem.mockImplementation(async (at, value) => {
+      if (at === key) saves += 1;
+      if (at === key && saves === 1) return busy.promise;
+      await writes?.(at, value);
+    });
+
+    //* When
+    await choose('Dark');
+    expect(saves).toBe(1);
+    await choose('Light');
+    await phone.pass('1 second');
+
+    //* Then
+    expect([saves, await kept()]).toEqual([2, record({ mode: 'light' })]);
+    expect(screen.queryByText(/couldn't save/)).not.toBeOnTheScreen();
+
+    //* When
+    busy.resolve();
+    await phone.pass('1 second');
+
+    //* Then
+    expect([chosen(), await kept()]).toEqual([['Light'], record({ mode: 'light' })]);
+    expect(screen.queryByText(/couldn't save/)).not.toBeOnTheScreen();
+  });
+
+  test('applies a choice the phone cannot store, and says that it will not last', async () => {
+    //* Given
+    await open();
+    setItem.mockImplementation(async (at, value) => {
+      if (at === key) throw new Error('disk full');
+      await writes?.(at, value);
+    });
+
+    //* When
+    await choose('Dark');
+    await phone.pass('1 second');
+
+    //* Then
+    expect(drawnIn('Dark')).toBe('D');
+    expect(
+      screen.getByText("This phone couldn't save your choice. It lasts until the app closes."),
+    ).toBeOnTheScreen();
+  });
+});
+
+describe('a start', () => {
+  const hide = vi.mocked(SplashScreen.hide);
+
+  test('draws first in the mode kept, never in the phone’s', async () => {
+    //* Given
+    await AsyncStorage.setItem(key, record({ mode: 'dark' }));
+    const read = Promise.withResolvers<void>();
+    recordReads(async () => {
+      await read.promise;
+      return (await reads?.(key)) ?? null;
+    });
+    await phone.start('/settings/appearance');
+    await phone.pass(500);
+    expect(hide).not.toHaveBeenCalled();
+    expect(screen.queryByText('Mode')).not.toBeOnTheScreen();
+    let first: Mode | undefined;
+    hide.mockImplementationOnce(() => {
+      first = drawnIn('Dark');
+    });
+
+    //* When
+    read.resolve();
+    await phone.pass(400);
+
+    //* Then
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(first).toBe('D');
+  });
+
+  test('tells Android the choice that was kept', async () => {
+    android.reset('dark');
+    await AsyncStorage.setItem(key, record({ mode: 'light' }));
+    await open();
+
+    expect([drawnIn('Light'), android.asked]).toEqual(['L', 'light']);
+  });
+
+  test.each([
+    ['fails', () => Promise.reject(new Error('storage unavailable'))],
+    ['never ends', () => new Promise<never>(() => {})],
+    ['gives a damaged record', async () => '{"version":1,"val'],
+    ['gives a mode this build does not know', async () => record({ mode: 'sepia' })],
+  ])('whose read of the appearance %s opens the app on the defaults', async (_, end) => {
+    //* Given
+    android.reset('dark');
+    recordReads(end);
+
+    //* When
+    await open();
+    await phone.pass('1 second');
+
+    //* Then
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(chosen()).toEqual(['System']);
+    expect(drawnIn('System')).toBe('D');
+    // The app is whole: a choice still applies.
+    await choose('Light');
+    expect(drawnIn('Light')).toBe('L');
+  });
+
+  test('that cannot open the app’s services says so in the mode kept', async () => {
+    await AsyncStorage.setItem(key, record({ mode: 'dark' }));
+    await AsyncStorage.setItem('environments', '{"version":99}');
+    await open('/');
+
+    expect(drawnIn("Couldn't read your saved server")).toBe('D');
+
+    // Starting over takes the choice with everything else, and the app shows that at once.
+    await press('Start over');
+    await screen.findByRole('heading', { name: 'Start over?' });
+    await userEvent.press(screen.getAllByRole('button', { name: 'Start over' }).slice(-1)[0]);
+    expect(await screen.findByText(welcomeQuestion)).toBeOnTheScreen();
+    await phone.pass('1 second');
+    expect([await kept(), drawnIn(welcomeQuestion)]).toEqual([null, 'L']);
+  });
+});
+
+describe('a change of appearance under a sign-in being sent', () => {
+  /** A code asked for and not answered yet, with the address typed. */
+  const sending = async () => {
+    await phone.reset();
+    await remembered();
+    const code = phone.hold('/auth/send-code');
+    await open('/sign-in');
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.org');
+    await press(/^(Send|Email me a) code|^Continue/);
+    await phone.pass('2 seconds');
+    return code;
+  };
+
+  test.each([
+    ['the phone', () => phoneTurns('dark')],
+    [
+      'the preference',
+      async () => {
+        await act(async () => navigation.navigate('Appearance'));
+        await choose('Dark');
+        await act(async () => navigation.goBack());
+      },
+    ],
+  ])('by %s keeps the text, the busy state and the page it scrolls', async (_, change) => {
+    //* Given
+    const code = await sending();
+    const field = screen.getByLabelText('Email');
+    const page = scrollerOf(field);
+    const busy = screen.getByRole('button', { name: /^Sending/ });
+
+    //* When
+    await change();
+
+    //* Then
+    expect(StyleSheet.flatten(field.props.style).color).toBe(colorsOf('D').textPrimary);
+    expect(screen.getByLabelText('Email')).toBe(field);
+    expect(field).toHaveDisplayValue('ada@example.org');
+    expect(screen.getByRole('button', { name: /^Sending/ })).toBe(busy);
+    // The same native view, which is what holds how far the page is scrolled.
+    expect(scrollerOf(screen.getByLabelText('Email'))).toBe(page);
+    await code.release(() => json(400, {}));
+  });
+});

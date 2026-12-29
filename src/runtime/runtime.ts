@@ -137,7 +137,10 @@ export const appServices = (
 export const phoneStores = (secrets: Layer.Layer<SecretStore>) =>
   Layer.mergeAll(DeviceStore.layer, secrets, DeviceImages.layer, Trace.layer);
 
-/** The runtime of `StartupGate`'s "Start over", which erases what stops `appRuntime` from starting. */
+/**
+ * The runtime of what works without `appRuntime`: the appearance every start reads, and `StartupGate`'s "Start over",
+ * which erases what stops `appRuntime` from starting.
+ */
 export const storesRuntime = Atom.runtime(phoneStores(DeviceSecrets.layer));
 
 /**

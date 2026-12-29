@@ -22,6 +22,7 @@ const buttons = () =>
 const _settingsButton = () => buttons().find((name) => name.startsWith('Settings'));
 const accountRow = `Account, ${testAccount.name}, ${testAccount.email}`;
 const connectionRow = (word: string) => `Connection, multica.test, ${word}`;
+const appearanceRow = 'Appearance, System';
 const aboutRow = 'About this app, Version 1.2.3';
 /** What the row of a group draws. Its name is built apart from its lines, so a line can go and the name still tell it. */
 const drawnIn = (group: 'Account' | 'Connection') =>
@@ -43,6 +44,7 @@ const opensEveryRow = async (account: string, connection: string) => {
   for (const [row, route] of [
     [account, 'Account'],
     [connection, 'Connection'],
+    [appearanceRow, 'Appearance'],
     [aboutRow, 'About'],
   ] as const) {
     await press(row);
@@ -73,11 +75,11 @@ afterEach(async () => {
 });
 
 describe('Settings, opened from the full menu', () => {
-  test('is three rows, each one tap from its screen and back', async () => {
+  test('is four rows, each one tap from its screen and back', async () => {
     await home();
     await openFromMenu('Settings, Connected');
 
-    expect(buttons()).toEqual([accountRow, connectionRow('connected'), aboutRow]);
+    expect(buttons()).toEqual([accountRow, connectionRow('connected'), appearanceRow, aboutRow]);
     await opensEveryRow(accountRow, connectionRow('connected'));
   });
 

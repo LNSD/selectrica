@@ -54,6 +54,7 @@ const belongs: Readonly<
   AutopilotRuns: autopilots,
   SwitchWorkspace: team,
   Settings: team,
+  Appearance: team,
   Account: team,
   Connection: team,
   Diagnostics: team,

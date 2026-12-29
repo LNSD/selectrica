@@ -30,7 +30,11 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 ## Decision
 
 1. **Colour roles and modes.** Each semantic role is a member of one private palette, and each member is
-   measured on the surfaces it is shown on. Two modes exist, light and dark, and they share the same keys. The app follows the phone's appearance and offers no choice of its own.
+   measured on the surfaces it is shown on. Two modes exist, light and dark, and they share the same keys. A person prefers
+   the phone's mode, which is the default and is followed live, or always light or always dark. The design system takes
+   that preference as a plain value and the app keeps it ([adr-014](adr-014-phone-storage.md) decision 6).
+   The app tells Android the same preference, so that the text selection and its menu,
+   which Android draws, are in that mode too. Its navigation buttons keep the mode the app's window opened in.
    A palette member that is not measured on at least one surface, or is not exempt with a reason, must fail
    the build. The rule holds now; a test that enforces it is still to be added.
 
@@ -53,7 +57,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 4. **The red accent beside the failure red.** The brand red is an accent and never marks a failure, a
    status, a step or a message. Failure is told apart from the accent by its word, and by the octagon symbol
-   that only failure uses. The accent member appears only on the check of a selected row. The logo is artwork
+   that only failure uses. The accent member appears only on the check of a selected row and,
+   as a dot, in the small phones that picture each mode on the Appearance page. The logo is artwork
    drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the welcome page only.
    The primary button is neutral, not red, so the field error's octagon and outline are the only red near a field.
    The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
@@ -147,8 +152,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     system dialog.
 
 15. **Input survives failures and the app's end.** A field whose step fails keeps its content and gains an
-    error message. A change of appearance redraws in the new values without clearing any field or
-    ending any busy state. After a return from the background, a busy state that ended shows its result or
+    error message. A change of appearance, by the phone or by the person's preference, redraws in the new
+    values without clearing any field, ending any busy state or moving what is scrolled. After a return from the background, a busy state that ended shows its result or
     failure in its normal form.
 
 16. **Withdrawn.** It held the phone setting that selected increased contrast.
@@ -165,7 +170,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - Design-token JSON with a build tool: reopened when a second tool must read the tokens.
     - A Storybook-style tool: reopened when a screen is reviewed outside the app and the catalogue cannot serve.
     - Component-tier tokens: reopened when a second brand or theme needs them.
-    - An in-app theme choice: reopened when a requirement in a later PRD asks for one.
+    - An in-app choice of named themes: reopened when the app offers a second palette. A choice of mode is decision 1's.
 
 19. **Toasts.** A toast is a short notice drawn over the screen that confirms something the person just did. A
     message of decision 14 is laid out in the screen, moves what is under it, and holds what a person must read

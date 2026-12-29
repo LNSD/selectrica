@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cleanup, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { Effect } from 'effect';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { type Answer, appClientLayer, json } from '../../src/client/test-transport';
 import { closePromptWithBack, press, record } from './helpers';
 import { closeApp, renderApp } from './render-app';
@@ -33,10 +33,15 @@ afterEach(async () => {
 describe('a start', () => {
   test('whose storage cannot be read says so, and opens the app on Try again', async () => {
     await signedIn();
-    // The server's record is the first read of a start: it fails at the start and at the first try again.
-    vi.spyOn(AsyncStorage, 'getItem')
-      .mockRejectedValueOnce(new Error('storage unavailable'))
-      .mockRejectedValueOnce(new Error('storage unavailable'));
+    // The server's record fails at the start and at the first try again.
+    const getItem = vi.mocked(AsyncStorage.getItem);
+    const read = getItem.getMockImplementation();
+    let failures = 2;
+    getItem.mockImplementation(async (key) => {
+      if (key === 'environments' && failures-- > 0) throw new Error('storage unavailable');
+      return (await read?.(key)) ?? null;
+    });
+    onTestFinished(() => void (read && getItem.mockImplementation(read)));
     await open('/account');
     expect(await screen.findByText("Couldn't open what's saved on this phone")).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Start over' })).not.toBeOnTheScreen();

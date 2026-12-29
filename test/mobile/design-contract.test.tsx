@@ -29,6 +29,22 @@ describe('the catalogue', () => {
     expect(chosen()).toEqual(['Paused 2']);
   });
 
+  test('checks one mode card at a time, the one pressed', async () => {
+    //* Given
+    await renderCatalogue();
+    const checked = () =>
+      ['System', 'Light', 'Dark'].filter(
+        (name) => screen.getByRole('radio', { name }).props.accessibilityState?.checked === true,
+      );
+    expect(checked()).toEqual(['System']);
+
+    //* When
+    await userEvent.press(screen.getByRole('radio', { name: 'Dark' }));
+
+    //* Then
+    expect(checked()).toEqual(['Dark']);
+  });
+
   test('keeps a code field one control under its label, enabled or not', async () => {
     //* When
     await renderCatalogue();

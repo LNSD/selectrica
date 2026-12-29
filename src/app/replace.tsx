@@ -38,6 +38,7 @@ export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, 
   Connection: true,
   Diagnostics: true,
   DiagnosticsEntry: true,
+  Appearance: false,
   About: false,
   Catalogue: false,
 };

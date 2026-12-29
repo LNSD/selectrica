@@ -12,6 +12,7 @@ import { space } from '../design/space';
 import { useTheme } from '../design/theme';
 import { appRuntime, storesRuntime } from '../runtime/runtime';
 import { startOver, UnreadableServerList } from '../services/environment/environments';
+import { keptAppearance } from './appearance/state';
 
 /**
  * Shows the app unless its services could not start, as when app storage cannot be read. Every screen reads through
@@ -81,6 +82,7 @@ const UnreadableServer = ({
   readonly onSettled: () => void;
 }) => {
   const erase = useAtomSet(eraseSetup, { mode: 'promiseExit' });
+  const readAppearanceAgain = useAtomRefresh(keptAppearance);
   const [asking, setAsking] = useState(false);
   const [erasing, setErasing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -91,6 +93,8 @@ const UnreadableServer = ({
     const exit = await erase();
     setErasing(false);
     setFailed(Exit.isFailure(exit));
+    // It went with the rest, so the app looks as it will at the next start.
+    readAppearanceAgain();
     onSettled();
   };
   return (

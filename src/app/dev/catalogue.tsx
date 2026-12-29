@@ -34,6 +34,7 @@ import { blocksOf } from '../../design/markdown-blocks';
 import { MenuCard, MenuRow } from '../../design/menu-card';
 import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
+import { ModeCards } from '../../design/mode-cards';
 import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
 import { shownOn } from '../../design/palette';
@@ -57,7 +58,7 @@ import { StepLine } from '../../design/step-line';
 import { ComputerMark, SummaryGroup, SummaryNote, SummaryRow } from '../../design/summary';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
-import { useTheme } from '../../design/theme';
+import { type ModePreference, useTheme } from '../../design/theme';
 import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
@@ -74,8 +75,8 @@ const samplePicture =
 const longText =
   'Backend lead on the payments team. Reviews from a phone between meetings, so keep summaries short and lead with what changed. Flag anything that touches billing or a migration before starting.';
 
-// The design system's catalogue (adr-016): every control and display element in its states, in the phone's own
-// light or dark appearance, so the design-system checks run on one screen. `catalogue-gate.tsx` says which builds have it.
+// The design system's catalogue (adr-016): every control and display element in its states, in the app's
+// light or dark mode, so the design-system checks run on one screen. `catalogue-gate.tsx` says which builds have it.
 
 const Section = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
   <View style={styles.section}>
@@ -1045,6 +1046,7 @@ const Catalogue = () => {
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<'code' | 'token'>('code');
   const [narrowing, setNarrowing] = useState<'all' | 'active' | 'paused'>('all');
+  const [mode, setMode] = useState<ModePreference>('system');
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
@@ -1088,6 +1090,11 @@ const Catalogue = () => {
           ]}
           value={narrowing}
           onChange={setNarrowing}
+        />
+        <ModeCards
+          names={{ system: 'System', light: 'Light', dark: 'Dark' }}
+          value={mode}
+          onChange={setMode}
         />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />
