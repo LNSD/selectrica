@@ -33,3 +33,7 @@ minimumReleaseAgeExclude:
   - expo-modules-core@58.2.4
   - expo-splash-screen@58.0.16
   - expo@58.1.5
+# react-native-screens 4.31.0 closes the app when the title bar changes in the frame its screen is left in, as when a mode is
+# tapped and Back pressed at once. Its latest nightly does too. Remove the patch once a release holds the check.
+patchedDependencies:
+  react-native-screens@4.31.0: patches/react-native-screens@4.31.0.patch
