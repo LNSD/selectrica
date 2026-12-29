@@ -76,6 +76,8 @@ const chosen = () =>
   );
 /** The whole record a choice leaves: what was chosen, and the defaults. */
 const recordOf = (chosen: Partial<Appearance>) => record({ ...defaultAppearance, ...chosen });
+const chosenBar = () =>
+  ['Floating', 'Material'].filter((name) => card(name).props.accessibilityState?.checked === true);
 const kept = () => AsyncStorage.getItem(key);
 /** The theme and mode the text with these words is drawn in. */
 const drawnIn = (words: string) => {
@@ -98,6 +100,14 @@ const fillsIn = (view: Drawn): ReadonlyArray<unknown> => [
   ...[StyleSheet.flatten(view.props.style)?.backgroundColor].filter((fill) => fill !== undefined),
   ...view.children.flatMap((child) => (typeof child === 'string' ? [] : fillsIn(child))),
 ];
+/** The colour of every heavy outline in a control. */
+const outlinesIn = (view: Drawn): ReadonlyArray<unknown> => {
+  const { borderWidth, borderColor } = StyleSheet.flatten(view.props.style) ?? {};
+  return [
+    ...(borderWidth === 2 ? [borderColor] : []),
+    ...view.children.flatMap((child) => (typeof child === 'string' ? [] : outlinesIn(child))),
+  ];
+};
 const open = async (at = '/settings/appearance') => {
   await phone.start(at);
   await phone.pass('1 second');
@@ -167,6 +177,7 @@ describe('Appearance', () => {
     await signedIn({ kind: 'session' });
     await open();
     await choose('Dark');
+    await choose('Material');
     await phone.disconnect();
     await phone.network('none');
 
@@ -175,7 +186,7 @@ describe('Appearance', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect(chosen()).toEqual(['Dark']);
+    expect([chosen(), chosenBar()]).toEqual([['Dark'], ['Material']]);
     expect(drawnIn('Dark')).toBe('selectric D');
 
     //* When
@@ -187,7 +198,7 @@ describe('Appearance', () => {
 
     //* Then
     expect(drawnIn(welcomeQuestion)).toBe('selectric D');
-    expect(await kept()).toBe(recordOf({ mode: 'dark' }));
+    expect(await kept()).toBe(recordOf({ mode: 'dark', bar: 'material' }));
     // The sign-out has removed the server and all under it.
     expect((await AsyncStorage.getAllKeys()).filter((at) => at.startsWith('environment/'))).toEqual(
       [],
@@ -218,6 +229,74 @@ describe('Appearance', () => {
     expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'selectric L']);
     expect(screen.getByText('Appearance reset')).toBeOnTheScreen();
     expect(await kept()).toBe(recordOf({ mode: 'system' }));
+  });
+
+  test('changes the mode, the themes and the bar each on its own, and resets each alone', async () => {
+    //* Given
+    await open();
+    expect(chosenBar()).toEqual(['Floating']);
+
+    //* When
+    await choose('Dark');
+    await choose('Clay, dark');
+    await choose('Material');
+
+    //* Then
+    expect([chosen(), themesChosen(), chosenBar()]).toEqual([
+      ['Dark'],
+      [['Selectric'], ['Clay']],
+      ['Material'],
+    ]);
+    expect(await kept()).toBe(recordOf({ mode: 'dark', darkTheme: 'terracotta', bar: 'material' }));
+
+    //* When
+    await press('Reset mode');
+
+    //* Then
+    expect([chosen(), themesChosen(), chosenBar()]).toEqual([
+      ['System'],
+      [['Selectric'], ['Clay']],
+      ['Material'],
+    ]);
+    expect(screen.queryByRole('button', { name: 'Reset appearance' })).toBeOnTheScreen();
+
+    //* When
+    await choose('Light');
+    await press('Reset navigation');
+
+    //* Then
+    expect([chosen(), themesChosen(), chosenBar()]).toEqual([
+      ['Light'],
+      [['Selectric'], ['Clay']],
+      ['Floating'],
+    ]);
+    expect(await kept()).toBe(recordOf({ mode: 'light', darkTheme: 'terracotta' }));
+  });
+
+  test('keeps a Material bar through a theme and its reset, and gives it up with the whole page', async () => {
+    //* Given
+    await AsyncStorage.setItem(key, recordOf({ mode: 'dark', bar: 'material' }));
+    await open();
+
+    //* When
+    await choose('Clay, dark');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({ mode: 'dark', darkTheme: 'terracotta', bar: 'material' }));
+
+    //* When
+    await press('Reset theme');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({ mode: 'dark', bar: 'material' }));
+    expect(chosenBar()).toEqual(['Material']);
+
+    //* When
+    await press('Reset appearance');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({}));
+    expect(chosenBar()).toEqual(['Floating']);
   });
 
   test('keeps the last of two quick choices, and says nothing of the one it replaced', async () => {
@@ -380,6 +459,12 @@ describe('the themes', () => {
       });
     }
 
+    // The chosen mode and the chosen bar are outlined in the theme in use.
+    const outlined = ['System', 'Light', 'Dark', 'Floating', 'Material'].filter((name) =>
+      outlinesIn(card(name)).includes(light.primaryFill),
+    );
+    expect(outlined).toEqual(['System', 'Floating']);
+
     // Each small phone is told by its background: System has both, light first.
     const phones = ['System', 'Light', 'Dark'].map((name) =>
       fillsIn(card(name)).filter((fill) => [light.background, dark.background].includes(`${fill}`)),
@@ -511,7 +596,7 @@ describe('a start', () => {
     ['fails', () => Promise.reject(new Error('storage unavailable'))],
     ['never ends', () => new Promise<never>(() => {})],
     ['gives a damaged record', async () => '{"version":1,"val'],
-    ['gives a mode this build does not know', async () => record({ mode: 'sepia' })],
+    ['gives choices this build does not know', async () => record({ mode: 'sepia', bar: 'rail' })],
   ])('whose read of the appearance %s opens the app on the defaults', async (_, end) => {
     //* Given
     android.reset('dark');
@@ -523,7 +608,7 @@ describe('a start', () => {
 
     //* Then
     expect(hide).toHaveBeenCalledTimes(1);
-    expect(chosen()).toEqual(['System']);
+    expect([chosen(), chosenBar()]).toEqual([['System'], ['Floating']]);
     expect(drawnIn('System')).toBe('selectric D');
     // The app is whole: a choice still applies.
     await choose('Light');

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { BarCards } from '../../design/bar-cards';
 import { Button } from '../../design/button';
 import { TextAction } from '../../design/link';
 import { ModeCards } from '../../design/mode-cards';
@@ -11,12 +12,17 @@ import { useToast } from '../../design/toast';
 import { defaultAppearance } from '../../services/appearance';
 import { ScreenScroll } from '../screen-scroll';
 import {
+  barLines,
+  barNames,
+  barNote,
+  barTitle,
   modeLine,
   modeNames,
   modeTitle,
   nothingChangedText,
   notKeptText,
   resetAllLabel,
+  resetBarName,
   resetDoneText,
   resetLabel,
   resetModeName,
@@ -33,31 +39,25 @@ export default function Appearance() {
   const toast = useToast();
   const choose = useChooseAppearance(() => toast(notKeptText, { kind: 'error', tone: 'surface' }));
   const { mode: shown } = useTheme();
-  const { mode, lightTheme, darkTheme } = appearance;
+  const { mode, lightTheme, darkTheme, bar } = appearance;
   const themes = themesOf(appearance);
+  const chooseMode = (next: typeof mode) => void choose({ ...appearance, mode: next });
   const chooseThemes = ({ light, dark }: ThemePair) =>
     void choose({ ...appearance, lightTheme: light, darkTheme: dark });
+  const chooseBar = (next: typeof bar) => void choose({ ...appearance, bar: next });
   const modeChanged = mode !== defaultAppearance.mode;
   const themeChanged =
     lightTheme !== defaultAppearance.lightTheme || darkTheme !== defaultAppearance.darkTheme;
+  const barChanged = bar !== defaultAppearance.bar;
   return (
     <ScreenScroll gap={space[6]}>
       <Section
         title={modeTitle}
         line={modeLine(mode, shown)}
         resetName={resetModeName}
-        onReset={
-          modeChanged
-            ? () => void choose({ ...appearance, mode: defaultAppearance.mode })
-            : undefined
-        }
+        onReset={modeChanged ? () => chooseMode(defaultAppearance.mode) : undefined}
       >
-        <ModeCards
-          names={modeNames}
-          themes={themes}
-          value={mode}
-          onChange={(next) => void choose({ ...appearance, mode: next })}
-        />
+        <ModeCards names={modeNames} themes={themes} value={mode} onChange={chooseMode} />
       </Section>
       <Section
         title={themeTitle}
@@ -67,7 +67,15 @@ export default function Appearance() {
       >
         <ThemePicker names={themeNames} value={themes} onChange={chooseThemes} />
       </Section>
-      {modeChanged || themeChanged ? (
+      <Section
+        title={barTitle}
+        line={barNote}
+        resetName={resetBarName}
+        onReset={barChanged ? () => chooseBar(defaultAppearance.bar) : undefined}
+      >
+        <BarCards names={barNames} lines={barLines} value={bar} onChange={chooseBar} />
+      </Section>
+      {modeChanged || themeChanged || barChanged ? (
         <Button
           kind="secondary"
           label={resetAllLabel}

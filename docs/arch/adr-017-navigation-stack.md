@@ -68,6 +68,9 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    and another needs a new record.
    - **A place** is a screen with the bar under it: Team, where the app opens, and Autopilots. The bar is the app's own
      component and also holds More, which opens the full menu. Exactly one place is current.
+   - **The bar has two styles**, Floating, the default, and Material, chosen on the Appearance page. Both hold the same
+     places in the same order and open the same menu. The style is only how the one component draws the navigator's state:
+     it is no part of that state, and a change of it builds no screen again and moves the person nowhere.
    - **There is one set of places, at the bottom of the stack**, however a screen was opened. Only the pages of a sign-in
      left unfinished may lie beneath, which the places hand over to again. The rule is kept by the stack's router, after
      every step, and by no screen.
@@ -153,7 +156,7 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
 The drawings show the design as accepted. They already have Chats as the opening place, and New chat beside the bar; both
 come with the conversation list. Until then the bar holds Team, Autopilots and More, and the app opens on Team.
-Storyboards C and D also show the choice of the bar's style and a conversation, which are not part of this record.
+Storyboards C and D also show a conversation, which is not part of this record.
 
 ![Navigation map. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
 
@@ -174,6 +177,9 @@ Storyboards C and D also show the choice of the bar's style and a conversation, 
 5. **More is tapped** (C, frame 1). The full menu opens over the place and dims it; the bar stays in reach (F2).
 6. **A row of the menu is tapped.** A place becomes current. A screen takes the menu's place, so Back from it leads to
    the place (C, frames 2 to 5). A tap outside, More again or Back closes the menu.
+7. **The other style is tapped** on Appearance (C, frames 3 and 4). The check moves at once. Back leads through the same
+   screens to the same place, whose bar now has that style (C, frame 5). Over a Material bar the full menu is a sheet that
+   covers the bar, so there a drag of its handle closes it in place of More.
 
 ### Walkthrough
 
@@ -183,6 +189,9 @@ Storyboards C and D also show the choice of the bar's style and a conversation, 
   to the same row. Had she opened the list of agents first, Back would lead to the list and then to Team.
 - **Opening and closing a sheet.** On Autopilots she taps More, then Switch. The switcher takes the menu's place. She
   presses Back and is on Autopilots, with the same workspace.
+- **Changing the bar's style.** On Autopilots, with a filter chosen, she opens Settings and then Appearance, and taps
+  Material. Back twice returns to Autopilots with its filter, over the Material bar. The choice is there after a restart
+  and after a sign-out.
 - **A cold link to a detail.** A link to an agent starts the app on that agent. Back shows Team, then leaves the app. A
   link to an autopilot has Autopilots under it, then Team.
 - **A cold link to a place.** A link to Autopilots starts the app there, with the bar. Back shows Team, then leaves the

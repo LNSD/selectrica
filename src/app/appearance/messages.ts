@@ -1,4 +1,5 @@
 import type { Mode, ThemeName } from '../../design/palette';
+import type { BarStyle } from '../../design/places-bar';
 import type { ModePreference, ThemePair } from '../../design/theme';
 
 // The texts of Appearance and of its row on Settings, in one place. The theme picker itself has the words that tell its
@@ -37,9 +38,23 @@ export const appearanceSummary = (preference: ModePreference, { light, dark }: T
   return `${modeNames[preference]} · ${themes}`;
 };
 
+export const barTitle = 'Navigation';
+export const barNames: Readonly<Record<BarStyle, string>> = {
+  floating: 'Floating',
+  material: 'Material',
+};
+export const barLines: Readonly<Record<BarStyle, string>> = {
+  floating: 'A bar that floats over the page',
+  material: 'The standard Android bar, edge to edge',
+};
+/** The page itself has no bar, so the change is out of sight. */
+export const barNote =
+  'Both hold the same places, in the same order. You see the change when you go back.';
+
 export const resetLabel = 'Reset';
 export const resetModeName = 'Reset mode';
 export const resetThemeName = 'Reset theme';
+export const resetBarName = 'Reset navigation';
 export const resetAllLabel = 'Reset appearance';
 export const resetDoneText = 'Appearance reset';
 export const nothingChangedText = 'Everything here is as the app came.';

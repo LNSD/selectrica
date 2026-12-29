@@ -303,8 +303,8 @@ export const NoticePill = (props: NoticeProps) => {
   );
 };
 
-/** Each form in the shape of a pill, still, for the catalogue. */
-export const StillPill = ({ children }: { readonly children: ReactNode }) => (
+/** The shape of a pill alone: for a host that grows the notice in its own layout, with `NoticeCap` in it, and the catalogue. */
+export const PillShape = ({ children }: { readonly children: ReactNode }) => (
   <View style={styles.pill}>{children}</View>
 );
 

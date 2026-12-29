@@ -234,6 +234,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     - **Its own space.** It floats with its host, clear of the bottom inset and the sides. The page keeps room for it under
       its last row. With the full menu open the cap stays on the bar, undimmed, and the menu rises from its top. While
       the keyboard is up the bar gives way, and the notice is the pill above the keyboard.
+    - **On a Material bar.** That bar runs from edge to edge and fills the bottom inset, so the cap is a tab on its top
+      edge, clear of the sides. The full menu is then a sheet that covers the bar, and the notice is a pill at the end of
+      the sheet, in sight while the rest scrolls. A change of the bar's style keeps the notice as it is.
     - **Colour.** The primary fill, with the symbol and the words in the primary label, in both modes. That pairing is measured
       as normal text, the stricter target of decision 3. The symbol's shape and the words tell the form, never a
       colour, and the action is a secondary button, whose own surface sets it off from the fill.

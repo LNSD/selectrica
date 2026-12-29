@@ -1,10 +1,11 @@
 import { Option } from 'effect';
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import { AnswerPanel } from '../../design/answer-panel';
 import { type AutopilotMark, AutopilotRow, autopilotMark } from '../../design/autopilot-row';
 import { AgentAvatar, Avatar, SquadAvatar } from '../../design/avatar';
+import { BarCards } from '../../design/bar-cards';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ActionRow, LabelledRow, MarkedRow, RowCard } from '../../design/card-rows';
@@ -14,7 +15,7 @@ import { CodeField } from '../../design/code-field';
 import { ComputerCard, StateLabel } from '../../design/computer-card';
 import { ComputerStatus } from '../../design/computer-status';
 import { ConfirmationPrompt } from '../../design/confirmation-prompt';
-import { NoticeLine, StillPill } from '../../design/connection-notice';
+import { NoticeLine, PillShape } from '../../design/connection-notice';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
@@ -31,7 +32,7 @@ import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
 import { MarkdownBlock } from '../../design/markdown';
 import { blocksOf } from '../../design/markdown-blocks';
-import { MenuCard, MenuRow } from '../../design/menu-card';
+import { MenuCard, MenuRow, MenuSheet } from '../../design/menu-card';
 import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { ModeCards } from '../../design/mode-cards';
@@ -41,7 +42,7 @@ import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
 import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
-import { type BarItem, PlacesBar } from '../../design/places-bar';
+import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
@@ -777,7 +778,7 @@ const Navigation = () => {
   };
   return (
     <Section title="Connection notice">
-      <StillPill>
+      <PillShape>
         <NoticeLine
           notice={{
             form: 'phone-offline',
@@ -786,18 +787,18 @@ const Navigation = () => {
             onOpen: () => {},
           }}
         />
-      </StillPill>
-      <StillPill>
+      </PillShape>
+      <PillShape>
         <NoticeLine
           notice={{ form: 'server-unreachable', detail: 'Check VPN or server.', action: tryAgain }}
         />
-      </StillPill>
-      <StillPill>
+      </PillShape>
+      <PillShape>
         <NoticeLine
           notice={{ form: 'server-problem', detail: 'Saved copies only', action: tryAgain }}
         />
-      </StillPill>
-      <StillPill>
+      </PillShape>
+      <PillShape>
         <NoticeLine
           notice={{
             form: 'signed-out',
@@ -805,24 +806,29 @@ const Navigation = () => {
             action: { label: 'Sign in again', onPress: () => {} },
           }}
         />
-      </StillPill>
-      <StillPill>
+      </PillShape>
+      <PillShape>
         <NoticeLine notice={{ form: 'connected' }} />
-      </StillPill>
-      <PlacesBar items={barItems('Team')} />
-      <PlacesBar
-        items={barItems('Autopilots')}
-        cap={
-          <NoticeLine
-            notice={{
-              form: 'server-unreachable',
-              detail: 'Check VPN or server.',
-              action: tryAgain,
-              onOpen: () => {},
-            }}
+      </PillShape>
+      {(['floating', 'material'] as const).map((look) => (
+        <Fragment key={look}>
+          <PlacesBar look={look} items={barItems('Team')} />
+          <PlacesBar
+            look={look}
+            items={barItems('Autopilots')}
+            cap={
+              <NoticeLine
+                notice={{
+                  form: 'server-unreachable',
+                  detail: 'Check VPN or server.',
+                  action: tryAgain,
+                  onOpen: () => {},
+                }}
+              />
+            }
           />
-        }
-      />
+        </Fragment>
+      ))}
       <MenuCard
         workspace="Northwind"
         about="Workspace"
@@ -846,6 +852,25 @@ const Navigation = () => {
           onPress={() => {}}
         />
       </MenuCard>
+      <MenuSheet
+        workspace="Fabrikam"
+        about="Workspace"
+        avatar={<Avatar name="Fabrikam" />}
+        switchName="Switch from Fabrikam"
+        switchLabel="Switch"
+        onSwitch={() => {}}
+        onClose={() => {}}
+        edges={{ bottom: space[4], left: 0, right: 0 }}
+        foot={
+          <PillShape>
+            <NoticeLine
+              notice={{ form: 'server-problem', detail: 'Saved copies only', action: tryAgain }}
+            />
+          </PillShape>
+        }
+      >
+        <MenuRow symbol="skills" title="Skills" state="unknown" current onPress={() => {}} />
+      </MenuSheet>
     </Section>
   );
 };
@@ -1072,6 +1097,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<'code' | 'token'>('code');
   const [narrowing, setNarrowing] = useState<'all' | 'active' | 'paused'>('all');
+  const [bar, setBar] = useState<BarStyle>('floating');
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
@@ -1117,6 +1143,12 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           ]}
           value={narrowing}
           onChange={setNarrowing}
+        />
+        <BarCards
+          names={{ floating: 'Floating', material: 'Material' }}
+          lines={{ floating: 'Floats over the page', material: 'Edge to edge' }}
+          value={bar}
+          onChange={setBar}
         />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />

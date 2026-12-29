@@ -63,6 +63,22 @@ describe('the catalogue', () => {
     expect([checked('light'), checked('dark')]).toEqual([['Selectric'], ['Clay']]);
   });
 
+  test('checks one bar card at a time, the one pressed', async () => {
+    //* Given
+    await renderCatalogue();
+    const checked = () =>
+      ['Floating', 'Material'].filter(
+        (name) => screen.getByRole('radio', { name }).props.accessibilityState?.checked === true,
+      );
+    expect(checked()).toEqual(['Floating']);
+
+    //* When
+    await userEvent.press(screen.getByRole('radio', { name: 'Material' }));
+
+    //* Then
+    expect(checked()).toEqual(['Material']);
+  });
+
   test('keeps a code field one control under its label, enabled or not', async () => {
     //* When
     await renderCatalogue();

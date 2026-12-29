@@ -44,14 +44,15 @@ describe('the appearance a start reads', () => {
         mode: 'system',
         lightTheme: 'selectric',
         darkTheme: 'selectric',
+        bar: 'floating',
       });
     }).pipe(Effect.provide([memory, testRecording()])),
   );
 
   it.effect.each(['system', 'light', 'dark'] as const)('is the %s mode that was kept', (mode) =>
     Effect.gen(function* () {
-      yield* saveAppearance({ ...defaultAppearance, mode });
-      expect(yield* readAppearance).toEqual({ ...defaultAppearance, mode });
+      yield* saveAppearance({ ...defaultAppearance, mode, bar: 'material' });
+      expect(yield* readAppearance).toEqual({ ...defaultAppearance, mode, bar: 'material' });
     }).pipe(Effect.provide([memory, testRecording()])),
   );
 
@@ -60,8 +61,8 @@ describe('the appearance a start reads', () => {
     (theme) =>
       Effect.gen(function* () {
         for (const kept of [
-          { mode: 'dark', lightTheme: theme, darkTheme: 'teal' },
-          { mode: 'dark', lightTheme: 'teal', darkTheme: theme },
+          { mode: 'dark', lightTheme: theme, darkTheme: 'teal', bar: 'material' },
+          { mode: 'dark', lightTheme: 'teal', darkTheme: theme, bar: 'material' },
         ] as const) {
           yield* saveAppearance(kept);
           expect(yield* readAppearance).toEqual(kept);
@@ -98,6 +99,26 @@ describe('the appearance a start reads', () => {
       '{"version":1,"value":{"mode":"sepia","lightTheme":"teal","darkTheme":"terracotta"}}',
       { lightTheme: 'teal', darkTheme: 'terracotta' },
     ],
+    [
+      'a bar beside a mode this build does not know',
+      '{"version":1,"value":{"mode":"sepia","darkTheme":"teal","bar":"material"}}',
+      { darkTheme: 'teal', bar: 'material' },
+    ],
+    [
+      'a bar this build does not know',
+      '{"version":1,"value":{"mode":"dark","lightTheme":"violet","bar":"rail"}}',
+      { mode: 'dark', lightTheme: 'violet' },
+    ],
+    [
+      'a bar of another type',
+      '{"version":1,"value":{"mode":"light","darkTheme":"teal","bar":["material"]}}',
+      { mode: 'light', darkTheme: 'teal' },
+    ],
+    [
+      'a mode and themes without a bar, as the build before it wrote',
+      '{"version":1,"value":{"mode":"dark","lightTheme":"teal","darkTheme":"violet"}}',
+      { mode: 'dark', lightTheme: 'teal', darkTheme: 'violet' },
+    ],
     ['a later format', '{"version":2,"value":{"mode":"dark"}}', {}],
     ['text that is no record', '{"version":1,"val', {}],
   ] as const)('takes each field alone from a record with %s, and leaves it', ([, text, read]) =>
@@ -112,13 +133,14 @@ describe('the appearance a start reads', () => {
 
   it.effect.prop('is one the app can draw, whatever is stored', [Schema.Json], ([value]) =>
     Effect.gen(function* () {
-      const fields = { mode: value, lightTheme: value, darkTheme: value };
+      const fields = { mode: value, lightTheme: value, darkTheme: value, bar: value };
       const themes = ['selectric', 'violet', 'teal', 'terracotta'];
       for (const stored of [value, { version: 1, value }, { version: 1, value: fields }]) {
         const { appearance } = yield* startWith(JSON.stringify(stored));
         expect(['system', 'light', 'dark']).toContain(appearance.mode);
         expect(themes).toContain(appearance.lightTheme);
         expect(themes).toContain(appearance.darkTheme);
+        expect(['floating', 'material']).toContain(appearance.bar);
       }
     }),
   );

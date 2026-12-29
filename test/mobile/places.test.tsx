@@ -25,6 +25,7 @@ import {
   routes,
   scrollerOf,
   signOut,
+  touchEvent,
 } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation, openUrl } from './render-app';
@@ -103,6 +104,15 @@ const link = (path: string) => act(async () => openUrl(path));
 /** A place with another key is built again, and loses its scroll and its filter. */
 const keysOfPlaces = () =>
   navigation.getRootState()?.routes[0]?.state?.routes.map(({ key }) => key);
+/** The style a person would say the bar in sight has: a Material one runs to the edges of the screen. */
+const barStyle = () =>
+  StyleSheet.flatten(bars().slice(-1)[0].parent?.props.style).left === 0 ? 'material' : 'floating';
+const chooseBar = (name: 'Floating' | 'Material') =>
+  userEvent.press(screen.getByRole('radio', { name }));
+/** The chosen style, as a start finds it on the phone. */
+const keptBar = (bar: 'floating' | 'material') =>
+  AsyncStorage.setItem('settings/appearance', record({ mode: 'system', bar }));
+const rootKeys = () => navigation.getRootState()?.routes.map(({ key }) => key);
 const back = () => act(async () => navigation.goBack());
 /** The bars in sight: that of a place, and the menu's own over it. */
 const bars = () => screen.queryAllByTestId('places-bar');
@@ -120,6 +130,8 @@ afterEach(async () => {
 });
 
 describe('the places', () => {
+  /** The style the walk chose last. */
+  let chosen: 'Floating' | 'Material' = 'Floating';
   const steps = {
     'tap Team': () => tapPlace(/^Team/),
     'tap Autopilots': () => tapPlace(/^Autopilots/),
@@ -145,6 +157,17 @@ describe('the places', () => {
     'link to the switcher': () => link('/workspace/switch'),
     'link to Account': () => link('/account'),
     'link to setup': () => link('/setup'),
+    'change the style of the bar': async () => {
+      await link('/settings/appearance');
+      const other = chosen === 'Floating' ? 'Material' : 'Floating';
+      const [open, keys] = [routes(), rootKeys()];
+      await chooseBar(other);
+      chosen = other;
+      expect(screen.getByRole('radio', { name: other })).toBeChecked();
+      expect([routes(), rootKeys()]).toEqual([open, keys]);
+      holds();
+      await back();
+    },
   } as const satisfies Record<string, () => Promise<void>>;
   type Step = keyof typeof steps;
   const tapPlace = async (name: string | RegExp) => {
@@ -161,8 +184,12 @@ describe('the places', () => {
     expect(open[0]).toMatch(/^Places:(Team|Autopilots)$/);
     const front = open.at(-1) ?? '';
     expect(open.slice(0, -1)).not.toContain('Menu');
-    if (front === 'Menu') expect(marked()).toEqual(['More']);
-    else if (front === open[0]) {
+    // Over a Material bar the menu is a sheet that covers it.
+    if (front === 'Menu') {
+      expect(screen.getAllByTestId('full-menu')).toHaveLength(1);
+      if (chosen === 'Material') expect(bars()).toEqual([]);
+      else expect(marked()).toEqual(['More']);
+    } else if (front === open[0]) {
       expect(bars()).toHaveLength(1);
       expect(marked()).toEqual([front.replace('Places:', '')]);
     } else expect(bars()).toEqual([]);
@@ -179,6 +206,7 @@ describe('the places', () => {
     ({ from, walk }) =>
       Effect.tryPromise(async () => {
         try {
+          chosen = 'Floating';
           await ready();
           await start(from);
           holds();
@@ -399,6 +427,141 @@ describe('a link to setup, which an account has no use for', () => {
       expect(screen.getByRole('radio', { name: 'Paused 0' })).toBeChecked();
     },
   );
+});
+
+describe('a change of the bar’s style', () => {
+  test('with a place and a detail beneath leaves every screen as it was', async () => {
+    //* Given
+    await ready();
+    await start();
+    await goTo(/^Autopilots/);
+    await act(async () => screen.getByRole('radio', { name: 'Paused 0' }).props.onClick());
+    expect(barStyle()).toBe('floating');
+    await link('/workspace/agent/Critic');
+    await link('/settings');
+    await press(/^Appearance, /);
+    const [open, keys, places] = [routes(), rootKeys(), keysOfPlaces()];
+    expect(open).toEqual(['Places:Autopilots', 'Agent', 'Settings', 'Appearance']);
+
+    //* When
+    await chooseBar('Material');
+
+    //* Then
+    expect([routes(), rootKeys(), keysOfPlaces()]).toEqual([open, keys, places]);
+    await back();
+    expect(routes()).toEqual(['Places:Autopilots', 'Agent', 'Settings']);
+    await back();
+    expect(routes()).toEqual(['Places:Autopilots', 'Agent']);
+    await back();
+    expect(routes()).toEqual(['Places:Autopilots']);
+    expect(screen.getByRole('radio', { name: 'Paused 0' })).toBeChecked();
+    expect([barStyle(), marked()]).toEqual(['material', ['Autopilots']]);
+    await goTo(/^Team/);
+    expect(routes()).toEqual(['Places:Team']);
+  });
+
+  test('draws the same places, in the same order, with the same counts', async () => {
+    const tabs = () =>
+      within(bars()[0])
+        .getAllByRole('tab')
+        .map(({ props }) => props.accessibilityLabel);
+    await ready();
+    await start();
+    const floating = tabs();
+    await link('/settings/appearance');
+    await chooseBar('Material');
+    await back();
+    expect(barStyle()).toBe('material');
+    expect(tabs()).toEqual(floating);
+    expect(tabs()).toEqual(['Team, 1 needs attention', 'Autopilots, 2 need attention', 'More']);
+  });
+});
+
+describe('the full menu over a Material bar', () => {
+  /** Drags the handle of the sheet down this far, and lifts the finger. */
+  const drag = async (distance: number) => {
+    const handle = screen.getByTestId('menu-handle').props;
+    const from = { x: 0, y: 0, time: 1 };
+    const taken = { x: 0, y: 10, time: 101 };
+    const first = touchEvent(taken, from, from);
+    const end = touchEvent({ x: 0, y: 10 + distance, time: 201 }, from, taken);
+    handle.onStartShouldSetResponderCapture(touchEvent(from, from, from));
+    handle.onMoveShouldSetResponderCapture(first);
+    expect(handle.onMoveShouldSetResponder(first)).toBe(true);
+    await act(() => handle.onResponderGrant(first));
+    await act(() => handle.onResponderMove(end));
+    await act(() => handle.onResponderRelease(end));
+  };
+
+  test('lists the same views, covers the bar, and closes by a long drag of its handle', async () => {
+    //* Given
+    await keptBar('material');
+    await ready();
+    await start();
+    const menu = await openMenu();
+    expect(menu.getAllByRole('button')).toHaveLength(8);
+    expect(menu.getByRole('button', { selected: true })).toHaveAccessibleName(/^Team/);
+    expect(bars()).toEqual([]);
+
+    //* When
+    await drag(40);
+
+    //* Then
+    expect(routes()).toEqual(['Places:Team', 'Menu']);
+
+    //* When
+    await drag(100);
+
+    //* Then
+    expect(routes()).toEqual(['Places:Team']);
+  });
+});
+
+describe('the system bars and the camera under a Material bar', () => {
+  const insets = { bottom: 48, left: 52, right: 24 };
+  const opened = async () => {
+    phoneInsets(insets);
+    await keptBar('material');
+    await ready();
+    await start();
+  };
+
+  test('are kept clear of by its places, though it runs to the edges itself', async () => {
+    //* When
+    await opened();
+
+    //* Then
+    expect(barStyle()).toBe('material');
+    const [bar] = bars();
+    let view = inPlaces('More').parent;
+    while (view !== null && view.props.role !== 'tablist') view = view.parent;
+    if (view === null) throw new Error('The places are in no list.');
+    const kept = { bottom: 0, left: 0, right: 0 };
+    for (view = view.parent; view !== null && view !== bar; view = view.parent) {
+      const { paddingBottom, paddingLeft, paddingRight } =
+        StyleSheet.flatten(view.props.style) ?? {};
+      kept.bottom += paddingBottom ?? 0;
+      kept.left += paddingLeft ?? 0;
+      kept.right += paddingRight ?? 0;
+    }
+    expect(view).toBe(bar);
+    expect(kept).toEqual(insets);
+  });
+
+  test('are kept clear of by the rows and the notice of the menu’s sheet', async () => {
+    //* Given
+    await opened();
+
+    //* When
+    await openMenu();
+
+    //* Then
+    const { paddingBottom, paddingLeft, paddingRight } = StyleSheet.flatten(
+      screen.getByTestId('full-menu').props.style,
+    );
+    expect(paddingBottom).toBeGreaterThanOrEqual(insets.bottom);
+    expect([paddingLeft, paddingRight]).toEqual([insets.left, insets.right]);
+  });
 });
 
 describe('a session with nothing to show in the places', () => {
@@ -642,13 +805,16 @@ describe('the connection notice', () => {
   });
 
   test.each([
-    ['Team', /^Runtimes, /],
-    ['Autopilots', /^Triage/],
-  ])(
-    'leaves room under the last row of %s for the bar, and for itself as its cap',
-    async (place, row) => {
+    ['Team', 'floating', /^Runtimes, /],
+    ['Autopilots', 'floating', /^Triage/],
+    ['Team', 'material', /^Runtimes, /],
+    ['Autopilots', 'material', /^Triage/],
+  ] as const)(
+    'leaves room under the last row of %s for the %s bar, and for itself as its cap',
+    async (place, style, row) => {
       //* Given
       phoneInsets({ bottom: 48 });
+      await keptBar(style);
       await ready();
       await start();
       await goTo(new RegExp(`^${place}`));
@@ -661,8 +827,11 @@ describe('the connection notice', () => {
       const before = room();
 
       //* Then
-      expect(bottom).toBeGreaterThan(48);
-      expect(before).toBeGreaterThanOrEqual(bottom + barHeight);
+      expect(barStyle()).toBe(style);
+      // A floating bar keeps clear of the system bar. A Material one fills it, and holds its places above it.
+      if (style === 'floating') expect(bottom).toBeGreaterThan(48);
+      else expect(bottom).toBe(0);
+      expect(before).toBeGreaterThanOrEqual(Math.max(bottom, 48) + barHeight);
 
       //* When
       await notices['server problem']?.tell();
@@ -688,6 +857,37 @@ describe('the connection notice', () => {
     await phone.pass('1 second');
     expect(inBar('Connected')).toBeOnTheScreen();
     expect(menu.getByRole('button', { name: /^Settings/ })).toBeOnTheScreen();
+    expect(routes()).toEqual(['Places:Team', 'Menu']);
+  });
+
+  test('stays through a change of the bar’s style, and ends the menu’s sheet with its action', async () => {
+    //* Given
+    await ready();
+    await start();
+    await notices['server problem']?.tell();
+    await link('/settings/appearance');
+
+    //* When
+    await chooseBar('Material');
+    await back();
+
+    //* Then
+    expect(barStyle()).toBe('material');
+    expect(within(bars()[0]).getByText('Server problem')).toBeOnTheScreen();
+
+    //* When
+    const menu = await openMenu();
+
+    //* Then
+    // The Settings row names the state in the same words.
+    expect(
+      within(menu.getByTestId('connection-bar')).getByText('Server problem'),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByTestId('connection-bar')).toHaveLength(1);
+    await ready();
+    await userEvent.press(menu.getByRole('button', { name: 'Try again' }));
+    await phone.pass('1 second');
+    expect(inBar('Connected')).toBeOnTheScreen();
     expect(routes()).toEqual(['Places:Team', 'Menu']);
   });
 
