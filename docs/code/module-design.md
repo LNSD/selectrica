@@ -12,10 +12,10 @@ scope: "module:design"
 A screen draws through `src/design/`, so the 48 target, the name and role, the themed text and the measured
 colours come with every control without anyone asking for them:
 
-- Text is the design system's `Text`, a control is one of its controls, a field is its `TextField`, or its
-  `CodeField` for a sign-in code. A screen
-  never imports `Text`, `Pressable`, `TextInput` or a `Touchable*` from `react-native`; the lint refuses it and
-  names the component to use.
+- Text is the design system's `Text`, a control is one of its controls, a field is its `TextField`, its
+  `ReferenceField` for a message, or its `CodeField` for a sign-in code. A screen never imports `Text`, `Pressable`,
+  `TextInput` or a `Touchable*` from `react-native`, or anything from `react-native-enriched-html`; the lint refuses it
+  and names the component to use.
 - A colour is a palette member read from the theme. A screen writes no colour literal, in a style or in a
   constant.
 - Every padding, gap and margin is a step of `space`.
@@ -46,7 +46,8 @@ A change to `src/design/` keeps its checks whole:
 
 Before committing, verify:
 
-- [ ] No file outside `src/design/` imports `Text`, `Pressable`, `TextInput` or a `Touchable*` from `react-native`
+- [ ] No file outside `src/design/` imports `Text`, `Pressable`, `TextInput` or a `Touchable*` from `react-native`, or
+  anything from `react-native-enriched-html`
 - [ ] No colour literal outside `src/design/palette.ts`, in a style or a constant
 - [ ] Every padding, gap and margin is a step of `space`
 - [ ] A new palette member has a `shownOn` entry

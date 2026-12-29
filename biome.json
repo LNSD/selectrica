@@ -74,7 +74,11 @@
                   {
                     "group": ["react-native"],
                     "importNamePattern": "TextInput",
-                    "message": "Use TextField from src/design/text-field, or CodeField from src/design/code-field for a sign-in code: each draws its label and error."
+                    "message": "Use TextField from src/design/text-field, ReferenceField from src/design/reference-field for a message, or CodeField from src/design/code-field for a sign-in code: each draws its label and error."
+                  },
+                  {
+                    "group": ["react-native-enriched-html"],
+                    "message": "Use ReferenceField from src/design/reference-field: it sends a link only while the text of its chip is whole."
                   }
                 ]
               }
@@ -176,7 +180,11 @@
                   {
                     "group": ["react-native"],
                     "importNamePattern": "TextInput",
-                    "message": "Use TextField from src/design/text-field, or CodeField from src/design/code-field for a sign-in code: each draws its label and error."
+                    "message": "Use TextField from src/design/text-field, ReferenceField from src/design/reference-field for a message, or CodeField from src/design/code-field for a sign-in code: each draws its label and error."
+                  },
+                  {
+                    "group": ["react-native-enriched-html"],
+                    "message": "Use ReferenceField from src/design/reference-field: it sends a link only while the text of its chip is whole."
                   },
                   {
                     "group": ["**/app/**", "@/app/**"],

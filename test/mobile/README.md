@@ -68,6 +68,10 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   cannot store; the scroll that keeps the size buttons in place; a start whose read of the choice is slow, fails, never
   ends or gives something unknown; and a change of the phone or of the choice under a sign-in being sent. What Android
   draws itself, and where the buttons end up, are device checks.
+- [Reference field](reference-field.test.tsx): a test-only route with the message field: the message it gives while text is
+  typed after a chip, after a letter of the chip is removed, and after its screen empties it; and the reference a tap on
+  a chip opens. The test says what the native input holds and where its caret is, so typing and the caret a tap moves are
+  device checks.
 - [Text size](text-size.test.tsx): the height of the box that centres each symbol on the line beside it, at the default size
   and the largest. Nothing is laid out, so how it looks is a device check.
 - [Diagnostics](diagnostics.test.tsx): the record of what the app did, opened from Connection: the copied text after

@@ -88,6 +88,15 @@ describe('the catalogue', () => {
     expect(screen.getByLabelText('Complete')).toHaveDisplayValue('418302');
   });
 
+  test('keeps a reference field one control under its label, enabled or not', async () => {
+    //* When
+    await renderCatalogue();
+
+    //* Then
+    expect(screen.getByLabelText('Empty message')).toBeEnabled();
+    expect(screen.getByLabelText('Disabled message')).toBeDisabled();
+  });
+
   test('marks the side of a two-way choice that is shown, and moves the mark with a tap', async () => {
     //* Given
     const side = (name: string) => screen.getByRole('radio', { name });
