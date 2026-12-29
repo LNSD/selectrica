@@ -7,10 +7,11 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { NoticeCap, NoticePill } from '../../design/connection-notice';
 import { barHeight, PlacesBar } from '../../design/places-bar';
 import { space } from '../../design/space';
+import { useAppearance } from '../appearance/state';
 import { autopilotsTitle } from '../autopilots/messages';
 import { useAutopilotsAttention } from '../autopilots/state';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
-import { useFloatingEdge } from '../covered-height';
+import { useFloatingEdge, useSystemInsets } from '../covered-height';
 import { attentionText, teamTitle } from '../team/messages';
 import { useTeamAttention } from '../team/state';
 import { useChosen } from '../workspace/page';
@@ -24,13 +25,18 @@ import { isPlace, type PlaceName } from './rules';
  */
 export const useBar = (onConnection: () => void) => {
   const inFront = useIsFocused();
+  const { bar: look } = useAppearance();
   const host = useNoticeHost(onConnection);
   const [height, setHeight] = useState(barHeight);
-  const { edge, keyboardUp } = useFloatingEdge();
+  const system = useSystemInsets();
+  const floating = useFloatingEdge();
   // The keyboard of a screen over this one is not this one's.
-  const away = keyboardUp && inFront;
+  const away = floating.keyboardUp && inFront;
+  // Where the items end, and the pill in their place: a Material bar fills what is beneath, a floating one leaves it free.
+  const edgeToEdge = look === 'material' && !away;
+  const edge = edgeToEdge ? system.bottom : floating.edge;
   const top = away ? (host.height === 0 ? 0 : edge + host.height) : edge + height + host.height;
-  return { host, edge, away, top, setHeight };
+  return { look, host, edgeToEdge, edge, away, top, setHeight };
 };
 
 type Bar = ReturnType<typeof useBar>;
@@ -39,8 +45,8 @@ const counted = (number: number) =>
   number === 0 ? undefined : { number, words: attentionText(number) };
 
 /** Draws the bar over the bottom of the screen that holds it. The keyboard takes its place, and the notice stays above. */
-export const FloatingBar = ({
-  bar: { host, edge, away, setHeight },
+export const BottomBar = ({
+  bar: { look, host, edgeToEdge, edge, away, setHeight },
   workspace,
   current,
   onPlace,
@@ -58,12 +64,19 @@ export const FloatingBar = ({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.floating, { bottom: edge, left: left + space[3], right: right + space[3] }]}
+      style={[
+        styles.placed,
+        edgeToEdge
+          ? { bottom: 0, left: 0, right: 0 }
+          : { bottom: edge, left: left + space[3], right: right + space[3] },
+      ]}
     >
       {away ? (
         <NoticePill {...host.shown} />
       ) : (
         <PlacesBar
+          look={look}
+          edges={{ bottom: edge, left, right }}
           cap={<NoticeCap {...host.shown} />}
           onHeight={setHeight}
           items={[
@@ -121,7 +134,7 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
     if (target !== route && !defaultPrevented) navigation.navigate(place);
   };
   return (
-    <FloatingBar
+    <BottomBar
       bar={bar}
       workspace={chosen.id}
       current={route.name}
@@ -131,4 +144,4 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
   );
 };
 
-const styles = StyleSheet.create({ floating: { position: 'absolute' } });
+const styles = StyleSheet.create({ placed: { position: 'absolute' } });

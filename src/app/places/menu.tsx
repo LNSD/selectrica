@@ -1,18 +1,22 @@
 import { StackActions, useNavigation, useNavigationState } from '@react-navigation/native';
+import type { ComponentProps } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
-import { MenuCard, MenuRow, MenuScrim } from '../../design/menu-card';
+import { NoticeCap, PillShape } from '../../design/connection-notice';
+import { MenuCard, MenuRow, MenuScrim, MenuSheet } from '../../design/menu-card';
 import { space } from '../../design/space';
 import type { Listed } from '../../services/workspace';
 import { useAgentsState } from '../agents/button';
 import { agentsTitle } from '../agents/messages';
+import { useAppearance } from '../appearance/state';
 import { autopilotsTitle } from '../autopilots/messages';
 import { useAutopilotsState } from '../autopilots/state';
 import { useClose } from '../close';
 import { useRuntimesState } from '../computers/button';
 import { runtimesTitle } from '../computers/messages';
-import { NoticeRoom } from '../connection/notice';
+import { NoticeRoom, useNoticeHost } from '../connection/notice';
+import { useFloatingEdge } from '../covered-height';
 import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 import { useStateWord } from '../settings/button';
@@ -27,13 +31,14 @@ import { useTeamState } from '../team/state';
 import { WorkspaceAvatar } from '../workspace/avatar';
 import { closeLabel, switchName, switchText, workspaceText } from '../workspace/messages';
 import { useChosen } from '../workspace/page';
-import { FloatingBar, useBar } from './bar';
+import { BottomBar, useBar } from './bar';
 import { currentPlace, type PlaceName } from './rules';
 
 /**
  * The full menu, over a place and its bar (adr-017 decision 5): the workspace with the way to another, then every view with
- * its state. It closes as it opens a screen, so Back never returns to it. Its own copy of the bar stands where the
- * place's does, undimmed, so the places and the notice's action work with the menu open.
+ * its state. It closes as it opens a screen, so Back never returns to it. Over a floating bar it is a card, and its own copy
+ * of the bar stands where the place's does, undimmed, so the places and the notice's action work with the menu open. Over a
+ * Material bar it is a sheet that covers the bar, so it holds the notice itself.
  */
 export default function FullMenu() {
   return <SignedIn>{({ now }) => <Chosen now={now} />}</SignedIn>;
@@ -62,15 +67,57 @@ const Shown = ({
 }) => {
   const navigation = useNavigation();
   const close = useClose();
-  const { height } = useWindowDimensions();
-  const { top, left, right } = useSafeAreaInsets();
+  const { bar: look } = useAppearance();
   const place = useNavigationState(currentPlace);
   const open = (screen: Opened) => navigation.dispatch(StackActions.replace(screen));
-  const bar = useBar(() => open('Connection'));
   const onPlace = (to: PlaceName) => {
     if (to === place) close();
     else navigation.navigate('Places', { screen: to }, { pop: true });
   };
+  const content = {
+    workspace: name,
+    about: workspaceText,
+    avatar: <WorkspaceAvatar workspace={workspace} />,
+    switchName: switchName(name),
+    switchLabel: switchText,
+    onSwitch: () => open('SwitchWorkspace'),
+    children: (
+      <Rows workspace={workspace.id} now={now} place={place} onPlace={onPlace} open={open} />
+    ),
+  };
+  const onConnection = () => open('Connection');
+  return look === 'material' ? (
+    <Sheet content={content} onConnection={onConnection} close={close} />
+  ) : (
+    <Card
+      content={content}
+      workspace={workspace.id}
+      onConnection={onConnection}
+      onPlace={onPlace}
+      close={close}
+    />
+  );
+};
+
+type Content = ComponentProps<typeof MenuCard>;
+
+/** Over a floating bar: a card above a copy of that bar. */
+const Card = ({
+  content,
+  workspace,
+  onConnection,
+  onPlace,
+  close,
+}: {
+  readonly content: Content;
+  readonly workspace: WorkspaceId;
+  readonly onConnection: () => void;
+  readonly onPlace: (place: PlaceName) => void;
+  readonly close: () => void;
+}) => {
+  const { height } = useWindowDimensions();
+  const { top, left, right } = useSafeAreaInsets();
+  const bar = useBar(onConnection);
   return (
     <NoticeRoom host={bar.host} top={bar.top}>
       <View style={styles.screen}>
@@ -78,29 +125,57 @@ const Shown = ({
         <View
           pointerEvents="box-none"
           style={[
-            styles.card,
+            styles.placed,
             { bottom: bar.top + space[2], left: left + space[3], right: right + space[3] },
           ]}
         >
-          <MenuCard
-            workspace={name}
-            about={workspaceText}
-            avatar={<WorkspaceAvatar workspace={workspace} />}
-            switchName={switchName(name)}
-            switchLabel={switchText}
-            onSwitch={() => open('SwitchWorkspace')}
-            maxHeight={height - bar.top - top - space[4]}
-          >
-            <Rows workspace={workspace.id} now={now} place={place} onPlace={onPlace} open={open} />
-          </MenuCard>
+          <MenuCard {...content} maxHeight={height - bar.top - top - space[4]} />
         </View>
-        <FloatingBar
+        <BottomBar
           bar={bar}
-          workspace={workspace.id}
+          workspace={workspace}
           current="More"
           onPlace={onPlace}
           onMore={close}
         />
+      </View>
+    </NoticeRoom>
+  );
+};
+
+/** Over a Material bar: a sheet that covers the bar, with the notice at its end. */
+const Sheet = ({
+  content,
+  onConnection,
+  close,
+}: {
+  readonly content: Content;
+  readonly onConnection: () => void;
+  readonly close: () => void;
+}) => {
+  const { height } = useWindowDimensions();
+  const { top, left, right } = useSafeAreaInsets();
+  const host = useNoticeHost(onConnection);
+  const { edge } = useFloatingEdge();
+  return (
+    <NoticeRoom host={host} top={host.height === 0 ? 0 : edge + host.height}>
+      <View style={styles.screen}>
+        <MenuScrim name={closeLabel} onPress={close} />
+        <View pointerEvents="box-none" style={[styles.placed, styles.sheet]}>
+          <MenuSheet
+            {...content}
+            maxHeight={height - top - space[4]}
+            edges={{ bottom: edge, left, right }}
+            foot={
+              <View style={styles.foot}>
+                <PillShape>
+                  <NoticeCap {...host.shown} />
+                </PillShape>
+              </View>
+            }
+            onClose={close}
+          />
+        </View>
       </View>
     </NoticeRoom>
   );
@@ -170,4 +245,9 @@ const Rows = ({
   );
 };
 
-const styles = StyleSheet.create({ screen: { flex: 1 }, card: { position: 'absolute' } });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  placed: { position: 'absolute' },
+  sheet: { bottom: 0, left: 0, right: 0 },
+  foot: { marginHorizontal: space[3] },
+});

@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { Control } from './control';
+import { OptionCard, OptionCards } from './option-card';
 import { colorsOf, type Mode, type ThemeName } from './palette';
 import { radius, space } from './space';
 import { Text } from './text';
@@ -32,31 +32,17 @@ export const ModeCards = ({
 }) => {
   const { colors } = useTheme();
   return (
-    <View role="radiogroup" style={styles.cards}>
+    <OptionCards>
       {choices.map((choice) => {
         const chosen = choice === value;
         return (
-          <Control
+          <OptionCard
             key={choice}
-            role="radio"
             name={names[choice]}
-            checked={chosen}
-            onPress={() => {
-              if (!chosen) onChange(choice);
-            }}
-            radius={radius.control}
-            style={[styles.card, { backgroundColor: chosen ? colors.selected : colors.raised }]}
+            chosen={chosen}
+            onChoose={() => onChange(choice)}
+            style={styles.card}
           >
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                styles.outline,
-                chosen
-                  ? { borderWidth: 2, borderColor: colors.primaryFill }
-                  : { borderWidth: 1, borderColor: colors.controlOutline },
-              ]}
-            />
             <View style={[styles.phone, { borderColor: colors.controlOutline }]}>
               {sidesOf[choice].map((side) => (
                 <Screen key={side} side={side} theme={side === 'D' ? themes.dark : themes.light} />
@@ -69,10 +55,10 @@ export const ModeCards = ({
             >
               {names[choice]}
             </Text>
-          </Control>
+          </OptionCard>
         );
       })}
-    </View>
+    </OptionCards>
   );
 };
 
@@ -93,9 +79,7 @@ const Screen = ({ side, theme }: { readonly side: Mode; readonly theme: ThemeNam
 };
 
 const styles = StyleSheet.create({
-  cards: { flexDirection: 'row', gap: space[2] },
-  card: { flex: 1, alignItems: 'center', gap: space[2], padding: space[3] },
-  outline: { borderRadius: radius.control },
+  card: { alignItems: 'center' },
   phone: {
     width: 48,
     height: 80,

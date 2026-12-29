@@ -12,6 +12,7 @@ export const defaultAppearance = {
   mode: 'system',
   lightTheme: defaultTheme,
   darkTheme: defaultTheme,
+  bar: 'floating',
 } as const;
 
 const Theme = Schema.Literals(['selectric', 'violet', 'teal', 'terracotta']).pipe(
@@ -31,6 +32,11 @@ const Appearance = Schema.Struct({
   ),
   lightTheme: Theme,
   darkTheme: Theme,
+  /** The style of the bar under the places. */
+  bar: Schema.Literals(['floating', 'material']).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome(defaultAppearance.bar)),
+    Schema.withDecodingDefaultKey(Effect.succeed(defaultAppearance.bar)),
+  ),
 });
 export type Appearance = typeof Appearance.Type;
 
