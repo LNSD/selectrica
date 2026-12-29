@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { Clock } from './icons';
+import { LineBox } from './line-box';
 import type { Member } from './palette';
 import { radius, space } from './space';
 import { agentStatus, messageKind } from './status';
@@ -19,7 +20,10 @@ export const noteForm: {
   saved: { icon: Clock, color: 'offline' },
 };
 
-/** One thing more about a row, on a quiet surface: a symbol, words cut where they do not fit, and a time kept whole. */
+/**
+ * One thing more about a row, on a quiet surface: a symbol, words cut where two lines do not hold them, and a time kept
+ * whole. The symbol and the time stand on the first line.
+ */
 export const NoteLine = ({
   kind,
   text,
@@ -32,8 +36,10 @@ export const NoteLine = ({
   const { colors } = useTheme();
   return (
     <View style={[styles.note, { backgroundColor: colors.pressed }]}>
-      <Icon icon={noteForm[kind].icon} size={16} color={noteForm[kind].color} />
-      <Text variant="footnote" numberOfLines={1} style={styles.text}>
+      <LineBox variant="footnote">
+        <Icon icon={noteForm[kind].icon} size={16} color={noteForm[kind].color} />
+      </LineBox>
+      <Text variant="footnote" numberOfLines={2} style={styles.text}>
         {text}
       </Text>
       {aside === undefined ? null : (
@@ -48,7 +54,7 @@ export const NoteLine = ({
 const styles = StyleSheet.create({
   note: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: space[2],
     marginTop: space[2],
     paddingVertical: space[2],

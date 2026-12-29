@@ -8,6 +8,7 @@ import { AutopilotRow } from '../../src/design/autopilot-row';
 import { MarkedRow } from '../../src/design/card-rows';
 import { History } from '../../src/design/history';
 import { Message } from '../../src/design/message';
+import { NoteLine } from '../../src/design/note-line';
 import { SkillCard } from '../../src/design/skill-card';
 import { MemberRow } from '../../src/design/squad';
 import { Checks } from '../../src/design/status';
@@ -107,6 +108,7 @@ const beside: ReadonlyArray<readonly [string, ReactNode, number]> = [
   ],
   ['a skill', <SkillCard key="1" name="Words" usedBy="No agent" onPress={nothing} />, 24],
   ['a note', <SummaryNote key="1" kind="clear" title="Words" />, 24],
+  ['a note on a row', <NoteLine key="1" kind="working" text="Words" />, 18],
   ['an outcome', <OutcomeCard key="1" outcome="failed" words="Words" when="9:41" />, 24],
   [
     'a piece of work',
