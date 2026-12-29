@@ -1,9 +1,10 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { Bot, UsersRound } from './icons';
 import { radius } from './space';
+import { markSize, markStroke } from './state-marks';
 import { Text } from './text';
 import { useTheme } from './theme';
 
@@ -84,10 +85,13 @@ const circleSizes = {
   detail: { side: 56, emoji: 32, symbol: 24 },
 } as const;
 
-interface CircleProps {
-  readonly size: keyof typeof circleSizes;
+interface PictureProps {
   readonly emoji?: string | undefined;
   readonly image?: string | undefined;
+}
+
+interface CircleProps extends PictureProps {
+  readonly size: keyof typeof circleSizes;
 }
 
 /**
@@ -95,15 +99,20 @@ interface CircleProps {
  * image takes the placeholder's place in the same circle once it is drawn; one that cannot be drawn leaves it. The
  * circle keeps its size at every text size.
  */
-const CircleAvatar = ({
-  size,
+const Circle = ({
+  side,
+  emojiSize,
+  fill,
   emoji,
   image,
   placeholder,
-}: CircleProps & { readonly placeholder: LucideIcon }) => {
-  const { colors } = useTheme();
+}: PictureProps & {
+  readonly side: number;
+  readonly emojiSize: number;
+  readonly fill?: string;
+  readonly placeholder: ReactNode;
+}) => {
   const [drawn, setDrawn] = useState<string>();
-  const { side, emoji: fontSize, symbol } = circleSizes[size];
   const covered = image !== undefined && drawn === image;
   return (
     <View
@@ -111,16 +120,16 @@ const CircleAvatar = ({
       importantForAccessibility="no-hide-descendants"
       style={[
         styles.circle,
-        { width: side, height: side, borderRadius: side / 2, backgroundColor: colors.pressed },
+        { width: side, height: side, borderRadius: side / 2, backgroundColor: fill },
       ]}
     >
       {emoji !== undefined ? (
-        <Text allowFontScaling={false} style={{ fontSize, lineHeight: side }}>
+        <Text allowFontScaling={false} style={{ fontSize: emojiSize, lineHeight: side }}>
           {emoji}
         </Text>
       ) : (
         <>
-          {covered ? null : <Icon icon={placeholder} size={symbol} color="textSecondary" />}
+          {covered ? null : placeholder}
           {image === undefined ? null : (
             <TileImage key={image} uri={image} corner={side / 2} onDrawn={() => setDrawn(image)} />
           )}
@@ -130,8 +139,43 @@ const CircleAvatar = ({
   );
 };
 
+const CircleAvatar = ({
+  size,
+  placeholder,
+  ...picture
+}: CircleProps & { readonly placeholder: LucideIcon }) => {
+  const { colors } = useTheme();
+  const { side, emoji, symbol } = circleSizes[size];
+  return (
+    <Circle
+      {...picture}
+      side={side}
+      emojiSize={emoji}
+      fill={colors.pressed}
+      placeholder={<Icon icon={placeholder} size={symbol} color="textSecondary" />}
+    />
+  );
+};
+
 /** An agent's picture, a robot when it has none. */
 export const AgentAvatar = (props: CircleProps) => <CircleAvatar {...props} placeholder={Bot} />;
+
+/**
+ * An agent's picture as small as a state mark, before its name in a reference. The circle has no fill of its own, since
+ * the reference has one.
+ */
+export const AgentMark = (picture: PictureProps) => {
+  const { colors } = useTheme();
+  return (
+    <Circle
+      {...picture}
+      side={markSize}
+      // An emoji is wider than its font size, and this one still fits the circle.
+      emojiSize={11}
+      placeholder={<Bot size={markSize} color={colors.textSecondary} strokeWidth={markStroke} />}
+    />
+  );
+};
 
 /** A squad's picture, the squads' mark when it has none. */
 export const SquadAvatar = (props: CircleProps) => (

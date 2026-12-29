@@ -91,7 +91,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    keep their own colours, or take the text's when they have none, under the owner exception in
    [adr-006](adr-006-multica-compatibility.md). Spacing comes from
    one scale. Paddings are fixed steps, and heights follow from content and padding. Every touch target is at least 48
-   units square, including where its visible box is smaller. Outlines are drawn inside the box edge.
+   units square, including where its visible box is smaller. One control is the exception: a reference to an issue or a
+   pull request inside a text, whose target is as wide as its pill and 28 high, the height of its line. References on
+   neighbouring lines are 28 apart, so larger targets would overlap. Outlines are drawn inside the box edge.
 
 6. **What every control guarantees.** Each control kind has a form for every state it can be in: default,
    pressed, disabled and busy. Every control has a name and a role, which tests find it by, and its visible

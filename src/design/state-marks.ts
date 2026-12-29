@@ -34,3 +34,6 @@ export type PullRequestState = keyof typeof pullRequestMarks;
 
 /** How wide a state mark is, in points, when its caller does not say. */
 export const markSize = 14;
+
+/** How heavy a mark's lines are on Lucide's grid of 24: 1.5 points at the default size, growing with the mark. */
+export const markStroke = (1.5 * 24) / markSize;

@@ -13,7 +13,7 @@ import { minimumTarget } from './space';
 import { useTheme } from './theme';
 
 // What every control shares (adr-016 decision 6): a tap that runs when the finger lifts inside the target, a pressed
-// fill with a 2-unit inner outline that does not move the content, and a busy state that ignores every trigger.
+// fill with an inner outline that does not move the content, and a busy state that ignores every trigger.
 
 export interface ControlProps {
   readonly role: Role;
@@ -36,6 +36,8 @@ export interface ControlProps {
   /** The fill and outline shown while pressed; only the primary button differs from the defaults. */
   readonly pressedFill?: Member;
   readonly pressedOutline?: Member;
+  /** How thick that outline is: 2 unless the control is as small as a word. */
+  readonly pressedOutlineWidth?: number;
   readonly radius: number;
   /** How far the touch area reaches beyond a visible box smaller than 48 (adr-016 decision 5). */
   readonly hitSlop?: number | Insets;
@@ -58,6 +60,7 @@ export const Control = ({
   selected,
   pressedFill = 'pressed',
   pressedOutline = 'textPrimary',
+  pressedOutlineWidth = 2,
   radius,
   hitSlop,
   style,
@@ -93,7 +96,7 @@ export const Control = ({
                 {
                   backgroundColor: colors[pressedFill],
                   borderColor: colors[pressedOutline],
-                  borderWidth: 2,
+                  borderWidth: pressedOutlineWidth,
                   borderRadius: radius,
                 },
               ]}
