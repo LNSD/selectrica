@@ -36,6 +36,12 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - takeScreenshot: ${PASS}-4-code-field
+# The words of a chip and not its Markdown: the phone's engine reads the links here, which no host test runs.
+- scrollUntilVisible:
+    element: "Ask @Sage to look"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-4-reference-field
 - scrollUntilVisible:
     element: "Rows"
     centerElement: true

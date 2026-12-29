@@ -43,6 +43,7 @@ import { Panel } from '../../design/panel';
 import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
 import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar';
+import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
@@ -436,6 +437,52 @@ const Squads = () => (
     </Section>
   </>
 );
+
+// The reference field in each state. The last one can be tried: under it, the message it gives and the chips tapped.
+const sampleAgent = '[@Sage](mention://agent/7b1f0c52-3f0e-4a57-9d0e-2c6a4f3b8e11)';
+const sampleIssue = '[ACM-367](mention://issue/0d9a6a3e-51c4-4b7e-8f62-9b1d7c2e4a05)';
+const samplePull = '[acme/app#234](https://github.com/acme/app/pull/234)';
+
+const ReferenceFields = () => {
+  const [messages, setMessages] = useState<{ readonly [label: string]: string }>({
+    'Empty message': '',
+    'With an agent': `Ask ${sampleAgent} to look`,
+    'With an issue': `See ${sampleIssue} first`,
+    'With a pull request': `Review ${samplePull} today`,
+    'On two lines': `${sampleAgent} please take ${sampleIssue}\nand then review ${samplePull}`,
+  });
+  const [live, setLive] = useState(
+    `Ask ${sampleAgent} about ${sampleIssue} and\n${samplePull} too`,
+  );
+  const [opened, setOpened] = useState<ReadonlyArray<string>>([]);
+  return (
+    <Section title="Reference field">
+      {Object.entries(messages).map(([label, message]) => (
+        <ReferenceField
+          key={label}
+          label={label}
+          placeholder="Write a message"
+          value={message}
+          onChangeText={(text) => setMessages((all) => ({ ...all, [label]: text }))}
+        />
+      ))}
+      <ReferenceField
+        label="Disabled message"
+        value={`${sampleAgent} is on ${sampleIssue}`}
+        onChangeText={() => {}}
+        disabled
+      />
+      <ReferenceField
+        label="Message to try"
+        value={live}
+        onChangeText={setLive}
+        onPressReference={({ text }) => setOpened((all) => [...all, text])}
+      />
+      <Text variant="footnote">{`Goes out as: ${live}`}</Text>
+      <Text variant="footnote">{`Opened: ${opened.join(', ') || 'nothing yet'}`}</Text>
+    </Section>
+  );
+};
 
 // The code field in each state it can be put in. A tap on one shows it being edited, a double tap on its digits shows
 // them all selected.
@@ -1203,6 +1250,8 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
       </Section>
 
       <CodeFields />
+
+      <ReferenceFields />
 
       <Section title="Rows">
         <View>

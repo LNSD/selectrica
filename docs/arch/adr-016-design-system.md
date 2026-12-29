@@ -94,8 +94,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    label is contained in its name. A tap runs only when the finger lifts inside the target. A disabled control
    loses its fill, takes a dashed outline and keeps its label at the normal-text target.
 
-   Text is entered through two input elements: the text field, and the code field for a sign-in code. The code
-   field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
+   Text is entered through three input elements: the text field, the reference field for a message, and the code field
+   for a sign-in code. The reference field shows each agent, issue and pull request that its caller links in the message
+   as a flat chip. It turns nothing that is typed into a chip, and a chip whose text was changed is sent as text, so a
+   message never carries a link that differs from the text shown. The code field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
    first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.
    It reports what was entered, and its caller checks a code once, with no further tap, as soon as the last digit is
    in, whether typed, pasted or suggested. Digits completed while a new code is being asked for are checked when that

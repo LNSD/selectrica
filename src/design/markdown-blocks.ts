@@ -121,14 +121,24 @@ const takeWhile = (
   return { lines: lines.slice(at, next), next };
 };
 
+/** The mark of the code fence that `line` opens, if it does. */
+export const fenceOf = (line: string): string | undefined => {
+  const [, mark, info = ''] = fence.exec(line) ?? [];
+  return mark === undefined || (mark.startsWith('`') && info.includes('`')) ? undefined : mark;
+};
+
+/** Whether `line` closes the code that the fence `mark` opened. */
+export const closesFence = (line: string, mark: string) => {
+  const its = line.trim();
+  return its.length >= mark.length && its === mark.charAt(0).repeat(its.length);
+};
+
 /** The code between the fence at `at`, if it is one, and the fence that closes it or the end. */
 const fencedCode = (lines: ReadonlyArray<string>, at: number): Taken | undefined => {
   const line = lines[at] ?? '';
-  const [, mark, info = ''] = fence.exec(line) ?? [];
-  if (mark === undefined || (mark.startsWith('`') && info.includes('`'))) return undefined;
-  const closes = (its: string) =>
-    its.length >= mark.length && its === mark.charAt(0).repeat(its.length);
-  const code = takeWhile(lines, at + 1, (its) => !closes(its.trim()));
+  const mark = fenceOf(line);
+  if (mark === undefined) return undefined;
+  const code = takeWhile(lines, at + 1, (its) => !closesFence(its, mark));
   const indent = indentOf(line);
   return {
     // Without the indent of the fence itself.
@@ -275,8 +285,10 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
   return blocks;
 };
 
-const escaped = /^\\([!-/:-@[-`{-~])/;
-const codeSpan = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/;
+/** A character that a backslash makes a plain one, at the start of a text. */
+export const escaped = /^\\([!-/:-@[-`{-~])/;
+/** Inline code with its marks, at the start of a text. */
+export const codeSpan = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/;
 const linkSpan =
   /^\[((?:[^[\]\\]|\\.)*)\]\(\s*(?:<([^<>]*)>|([^\s()<>]*))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/;
 const word = /[\p{L}\p{N}]/u;
