@@ -1,9 +1,9 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
-import { useColorScheme } from 'react-native';
 import { type Colors, colorsOf, type Mode, type ThemeName } from './palette';
 
 // The app is light or dark as the person prefers, or as the phone is, in the theme they chose for that side (adr-016
-// decision 1). It is given those choices as plain values: where they are kept is the app's to know (adr-016 decision 17).
+// decision 1). It is given the mode and the themes as plain values: where the choices are kept, and which mode the phone is
+// in, are the app's to know (adr-016 decision 17).
 
 /** Light or dark whatever the phone is set to, or what the phone does, as it does it. */
 export type ModePreference = 'system' | 'light' | 'dark';
@@ -29,12 +29,11 @@ export const ThemeProvider = ({
   themes,
   children,
 }: {
-  readonly preference: ModePreference;
+  readonly preference: 'light' | 'dark';
   readonly themes: ThemePair;
   readonly children: ReactNode;
 }) => {
-  const phone = useColorScheme();
-  const dark = (preference === 'system' ? phone : preference) === 'dark';
+  const dark = preference === 'dark';
   const name = dark ? themes.dark : themes.light;
   const theme = useMemo(() => {
     const mode: Mode = dark ? 'D' : 'L';

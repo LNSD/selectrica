@@ -33,6 +33,7 @@ export const offlineProjects: Array<TestProjectConfiguration> = [
         './test/mobile/secure-store.setup.ts',
         './test/mobile/file-system.setup.ts',
         './test/mobile/clipboard.setup.ts',
+        './test/mobile/phone-mode.setup.ts',
       ],
     },
   },

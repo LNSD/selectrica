@@ -1,0 +1,14 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
+index a64725bd2c81ed2f5fd8cc8e00666dd6a8fcd99c..20c665e3ce14b4c24e74b5c35f3b0195f065adaf 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
+@@ -243,7 +243,8 @@ class ScreenStackHeaderConfig(
+         }
+         val isTop = stack.topScreen == parent
+ 
+-        if (!isAttachedToWindow || !isTop || isDestroyed) {
++        // A view keeps its parent for as long as its screen's removal is animated, so adding it to the toolbar again throws.
++        if (!isAttachedToWindow || !isTop || isDestroyed || screen?.isBeingRemoved == true) {
+             return
+         }
+ 

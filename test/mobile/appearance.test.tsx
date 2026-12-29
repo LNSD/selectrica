@@ -19,6 +19,7 @@ import { colorsOf, type Mode, type ThemeName, themeNames } from '../../src/desig
 import { type Appearance, defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
 import { confirmSignOut, openFromMenu, press, record, routes, scrollerOf } from './helpers';
+import { phoneMode } from './phone-mode.setup';
 import { navigation } from './render-app';
 import { remembered, signedIn } from './signed-in';
 
@@ -40,18 +41,30 @@ const phone = controlledPhone(new Date(2026, 11, 21, 9, 0));
 type Scheme = 'light' | 'dark';
 /** Android's own mode for the app: the phone's, or the one the app asked for. The app hears of a change a moment later. */
 const android = {
-  phone: 'light' as Scheme,
   asked: undefined as Scheme | undefined,
   drawn: 'light' as Scheme,
   redraw: () => {
-    const next = android.asked ?? android.phone;
+    if (android.held) return;
+    const next = android.asked ?? phoneMode.current;
     if (next === android.drawn) return;
     android.drawn = next;
     DeviceEventEmitter.emit('appearanceChanged', { colorScheme: next });
   },
+  /** What the app asked for waits here until released, as on a busy phone. */
+  held: false,
+  hold: () => {
+    android.held = true;
+    return {
+      release: () => {
+        android.held = false;
+        android.redraw();
+      },
+    };
+  },
   /** A phone in this mode, and no app that has asked for one. */
   reset: (scheme: Scheme) => {
-    Object.assign(android, { phone: scheme, asked: undefined, drawn: scheme });
+    Object.assign(android, { asked: undefined, drawn: scheme, held: false });
+    phoneMode.current = scheme;
     NativeModules.Appearance.getColorScheme = () => android.drawn;
     NativeModules.Appearance.setColorScheme = (asked: string) => {
       android.asked = asked === 'light' || asked === 'dark' ? asked : undefined;
@@ -62,7 +75,7 @@ const android = {
 };
 const phoneTurns = (scheme: Scheme) =>
   act(async () => {
-    android.phone = scheme;
+    phoneMode.current = scheme;
     android.redraw();
   });
 
@@ -179,6 +192,55 @@ describe('Appearance', () => {
     expect([drawnIn('System'), android.asked]).toEqual(['selectric D', undefined]);
     await phoneTurns('light');
     expect(drawnIn('System')).toBe('selectric L');
+  });
+
+  test.each([
+    ['light', 'Dark', 'selectric L'],
+    ['dark', 'Light', 'selectric D'],
+  ] as const)(
+    'goes back to System on a %s phone at once, before Android has left %s',
+    async (scheme, explicit, shown) => {
+      //* Given
+      android.reset(scheme);
+      await open('/settings');
+      await press('Appearance, System · Selectric');
+      await choose(explicit);
+      const slow = android.hold();
+
+      //* When
+      await choose('System');
+
+      //* Then
+      const line = `Follows your phone, which is ${scheme} now.`;
+      expect(android.drawn).toBe(explicit.toLowerCase());
+      expect(chosen()).toEqual(['System']);
+      expect(drawnIn('System')).toBe(shown);
+      expect(screen.getByText(line)).toBeOnTheScreen();
+
+      //* When
+      await act(async () => navigation.goBack());
+      await act(async () => slow.release());
+
+      //* Then
+      expect([android.drawn, drawnIn('Appearance')]).toEqual([scheme, shown]);
+      await phoneTurns(scheme === 'dark' ? 'light' : 'dark');
+      expect(drawnIn('Appearance')).toBe(scheme === 'dark' ? 'selectric L' : 'selectric D');
+    },
+  );
+
+  test('goes back to System in the mode the phone took while another was chosen', async () => {
+    await open();
+    await choose('Dark');
+    await phoneTurns('dark');
+    await phoneTurns('light');
+    await choose('Light');
+    await phoneTurns('dark');
+    android.hold();
+
+    await choose('System');
+
+    expect([android.drawn, drawnIn('System')]).toEqual(['light', 'selectric D']);
+    expect(screen.getByText('Follows your phone, which is dark now.')).toBeOnTheScreen();
   });
 
   test('keeps the choice over a restart offline and over a sign-out', async () => {

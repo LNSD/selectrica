@@ -70,6 +70,7 @@ import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
+import { usePhoneMode } from '../../runtime/phone-mode';
 import type { KeptIssue, Work } from '../../services/squads';
 import { skillClosedText, skillOffText } from '../agents/messages';
 import { modeNames, themeNames } from '../appearance/messages';
@@ -1188,14 +1189,15 @@ const Prompts = () => {
 
 /**
  * The catalogue in a mode and themes of its own, which start as the app's. They are kept here alone, so looking at
- * another theme changes nothing the person chose. "System" is what the app follows, which an explicit choice there sets.
+ * another theme changes nothing the person chose.
  */
 const Catalogue = () => {
   const stored = useAppearance();
+  const phone = usePhoneMode();
   const [mode, setMode] = useState<ModePreference>(stored.mode);
   const [themes, setThemes] = useState(themesOf(stored));
   return (
-    <ThemeProvider preference={mode} themes={themes}>
+    <ThemeProvider preference={mode === 'system' ? phone : mode} themes={themes}>
       <Page>
         <Section title="Mode and theme">
           <ModeCards names={modeNames} themes={themes} value={mode} onChange={setMode} />
