@@ -4,6 +4,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react-na
 import { Duration, Effect, Layer } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import { Socket } from 'effect/socket';
+import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
@@ -379,6 +380,25 @@ describe('the groups', () => {
     // The time counts on while nothing loads.
     await pass(Duration.minutes(2));
     expect(within(screen.getByTestId('agent Builder')).getByText('14 min')).toBeOnTheScreen();
+  });
+
+  test('give what an agent is on, or why it needs a person, up to two lines, with a whole time on the first', async () => {
+    //* Given
+    team();
+
+    //* When
+    await start();
+    await screen.findByText('APP-1 · Title of 1');
+
+    //* Then
+    const builder = within(screen.getByTestId('agent Builder'));
+    const note = builder.getByText('APP-1 · Title of 1').parent;
+    expect(note).toBe(builder.getByText('12 min').parent);
+    expect(StyleSheet.flatten(note?.props.style).alignItems).toBe('flex-start');
+    expect(builder.getByText('APP-1 · Title of 1').props.numberOfLines).toBe(2);
+    expect(builder.getByText('12 min').props.numberOfLines).toBeUndefined();
+    const tester = within(screen.getByTestId('agent Tester'));
+    expect(tester.getByText('Runtime offline · 2 tasks waiting').props.numberOfLines).toBe(2);
   });
 
   test('come from the agents alone, with no task claimed, until the tasks load', async () => {

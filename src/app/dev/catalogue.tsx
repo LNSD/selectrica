@@ -1595,7 +1595,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           <NoteLine kind="working" text="APP-31 · Add a sign out row" aside="+2 · 12 min" />
           <NoteLine
             kind="warning"
-            text="A reason too long for one line, which is cut before its time"
+            text="A reason that goes on to a second line, and is cut there when it is too long for both, while its time beside it stays whole"
             aside="38 min"
           />
           <NoteLine kind="saved" text="APP-31 · Add a sign out row" />
