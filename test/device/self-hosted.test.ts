@@ -236,6 +236,21 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
+    "old-replies: removes at a start the replies an earlier build left in Android's HTTP cache, and keeps the session",
+    step({ needs: 'workspace' }, async () => {
+      // Where React Native's HTTP client kept them.
+      const left = 'cache/http-cache/reply.1';
+      shell(`run-as ${appId} sh -c 'mkdir -p cache/http-cache && echo old-reply > ${left}'`);
+      expect(filesHolding('old-reply')).toEqual([`./${left}`]);
+      launch();
+      await waitForText(workspaceName);
+      await openAgents();
+      expect([...digests().keys()].filter((path) => path.includes('http-cache'))).toEqual([]);
+    }),
+    stepTimeout,
+  );
+
+  it(
     'back: returns from a detail to the opening place by Back and by a link, and from the other place, and leaves the app by Back from it',
     step({ needs: 'workspace' }, async () => {
       const back = () => shell('input keyevent KEYCODE_BACK');
