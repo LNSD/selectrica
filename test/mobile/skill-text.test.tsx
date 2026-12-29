@@ -1,11 +1,13 @@
 /** @module-tag integration */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Linking, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
+import { defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
-import { press, routes, scrollerOf, textsInFront } from './helpers';
+import { press, record, routes, scrollerOf, textsInFront } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -135,6 +137,15 @@ describe('what a skill says, on its page', () => {
       await userEvent.press(screen.getByText(written));
     expect(screen.getAllByRole('link').map(({ props }) => props.children)).toHaveLength(1);
     expect(left).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['inter', { fontFamily: 'Inter-SemiBold' }],
+    ['system', { fontWeight: '600' }],
+  ] as const)('has bold words heavier than the rest in the %s font', async (font, face) => {
+    await AsyncStorage.setItem('settings/appearance', record({ ...defaultAppearance, font }));
+    await opened();
+    expect(StyleSheet.flatten(screen.getByText('why').props.style)).toMatchObject(face);
   });
 
   test('has no Files heading without files, and says when nothing is written', async () => {

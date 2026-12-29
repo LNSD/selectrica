@@ -5,7 +5,6 @@ import {
   PanResponder,
   StyleSheet,
   useAnimatedValue,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { BusyIndicator, useBusyPhase } from './busy';
@@ -13,7 +12,7 @@ import { connectionForm } from './connection-form';
 import { Control } from './control';
 import { Icon } from './icon';
 import { minimumTarget, radius, space } from './space';
-import { Text } from './text';
+import { Text, useTextScale } from './text';
 import { useTheme } from './theme';
 
 // The connection notice (adr-016 decision 20): one line that says the connection is down and holds the one action. It
@@ -94,14 +93,14 @@ export const NoticeLine = ({
   /** Offered on "Connected", where a slide cannot be made. */
   readonly onDismiss?: () => void;
 }) => {
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   const [openFocused, setOpenFocused] = useState(false);
   const { colors } = useTheme();
   const { icon, title } = connectionForm[notice.form];
   const onOpen = notice.form === 'connected' ? undefined : notice.onOpen;
   const words = (
     <View style={styles.told}>
-      <Icon icon={icon} size={20} scale={fontScale} color="primaryLabel" />
+      <Icon icon={icon} size={20} scale={textScale} color="primaryLabel" />
       <Text variant="subhead" color="primaryLabel" style={styles.title}>
         {title}
       </Text>

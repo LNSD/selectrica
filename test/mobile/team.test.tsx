@@ -1,12 +1,14 @@
 /** @module-tag integration */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { resetAllMocks, setDimensions } from 'vitest-native/helpers';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
+import { defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
-import { heading, menuLine, openFromMenu, openSwitcher, press, routes } from './helpers';
+import { heading, menuLine, openFromMenu, openSwitcher, press, record, routes } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -501,16 +503,27 @@ describe('the parts of Team', () => {
     },
   );
 
+  const limits = () =>
+    within(screen.getByTestId('summary row Builder'))
+      .getAllByText(/./)
+      .map(({ props }) => props.numberOfLines)
+      .filter((lines) => lines !== undefined);
+
   test('cut no words of a row once the text is larger', async () => {
-    const limits = () =>
-      within(screen.getByTestId('summary row Builder'))
-        .getAllByText(/./)
-        .map(({ props }) => props.numberOfLines)
-        .filter((lines) => lines !== undefined);
     await phoneOf(360);
     await open();
     expect(limits()).toEqual([1, 1]);
     await phoneOf(360, 2);
+    expect(limits()).toEqual([]);
+  });
+
+  test('cut no words of a row once the app’s own text is larger, with the phone’s at its default', async () => {
+    await AsyncStorage.setItem(
+      'settings/appearance',
+      record({ ...defaultAppearance, textSize: 130 }),
+    );
+    await phoneOf(360);
+    await open();
     expect(limits()).toEqual([]);
   });
 });

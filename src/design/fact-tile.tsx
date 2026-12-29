@@ -1,12 +1,12 @@
 import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { type ComputerState, computerState } from './computer-card';
 import { Icon } from './icon';
 import { CircleAlert, Lock, LockOpen, Server, Smartphone, Tag, User, Wifi } from './icons';
 import { Panel } from './panel';
 import { space } from './space';
-import { Text } from './text';
+import { Text, useTextScale } from './text';
 
 /** What a tile can be about, each with its symbol. The symbol repeats the label, so it takes no status colour. */
 const tileIcon = {
@@ -32,9 +32,9 @@ export const FactTile = ({
   readonly value: string;
   readonly detail?: string;
 }) => {
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   return (
-    <Panel style={[styles.tile, { flexBasis: leastWidth * fontScale }]}>
+    <Panel style={[styles.tile, { flexBasis: leastWidth * textScale }]}>
       <View
         accessible
         accessibilityLabel={[label, value, detail].filter((part) => part !== undefined).join(', ')}
@@ -62,10 +62,10 @@ export const CountTile = ({
   readonly state: ComputerState;
   readonly count: number;
 }) => {
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   const { icon, color, word } = computerState[state];
   return (
-    <Panel style={[styles.tile, { flexBasis: leastWidth * fontScale }]}>
+    <Panel style={[styles.tile, { flexBasis: leastWidth * textScale }]}>
       <View accessible accessibilityLabel={`${word}, ${count}`}>
         <View style={styles.state}>
           <Icon icon={icon} size={20} color={color} />

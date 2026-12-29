@@ -7,7 +7,7 @@ import { TextAction } from './link';
 import type { Member } from './palette';
 import { radius, space } from './space';
 import { messageKind } from './status';
-import { Text, textStyles } from './text';
+import { Text, useLineHeight } from './text';
 import { useTheme } from './theme';
 
 // The history (adr-016 decision 22): a few things that are over, from top to bottom, with a mark for how each ended and
@@ -39,6 +39,16 @@ const kindMark: {
   neutral: { icon: CircleMinus, color: 'offline' },
 };
 
+const markSize = 20;
+
+/** The height of the short line and of the mark's place beside it: a title's line, or the mark where that is taller. */
+const useShortLineHeight = () => Math.max(markSize, useLineHeight()('subhead'));
+
+/** The first line of a row, whose words are centred on the mark beside it. */
+const ShortLine = ({ children }: { readonly children: ReactNode }) => (
+  <View style={[styles.shortLine, { minHeight: useShortLineHeight() }]}>{children}</View>
+);
+
 /** One row: its mark, the line to the next mark unless it is the last, and its words. */
 const Row = ({
   icon,
@@ -52,16 +62,23 @@ const Row = ({
   readonly children: ReactNode;
 }) => {
   const { colors } = useTheme();
+  const height = useShortLineHeight();
+  // It runs one unit under the mark at each end, because a symbol's outline sits just inside its box. Each mark is drawn
+  // after the line that reaches it, so the overlap stays hidden.
+  const inset = (height - markSize) / 2;
+  const ends = { top: inset + markSize - 1, bottom: -inset - 1 };
   return (
     <View style={styles.row}>
       <View style={styles.mark}>
         {last ? null : (
           <View
             testID="history line"
-            style={[styles.line, { backgroundColor: colors.controlOutline }]}
+            style={[styles.line, ends, { backgroundColor: colors.controlOutline }]}
           />
         )}
-        <Icon icon={icon} size={markSize} color={color} />
+        <View style={[styles.symbol, { height }]}>
+          <Icon icon={icon} size={markSize} color={color} />
+        </View>
       </View>
       <View style={[styles.words, last ? undefined : styles.above]}>{children}</View>
     </View>
@@ -83,7 +100,7 @@ export const History = ({
     <View>
       {entries.map(({ id, kind, short, title, aside, detail }, index) => (
         <Row key={id} {...kindMark[kind]} last={index === entries.length - 1}>
-          <View style={styles.shortLine}>
+          <ShortLine>
             <Text
               variant="footnoteStrong"
               color="textSecondary"
@@ -97,7 +114,7 @@ export const History = ({
                 {aside}
               </Text>
             )}
-          </View>
+          </ShortLine>
           {title === undefined ? null : <Text variant="subhead">{title}</Text>}
           {detail === undefined ? null : <Text variant="footnote">{detail}</Text>}
         </Row>
@@ -114,9 +131,9 @@ export const History = ({
 const Bar = ({ width }: { readonly width: DimensionValue }) => {
   const { colors } = useTheme();
   return (
-    <View style={styles.shortLine}>
+    <ShortLine>
       <View style={[styles.bar, { width, backgroundColor: colors.selected }]} />
-    </View>
+    </ShortLine>
   );
 };
 
@@ -132,27 +149,21 @@ export const HistoryLoading = ({ rows }: { readonly rows: number }) => (
   </View>
 );
 
-const markSize = 20;
 /** As thick as the strokes of the marks it meets with no gap, so the column reads as one drawing. */
 const lineWidth = 2;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space[3] },
   mark: { width: markSize },
-  // It runs one unit under the mark at each end, because a symbol's outline sits just inside its box. Each mark is
-  // drawn after the line that reaches it, so the overlap stays hidden.
+  symbol: { justifyContent: 'center' },
   line: {
     position: 'absolute',
-    top: markSize - 1,
-    bottom: -1,
     left: (markSize - lineWidth) / 2,
     width: lineWidth,
   },
   words: { flex: 1 },
   above: { paddingBottom: space[4] },
-  // As tall as the mark beside it, which centres the words on it. A title's line has the same height.
   shortLine: {
-    minHeight: textStyles.subhead.lineHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space[3],

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Children, createContext, type ReactNode, useContext } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { autopilotMark } from './autopilot-row';
 import { computerState } from './computer-card';
 import { Control } from './control';
@@ -8,7 +8,7 @@ import { Icon } from './icon';
 import { Auto, BookOpen, Bot, Monitor, Settings, Team, UsersRound } from './icons';
 import { minimumTarget, radius, space } from './space';
 import { messageKind } from './status';
-import { Text, textStyles } from './text';
+import { Text, useLineHeight, useTextScale } from './text';
 import { useTheme } from './theme';
 import { type TilePlace, tileGap, tilePlaces } from './tile-layout';
 
@@ -65,9 +65,9 @@ export const MenuTiles = ({
   readonly groups?: number;
   readonly children: ReactNode;
 }) => {
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   const tiles = Children.toArray(children);
-  const places = tilePlaces(tiles.length, { width, fontScale, groups });
+  const places = tilePlaces(tiles.length, { width, textScale, groups });
   return (
     <View style={styles.tiles}>
       {places.map((place, index) => (
@@ -128,16 +128,17 @@ export const StateLine = ({
   readonly state: TileState;
   readonly lines: number;
 }) => {
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
+  const lineHeight = useLineHeight();
   // Android enlarges a large text by less than its scale, so this is never short of the lines it holds.
-  const minHeight = textStyles.subhead.lineHeight * fontScale * lines;
+  const minHeight = lineHeight('subhead') * lines;
   const { parts, mark } = state === 'unknown' ? { parts: [], mark: undefined } : state;
   return (
-    <View style={[styles.state, { minHeight, columnGap: space[1] * fontScale }]}>
+    <View style={[styles.state, { minHeight, columnGap: space[1] * textScale }]}>
       {parts.map((part, index) => (
         <View key={part} style={styles.part}>
           {index > 0 || mark === undefined ? null : (
-            <Icon icon={marks[mark].icon} size={16} scale={fontScale} color={marks[mark].color} />
+            <Icon icon={marks[mark].icon} size={16} scale={textScale} color={marks[mark].color} />
           )}
           <Text variant="subhead" color="textSecondary" style={styles.partWords}>
             {index < parts.length - 1 ? `${part} ·` : part}

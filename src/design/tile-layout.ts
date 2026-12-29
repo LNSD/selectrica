@@ -29,12 +29,12 @@ export const partGap = space[6];
  */
 export const partWidths = ({
   width,
-  fontScale,
+  textScale,
 }: {
   readonly width: number;
-  readonly fontScale: number;
+  readonly textScale: number;
 }) => {
-  const least = leastPart * fontScale;
+  const least = leastPart * textScale;
   const room = width - partGap;
   if (room < 2 * least) return undefined;
   const menu = Math.max(least, Math.floor(room * 0.4));
@@ -50,15 +50,15 @@ export const tilePlaces = (
   count: number,
   {
     width,
-    fontScale,
+    textScale,
     groups = 0,
-  }: { readonly width: number; readonly fontScale: number; readonly groups?: number },
+  }: { readonly width: number; readonly textScale: number; readonly groups?: number },
 ): ReadonlyArray<TilePlace> => {
   const half = (width - tileGap) / 2;
-  const columns = half >= leastPaired * fontScale ? 2 : 1;
+  const columns = half >= leastPaired * textScale ? 2 : 1;
   return Array.from({ length: count }, (_, index) => {
     const alone = index < groups || (index === count - 1 && (count - groups) % 2 === 1);
     const paired = columns === 2 && !alone;
-    return { paired, beside: (paired ? half : width) >= leastBeside * fontScale };
+    return { paired, beside: (paired ? half : width) >= leastBeside * textScale };
   });
 };

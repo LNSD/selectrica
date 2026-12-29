@@ -5,6 +5,7 @@ import { enter } from './code-entry';
 import { Icon } from './icon';
 import { OctagonX } from './icons';
 import { KeepInViewContext, KeepWholeContext } from './keep-in-view';
+import { LineBox } from './line-box';
 import { radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -175,7 +176,9 @@ export const CodeField = ({
         </View>
         {message === undefined ? null : (
           <View ref={problem} style={styles.problem}>
-            <Icon icon={OctagonX} size={20} color="failed" />
+            <LineBox variant="subhead">
+              <Icon icon={OctagonX} size={20} color="failed" />
+            </LineBox>
             <Text variant="subhead" style={styles.message}>
               {message}
             </Text>
@@ -295,6 +298,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Not a named style: the box keeps its size, so the digit takes none from the app's text size.
   digit: { fontSize: 24, lineHeight: 28 },
   caret: { width: 2, height: 24 },
   problem: {

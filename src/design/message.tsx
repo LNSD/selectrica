@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { DismissButton } from './icon-button';
+import { LineBox } from './line-box';
 import { radius, space } from './space';
 import { type MessageKind, messageKind } from './status';
 import { Text } from './text';
@@ -47,7 +48,9 @@ export const Message = ({
         },
       ]}
     >
-      <Icon icon={icon} color={color} size={compact ? 20 : 24} />
+      <LineBox variant={compact ? 'subhead' : 'headline'}>
+        <Icon icon={icon} color={color} size={compact ? 20 : 24} />
+      </LineBox>
       <View style={styles.content}>
         {title === undefined ? null : <Text variant="headline">{title}</Text>}
         {children}

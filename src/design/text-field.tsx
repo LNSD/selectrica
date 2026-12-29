@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import { Icon } from './icon';
 import { OctagonX } from './icons';
+import { LineBox } from './line-box';
 import { minimumTarget, radius, space } from './space';
-import { Text, textStyles } from './text';
+import { Text, useTextStyles } from './text';
 import { useTheme } from './theme';
 
 /** What a field holds, which sets its keyboard and autofill. */
@@ -49,6 +50,7 @@ export const TextField = ({
   | 'disableFullscreenUI'
 >) => {
   const { colors } = useTheme();
+  const { body } = useTextStyles();
   const [editing, setEditing] = useState(false);
   const failed = error !== undefined;
   const ink = disabled ? 'textDisabled' : 'textPrimary';
@@ -71,7 +73,7 @@ export const TextField = ({
         {...input}
         {...kindProps[kind]}
         style={[
-          textStyles.body,
+          body,
           styles.box,
           {
             color: colors[ink],
@@ -86,7 +88,9 @@ export const TextField = ({
       />
       {failed ? (
         <View style={styles.below}>
-          <Icon icon={OctagonX} size={20} color="failed" />
+          <LineBox variant="subhead">
+            <Icon icon={OctagonX} size={20} color="failed" />
+          </LineBox>
           <Text variant="subhead" style={styles.message}>
             {error}
           </Text>

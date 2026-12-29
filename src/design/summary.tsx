@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
 import { ChevronRight, CircleCheck, Clock, Info, Monitor } from './icons';
+import { LineBox } from './line-box';
 import { type NoteKind, noteForm } from './note-line';
 import { Panel } from './panel';
 import { minimumTarget, radius, space } from './space';
-import { Text } from './text';
+import { Text, useTextScale } from './text';
 import { useTheme } from './theme';
 
 // The summary of a group of views (adr-016 decision 8b): what is going on, in a few rows that each open what they name.
@@ -79,8 +80,8 @@ export const SummaryRow = ({
   readonly onPress: () => void;
 }) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const wraps = fontScale > 1;
+  const textScale = useTextScale();
+  const wraps = textScale > 1;
   const lines = wraps ? undefined : 1;
   return (
     <Control
@@ -110,7 +111,7 @@ export const SummaryRow = ({
               <Icon
                 icon={noteForm[line.kind].icon}
                 size={16}
-                scale={fontScale}
+                scale={textScale}
                 color={noteForm[line.kind].color}
               />
               <View style={wraps ? styles.stacked : styles.beside}>
@@ -164,7 +165,9 @@ export const SummaryNote = ({
   readonly body?: string | undefined;
 }) => (
   <Panel style={styles.note}>
-    <Icon icon={noteIcon[kind].icon} size={24} color={noteIcon[kind].color} />
+    <LineBox variant="headline">
+      <Icon icon={noteIcon[kind].icon} size={24} color={noteIcon[kind].color} />
+    </LineBox>
     <View style={styles.fill}>
       <Text variant="headline">{title}</Text>
       {body === undefined ? null : (

@@ -72,8 +72,13 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
    too.
 
-5. **Type, icons, space and targets.** Text is set in one typeface in a fixed set of named styles. Code, file paths
-   and files shown as written are the exception: they take the phone's own monospaced face, so none ships with the app.
+5. **Type, icons, space and targets.** Text is set in a fixed set of named styles, in one typeface that the person
+   chooses: Inter, which is the default, or the phone's own font at the same four weights, for which no file ships. Code,
+   file paths and files shown as written are the exception: they take the phone's own monospaced face, so none ships
+   with the app. The person also chooses the app's text size, one of a few steps around the default. It scales the size
+   and the line height of every style together, and multiplies the phone's own text size, never replacing it. A box
+   sized by a line of text takes the scaled line, so a symbol stays centred on its words. Text in a box that does not
+   grow, such as initials in a picture and the digits of the code field, ignores the app's text size.
    Icons come from one open-licence set and take a named member that meets the non-text target. One glyph is composed from two icons of
    that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. One
    more is outside the set and drawn for this app: the mark of Auto, a turning arrow around a bolt, on the set's grid
@@ -160,9 +165,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     system dialog.
 
 15. **Input survives failures and the app's end.** A field whose step fails keeps its content and gains an
-    error message. A change of appearance, by the phone or by the person's choice of mode or theme, redraws in the new
-    values without clearing any field, ending any busy state or moving what is scrolled. After a return from the background, a busy state that ended shows its result or
-    failure in its normal form.
+    error message. A change of appearance, by the phone or by the person's choice of mode, theme, text size or font,
+    redraws in the new values without clearing any field, ending any busy state or moving what is scrolled. After a
+    return from the background, a busy state that ended shows its result or failure in its normal form.
 
 16. **Withdrawn.** It held the phone setting that selected increased contrast.
 

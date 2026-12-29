@@ -6,7 +6,7 @@ import {
   useNavigation,
 } from '@react-navigation/native';
 import { type ReactNode, useEffect, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
 import { Button } from '../../design/button';
 import { DatedLine } from '../../design/dated-line';
@@ -14,7 +14,7 @@ import { TextAction } from '../../design/link';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { HandoffCard, SquadHeading } from '../../design/squad';
-import { Text } from '../../design/text';
+import { Text, useTextScale } from '../../design/text';
 import { startOf } from '../../design/text-start';
 import { partGap, partWidths } from '../../design/tile-layout';
 import { currentRoster, type KeptSquad, type SquadCopy } from '../../services/squads';
@@ -119,10 +119,10 @@ interface PartProps {
 /** The parts one under the other, or the members and their work beside the rest where Team home has room for two columns too. */
 const Parts = ({ squad, copy, shown, now }: PartProps) => {
   const width = useContentWidth();
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   // Kept here, so that turning the phone does not close them again.
   const [all, setAll] = useState(false);
-  const widths = partWidths({ width, fontScale });
+  const widths = partWidths({ width, textScale });
   const description = squad.description?.trim();
   const leader = shown.leaderOf(squad);
 

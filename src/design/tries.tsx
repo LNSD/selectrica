@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { DurationBar } from './duration-bar';
 import { Icon } from './icon';
 import { CopyButton } from './icon-button';
+import { LineBox } from './line-box';
 import { type Outcome, outcomeForm } from './outcome';
 import { Panel } from './panel';
 import { space } from './space';
@@ -29,7 +30,11 @@ export const OutcomeCard = ({
       }
     >
       <View accessible accessibilityLabel={`${words}, ${when}`} style={styles.outcome}>
-        {form === undefined ? null : <Icon icon={form.icon} size={24} color={form.color} />}
+        {form === undefined ? null : (
+          <LineBox variant="headline">
+            <Icon icon={form.icon} size={24} color={form.color} />
+          </LineBox>
+        )}
         <View style={styles.words}>
           <Text variant="headline">{words}</Text>
           <Text variant="subhead" color="textSecondary">

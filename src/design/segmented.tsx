@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { radius, space } from './space';
-import { Text } from './text';
+import { type Font, Text, TextProvider } from './text';
 import { useTheme } from './theme';
 
 /**
@@ -28,7 +28,7 @@ export const Segmented = <Value extends string>({
           <Control
             key={option.value}
             role="radio"
-            name={option.label}
+            name={option.name ?? option.label}
             checked={chosen}
             onPress={() => {
               if (!chosen) onChange(option.value);
@@ -38,13 +38,15 @@ export const Segmented = <Value extends string>({
             radius={innerRadius}
             style={[styles.option, chosen ? { backgroundColor: colors.primaryFill } : undefined]}
           >
-            <Text
-              variant="subhead"
-              color={chosen ? 'primaryLabel' : 'textPrimary'}
-              style={styles.label}
-            >
-              {option.label}
-            </Text>
+            <TextProvider font={option.font}>
+              <Text
+                variant="subhead"
+                color={chosen ? 'primaryLabel' : 'textPrimary'}
+                style={styles.label}
+              >
+                {option.label}
+              </Text>
+            </TextProvider>
           </Control>
         );
       })}
@@ -55,6 +57,10 @@ export const Segmented = <Value extends string>({
 interface Option<Value> {
   readonly value: Value;
   readonly label: string;
+  /** The option's name, when its label alone does not say what it is of. */
+  readonly name?: string;
+  /** The font the label is drawn in, for a choice of one. Without it, the app's. */
+  readonly font?: Font;
 }
 
 /** Follows the outline's corner at the width of the gap between them. */

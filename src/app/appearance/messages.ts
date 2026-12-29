@@ -1,6 +1,8 @@
 import type { Mode, ThemeName } from '../../design/palette';
 import type { BarStyle } from '../../design/places-bar';
+import type { Font } from '../../design/text';
 import type { ModePreference, ThemePair } from '../../design/theme';
+import { type Appearance, defaultAppearance } from '../../services/appearance';
 
 // The texts of Appearance and of its row on Settings, in one place. The theme picker itself has the words that tell its
 // two columns apart.
@@ -31,6 +33,21 @@ export const themeNames: Readonly<Record<ThemeName, string>> = {
 export const themeLine =
   'Pick a light side and a dark side, from the same theme or not. Tap a name to use that theme for both.';
 
+export const textTitle = 'Text';
+export const sampleText = 'The deploy finished. Two checks passed and one is waiting for you.';
+/** Text in a box that does not grow, such as initials in a picture, is none of these. */
+export const sampleLine = 'Titles, messages and labels follow this size.';
+export const textLine = "Adds to your phone's own text size, never replaces it.";
+export const textSizeLabel = 'Text size';
+export const smallerTextName = 'Smaller text';
+export const largerTextName = 'Larger text';
+export const textSizeWords = (size: Appearance['textSize']) =>
+  size === defaultAppearance.textSize ? 'Default' : `${size}%`;
+export const fontLabel = 'Font';
+export const fontNames: Readonly<Record<Font, string>> = { inter: 'Inter', system: 'System' };
+/** What a screen reader says of a font: the mode has a "System" too. */
+export const fontSpokenName = (font: Font) => `${fontNames[font]} font`;
+
 /** The choice in a few words, for the row that opens Appearance: the mode, then each theme it can show. */
 export const appearanceSummary = (preference: ModePreference, { light, dark }: ThemePair) => {
   const shown = { system: [light, dark], light: [light], dark: [dark] }[preference];
@@ -54,6 +71,7 @@ export const barNote =
 export const resetLabel = 'Reset';
 export const resetModeName = 'Reset mode';
 export const resetThemeName = 'Reset theme';
+export const resetTextName = 'Reset text';
 export const resetBarName = 'Reset navigation';
 export const resetAllLabel = 'Reset appearance';
 export const resetDoneText = 'Appearance reset';

@@ -11,10 +11,11 @@ import {
   CircleQuestionMark,
   TriangleAlert,
 } from './icons';
+import { LineBox } from './line-box';
 import type { Member } from './palette';
 import { radius, space } from './space';
 import { agentStatus, messageKind } from './status';
-import { Text, textStyles } from './text';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 /** How an autopilot stands. The words beside the mark always say it too (adr-016 decision 4). */
@@ -73,9 +74,9 @@ export const AutopilotRow = ({
       ]}
     >
       <View style={styles.line}>
-        <View style={styles.mark}>
+        <LineBox variant="headline">
           <Icon icon={autopilotMark[mark].icon} size={20} color={autopilotMark[mark].color} />
-        </View>
+        </LineBox>
         <View style={styles.words}>
           <View style={styles.first}>
             <Text variant="headline" style={styles.title}>
@@ -94,7 +95,9 @@ export const AutopilotRow = ({
             {who}
           </Text>
         </View>
-        <Icon icon={ChevronRight} size={20} color="textSecondary" />
+        <LineBox variant="headline">
+          <Icon icon={ChevronRight} size={20} color="textSecondary" />
+        </LineBox>
       </View>
     </Control>
   );
@@ -103,8 +106,6 @@ export const AutopilotRow = ({
 const styles = StyleSheet.create({
   row: { paddingVertical: space[3], paddingHorizontal: space[4] },
   line: { flexDirection: 'row', gap: space[3] },
-  // Centred on the title's first line.
-  mark: { height: textStyles.headline.lineHeight, justifyContent: 'center' },
   words: { flex: 1 },
   first: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
   title: { flex: 1 },

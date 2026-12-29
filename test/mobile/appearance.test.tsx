@@ -1,9 +1,18 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, userEvent, within } from '@testing-library/react-native';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  within,
+} from '@testing-library/react-native';
 import * as SplashScreen from 'expo-splash-screen';
-import { DeviceEventEmitter, NativeModules, StyleSheet } from 'react-native';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { type ComponentRef, createRef } from 'react';
+import { DeviceEventEmitter, NativeModules, StyleSheet, View } from 'react-native';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { welcomeQuestion } from '../../src/app/setup/messages';
 import { json } from '../../src/client/test-transport';
 import { colorsOf, type Mode, type ThemeName, themeNames } from '../../src/design/palette';
@@ -521,6 +530,169 @@ describe('the themes', () => {
   });
 });
 
+/** The size, the line height and the face the last text with these words is drawn in. */
+const setIn = (words: string | RegExp) => {
+  const { fontSize, lineHeight, fontFamily, fontWeight } = StyleSheet.flatten(
+    screen.getAllByText(words, { includeHiddenElements: true }).slice(-1)[0].props.style,
+  );
+  return { fontSize, lineHeight, face: fontFamily ?? fontWeight };
+};
+
+/** What every native view inherits `measureInWindow` from. No host test lays anything out, so a test sets its answer. */
+const measuredViews = async () => {
+  const ref = createRef<ComponentRef<typeof View>>();
+  await render(<View ref={ref} />);
+  let methods: object | null = ref.current;
+  while (methods !== null && !Object.hasOwn(methods, 'measureInWindow'))
+    methods = Object.getPrototypeOf(methods);
+  await cleanup();
+  if (methods === null) throw new Error('No view has measureInWindow.');
+  return methods as ComponentRef<typeof View>;
+};
+
+describe('the text', () => {
+  const larger = () => screen.getByRole('button', { name: 'Larger text' });
+  const smaller = () => screen.getByRole('button', { name: 'Smaller text' });
+  const sample = /^The deploy finished/;
+
+  test('grows and shrinks by a step, size and line height together, and stops at each end', async () => {
+    //* Given
+    await open();
+    const seen = () => [screen.getByText(/^(Default|\d+%)$/).props.children, setIn(sample)];
+    const at = (words: string, fontSize: number, lineHeight: number) => [
+      words,
+      { fontSize, lineHeight, face: 'Inter-Regular' },
+    ];
+    expect(seen()).toEqual(at('Default', 17, 24));
+
+    //* When
+    const grown: Array<unknown> = [];
+    for (let step = 0; step < 3; step++) {
+      await userEvent.press(larger());
+      grown.push(seen());
+    }
+
+    //* Then
+    expect(grown).toEqual([at('110%', 18.7, 26.4), at('120%', 20.4, 28.8), at('130%', 22.1, 31.2)]);
+    expect(larger()).toBeDisabled();
+
+    //* When
+    for (let step = 0; step < 4; step++) await userEvent.press(smaller());
+
+    //* Then
+    expect(seen()).toEqual(at('90%', 15.3, 21.6));
+    expect(smaller()).toBeDisabled();
+    expect(larger()).toBeEnabled();
+  });
+
+  test('scrolls the page by as much as a step moved the size buttons, and again two frames later', async () => {
+    //* Given
+    const views = await measuredViews();
+    const { default: commands } = await vi.importActual<{
+      default: { scrollTo: (view: unknown, x: number, y: number, animated: boolean) => void };
+    }>('react-native/Libraries/Components/ScrollView/ScrollViewCommands');
+    const scrolls: Array<{ readonly to: number; readonly at: number }> = [];
+    const scrollTo = vi
+      .spyOn(commands, 'scrollTo')
+      .mockImplementation((_view, _x, y) => scrolls.push({ to: y, at: Date.now() }));
+    onTestFinished(() => scrollTo.mockRestore());
+    await open();
+    await fireEvent(scrollerOf(screen.getByText('Text size')), 'scroll', {
+      nativeEvent: { contentOffset: { x: 0, y: 200 } },
+    });
+    // The buttons stand at 400 before the step and at 440 after it.
+    const measured = vi
+      .spyOn(views, 'measureInWindow')
+      .mockImplementation((answer) =>
+        answer(0, setIn(sample).fontSize === 17 ? 400 : 440, 300, 100),
+      );
+    onTestFinished(() => measured.mockRestore());
+
+    //* When
+    await userEvent.press(larger());
+    await phone.pass(100);
+
+    //* Then
+    expect(scrolls.map(({ to }) => to)).toEqual([240, 240]);
+    // The next frame comes within 16 ms on this clock, so more than that is the one after it.
+    expect(scrolls[1].at - scrolls[0].at).toBeGreaterThan(16);
+  });
+
+  test('has its size and font on every screen, and after a restart', async () => {
+    //* Given
+    await open('/');
+    await openFromMenu(/^Settings/);
+    await press('Appearance, System · Selectric');
+
+    //* When
+    for (let step = 0; step < 3; step++) await userEvent.press(larger());
+    await choose('System font');
+
+    //* Then
+    const kept130 = recordOf({ textSize: 130, font: 'system' });
+    expect(await kept()).toBe(kept130);
+    await act(async () => navigation.goBack());
+    // The app bar's title, then a row's.
+    expect(setIn('Settings')).toEqual({ fontSize: 22.1, lineHeight: 31.2, face: '600' });
+    expect(setIn('About this app')).toEqual({ fontSize: 22.1, lineHeight: 31.2, face: '600' });
+
+    //* When
+    await phone.restart({ at: '/settings/appearance' });
+    await phone.pass('1 second');
+
+    //* Then
+    expect(setIn(sample)).toEqual({ fontSize: 22.1, lineHeight: 31.2, face: '400' });
+    expect(card('System font')).toBeChecked();
+    expect(card('Inter font')).not.toBeChecked();
+    expect(await kept()).toBe(kept130);
+  });
+
+  test('is offered in each font drawn in its own face, whichever is chosen', async () => {
+    await open();
+    const faces = () => ['Inter', 'System'].map((name) => setIn(name).face);
+    expect(faces()).toEqual(['Inter-Medium', '500']);
+
+    await choose('System font');
+    expect(faces()).toEqual(['Inter-Medium', '500']);
+  });
+
+  test('keeps its size in a box that does not grow', async () => {
+    await AsyncStorage.setItem(key, recordOf({ textSize: 130 }));
+    await open('/dev/catalogue');
+
+    // A person's initials, a workspace's, then a digit of a code.
+    expect(setIn('AM').fontSize).toBe(15);
+    expect(setIn('S').fontSize).toBe(17);
+    expect(setIn('8').fontSize).toBe(24);
+    expect(setIn('Design system').fontSize).toBeCloseTo(36.4);
+  });
+
+  test('goes back to its default with its own reset, which leaves the rest, and with the one of the page', async () => {
+    //* Given
+    await AsyncStorage.setItem(
+      key,
+      recordOf({ mode: 'dark', lightTheme: 'teal', textSize: 120, font: 'system' }),
+    );
+    await open();
+
+    //* When
+    await press('Reset text');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({ mode: 'dark', lightTheme: 'teal' }));
+    expect(setIn(sample)).toEqual({ fontSize: 17, lineHeight: 24, face: 'Inter-Regular' });
+    expect(screen.queryByRole('button', { name: 'Reset text' })).not.toBeOnTheScreen();
+
+    //* When
+    await userEvent.press(smaller());
+    await press('Reset appearance');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({}));
+    expect(screen.getByText('Everything here is as the app came.')).toBeOnTheScreen();
+  });
+});
+
 describe('the catalogue', () => {
   test('shows every theme in both modes, and leaves the choice of the app alone', async () => {
     //* Given
@@ -662,6 +834,21 @@ describe('a change of appearance under a sign-in being sent', () => {
         await act(async () => navigation.navigate('Appearance'));
         await press('Lagoon, light and dark');
         await act(async () => navigation.goBack());
+      },
+      'L',
+    ],
+    [
+      'the text size and font',
+      async () => {
+        await act(async () => navigation.navigate('Appearance'));
+        await press('Larger text');
+        await choose('System font');
+        await press('Lagoon, light and dark');
+        await act(async () => navigation.goBack());
+        const { fontSize, fontWeight } = StyleSheet.flatten(
+          screen.getByLabelText('Email').props.style,
+        );
+        expect([fontSize, fontWeight]).toEqual([18.7, '400']);
       },
       'L',
     ],

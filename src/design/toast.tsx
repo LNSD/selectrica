@@ -22,10 +22,11 @@ import {
 import { Control } from './control';
 import { Icon } from './icon';
 import { CircleCheck, X } from './icons';
+import { LineBox } from './line-box';
 import type { Member } from './palette';
 import { minimumTarget, radius, space } from './space';
 import { type MessageKind, messageKind } from './status';
-import { Text, textStyles } from './text';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 // The toast (adr-016 decision 19): a short notice over the screen that confirms what just happened. `useToast` gives
@@ -140,7 +141,6 @@ export const ToastStrip = ({
   const { text, icon, height, padding } = sizes[size];
   const contrast = tone === 'contrast';
   const ink = contrast ? 'primaryLabel' : 'textPrimary';
-  const lineHeight = textStyles[text].lineHeight;
   return (
     <View
       style={[
@@ -159,19 +159,19 @@ export const ToastStrip = ({
     >
       <View style={styles.line}>
         {symbol ? (
-          <View style={[styles.glyph, { height: lineHeight }]}>
+          <LineBox variant={text} style={styles.glyph}>
             <Icon
               icon={toastKind[kind].icon}
               size={icon}
               color={contrast ? ink : toastKind[kind].color}
             />
-          </View>
+          </LineBox>
         ) : null}
         <Text variant={text} color={ink} style={width === 'full' ? styles.fill : styles.words}>
           {words}
         </Text>
         {closeMark ? (
-          <View style={[styles.glyph, { width: icon, height: lineHeight }]}>
+          <LineBox variant={text} style={[styles.glyph, { width: icon }]}>
             <Control
               role="button"
               name="Dismiss"
@@ -184,7 +184,7 @@ export const ToastStrip = ({
             >
               <Icon icon={X} size={icon} color={ink} />
             </Control>
-          </View>
+          </LineBox>
         ) : null}
       </View>
       {timeLine ? (
@@ -422,7 +422,7 @@ export const ToastHost = ({
 const styles = StyleSheet.create({
   strip: { borderRadius: radius.control, justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
-  glyph: { alignItems: 'center', justifyContent: 'center' },
+  glyph: { alignItems: 'center' },
   words: { flexShrink: 1 },
   fill: { flex: 1 },
   mark: { alignItems: 'center' },

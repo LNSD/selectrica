@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
 import { ChevronRight } from './icons';
+import { LineBox } from './line-box';
 import { radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -67,7 +68,9 @@ export const SkillCard = ({ name, description, usedBy, onPress, heldAs }: SkillC
               </Text>
             )}
           </View>
-          <Icon icon={ChevronRight} size={20} color="textSecondary" />
+          <LineBox variant="headline">
+            <Icon icon={ChevronRight} size={20} color="textSecondary" />
+          </LineBox>
         </View>
         {typeof usedBy === 'string' ? (
           <Text variant="subhead" color="textSecondary">

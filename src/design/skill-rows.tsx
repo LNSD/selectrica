@@ -3,9 +3,10 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
 import { ChevronRight } from './icons';
+import { LineBox } from './line-box';
 import { Panel } from './panel';
 import { space } from './space';
-import { Text, textStyles } from './text';
+import { Text, useLineHeight } from './text';
 import { useTheme } from './theme';
 
 /** One row of `SkillRows`. */
@@ -45,12 +46,13 @@ export const SkillRows = ({ rows }: { readonly rows: ReadonlyArray<SkillRow> }) 
 };
 
 const Row = ({ name, state, note }: SkillRow) => {
-  const { fontScale, scale } = useWindowDimensions();
+  const { scale } = useWindowDimensions();
+  const drawnLine = useLineHeight();
   // Once a row has held room for its description it keeps it, so nothing below moves when the words arrive.
   const [holdsRoom, setHoldsRoom] = useState(state.kind === 'unknown');
   if (state.kind === 'unknown' && !holdsRoom) setHoldsRoom(true);
   // Android draws each line on whole pixels.
-  const lineHeight = Math.ceil(textStyles.subhead.lineHeight * fontScale * scale) / scale;
+  const lineHeight = Math.ceil(drawnLine('subhead') * scale) / scale;
   const room = holdsRoom ? { minHeight: descriptionLines * lineHeight } : undefined;
 
   const words = (
@@ -76,11 +78,11 @@ const Row = ({ name, state, note }: SkillRow) => {
         )}
       </View>
       {/* Its place is kept in every row, so a name wraps the same once its row opens something. */}
-      <View style={styles.end}>
+      <LineBox variant="headline" style={styles.end}>
         {state.kind === 'opens' ? (
           <Icon icon={ChevronRight} size={chevron} color="textSecondary" />
         ) : null}
-      </View>
+      </LineBox>
     </View>
   );
   if (state.kind !== 'opens') return <View style={styles.row}>{words}</View>;

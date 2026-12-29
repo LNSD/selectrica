@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useLayoutEffect, useRef } from 'react';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { BarCards } from '../../design/bar-cards';
 import { Button } from '../../design/button';
 import { TextAction } from '../../design/link';
@@ -26,12 +32,16 @@ import {
   resetDoneText,
   resetLabel,
   resetModeName,
+  resetTextName,
   resetThemeName,
+  textLine,
+  textTitle,
   themeLine,
   themeNames,
   themeTitle,
 } from './messages';
 import { themesOf, useAppearance, useChooseAppearance } from './state';
+import { TextChoices } from './text-choices';
 
 /** How the app looks. Each choice shows at once, here and on every screen under this one. */
 export default function Appearance() {
@@ -39,7 +49,8 @@ export default function Appearance() {
   const toast = useToast();
   const choose = useChooseAppearance(() => toast(notKeptText, { kind: 'error', tone: 'surface' }));
   const { mode: shown } = useTheme();
-  const { mode, lightTheme, darkTheme, bar } = appearance;
+  const { mode, lightTheme, darkTheme, textSize, font, bar } = appearance;
+  const held = useHeldInPlace();
   const themes = themesOf(appearance);
   const chooseMode = (next: typeof mode) => void choose({ ...appearance, mode: next });
   const chooseThemes = ({ light, dark }: ThemePair) =>
@@ -48,9 +59,10 @@ export default function Appearance() {
   const modeChanged = mode !== defaultAppearance.mode;
   const themeChanged =
     lightTheme !== defaultAppearance.lightTheme || darkTheme !== defaultAppearance.darkTheme;
+  const textChanged = textSize !== defaultAppearance.textSize || font !== defaultAppearance.font;
   const barChanged = bar !== defaultAppearance.bar;
   return (
-    <ScreenScroll gap={space[6]}>
+    <ScreenScroll gap={space[6]} ref={held.page} onScroll={held.onScroll}>
       <Section
         title={modeTitle}
         line={modeLine(mode, shown)}
@@ -68,6 +80,30 @@ export default function Appearance() {
         <ThemePicker names={themeNames} value={themes} onChange={chooseThemes} />
       </Section>
       <Section
+        title={textTitle}
+        line={textLine}
+        resetName={resetTextName}
+        onReset={
+          textChanged
+            ? () =>
+                void choose({
+                  ...appearance,
+                  textSize: defaultAppearance.textSize,
+                  font: defaultAppearance.font,
+                })
+            : undefined
+        }
+      >
+        <TextChoices
+          value={{ textSize, font }}
+          controls={held.view}
+          onChange={(text) => {
+            held.hold();
+            void choose({ ...appearance, ...text });
+          }}
+        />
+      </Section>
+      <Section
         title={barTitle}
         line={barNote}
         resetName={resetBarName}
@@ -75,7 +111,7 @@ export default function Appearance() {
       >
         <BarCards names={barNames} lines={barLines} value={bar} onChange={chooseBar} />
       </Section>
-      {modeChanged || themeChanged || barChanged ? (
+      {modeChanged || themeChanged || textChanged || barChanged ? (
         <Button
           kind="secondary"
           label={resetAllLabel}
@@ -92,6 +128,48 @@ export default function Appearance() {
     </ScreenScroll>
   );
 }
+
+/**
+ * Keeps a view where it is on the screen while the page's text changes: everything above it grows or shrinks, and the next
+ * tap must still meet the button under the finger. `hold` is called just before the change, and the render that brings it
+ * puts the view back. `measureInWindow` calls back before it returns, so `hold` has the place before anything changes and
+ * the page scrolls before the new text is drawn.
+ */
+const useHeldInPlace = () => {
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  const view = useRef<ComponentRef<typeof View>>(null);
+  const scrolled = useRef(0);
+  const heldAt = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    const from = heldAt.current;
+    heldAt.current = undefined;
+    if (from === undefined) return;
+    view.current?.measureInWindow((_x, y) => {
+      if (y === from) return;
+      const to = Math.max(0, scrolled.current + y - from);
+      const scroll = () => {
+        scrolled.current = to;
+        page.current?.scrollTo({ y: to, animated: false });
+      };
+      scroll();
+      // Android scrolls before it lays out what was drawn with it, so near the end of the page the first call stops at
+      // the end of the smaller text. The next frame can still come before that layout. The one after it
+      // did not in any measurement on an emulator.
+      requestAnimationFrame(() => requestAnimationFrame(scroll));
+    });
+  });
+  return {
+    page,
+    view,
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrolled.current = nativeEvent.contentOffset.y;
+    },
+    hold: () =>
+      view.current?.measureInWindow((_x, y) => {
+        heldAt.current = y;
+      }),
+  };
+};
 
 /** One choice under its title, and a line on what it does. It offers a reset only when given one. */
 const Section = ({

@@ -46,6 +46,7 @@ import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar'
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
+import { SizeStepper } from '../../design/size-stepper';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillFileHeading, SkillHeading } from '../../design/skill-heading';
 import { type SkillRow, SkillRows } from '../../design/skill-rows';
@@ -57,7 +58,7 @@ import { Checks, StatusLabel } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenState } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
 import { ComputerMark, SummaryGroup, SummaryNote, SummaryRow } from '../../design/summary';
-import { Text, type TextStyleName, textStyles } from '../../design/text';
+import { type Font, Text, textStyleNames } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { type ModePreference, ThemeProvider, useTheme } from '../../design/theme';
 import { ThemePicker } from '../../design/theme-picker';
@@ -193,15 +194,13 @@ const skillRowCards: ReadonlyArray<{
   },
 ];
 
-const styleNames = Object.keys(textStyles) as ReadonlyArray<TextStyleName>;
-
 // Every text style, and every palette member with a contrast target drawn on each surface it is measured on, from the
 // palette's own `shownOn` list so a new entry appears here without an edit.
 const Foundations = () => {
   const { colors } = useTheme();
   return (
     <Section title="Foundations">
-      {styleNames.map((name) => (
+      {textStyleNames.map((name) => (
         <Text key={name} variant={name}>
           {name}
         </Text>
@@ -1098,6 +1097,8 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
   const [method, setMethod] = useState<'code' | 'token'>('code');
   const [narrowing, setNarrowing] = useState<'all' | 'active' | 'paused'>('all');
   const [bar, setBar] = useState<BarStyle>('floating');
+  const [size, setSize] = useState(1);
+  const [font, setFont] = useState<Font>('inter');
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
@@ -1149,6 +1150,23 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           lines={{ floating: 'Floats over the page', material: 'Edge to edge' }}
           value={bar}
           onChange={setBar}
+        />
+        <Segmented
+          options={[
+            { value: 'inter', label: 'Inter', name: 'Inter font', font: 'inter' },
+            { value: 'system', label: 'System', name: 'System font', font: 'system' },
+          ]}
+          value={font}
+          onChange={setFont}
+        />
+        <SizeStepper
+          label="Size"
+          words={`${size} of 3`}
+          smallerName="Smaller"
+          largerName="Larger"
+          steps={[1, 2, 3]}
+          value={size}
+          onChange={setSize}
         />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />
