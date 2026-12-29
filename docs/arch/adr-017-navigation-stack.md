@@ -66,8 +66,9 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    and its linking path in one place ([React Navigation, static configuration][rn-static]). Its first screen is the one
    navigator nested in it: the places, a tab navigator that has no title bar of its own. No other navigator is nested,
    and another needs a new record.
-   - **A place** is a screen with the bar under it: Team, where the app opens, and Autopilots. The bar is the app's own
-     component and also holds More, which opens the full menu. Exactly one place is current.
+   - **A place** is a screen with the bar under it: Chats, where the app opens, Team and Autopilots. The bar is the app's
+     own component and also holds More, which opens the full menu. Exactly one place is current. The opening place is one
+     named setting in the module that says which place each screen belongs to.
    - **The bar has two styles**, Floating, the default, and Material, chosen on the Appearance page. Both hold the same
      places in the same order and open the same menu. The style is only how the one component draws the navigator's state:
      it is no part of that state, and a change of it builds no screen again and moves the person nowhere.
@@ -104,9 +105,9 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Email or token, after a self-hosted server | The server page, with its passed check still shown |
    | Code | Email, with the address kept |
    | A sheet: the full menu, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
-   | An agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
+   | A conversation, an agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
    | A skill's file, the runs of an autopilot | The screen that opened it |
-   | The lists of agents, runtimes, squads and skills | Team |
+   | The lists of agents, runtimes, squads and skills | Team, then the opening place |
    | A place other than the opening one | The opening place |
    | The opening place | Out of the app |
    | A detail opened by a cold link | Its own place, then as above |
@@ -114,12 +115,14 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
    The full menu closes as a screen opens over it, so Back never returns to it.
 
-   Signed in, `/` is the opening place. `/workspace/team` and `/workspace/autopilots` open a place. The rest open a screen
-   over its own place: `/workspace/autopilots/<id>` one autopilot and `/workspace/autopilots/<id>/runs` its runs, over
+   Signed in, `/` is the opening place. `/workspace/chats`, `/workspace/team` and `/workspace/autopilots` open a place. The
+   rest open a screen over its own place: `/workspace/chats/<id>` one conversation, over Chats,
+   `/workspace/autopilots/<id>` one autopilot and `/workspace/autopilots/<id>/runs` its runs, over
    Autopilots, and over Team `/workspace` the agents, `/workspace/squads` the squads, `/workspace/runtimes` the runtimes
    and `/workspace/skills` the skills, and a page of one of them. `/workspace/runtimes/<computer>` names a computer by the
    key the app groups its tools under. `/workspace/squads/<squad>` and `/workspace/skills/<skill>` name theirs by ID.
-   `/workspace/skills/<skill>/file/<path>` opens one of a skill's files, whose path is one encoded segment.
+   `/workspace/skills/<skill>/file/<path>` opens one of a skill's files, whose path is one encoded segment. The workspace
+   switcher and the pages of Settings belong to no place's subject, so they open over the opening place.
 
    With the app open, a link to a place switches to it and closes what is over it, and a link to one of Team's four lists
    opens it over Team. A link to any other screen opens over what the person sees. No link adds a second set of places.
@@ -154,9 +157,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
 ## How the places work
 
-The drawings show the design as accepted. They already have Chats as the opening place, and New chat beside the bar; both
-come with the conversation list. Until then the bar holds Team, Autopilots and More, and the app opens on Team.
-Storyboards C and D also show a conversation, which is not part of this record.
+The drawings show the design as accepted. They have New chat beside the bar, which is not built yet, nor is the message
+field of a conversation. Until then the bar holds Chats, Team, Autopilots and More.
 
 ![Navigation map. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
 
@@ -168,7 +170,8 @@ Storyboards C and D also show a conversation, which is not part of this record.
 
 ### Interaction sequence
 
-1. **The app opens** on the opening place (F3, here Team), from what the phone holds.
+1. **The app opens** on the opening place (F3). Conversations are never stored on the phone (adr-014 decision 15), so a start
+   says that they load until the server has answered.
 2. **A place is tapped** in the bar (storyboard B, frames 1 to 3). It takes the current one's place, as it was left.
 3. **Back** from it shows the opening place in one step, whatever was tapped before (B, frame 4). Back again leaves the
    app (B, frame 5).
@@ -192,9 +195,9 @@ Storyboards C and D also show a conversation, which is not part of this record.
 - **Changing the bar's style.** On Autopilots, with a filter chosen, she opens Settings and then Appearance, and taps
   Material. Back twice returns to Autopilots with its filter, over the Material bar. The choice is there after a restart
   and after a sign-out.
-- **A cold link to a detail.** A link to an agent starts the app on that agent. Back shows Team, then leaves the app. A
-  link to an autopilot has Autopilots under it, then Team.
-- **A cold link to a place.** A link to Autopilots starts the app there, with the bar. Back shows Team, then leaves the
+- **A cold link to a detail.** A link to an agent starts the app on that agent. Back shows Team, then Chats, then
+  leaves the app. A link to an autopilot has Autopilots under it, then Chats.
+- **A cold link to a place.** A link to Autopilots starts the app there, with the bar. Back shows Chats, then leaves the
   app.
 - **A link with no account or no workspace.** With no account the link ends on the page a start opens: Welcome, or the
   step of sign-in the person left. Nothing of the workspace and no bar is shown, and Back does not lead to the screen

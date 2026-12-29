@@ -23,7 +23,7 @@ const expectDrawn = (words: string) => {
   for (const part of words.split(', ')) expect(screen.getByText(part)).toBeOnTheScreen();
 };
 
-const isFor = (route: string) => () => expect(routes()).toEqual(['Places:Team', route]);
+const isFor = (route: string) => () => expect(routes()).toEqual(['Places:Chats', route]);
 
 /** A server that knows the account, on a phone with a sign-in of `kind`. */
 const prepared = async (kind: 'session' | 'token') => {

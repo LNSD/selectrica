@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from 'effect';
 import { LiveConnection } from '../client/live';
 import { AgentList } from './agents';
 import { AutopilotAllowance, AutopilotList } from './autopilots';
+import { ChatList } from './chats';
 import { ComputerList } from './computers';
 import { ConnectionStatus } from './connection-status';
 import { MemberList } from './members';
@@ -17,7 +18,7 @@ export class Recovery extends Context.Service<
     /**
      * Brings the app up to date with the server, as the person's one try: it dials at once when live updates wait to
      * reconnect, and loads the workspace list and the shown workspace's agents, with their tasks, week and owners,
-     * squads, computers, skills, and autopilots, with their allowance. It does nothing while a try runs. A load already
+     * squads, computers, skills, conversations, and autopilots, with their allowance. It does nothing while a try runs. A load already
      * running is joined, and a list whose refusal stated a time still ahead is left out.
      */
     readonly recover: Effect.Effect<void>;
@@ -43,6 +44,7 @@ export const layer = Layer.effect(
     const autopilots = yield* AutopilotList;
     const allowance = yield* AutopilotAllowance;
     const squads = yield* SquadList;
+    const chats = yield* ChatList;
     return Recovery.of({
       recover: status.tryAgain(
         Effect.all(
@@ -58,6 +60,7 @@ export const layer = Layer.effect(
             autopilots.refresh,
             allowance.refresh,
             squads.refresh,
+            chats.refresh,
           ],
           { concurrency: 'unbounded', discard: true },
         ),

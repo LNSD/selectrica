@@ -125,7 +125,7 @@ const onAcme = async () => {
 
 describe('the name of the workspace', () => {
   test('is plain text on a place and on a list, and the full menu alone leads to the others', async () => {
-    await renderApp({ client: stubClient });
+    await renderApp({ client: stubClient, initialUrl: '/workspace/team' });
     expect(await bar('Acme')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /Acme/ })).not.toBeOnTheScreen();
     await openFromMenu('Workspace: Acme. Switch workspace');
@@ -329,7 +329,7 @@ describe('the state of Team', () => {
     /** The name of the workspace and the line, as each commit drew them. */
     const drawn: Array<{ readonly named: string | undefined; readonly line: string | undefined }> =
       [];
-    await renderApp({ client: stubClient, wrapper: Recorded });
+    await renderApp({ client: stubClient, initialUrl: '/workspace/team', wrapper: Recorded });
     commits.told = () => {
       const [named, , line] = heading();
       drawn.push({ named, line });

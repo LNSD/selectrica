@@ -130,6 +130,11 @@ interface ListSource<C, L, I> {
   readonly name: string;
   /** How the phone stores it (adr-014 decision 15); absent for a list held only while the app runs. */
   readonly record?: ListRecord<C, I>;
+  /**
+   * Whether the copies of a list with no record are kept in memory, so a workspace left and returned to shows what was
+   * loaded. They go once no account is shown.
+   */
+  readonly remembers?: boolean;
   readonly read: (workspace: WorkspaceId) => Effect.Effect<L, ClientFailure, ClientServices>;
   /** `earlier` is the copy the list takes the place of, for what the list could not tell. */
   readonly toCopy: (list: L, loadedAt: number, earlier: Option.Option<C>) => C;
@@ -156,6 +161,7 @@ interface ListSource<C, L, I> {
 export const makeWorkspaceList = <C, L, I = never>({
   name,
   record,
+  remembers = false,
   read,
   toCopy,
   reloadKinds,
@@ -179,6 +185,8 @@ export const makeWorkspaceList = <C, L, I = never>({
     const asks = yield* Queue.sliding<void>(1);
     // Held from a change of the copy shown until it is stored, so the phone never ends with the older of two.
     const changing = yield* Semaphore.make(1);
+    /** The copies of the places seen, by `placeKey`, when the list `remembers`. */
+    const remembered = yield* Ref.make<ReadonlyMap<string, C>>(new Map());
 
     const stored = ({ owner, workspace, generation }: Place, { schema }: ListRecord<C, I>) =>
       environments.records(
@@ -206,7 +214,9 @@ export const makeWorkspaceList = <C, L, I = never>({
 
     const readCopy = (of: Place) =>
       record === undefined
-        ? Effect.succeed(Option.none<C>())
+        ? Effect.map(Ref.get(remembered), (copies) =>
+            Option.fromUndefinedOr(copies.get(placeKey(of))),
+          )
         : stored(of, record)
             .get(record.key)
             .pipe(Effect.orElseSucceed(() => Option.none<C>()));
@@ -235,7 +245,13 @@ export const makeWorkspaceList = <C, L, I = never>({
      * copy stays. A list with no record is never on the phone. What an earlier unreadable copy held goes with the save.
      */
     const store = (of: Place, copy: C) => {
-      if (record === undefined) return Effect.succeed(false);
+      if (record === undefined)
+        return remembers
+          ? Effect.as(
+              Ref.update(remembered, (copies) => new Map(copies).set(placeKey(of), copy)),
+              false,
+            )
+          : Effect.succeed(false);
       const { key, forms = (whole) => [whole] } = record;
       const records = stored(of, record);
       const [first, ...smaller] = forms(copy);
@@ -426,6 +442,7 @@ export const makeWorkspaceList = <C, L, I = never>({
               yield* SubscriptionRef.set(view, { status: 'none' });
               yield* follows.left;
             }
+            if (workspaces.status === 'none') yield* Ref.set(remembered, new Map());
             if (Option.isNone(next)) {
               if (changed) yield* follows.shown(Option.none());
               return;

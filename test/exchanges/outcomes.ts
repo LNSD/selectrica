@@ -33,6 +33,9 @@ export type RouteId =
   | 'issue'
   | 'project'
   | 'squad-issues'
+  | 'chats'
+  | 'chat-messages'
+  | 'chat-read'
   | 'avatar'
   | 'agent-picture';
 
@@ -65,6 +68,9 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     issue: { method: 'GET', path: '/api/issues/{id}' },
     project: { method: 'GET', path: '/api/projects/{id}' },
     'squad-issues': { method: 'GET', path: '/api/issues' },
+    chats: { method: 'GET', path: '/api/chat/sessions' },
+    'chat-messages': { method: 'GET', path: '/api/chat/sessions/{id}/messages/page' },
+    'chat-read': { method: 'POST', path: '/api/chat/sessions/{id}/read' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -378,6 +384,74 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-087', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-088', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-089', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
+  // The person's conversations with agents, routes added after decision 30 and listed here only for the same reason. The
+  // owner has one with 52 messages, whose last reply failed, one with none and an archived one. OUT-090: the list, without
+  // the archived one. OUT-091: the newest messages. OUT-092: those before them. OUT-093: read. OUT-094: the list after
+  // that. OUT-095: the member of OUT-038 has none. OUT-096 and OUT-097: that member is refused the owner's. OUT-098: one
+  // that is not there.
+  {
+    id: 'OUT-090',
+    route: 'chats',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-091',
+    route: 'chat-messages',
+    expected: { page: 'more' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-092',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-093',
+    route: 'chat-read',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-094',
+    route: 'chats',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-095',
+    route: 'chats',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-096',
+    route: 'chat-messages',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-097',
+    route: 'chat-read',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-098',
+    route: 'chat-messages',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -422,6 +496,9 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'issue',
       'project',
       'squad-issues',
+      'chats',
+      'chat-messages',
+      'chat-read',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

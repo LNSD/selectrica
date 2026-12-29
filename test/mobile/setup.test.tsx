@@ -400,7 +400,7 @@ describe('a failed check', () => {
     await act(async () => held.resolve());
     await pause(1000);
 
-    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    expect(navigation.getCurrentRoute()?.name).toBe('Chats');
     store.mockRestore();
   });
 

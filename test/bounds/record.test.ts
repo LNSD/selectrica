@@ -16,6 +16,13 @@ import {
   readAutopilotRuns,
   readAutopilots,
 } from '../../src/client/autopilots';
+import {
+  type ChatCursor,
+  ChatId,
+  markChatRead,
+  readChatMessages,
+  readChats,
+} from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { type ImageClient, overFetch } from '../../src/client/image';
 import { IssueId, readIssue, readSquadIssues } from '../../src/client/issues';
@@ -150,7 +157,12 @@ const makeGuest = async (server: BoundServer, workspace: string, ownerToken: str
  * private to the owner, and at once makes an agent on it that is shared with the workspace. No daemon runs, so
  * nothing takes the agent's work. Returns the agent's ID.
  */
-const makeAgent = async (server: BoundServer, workspace: string, ownerToken: string) => {
+const makeAgent = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  name = 'Recording agent',
+) => {
   const registered = await post(
     server.url,
     '/api/daemon/register',
@@ -167,7 +179,7 @@ const makeAgent = async (server: BoundServer, workspace: string, ownerToken: str
   const agent = await post(
     server.url,
     '/api/agents',
-    { name: 'Recording agent', runtime_id: runtime.id, visibility: 'workspace' },
+    { name, runtime_id: runtime.id, visibility: 'workspace' },
     ownerToken,
     { 'x-workspace-id': workspace },
   );
@@ -493,6 +505,52 @@ const fillAutopilot = async (
     inside,
   );
   return String(project.id);
+};
+
+/** The setup of OUT-090: the owner's three conversations with an agent that has no other work. Returns the IDs of two. */
+const makeChats = async (server: BoundServer, workspace: string, ownerToken: string) => {
+  const inside = { 'x-workspace-id': workspace };
+  const agent = await makeAgent(server, workspace, ownerToken, 'Talking agent');
+  const agents = (await get(server.url, '/api/agents', ownerToken, inside)) as Array<{
+    id: string;
+    runtime_id: string;
+  }>;
+  const runtime = agents.find(({ id }) => id === agent)?.runtime_id;
+  const daemon = (path: string, body: object = {}) =>
+    post(server.url, `/api/daemon/${path}`, body, ownerToken);
+  const make = async (title: string) =>
+    String(
+      (await post(server.url, '/api/chat/sessions', { agent_id: agent, title }, ownerToken, inside))
+        .id,
+    );
+  const say = async (chat: string, content: string) => {
+    await post(server.url, `/api/chat/sessions/${chat}/messages`, { content }, ownerToken, inside);
+    const { task } = await daemon(`runtimes/${runtime}/tasks/claim`);
+    const { id } = task as { id: string };
+    await daemon(`tasks/${id}/start`);
+    return id;
+  };
+  const long = await make('Long recording');
+  for (let n = 1; n <= 25; n += 1)
+    await daemon(`tasks/${await say(long, `Question ${n}`)}/complete`, { output: `Answer ${n}` });
+  await daemon(`tasks/${await say(long, 'Question 26')}/fail`, {
+    error: 'the raw text of an error',
+    failure_reason: 'agent_error.provider_quota_limit',
+  });
+  const empty = await make('Empty recording');
+  const archived = await make('Archived recording');
+  const changed = await fetch(`${server.url}/api/chat/sessions/${archived}/archive`, {
+    method: 'PATCH',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      ...inside,
+    },
+    body: JSON.stringify({ archived: true }),
+  });
+  if (!changed.ok)
+    throw new Error(`archive a conversation: ${changed.status} ${await changed.text()}`);
+  return { long, empty };
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -1343,6 +1401,102 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, issuesOfSquad, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          // The owner's conversations with agents, which no other member can read.
+          const { long, empty: unused } = await makeChats(server, first, signIn);
+          type Page = { messages: Array<Entry>; has_more: boolean; next_cursor?: ChatCursor };
+          const pageIn = ({ body }: Captured) => JSON.parse(body) as Page;
+          const listsWith = (isUnread: (count: number) => boolean) => (captured: Captured) => {
+            const entries = captured.decoded ? (JSON.parse(captured.body) as Array<Entry>) : [];
+            const [talked, untouched] = [long, unused].map((id) =>
+              entries.find((entry) => entry.id === id),
+            );
+            return (
+              entries.length === 2 &&
+              isUnread(Number(talked?.unread_count)) &&
+              typeof (talked?.last_message as Entry | null)?.created_at === 'string' &&
+              untouched?.unread_count === 0 &&
+              untouched.last_message == null
+            );
+          };
+          const messagesOf = (id: string, before?: ChatCursor) =>
+            readChatMessages(first, ChatId.make(id), Option.fromUndefinedOr(before));
+          const latest = await sendCall(server.url, messagesOf(long), signIn);
+          const inOrder = (entries: ReadonlyArray<Entry>) =>
+            entries.every(
+              ({ created_at }, at) =>
+                at === 0 || String(entries[at - 1]?.created_at) <= String(created_at),
+            );
+          const startsBefore = (captured: Captured) => {
+            if (!captured.decoded) return false;
+            const { messages, has_more, next_cursor } = pageIn(captured);
+            const last = messages.at(-1);
+            return (
+              has_more &&
+              messages.length === 50 &&
+              next_cursor?.id === messages[0]?.id &&
+              inOrder(messages) &&
+              last?.role === 'assistant' &&
+              typeof last.failure_reason === 'string'
+            );
+          };
+          const isStart = (captured: Captured) =>
+            captured.decoded &&
+            !pageIn(captured).has_more &&
+            pageIn(captured)
+              .messages.map(({ content }) => content)
+              .join() === 'Question 1,Answer 1';
+          const talking = 'after OUT-089, the owner has talked 26 times with an agent';
+          for (const [outcome, call, who, holds, action] of [
+            ['OUT-090', readChats(first), signIn, listsWith((count) => count > 0), talking],
+            ['OUT-091', messagesOf(long), signIn, startsBefore, 'the newest messages'],
+            [
+              'OUT-092',
+              messagesOf(long, pageIn(latest).next_cursor),
+              signIn,
+              isStart,
+              'the messages before those of OUT-091',
+            ],
+            [
+              'OUT-093',
+              markChatRead(first, ChatId.make(long)),
+              signIn,
+              (reply: Captured) => reply.response.status === 204 && reply.decoded,
+              'the conversation of OUT-091',
+            ],
+            [
+              'OUT-094',
+              readChats(first),
+              signIn,
+              listsWith((count) => count === 0),
+              'after OUT-093',
+            ],
+            [
+              'OUT-095',
+              readChats(first),
+              outsider,
+              (reply: Captured) => reply.decoded && ids(reply).length === 0,
+              'the member of OUT-038, who has none',
+            ],
+            [
+              'OUT-096',
+              messagesOf(long),
+              outsider,
+              refusedGuest,
+              'the member of OUT-038, of the conversation of OUT-091',
+            ],
+            [
+              'OUT-097',
+              markChatRead(first, ChatId.make(long)),
+              outsider,
+              refusedGuest,
+              'the member of OUT-038, of the conversation of OUT-091',
+            ],
+            ['OUT-098', messagesOf(agent), signIn, isMissing, 'an ID that is no conversation'],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1393,6 +1547,15 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-087',
             'OUT-088',
             'OUT-089',
+            'OUT-090',
+            'OUT-091',
+            'OUT-092',
+            'OUT-093',
+            'OUT-094',
+            'OUT-095',
+            'OUT-096',
+            'OUT-097',
+            'OUT-098',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

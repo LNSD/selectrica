@@ -12,6 +12,8 @@ import { agentsTitle } from '../agents/messages';
 import { useAppearance } from '../appearance/state';
 import { autopilotsTitle } from '../autopilots/messages';
 import { useAutopilotsState } from '../autopilots/state';
+import { chatsTitle } from '../chats/messages';
+import { useChatsState } from '../chats/state';
 import { useClose } from '../close';
 import { useRuntimesState } from '../computers/button';
 import { runtimesTitle } from '../computers/messages';
@@ -197,6 +199,13 @@ const Rows = ({
   const connection = useStateWord();
   return (
     <>
+      <MenuRow
+        symbol="chats"
+        title={chatsTitle}
+        state={useChatsState(workspace)}
+        current={place === 'Chats'}
+        onPress={() => onPlace('Chats')}
+      />
       <MenuRow
         symbol="team"
         title={teamTitle}

@@ -270,7 +270,7 @@ describe('choosing another server on a phone left signed out', () => {
 
     expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
     await pause(1_000);
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(await heldForOldServer()).toEqual({});
     const index = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
     expect(index.value).toMatchObject({ active: { url: cloudServer }, pending: null });

@@ -4,7 +4,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { agentsTitle, noAgents } from '../../src/app/agents/messages';
+import { noChats } from '../../src/app/chats/messages';
 import { moreTitle } from '../../src/app/places/messages';
+import { squadsTitle } from '../../src/app/squads/messages';
+import { teamTitle } from '../../src/app/team/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import {
   type BoundServer,
@@ -112,8 +115,15 @@ export const openMenu = async () => {
   await waitForText(switchText);
 };
 
-/** Opens the agents from Team, where the app opens. */
+/** Opens Team from any place, by the bar. */
+export const openTeam = async () => {
+  await tapTile(teamTitle);
+  await waitForText(squadsTitle);
+};
+
+/** Opens the agents from any place, by way of Team. */
 export const openAgents = async () => {
+  await openTeam();
   await tapTile(agentsTitle);
   await waitForText(noAgents.body);
 };
@@ -184,8 +194,8 @@ const places = [
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
       await tap(noWorkspace.checkAgain);
       await waitForText(workspaceName);
-      // The state of Team, where the app opens.
-      await waitForText(noAgents.title);
+      // The state of Chats, where the app opens.
+      await waitForText(noChats.title);
     },
   },
   {

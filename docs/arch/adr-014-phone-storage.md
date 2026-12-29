@@ -223,6 +223,10 @@ The implementation and server evidence remain open.
     **An agent's run history is not kept.** Its texts are the start of what people wrote. They are held in memory while the
     agent's page is open, and offline the page says that they are not saved on this phone.
 
+    **Conversations are not kept.** Their titles and messages are the person's own words. The lists of the workspaces seen and
+    the last 20 conversations opened are held in memory, each with when it loaded, so they can be read without a connection
+    while the app runs. They go when it ends, and when another account or none is shown.
+
     Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
     beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot. Another
     record holds the time the list of autopilots was last shown, as the owner settled on 2026-12-27 (Multica comment

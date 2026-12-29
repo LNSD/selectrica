@@ -1,6 +1,8 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { autopilotsTitle } from '../autopilots/messages';
 import Autopilots from '../autopilots/screen';
+import { chatsTitle } from '../chats/messages';
+import Chats from '../chats/screen';
 import { ScreenBoundary } from '../screen-boundary';
 import { teamTitle } from '../team/messages';
 import Team from '../team/screen';
@@ -27,6 +29,7 @@ export const Places = createBottomTabNavigator({
     <ScreenBoundary screen={route.name}>{children}</ScreenBoundary>
   ),
   screens: {
+    Chats: { screen: Chats, options: { title: chatsTitle }, linking: 'workspace/chats' },
     Team: { screen: Team, options: { title: teamTitle }, linking: 'workspace/team' },
     Autopilots: {
       screen: Autopilots,

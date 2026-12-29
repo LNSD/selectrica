@@ -124,6 +124,9 @@ const runKindText: { readonly [kind: string]: string } = {
 const own = (words: { readonly [key: string]: string }, key: string | undefined) =>
   key !== undefined && Object.hasOwn(words, key) ? words[key] : undefined;
 
+/** Why a run failed, undefined for a reason that tells a person nothing. */
+export const whyFailed = (reason: string | undefined) => own(reasonText, reason);
+
 const kindTitle = (kind: string | undefined) =>
   kind === 'direct' ? undefined : (own(runKindText, kind) ?? otherWorkText);
 
@@ -157,7 +160,7 @@ export const runEntry = (run: EndedRun, issue: KeptTask['issue'], now: number): 
     ...(run.took === undefined ? [] : [tookText(run.took)]),
   ].join(' · ');
   const title = titleOf(run, issue);
-  const why = run.outcome === 'failed' ? own(reasonText, run.reason) : undefined;
+  const why = run.outcome === 'failed' ? whyFailed(run.reason) : undefined;
   return {
     id: run.id,
     kind,

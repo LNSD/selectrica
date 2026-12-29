@@ -64,7 +64,7 @@ const date = () => screen.queryByText(/^Saved /);
 const line = () => screen.getByRole('button', { name: /^Runtimes/ }).props.accessibilityLabel;
 
 const open = async () => {
-  await phone.start();
+  await phone.start('/workspace/team');
   await phone.pass('1 second');
   await press(/^Runtimes/);
 };
@@ -89,7 +89,7 @@ const studioCard = 'studio-mac, Online, Claude, 1 working · 2 agents';
 
 describe('Runtimes, opened from Team', () => {
   test('shows which computer is down, and Back returns to Team', async () => {
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     const home = navigation.getRootState()?.routes[0]?.key;
     const before = phone.sent().length;

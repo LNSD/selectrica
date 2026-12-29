@@ -7,6 +7,7 @@ import { layer as serverLayer } from '../client/server';
 import { fakeSignals } from '../client/test-signals';
 import { AgentList } from './agents';
 import { AutopilotAllowance, AutopilotList } from './autopilots';
+import { ChatList } from './chats';
 import { ComputerList } from './computers';
 import { layer as statusLayer } from './connection-status';
 import type { EnvironmentKey } from './environment/record';
@@ -89,6 +90,11 @@ const start = Effect.gen(function* () {
             view: Stream.never,
             refresh: Effect.as(note('allowance'), Option.none()),
           }),
+          Layer.succeed(ChatList, {
+            view: Stream.never,
+            refresh: Effect.as(note('chats'), Option.none()),
+            markRead: () => Effect.succeed(true),
+          }),
           Layer.succeed(SquadList, {
             view: Stream.never,
             refresh: Effect.as(note('squads'), Option.none()),
@@ -106,6 +112,7 @@ const everything = [
   'agents',
   'allowance',
   'autopilots',
+  'chats',
   'computers',
   'live updates',
   'members',

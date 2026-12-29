@@ -100,3 +100,54 @@ export const ScreenList = <Row,>({
     />
   );
 };
+
+/**
+ * A screen's content when it is read from its end, as a conversation is: `rows` from the last one to the first, under an
+ * `above` that stays. It opens at the last row and stays there as rows are added, unless the person has scrolled away from
+ * it; then what they read stays where it is. A row brings the space over it.
+ */
+export const ScreenTail = <Row,>({
+  above,
+  rows,
+  keyOf,
+  drawRow,
+  start,
+  onStart,
+}: {
+  readonly above: ReactNode;
+  readonly rows: ReadonlyArray<Row>;
+  readonly keyOf: (row: Row) => string;
+  /** Kept the same between renders while it draws the same, so the rows are not drawn again. */
+  readonly drawRow: (row: Row) => ReactNode;
+  /** Over the first row. */
+  readonly start: ReactNode;
+  /** The first row is near; undefined when there is nothing to do there. */
+  readonly onStart: (() => void) | undefined;
+}) => {
+  const { bottom, left, right } = useSafeAreaInsets();
+  // On what the list holds, which is drawn the right way round: Android swaps the sides of the list itself.
+  const sides = { paddingLeft: left + space[4], paddingRight: right + space[4] };
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ paddingLeft: left, paddingRight: right }}>{above}</View>
+      <FlatList
+        inverted
+        style={{ flex: 1 }}
+        data={rows}
+        keyExtractor={keyOf}
+        renderItem={({ item }) => <View style={sides}>{drawRow(item)}</View>}
+        ListFooterComponent={<View style={[sides, { gap: space[3] }]}>{start}</View>}
+        onEndReached={onStart}
+        onEndReachedThreshold={0.5}
+        maintainVisibleContentPosition={{
+          minIndexForVisible: 0,
+          autoscrollToTopThreshold: space[12],
+        }}
+        initialNumToRender={20}
+        windowSize={9}
+        // The list is drawn upside down, so its top is the bottom of the screen.
+        contentContainerStyle={{ paddingTop: space[4] + bottom, paddingBottom: space[4] }}
+      />
+    </View>
+  );
+};

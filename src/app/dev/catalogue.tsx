@@ -9,6 +9,8 @@ import { BarCards } from '../../design/bar-cards';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ActionRow, LabelledRow, MarkedRow, RowCard } from '../../design/card-rows';
+import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-message';
+import { ChatRow } from '../../design/chat-row';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { CodeField } from '../../design/code-field';
@@ -1030,6 +1032,13 @@ const Connections = () => {
 
 const barItems = (current: 'Team' | 'Autopilots'): ReadonlyArray<BarItem> => [
   {
+    symbol: 'Chats',
+    title: 'Chats',
+    current: false,
+    count: { number: 3, words: '3 unread' },
+    onPress: () => {},
+  },
+  {
     symbol: 'Team',
     title: 'Team',
     current: current === 'Team',
@@ -1650,6 +1659,39 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
               onPress={() => {}}
             />
           </MenuTiles>
+        </View>
+      </Section>
+
+      <Section title="Chats">
+        <Group>
+          <ChatRow
+            avatar={<AgentAvatar size="row" emoji="🦊" />}
+            title="Plan the release notes for the next version"
+            who="Scribe"
+            when="09:41"
+            unread={{ number: 2, words: '2 unread' }}
+            last={false}
+            onPress={() => {}}
+          />
+          <ChatRow
+            avatar={<AgentAvatar size="row" />}
+            title="Which tests are slow?"
+            who="Builder"
+            when="14 Dec"
+            unread={undefined}
+            last
+            onPress={() => {}}
+          />
+        </Group>
+        <View>
+          <PersonMessage line="You · 09:40" text="Which tests are slow?" />
+          <AgentMessageHead avatar={<AgentAvatar size="line" />} line="Builder · 09:41" />
+          <MarkdownBlock
+            block={{ kind: 'paragraph', text: 'The **sign-in** tests take the longest.' }}
+            links={{ isLink: () => false, onPress: () => {} }}
+          />
+          <MessageNote text="1 file, to open in the browser" />
+          <MessageNote text="The agent could not finish this reply." hasFailed />
         </View>
       </Section>
 

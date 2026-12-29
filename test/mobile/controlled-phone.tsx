@@ -41,6 +41,7 @@ export const controlledPhone = (now: Date) => {
     ['/api/autopilots', () => json(200, { autopilots: [], total: 0 })],
     ['/api/autopilots/usage', () => json(200, { action: 'off', reached: null, reset_at: null })],
     ['/api/squads', () => json(200, [])],
+    ['/api/chat/sessions', () => json(200, [])],
     ['/api/issues', () => json(200, { issues: [], total: 0 })],
   ];
   const answers = new Map(quiet);
@@ -73,6 +74,10 @@ export const controlledPhone = (now: Date) => {
       )
     )
       return () => json(200, []);
+    if (/^\/api\/chat\/sessions\/[^/]+\/messages\/page$/.test(path))
+      return () => json(200, { messages: [], limit: 50, has_more: false });
+    if (/^\/api\/chat\/sessions\/[^/]+\/read$/.test(path))
+      return () => new Response(null, { status: 204 });
     // A skill with nothing written in it and no files.
     if (/^\/api\/skills\/[^/]+$/.test(path)) return () => json(200, { content: '', files: [] });
     return undefined;

@@ -60,7 +60,7 @@ const buttons = () =>
   screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel as string);
 
 const open = async () => {
-  await phone.start();
+  await phone.start('/workspace/team');
   await phone.pass('1 second');
   await press(/^Skills/);
 };
@@ -96,7 +96,7 @@ const all = [
 describe('Skills, opened from Team', () => {
   test('shows a card for each skill in the server’s order, sends nothing, and Back returns', async () => {
     answer(skills, [dispatch, commit, notes]);
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     const before = phone.sent().length;
     await press(/^Skills/);

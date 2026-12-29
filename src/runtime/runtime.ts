@@ -10,6 +10,8 @@ import type { AppClient, ClientServices } from '../client/services';
 import * as AgentList from '../services/agents';
 import * as AutopilotTriggers from '../services/autopilot-triggers';
 import * as AutopilotList from '../services/autopilots';
+import * as ChatTranscripts from '../services/chat-transcripts';
+import * as ChatList from '../services/chats';
 import * as ComputerList from '../services/computers';
 import * as ConnectionStatus from '../services/connection-status';
 import * as Environments from '../services/environment/environments';
@@ -64,6 +66,8 @@ export type AppServices =
   | AutopilotList.AutopilotAllowance
   | AutopilotTriggers.AutopilotTriggers
   | SquadList.SquadList
+  | ChatList.ChatList
+  | ChatTranscripts.ChatTranscripts
   | LastShown.LastShown
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
@@ -84,8 +88,8 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the person signed in and
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
  * their pictures, tasks, week and owners, its squads, its computers, its skills with the texts of those opened, its
- * autopilots with their allowance and triggers and when they were last shown, what all of them say of the connection,
- * and what runs again once it may be back.
+ * autopilots with their allowance and triggers and when they were last shown, the person's conversations with the messages
+ * loaded, what all of them say of the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -119,6 +123,8 @@ export const appServices = (
           AutopilotList.allowanceLayer,
           AutopilotTriggers.layer,
           SquadList.layer,
+          ChatList.layer,
+          ChatTranscripts.layer,
         ),
       ),
       Layer.provideMerge(WorkspaceChoice.layer),

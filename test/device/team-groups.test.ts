@@ -5,8 +5,19 @@ import { afterAll, expect, it } from 'vitest';
 import { agentsTitle } from '../../src/app/agents/messages';
 import { groupTitle } from '../../src/app/agents/work-messages';
 import { runtimesTitle } from '../../src/app/computers/messages';
+import { teamTitle } from '../../src/app/team/messages';
 import { get, post } from '../bounds/server';
-import { barTopIn, boundsOf, keep, launch, readTree, shell, tap, waitForText } from './screen';
+import {
+  barTopIn,
+  boundsOf,
+  keep,
+  launch,
+  readTree,
+  shell,
+  tap,
+  tapTile,
+  waitForText,
+} from './screen';
 import { selfHosted, setupTimeout } from './self-hosted';
 
 const step = selfHosted();
@@ -69,6 +80,7 @@ it(
     await send('/api/daemon/deregister', { runtime_ids: offline });
     // The new density restarted the screens, which can miss a change made before they are connected again.
     launch();
+    await tapTile(teamTitle);
 
     await waitForText('4 need attention · 4 computers offline');
     await waitForText('Victor');

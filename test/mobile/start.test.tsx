@@ -54,19 +54,20 @@ beforeEach(async () => {
 afterEach(() => phone.reset());
 
 describe('a start, signed in', () => {
-  test('opens on Team alone, with the bar and no title bar', async () => {
+  test('opens on Chats alone, with the bar and no title bar', async () => {
     await phone.start();
     await phone.pass('1 second');
     expect(titleBarShows('')).toBe(false);
     expect(screen.queryByText(/selectrica/i)).not.toBeOnTheScreen();
-    expect(heading()).toEqual(['Acme', 'Team', '5 agents']);
+    expect(heading()).toEqual(['Acme', 'Chats', 'No conversations yet']);
     expect(screen.getAllByRole('tab').map(({ props }) => props.accessibilityLabel)).toEqual([
+      'Chats',
       'Team',
       'Autopilots',
       'More',
     ]);
-    expect(inPlaces('Team')).toBeSelected();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(inPlaces('Chats')).toBeSelected();
+    expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
   });
 
@@ -95,7 +96,7 @@ describe('a start, signed in', () => {
     },
   );
 
-  test('offline opens on Team from what is saved, dated once the list is not current', async () => {
+  test('offline opens on Chats, with Team from what is saved, dated once the list is not current', async () => {
     await phone.start();
     await phone.pass('1 second');
     await phone.disconnect();
@@ -103,7 +104,7 @@ describe('a start, signed in', () => {
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
     await phone.pass(dateDelay);
     expect(await teamLine()).toMatch(/^Team, Updated \d\d:10/);
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 });
 
@@ -122,7 +123,7 @@ describe('a place, with no title bar', () => {
 
   test('has none either after Back from a screen that has one', async () => {
     //* Given
-    await phone.start();
+    await phone.start('/workspace/team');
     await phone.pass('1 second');
     await press(/^Agents/);
     const onAgents = titleBarShows('Agents');
@@ -292,7 +293,7 @@ describe('the tiles of Team', () => {
       await phone.pass(later);
 
       //* When
-      await phone.start();
+      await phone.start('/workspace/team');
       await phone.pass(dateDelay);
 
       //* Then

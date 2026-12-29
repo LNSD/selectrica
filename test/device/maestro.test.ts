@@ -5,7 +5,7 @@
 import { describe, expect } from 'vitest';
 import { it, journeyTimeout } from './maestro';
 
-/** The screenshots the catalogue flow takes, in order, after the name of its appearance. */
+/** The screenshots the catalogue flow takes, after the name of its appearance: by number, then by name. */
 const sections = [
   '1-foundations',
   '2-buttons',
@@ -15,9 +15,9 @@ const sections = [
   '5-rows',
   '6-squad-members',
   '7-statuses',
-  '8-state-marks',
-  '8-references',
   '8-reference-limits',
+  '8-references',
+  '8-state-marks',
   '9-steps',
   '10-day-bars',
   '11-history',

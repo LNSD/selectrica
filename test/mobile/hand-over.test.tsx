@@ -6,7 +6,7 @@ import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, openAccount, press, record, routes, signOut } from './helpers';
+import { goTo, inBar, openAccount, press, record, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { remembered, signedIn, testAccount } from './signed-in';
@@ -60,26 +60,26 @@ const agentsOf = workspace.name;
 describe('a screen opened by its link', () => {
   test.each<[string, keyof typeof states, string, string | RegExp]>([
     ['/setup', 'no server', 'Setup', welcome],
-    ['/workspace', 'no server', 'Places:Team', welcome],
-    ['/workspace/switch', 'no server', 'Places:Team', welcome],
-    ['/account', 'no server', 'Places:Team', welcome],
-    ['/settings', 'no server', 'Places:Team', welcome],
+    ['/workspace', 'no server', 'Places:Chats', welcome],
+    ['/workspace/switch', 'no server', 'Places:Chats', welcome],
+    ['/account', 'no server', 'Places:Chats', welcome],
+    ['/settings', 'no server', 'Places:Chats', welcome],
     ['/sign-in', 'no server', 'Setup', welcome],
     ['/sign-in/code', 'no server', 'Setup', welcome],
     ['/setup', 'a server and no sign-in', 'Setup', welcome],
     ['/setup/self-hosted', 'a server and no sign-in', 'SelfHosted', 'Server address'],
-    ['/setup', 'signed in', 'Places:Team', agentsOf],
-    ['/setup/self-hosted', 'signed in', 'Places:Team', agentsOf],
-    ['/setup', 'a sign-in that ended, its copy kept', 'Places:Team', agentsOf],
-    ['/setup/self-hosted', 'a sign-in that ended, its copy kept', 'Places:Team', agentsOf],
-    ['/setup', 'a sign-in that ended, with no list saved', 'Places:Team', nothingSaved],
+    ['/setup', 'signed in', 'Places:Chats', agentsOf],
+    ['/setup/self-hosted', 'signed in', 'Places:Chats', agentsOf],
+    ['/setup', 'a sign-in that ended, its copy kept', 'Places:Chats', agentsOf],
+    ['/setup/self-hosted', 'a sign-in that ended, its copy kept', 'Places:Chats', agentsOf],
+    ['/setup', 'a sign-in that ended, with no list saved', 'Places:Chats', nothingSaved],
     ['/workspace', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/switch', 'a server and no sign-in', 'SignIn', signInForm],
     ['/account', 'a server and no sign-in', 'SignIn', signInForm],
     ['/settings', 'a server and no sign-in', 'SignIn', signInForm],
     ['/sign-in', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace', 'signed in', 'Agents', agentsOf],
-    ['/workspace/runtimes', 'no server', 'Places:Team', welcome],
+    ['/workspace/runtimes', 'no server', 'Places:Chats', welcome],
     ['/workspace/runtimes', 'a server and no sign-in', 'SignIn', signInForm],
     ['/workspace/runtimes', 'signed in', 'Runtimes', agentsOf],
     ['/workspace/runtimes', 'signed in, with no list saved', 'Places:Team', 'Try again'],
@@ -89,13 +89,13 @@ describe('a screen opened by its link', () => {
     ['/account', 'signed in', 'Account', testAccount.email],
     ['/settings', 'signed in', 'Settings', testAccount.email],
     ['/sign-in', 'signed in', 'SignIn', signInForm],
-    ['/workspace/switch', 'signed in, with no list saved', 'Places:Team', 'Try again'],
+    ['/workspace/switch', 'signed in, with no list saved', 'Places:Chats', 'Try again'],
     ['/workspace', 'a sign-in that ended, its copy kept', 'Agents', agentsOf],
     ['/workspace/switch', 'a sign-in that ended, its copy kept', 'SwitchWorkspace', workspace.name],
     ['/account', 'a sign-in that ended, its copy kept', 'Account', testAccount.email],
     ['/settings', 'a sign-in that ended, its copy kept', 'Settings', testAccount.email],
     ['/sign-in', 'a sign-in that ended, its copy kept', 'SignIn', signInForm],
-    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Places:Team', nothingSaved],
+    ['/workspace/switch', 'a sign-in that ended, with no list saved', 'Places:Chats', nothingSaved],
   ])('%s with %s shows %s', async (path, state, route, shown) => {
     //* Given
     await states[state]();
@@ -107,8 +107,10 @@ describe('a screen opened by its link', () => {
     //* Then
     // A screen that shows an account has its place under it. With none to show, the app opens as a start does, on the
     // sign-in left unfinished over the pages that lead to it.
-    const alone = ['Setup', 'SelfHosted', 'Places:Team'].includes(route) || path === '/sign-in';
-    const start = route === 'SignIn' ? ['Setup', 'SelfHosted'] : ['Places:Team'];
+    const alone =
+      ['Setup', 'SelfHosted'].includes(route) || route.startsWith('Places:') || path === '/sign-in';
+    const place = ['Agents', 'Runtimes'].includes(route) ? 'Places:Team' : 'Places:Chats';
+    const start = route === 'SignIn' ? ['Setup', 'SelfHosted'] : [place];
     expect(routes()).toEqual(alone ? [route] : [...start, route]);
     const found = [...screen.queryAllByText(shown), ...screen.queryAllByLabelText(shown)];
     expect(found).not.toHaveLength(0);
@@ -133,7 +135,7 @@ describe('a screen opened by its link', () => {
   });
 
   test.each<[keyof typeof states, ReadonlyArray<string>, string]>([
-    ['no server', ['Places:Team'], welcome],
+    ['no server', ['Places:Chats'], welcome],
     ['a server and no sign-in', ['Setup', 'SelfHosted', 'SignIn'], signInForm],
   ])('/sign-in-again with %s hands over to %j', async (state, stack, shown) => {
     //* Given
@@ -224,7 +226,7 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
     phone.answer('/api/agents', () => json(200, []));
     await phone.start('/sign-in-again');
     await press('Use a personal access token instead');
-    expect(routes()).toEqual(['Places:Team', 'SignInAgain']);
+    expect(routes()).toEqual(['Places:Chats', 'SignInAgain']);
     const listKey = `environment/e0/account/${testAccount.id}/workspaces`;
     const kept = await AsyncStorage.getItem(listKey);
     phone.answer('/api/me', () => json(401, { error: 'invalid token' }));
@@ -234,7 +236,7 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
 
     //* Then
     expect(screen.getByText('The server refused this token.')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team', 'SignInAgain']);
+    expect(routes()).toEqual(['Places:Chats', 'SignInAgain']);
     expect(kept).not.toBeNull();
     expect(await AsyncStorage.getItem(listKey)).toBe(kept);
 
@@ -243,7 +245,7 @@ describe('"Sign in again" opened by a cold link after a sign-in ended', () => {
     await pasteToken('mul_again00000');
 
     //* Then
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(screen.getByText(agentsOf)).toBeOnTheScreen();
   });
 });
@@ -253,7 +255,7 @@ describe('a hand-over', () => {
     await phone.start('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/account'));
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(screen.getByText(welcome)).toBeOnTheScreen();
   });
 });
@@ -264,7 +266,7 @@ describe('a link to a signed-in screen during a first sign-in', () => {
     await press(/^Multica Cloud/);
     await phone.pass('1 second');
     const before = navigation.getRootState()?.routes.map(({ key }) => key);
-    expect(routes()).toEqual(['Places:Team', 'SignIn']);
+    expect(routes()).toEqual(['Places:Chats', 'SignIn']);
     await act(async () => openUrl('/account'));
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(before);
   });
@@ -277,7 +279,7 @@ describe.each([
 ] as const)('a link with %s open', (route, button, path) => {
   test('to it or to / returns to the one already open', async () => {
     await states['signed in']();
-    await phone.start('/');
+    await phone.start('/workspace/team');
     await press(button);
     const keys = () => navigation.getRootState()?.routes.map(({ key }) => key);
     const open = keys();
@@ -287,21 +289,21 @@ describe.each([
     expect(routes()).toEqual(['Places:Team', route]);
     await act(async () => openUrl(''));
     expect(keys()).toEqual(open?.slice(0, 1));
-    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
+    expect(screen.getByRole('heading', { name: 'Chats' })).toBeOnTheScreen();
   });
 });
 
 describe('a link to the agents over a screen that a link opened', () => {
-  test('leads back to that screen, then to Team', async () => {
+  test('leads back to that screen, then to the opening place', async () => {
     await states['signed in']();
     await phone.start('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/workspace'));
-    expect(routes()).toEqual(['Places:Team', 'About', 'Agents']);
+    expect(routes()).toEqual(['Places:Chats', 'About', 'Agents']);
     await act(async () => navigation.goBack());
-    expect(routes()).toEqual(['Places:Team', 'About']);
+    expect(routes()).toEqual(['Places:Chats', 'About']);
     await act(async () => navigation.goBack());
-    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
+    expect(screen.getByRole('heading', { name: 'Chats' })).toBeOnTheScreen();
   });
 });
 
@@ -324,7 +326,7 @@ describe('a sign-out still running', () => {
 
   /** Welcome alone, as on a new phone, with a server to choose. */
   const expectWelcomeAlone = () => {
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
     expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
     expect(screen.queryByText('Signing out…')).not.toBeOnTheScreen();
@@ -332,7 +334,7 @@ describe('a sign-out still running', () => {
 
   test('shows on Welcome, with no signed-in screen left, and ends there with a toast', async () => {
     const withdrawal = await signingOut();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(screen.getByText('Signing out…')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Multica Cloud/ })).toBeDisabled();
     // The withdrawal is being sent.
@@ -358,7 +360,7 @@ describe('a sign-out still running', () => {
       await act(async () => openUrl(path));
 
       //* Then
-      expect(routes()).toEqual(['Places:Team']);
+      expect(routes()).toEqual(['Places:Chats']);
       expect(screen.queryByLabelText('Email')).not.toBeOnTheScreen();
       expect(screen.getByText('Signing out…')).toBeOnTheScreen();
       await withdrawal.release(() => json(401, {}));
@@ -368,7 +370,7 @@ describe('a sign-out still running', () => {
   test('hands a signed-in screen opened by link over to Welcome', async () => {
     const withdrawal = await signingOut();
     await act(async () => openUrl('/workspace/switch'));
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
 
     await withdrawal.release(() => json(401, {}));
     await phone.pass('1 second');
@@ -405,7 +407,7 @@ describe('a sign-out with no workspace', () => {
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(home);
     await press(/^Multica Cloud/);
     await phone.pass('1 second');
-    expect(routes()).toEqual(['Places:Team', 'SignIn']);
+    expect(routes()).toEqual(['Places:Chats', 'SignIn']);
     expect(screen.getByText('Sign in to Multica Cloud')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Choose another server' })).toBeNull();
   });
@@ -427,7 +429,8 @@ describe('a sign-in refused under an open screen', () => {
     const list = phone.hold('/api/workspaces');
     await phone.start();
     await act(() => list.asked);
-    if (route !== 'Team') await act(async () => navigation.navigate(route));
+    if (route === 'Team') await goTo(/^Team/);
+    else await act(async () => navigation.navigate(route));
 
     //* When
     await list.release(() => json(401, {}));
