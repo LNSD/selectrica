@@ -18,11 +18,12 @@ import {
   OctagonX,
   TriangleAlert,
 } from './icons';
+import { LineBox } from './line-box';
 import type { Member } from './palette';
 import { Panel } from './panel';
 import { space } from './space';
 import { stepWord } from './state-words';
-import { Text, textStyles } from './text';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 // Every status, step state and message kind takes a symbol and a word as well as a colour, so none relies on colour
@@ -130,13 +131,13 @@ export const Checks = ({
         return (
           <View key={name} testID={`step ${index + 1}`} style={styles.step}>
             <View style={styles.mark}>
-              <View style={styles.symbol}>
+              <LineBox variant="headline">
                 {state === 'running' ? (
                   <BusyIndicator size={20} color="working" />
                 ) : (
                   <Icon icon={stepState[state].icon} size={20} color={stepState[state].color} />
                 )}
-              </View>
+              </LineBox>
               {next === undefined ? null : reached(next.state) ? (
                 <View style={[styles.solid, { backgroundColor: colors.controlOutline }]} />
               ) : (
@@ -169,9 +170,8 @@ const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
   ran: { marginBottom: space[2] },
   step: { flexDirection: 'row', gap: space[3] },
-  // The symbol is centred on the name's line; the line to the next symbol fills the height the words take.
+  // The line to the next symbol fills the height the words take.
   mark: { alignItems: 'center' },
-  symbol: { height: textStyles.headline.lineHeight, justifyContent: 'center' },
   solid: { flex: 1, width: 1 },
   dotted: { flex: 1, justifyContent: 'space-evenly' },
   dot: { width: 2, height: 2, borderRadius: 1 },

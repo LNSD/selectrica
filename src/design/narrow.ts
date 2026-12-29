@@ -1,4 +1,5 @@
 import { useWindowDimensions } from 'react-native';
+import { useTextScale } from './text';
 
 /** The width of the narrowest phone the app is drawn for. */
 const narrowest = 320;
@@ -8,6 +9,6 @@ const narrowest = 320;
  * whose text is larger by as much. What sits side by side elsewhere is stacked then.
  */
 export const useNarrow = () => {
-  const { width, fontScale } = useWindowDimensions();
-  return width / fontScale <= narrowest;
+  const { width } = useWindowDimensions();
+  return width / useTextScale() <= narrowest;
 };

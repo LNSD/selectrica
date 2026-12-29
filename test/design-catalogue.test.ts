@@ -11,6 +11,7 @@ const exempt: { readonly [file: string]: string } = {
   theme: 'the provider every component reads its colours from; it draws nothing itself',
   'code-lines':
     'fills a screen and scrolls both ways by itself, which it cannot do inside the catalogue',
+  'line-box': 'holds the symbol beside a line of text in the rows and messages that are shown',
   icon: 'drawn only inside the buttons, rows and statuses that are shown',
 };
 

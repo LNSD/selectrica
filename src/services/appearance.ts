@@ -7,11 +7,16 @@ const appearanceKey = 'settings/appearance';
 
 const defaultTheme = 'selectric' as const;
 
+/** The app's text sizes, in percent of the default. A size taken off the list reads as the default where it was kept. */
+export const textSizes = [90, 100, 110, 120, 130] as const;
+
 /** What the app looks like until the person chooses. */
 export const defaultAppearance = {
   mode: 'system',
   lightTheme: defaultTheme,
   darkTheme: defaultTheme,
+  textSize: 100,
+  font: 'inter',
   bar: 'floating',
 } as const;
 
@@ -32,6 +37,14 @@ const Appearance = Schema.Struct({
   ),
   lightTheme: Theme,
   darkTheme: Theme,
+  textSize: Schema.Literals(textSizes).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome(defaultAppearance.textSize)),
+    Schema.withDecodingDefaultKey(Effect.succeed(defaultAppearance.textSize)),
+  ),
+  font: Schema.Literals(['inter', 'system']).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome(defaultAppearance.font)),
+    Schema.withDecodingDefaultKey(Effect.succeed(defaultAppearance.font)),
+  ),
   /** The style of the bar under the places. */
   bar: Schema.Literals(['floating', 'material']).pipe(
     Schema.catchDecoding(() => Effect.succeedSome(defaultAppearance.bar)),

@@ -45,6 +45,8 @@ describe('the appearance a start reads', () => {
         lightTheme: 'selectric',
         darkTheme: 'selectric',
         bar: 'floating',
+        textSize: 100,
+        font: 'inter',
       });
     }).pipe(Effect.provide([memory, testRecording()])),
   );
@@ -61,9 +63,33 @@ describe('the appearance a start reads', () => {
     (theme) =>
       Effect.gen(function* () {
         for (const kept of [
-          { mode: 'dark', lightTheme: theme, darkTheme: 'teal', bar: 'material' },
-          { mode: 'dark', lightTheme: 'teal', darkTheme: theme, bar: 'material' },
+          {
+            ...defaultAppearance,
+            mode: 'dark',
+            lightTheme: theme,
+            darkTheme: 'teal',
+            bar: 'material',
+          },
+          {
+            ...defaultAppearance,
+            mode: 'dark',
+            lightTheme: 'teal',
+            darkTheme: theme,
+            bar: 'material',
+          },
         ] as const) {
+          yield* saveAppearance(kept);
+          expect(yield* readAppearance).toEqual(kept);
+        }
+      }).pipe(Effect.provide([memory, testRecording()])),
+  );
+
+  it.effect.each([90, 100, 110, 120, 130] as const)(
+    'has the text size of %s percent that was kept, in the font that was kept',
+    (textSize) =>
+      Effect.gen(function* () {
+        for (const font of ['inter', 'system'] as const) {
+          const kept = { ...defaultAppearance, mode: 'dark', textSize, font } as const;
           yield* saveAppearance(kept);
           expect(yield* readAppearance).toEqual(kept);
         }
@@ -119,6 +145,26 @@ describe('the appearance a start reads', () => {
       '{"version":1,"value":{"mode":"dark","lightTheme":"teal","darkTheme":"violet"}}',
       { mode: 'dark', lightTheme: 'teal', darkTheme: 'violet' },
     ],
+    [
+      'a mode, themes and a bar, as the build before it wrote',
+      '{"version":1,"value":{"mode":"dark","lightTheme":"violet","darkTheme":"teal","bar":"material"}}',
+      { mode: 'dark', lightTheme: 'violet', darkTheme: 'teal', bar: 'material' },
+    ],
+    [
+      'a text size that is no step of this build',
+      '{"version":1,"value":{"mode":"dark","lightTheme":"violet","darkTheme":"teal","textSize":140,"font":"system"}}',
+      { mode: 'dark', lightTheme: 'violet', darkTheme: 'teal', font: 'system' },
+    ],
+    [
+      'a font this build does not know',
+      '{"version":1,"value":{"mode":"dark","lightTheme":"violet","darkTheme":"teal","textSize":130,"font":"serif"}}',
+      { mode: 'dark', lightTheme: 'violet', darkTheme: 'teal', textSize: 130 },
+    ],
+    [
+      'a text size and a font beside a mode and a theme this build does not know',
+      '{"version":1,"value":{"mode":"sepia","lightTheme":"moss","darkTheme":"teal","textSize":90,"font":"system"}}',
+      { darkTheme: 'teal', textSize: 90, font: 'system' },
+    ],
     ['a later format', '{"version":2,"value":{"mode":"dark"}}', {}],
     ['text that is no record', '{"version":1,"val', {}],
   ] as const)('takes each field alone from a record with %s, and leaves it', ([, text, read]) =>
@@ -133,7 +179,14 @@ describe('the appearance a start reads', () => {
 
   it.effect.prop('is one the app can draw, whatever is stored', [Schema.Json], ([value]) =>
     Effect.gen(function* () {
-      const fields = { mode: value, lightTheme: value, darkTheme: value, bar: value };
+      const fields = {
+        mode: value,
+        lightTheme: value,
+        darkTheme: value,
+        textSize: value,
+        font: value,
+        bar: value,
+      };
       const themes = ['selectric', 'violet', 'teal', 'terracotta'];
       for (const stored of [value, { version: 1, value }, { version: 1, value: fields }]) {
         const { appearance } = yield* startWith(JSON.stringify(stored));
@@ -141,6 +194,8 @@ describe('the appearance a start reads', () => {
         expect(themes).toContain(appearance.lightTheme);
         expect(themes).toContain(appearance.darkTheme);
         expect(['floating', 'material']).toContain(appearance.bar);
+        expect([90, 100, 110, 120, 130]).toContain(appearance.textSize);
+        expect(['inter', 'system']).toContain(appearance.font);
       }
     }),
   );

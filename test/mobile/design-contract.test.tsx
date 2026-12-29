@@ -2,7 +2,7 @@
 import { screen, userEvent } from '@testing-library/react-native';
 import { describe, expect, test } from 'vitest';
 import { shownOn } from '../../src/design/palette';
-import { textStyles } from '../../src/design/text';
+import { textStyleNames } from '../../src/design/text';
 import { renderApp } from './render-app';
 
 // What the catalogue shows of the design system (adr-016), checked over the whole catalogue so a new entry is held to
@@ -136,7 +136,7 @@ describe('the catalogue', () => {
   test('shows every text style and every member with a contrast target', async () => {
     await renderCatalogue();
 
-    for (const name of Object.keys(textStyles)) {
+    for (const name of textStyleNames) {
       expect(screen.getByText(name)).toBeOnTheScreen();
     }
     for (const { member } of shownOn) {

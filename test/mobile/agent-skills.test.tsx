@@ -5,7 +5,6 @@ import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
-import { textStyles } from '../../src/design/text';
 import { controlledPhone } from './controlled-phone';
 import { press, record, textsIn } from './helpers';
 import { navigation } from './render-app';
@@ -213,8 +212,8 @@ describe('the skills on an agent’s page', () => {
     await act(() => list.asked);
     await phone.pass('1 second');
     const before = ['commit', 'plan'].map(roomUnder);
-    for (const height of before)
-      expect(height).toBeGreaterThanOrEqual(2 * textStyles.subhead.lineHeight);
+    // Two lines of the Subhead style, each 20.
+    for (const height of before) expect(height).toBeGreaterThanOrEqual(2 * 20);
 
     await list.release(() => json(200, [skill('commit', 'Short.'), skill('plan', '')]));
     await phone.pass('1 second');

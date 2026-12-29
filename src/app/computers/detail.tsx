@@ -15,7 +15,7 @@ import { Message } from '../../design/message';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
-import { Text, textStyles } from '../../design/text';
+import { Text, useLineHeight } from '../../design/text';
 import { type Computer, shortVersion, type Tool } from '../../services/computers';
 import { AgentAvatar } from '../agents/avatar';
 import { type AgentNow, statusOf } from '../agents/standing';
@@ -95,6 +95,7 @@ const Detail = ({
   // Its name as last listed, so one that leaves the list while it is open is still named.
   const [lastName, setLastName] = useState(computer?.name);
   if (computer !== undefined && computer.name !== lastName) setLastName(computer.name);
+  const lineHeight = useLineHeight();
   const [stateTop, setStateTop] = useState(0);
   const [pastState, setPastState] = useState(false);
   if (ready === undefined || !work.isRead) return <NothingYet />;
@@ -123,7 +124,7 @@ const Detail = ({
       maintainVisibleContentPosition={{ minIndexForVisible: pastState ? 1 : 0 }}
       // Past it once a line of the state's word has gone by, wherever a notice or the date put the card.
       onScroll={({ nativeEvent }) =>
-        setPastState(nativeEvent.contentOffset.y > stateTop + textStyles.title.lineHeight)
+        setPastState(nativeEvent.contentOffset.y > stateTop + lineHeight('title'))
       }
     >
       {/* One view for all above the tools, whatever of it shows, so the parts below keep their places. */}

@@ -1,8 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
 import { MenuTiles } from '../../design/menu-tile';
 import { space } from '../../design/space';
+import { useTextScale } from '../../design/text';
 import { partGap, partWidths } from '../../design/tile-layout';
 import { AgentsButton } from '../agents/button';
 import { RuntimesButton } from '../computers/button';
@@ -38,13 +39,13 @@ const Heading = ({ workspace, now }: { readonly workspace: WorkspaceId; readonly
 const Content = ({ workspace, now }: { readonly workspace: WorkspaceId; readonly now: number }) => {
   const navigation = useNavigation();
   const width = useContentWidth();
-  const { fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   const view = useTeam(workspace);
   // The tiles wait too, so that the summary does not push them down as it comes. The launch screen waits for the agents
   // alone, so the app opens no later for the rest.
   if (!view.isRead) return view.agents === undefined ? <NothingYet /> : null;
 
-  const widths = partWidths({ width, fontScale });
+  const widths = partWidths({ width, textScale });
   const menu = widths?.menu ?? width;
   return (
     <View style={widths === undefined ? styles.stacked : styles.beside}>

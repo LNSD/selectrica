@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { CircleQuestionMark, Hourglass } from './icons';
+import { LineBox } from './line-box';
 import type { Member } from './palette';
 import { Panel } from './panel';
 import { PlaceholderBar } from './placeholder-bar';
@@ -46,7 +47,9 @@ export const WorkCard = ({
       {items.map(({ id, short, title, detail }, index) => (
         <View key={id} style={styles.item}>
           <View style={index === 0 ? undefined : styles.lower}>
-            <Icon icon={icon} size={20} color={color} />
+            <LineBox variant="subhead">
+              <Icon icon={icon} size={20} color={color} />
+            </LineBox>
           </View>
           <View
             style={[

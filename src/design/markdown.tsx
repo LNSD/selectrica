@@ -1,9 +1,9 @@
 import { memo, useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, type TextStyle, View } from 'react-native';
 import { type Block, type Span, spansOf } from './markdown-blocks';
 import { Panel } from './panel';
 import { space } from './space';
-import { Text, type TextStyleName, textStyles } from './text';
+import { Text, type TextStyleName, useTextStyles } from './text';
 import { useTheme } from './theme';
 
 /** What a link in a text may do: only one that `isLink` accepts can be pressed. */
@@ -17,14 +17,18 @@ const headingStyle = { 1: 'heading', 2: 'labelLarge', 3: 'headline' } as const s
   TextStyleName
 >;
 
+/** The face of a style alone, for words that keep the size of those around them. */
+const faceOf = ({ fontFamily, fontWeight }: TextStyle) => ({ fontFamily, fontWeight });
+
 const Words = ({ text, links }: { readonly text: string; readonly links: Links }) => {
   const { colors } = useTheme();
+  const { label, code: codeStyle } = useTextStyles();
   const { isLink, onPress } = links;
   const spans = useMemo(() => spansOf(text, isLink), [text, isLink]);
   const look = ({ strong, emphasis, code, link }: Span) => [
-    strong ? { fontFamily: textStyles.label.fontFamily } : undefined,
+    strong ? faceOf(label) : undefined,
     emphasis ? styles.emphasis : undefined,
-    code ? { fontFamily: textStyles.code.fontFamily, backgroundColor: colors.pressed } : undefined,
+    code ? { ...faceOf(codeStyle), backgroundColor: colors.pressed } : undefined,
     link === undefined ? undefined : styles.link,
   ];
   return spans.map((span, index) => {

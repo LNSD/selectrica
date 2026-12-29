@@ -5,9 +5,10 @@ import { type AutopilotMark, autopilotMark } from './autopilot-row';
 import { Control } from './control';
 import { Icon } from './icon';
 import { ChevronDown, ChevronRight, ChevronUp, ExternalLink } from './icons';
+import { LineBox } from './line-box';
 import { Panel } from './panel';
 import { minimumTarget, space } from './space';
-import { Text, textStyles } from './text';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 /** What a tap on a row does: opens a screen, opens the phone's browser, or shows more or less in place. */
@@ -113,9 +114,10 @@ export const MarkedRow = ({
 }) => (
   <Row name={`${words}. ${when}`} tap={tap}>
     <View style={styles.marked}>
-      <View style={styles.mark}>
+      {/* Centred on the first two lines. */}
+      <LineBox variant="footnote" lines={2}>
         <Icon icon={autopilotMark[mark].icon} size={20} color={autopilotMark[mark].color} />
-      </View>
+      </LineBox>
       <View style={styles.words}>
         <Text variant="footnote" color="textSecondary">
           {when}
@@ -135,6 +137,4 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   words: { flex: 1 },
   marked: { flexDirection: 'row', gap: space[2] },
-  // Centred on the first two lines.
-  mark: { height: textStyles.footnote.lineHeight * 2, justifyContent: 'center' },
 });

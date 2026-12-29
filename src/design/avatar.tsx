@@ -7,7 +7,7 @@ import { radius } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-/** The tile's side at the default text size, where it holds one Label line. */
+/** The tile's side at every text size, which holds one Label line of the default one. */
 const side = 32;
 
 /** The first letter of a name, upper case; the first character when the name starts with no letter. */
@@ -57,7 +57,7 @@ export const Avatar = ({ name, image }: { readonly name: string; readonly image?
       ]}
     >
       {image !== undefined && drawn === image ? null : (
-        <Text variant="label" color="textSecondary">
+        <Text variant="label" color="textSecondary" allowFontScaling={false}>
           {initialOf(name)}
         </Text>
       )}

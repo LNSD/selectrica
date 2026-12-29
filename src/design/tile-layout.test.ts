@@ -18,26 +18,26 @@ describe('the places of three tiles', () => {
       1,
       [{ paired: true, beside: true }, { paired: true, beside: true }, row],
     ],
-  ])('are %s', (_name, width, fontScale, places) => {
-    expect(tilePlaces(3, { width, fontScale })).toEqual(places);
+  ])('are %s', (_name, width, textScale, places) => {
+    expect(tilePlaces(3, { width, textScale })).toEqual(places);
   });
 
   test('change at the least widths themselves', () => {
-    const [first] = tilePlaces(2, { width: 276, fontScale: 1 });
-    const [narrower] = tilePlaces(2, { width: 275, fontScale: 1 });
+    const [first] = tilePlaces(2, { width: 276, textScale: 1 });
+    const [narrower] = tilePlaces(2, { width: 275, textScale: 1 });
     expect([first?.paired, narrower?.paired]).toEqual([true, false]);
-    const [wide] = tilePlaces(2, { width: 572, fontScale: 1 });
-    const [lessWide] = tilePlaces(2, { width: 571, fontScale: 1 });
+    const [wide] = tilePlaces(2, { width: 572, textScale: 1 });
+    const [lessWide] = tilePlaces(2, { width: 571, textScale: 1 });
     expect([wide?.beside, lessWide?.beside]).toEqual([true, false]);
   });
 });
 
 test('an even number of tiles leaves none alone on its row', () => {
-  expect(tilePlaces(4, { width: 328, fontScale: 1 })).toEqual([above, above, above, above]);
+  expect(tilePlaces(4, { width: 328, textScale: 1 })).toEqual([above, above, above, above]);
 });
 
 test('a tile of a group takes a whole row, and the tiles after it pair among themselves', () => {
-  const places = (count: number) => tilePlaces(count, { width: 328, fontScale: 1, groups: 1 });
+  const places = (count: number) => tilePlaces(count, { width: 328, textScale: 1, groups: 1 });
   expect(places(2)).toEqual([row, row]);
   expect(places(3)).toEqual([row, above, above]);
   expect(places(4)).toEqual([row, above, above, row]);
@@ -50,7 +50,7 @@ describe('a summary and its menu', () => {
     ['the least width for both', 584, 1, { summary: 280, menu: 280 }],
     ['one less than that', 583, 1, undefined],
     ['a phone on its side with text at 200%', 768, 2, undefined],
-  ])('in %s', (_name, width, fontScale, widths) => {
-    expect(partWidths({ width, fontScale })).toEqual(widths);
+  ])('in %s', (_name, width, textScale, widths) => {
+    expect(partWidths({ width, textScale })).toEqual(widths);
   });
 });

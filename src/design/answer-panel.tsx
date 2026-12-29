@@ -5,9 +5,10 @@ import { ActionRow, opensIcon, RowCard, type RowOpens } from './card-rows';
 import { Control } from './control';
 import { Icon } from './icon';
 import { Clock, TriangleAlert } from './icons';
+import { LineBox } from './line-box';
 import type { Member } from './palette';
 import { radius, space } from './space';
-import { Text, textStyles } from './text';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 /** The mark of an answer: how an autopilot stands, a time to come, or one that is held back. */
@@ -60,9 +61,9 @@ const AnswerPart = ({ label, mark, title, note, body, way }: Omit<Answer, 'all'>
         {label}
       </Text>
       <View style={styles.line}>
-        <View style={styles.mark}>
+        <LineBox variant="headline">
           <Icon icon={answerMark[mark].icon} size={20} color={answerMark[mark].color} />
-        </View>
+        </LineBox>
         <View style={styles.words}>
           <Text variant="headline">{title}</Text>
           {note === undefined ? null : (
@@ -97,8 +98,6 @@ const styles = StyleSheet.create({
   answer: { padding: space[3] },
   label: { textTransform: 'uppercase' },
   line: { flexDirection: 'row', gap: space[2] },
-  // Centred on the title's first line.
-  mark: { height: textStyles.headline.lineHeight, justifyContent: 'center' },
   words: { flex: 1 },
   way: { marginTop: space[2], paddingHorizontal: space[3], borderWidth: 1 },
   wayLine: { flexDirection: 'row', alignItems: 'center', gap: space[2] },

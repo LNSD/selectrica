@@ -1,6 +1,7 @@
 import { type DimensionValue, StyleSheet, View } from 'react-native';
+import { LineBox } from './line-box';
 import { radius, space } from './space';
-import { type TextStyleName, textStyles } from './text';
+import type { TextStyleName } from './text';
 import { useTheme } from './theme';
 
 /**
@@ -16,13 +17,12 @@ export const PlaceholderBar = ({
 }) => {
   const { colors } = useTheme();
   return (
-    <View style={[styles.line, { height: textStyles[variant].lineHeight }]}>
+    <LineBox variant={variant}>
       <View style={[styles.bar, { width, backgroundColor: colors.selected }]} />
-    </View>
+    </LineBox>
   );
 };
 
 const styles = StyleSheet.create({
-  line: { justifyContent: 'center' },
   bar: { height: space[3], borderRadius: radius.tile },
 });

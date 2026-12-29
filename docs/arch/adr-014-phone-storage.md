@@ -48,8 +48,8 @@ The implementation and server evidence remain open.
    first-connection flag from server data.
 
    - The appearance record, how the person chose the app to look, is an app setting: it survives sign-out. It holds the
-     mode, a theme for light and one for dark, and the style of the bar, each read on its own: one that is missing or
-     unknown takes its default, costs the others nothing and is not written back.
+     mode, a theme for light and one for dark, the text size, the font and the style of the bar, each read on
+     its own: one that is missing or unknown takes its default, costs the others nothing and is not written back.
    - Connection here means the link to the server, not the live connection of adr-004 decision 18,
      which is opened for one workspace. Losing that one does not make a workspace unreachable.
    - Every workspace the app lists belongs to the active server. The list, its order and the chosen

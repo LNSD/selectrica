@@ -14,7 +14,7 @@ import { Panel } from '../../design/panel';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
-import { Text, textStyles } from '../../design/text';
+import { Text, useTextStyles } from '../../design/text';
 import { startOf } from '../../design/text-start';
 import type { Kept } from '../../services/agents';
 import type { Place } from '../../services/workspace-list';
@@ -166,6 +166,7 @@ const Detail = ({
 
 /** The avatar, the name and the status, which a screen reader meets as one heading. A guest is told no status. */
 const Header = ({ agent, view }: { readonly agent: Kept; readonly view: WorkView }) => {
+  const { heading } = useTextStyles();
   const word = tellsNoState(agent) ? undefined : statusOf(view.of(agent));
   return (
     <View
@@ -178,7 +179,7 @@ const Header = ({ agent, view }: { readonly agent: Kept; readonly view: WorkView
     >
       <AgentAvatar agent={agent} size="detail" />
       <View style={[styles.text, styles.name]}>
-        <Text variant="headline" style={textStyles.heading}>
+        <Text variant="headline" style={heading}>
           {agent.name}
         </Text>
         {word === undefined ? null : <StatusLabel status={word} />}

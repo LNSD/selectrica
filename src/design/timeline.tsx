@@ -3,9 +3,10 @@ import { Control } from './control';
 import { DurationBar } from './duration-bar';
 import { Icon } from './icon';
 import { ChevronRight } from './icons';
+import { LineBox } from './line-box';
 import { type Outcome, outcomeForm } from './outcome';
 import { radius, space } from './space';
-import { Text, textStyles } from './text';
+import { Text, useLineHeight } from './text';
 import { useTheme } from './theme';
 
 export interface TimelineRowProps {
@@ -39,6 +40,7 @@ export const TimelineRow = ({
   onPress,
 }: TimelineRowProps) => {
   const { colors } = useTheme();
+  const lineHeight = useLineHeight();
   return (
     <Control
       role="button"
@@ -49,7 +51,8 @@ export const TimelineRow = ({
     >
       <View style={styles.row}>
         <View style={styles.mark}>
-          <View style={styles.symbol}>
+          {/* Beside the title, under the time. */}
+          <LineBox variant="headline" style={{ marginTop: lineHeight('footnote') }}>
             {run === undefined ? (
               <View style={[styles.small, { borderColor: colors.controlOutline }]} />
             ) : (
@@ -59,7 +62,7 @@ export const TimelineRow = ({
                 color={outcomeForm[run.outcome].color}
               />
             )}
-          </View>
+          </LineBox>
           {leadsOn ? (
             <View style={[styles.line, { backgroundColor: colors.controlOutline }]} />
           ) : null}
@@ -123,12 +126,6 @@ const small = space[3];
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space[3] },
   mark: { width: side, alignItems: 'center' },
-  // Beside the title, under the time.
-  symbol: {
-    height: textStyles.headline.lineHeight,
-    marginTop: textStyles.footnote.lineHeight,
-    justifyContent: 'center',
-  },
   small: { width: small, height: small, borderRadius: small / 2, borderWidth: 2 },
   line: { flex: 1, width: 1, marginTop: space[1] },
   words: { flex: 1, paddingBottom: space[4] },

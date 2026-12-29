@@ -1,7 +1,7 @@
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Panel } from './panel';
 import { space } from './space';
-import { Text } from './text';
+import { Text, useTextScale } from './text';
 
 /**
  * A few numbers under their labels, all on one line (adr-016 decision 8b). Where the screen is narrow, or the text large,
@@ -12,8 +12,9 @@ export const StatTiles = ({
 }: {
   readonly tiles: ReadonlyArray<{ readonly label: string; readonly value: string }>;
 }) => {
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = width < leastWidth * fontScale;
+  const { width } = useWindowDimensions();
+  const textScale = useTextScale();
+  const stacked = width < leastWidth * textScale;
   return (
     <View testID="stat-tiles" style={[styles.tiles, stacked ? undefined : styles.together]}>
       {tiles.map(({ label, value }) => (

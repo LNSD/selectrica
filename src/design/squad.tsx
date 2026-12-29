@@ -3,10 +3,11 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
 import { ChevronRight } from './icons';
+import { LineBox } from './line-box';
 import { type NoteKind, noteForm } from './note-line';
 import { Panel } from './panel';
 import { minimumTarget, space } from './space';
-import { Text, textStyles } from './text';
+import { Text, type TextStyleName, useLineHeight, useTextScale } from './text';
 import { useTheme } from './theme';
 
 // The squads list and a squad's page (adr-016 decision 8b). Names, roles and states wrap and are never cut.
@@ -25,14 +26,14 @@ const Marked = ({
   aside,
   mayCut = false,
 }: MarkedLine & { readonly mayCut?: boolean }) => {
-  const { fontScale } = useWindowDimensions();
-  const cut = mayCut && fontScale <= 1;
+  const textScale = useTextScale();
+  const cut = mayCut && textScale <= 1;
   const whole = cut || aside === undefined ? text : `${text} · ${aside}`;
   return (
     <View style={styles.marked}>
-      <View style={[styles.mark, { height: textStyles.footnote.lineHeight * fontScale }]}>
-        <Icon icon={noteForm[kind].icon} size={16} scale={fontScale} color={noteForm[kind].color} />
-      </View>
+      <LineBox variant="footnote">
+        <Icon icon={noteForm[kind].icon} size={16} scale={textScale} color={noteForm[kind].color} />
+      </LineBox>
       <Text variant="footnote" numberOfLines={cut ? 1 : undefined} style={styles.fill}>
         {whole}
       </Text>
@@ -62,7 +63,6 @@ const Row = ({
   readonly children: ReactNode;
 }) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
   const line = (
     <View style={styles.line}>
       <View style={styles.lead}>{lead}</View>
@@ -74,9 +74,9 @@ const Row = ({
       >
         <View style={styles.fill}>{children}</View>
         {onPress === undefined ? null : (
-          <View style={[styles.mark, { height: textStyles.headline.lineHeight * fontScale }]}>
+          <LineBox variant="headline">
             <Icon icon={ChevronRight} size={20} color="textSecondary" />
-          </View>
+          </LineBox>
         )}
       </View>
     </View>
@@ -209,8 +209,8 @@ export const WorkRow = ({
   readonly last: boolean;
 }) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const apart = fontScale <= 1;
+  const textScale = useTextScale();
+  const apart = textScale <= 1;
   return (
     <View
       testID={`work ${title}`}
@@ -246,11 +246,11 @@ export const WorkRoom = ({
   readonly rows: number;
   readonly children: ReactNode;
 }) => {
-  const { fontScale, scale } = useWindowDimensions();
-  const { footnoteStrong, subhead } = textStyles;
+  const { scale } = useWindowDimensions();
+  const lineHeight = useLineHeight();
   // Android draws each line of text on whole pixels, rounded up.
-  const line = (height: number) => Math.ceil(height * fontScale * scale) / scale;
-  const row = line(footnoteStrong.lineHeight) + 2 * line(subhead.lineHeight) + 2 * workPadding;
+  const line = (variant: TextStyleName) => Math.ceil(lineHeight(variant) * scale) / scale;
+  const row = line('footnoteStrong') + 2 * line('subhead') + 2 * workPadding;
   const separators = (rows - 1) * StyleSheet.hairlineWidth;
   return (
     <View testID="work room" style={{ minHeight: rows * row + separators }}>
@@ -343,7 +343,6 @@ const styles = StyleSheet.create({
   },
   words: { flexShrink: 1 },
   marked: { flexDirection: 'row', alignItems: 'flex-start', gap: space[1] },
-  mark: { justifyContent: 'center' },
   // The line below it reaches the edge of the page.
   work: { marginRight: -space[4], paddingRight: space[4], paddingVertical: workPadding },
   short: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },

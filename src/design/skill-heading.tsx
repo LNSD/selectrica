@@ -3,7 +3,7 @@ import { StyleSheet, type TextStyle, View } from 'react-native';
 import { Icon } from './icon';
 import { BookOpen, FileText } from './icons';
 import { radius, space } from './space';
-import { Text, type TextStyleName, textStyles } from './text';
+import { Text, type TextStyleName, useTextStyles } from './text';
 import { useTheme } from './theme';
 
 interface HeadingProps {
@@ -13,7 +13,7 @@ interface HeadingProps {
 
 /** What heads the page of one skill: the mark all skills share, its name and a line of facts, read as one heading. */
 export const SkillHeading = (props: HeadingProps) => (
-  <Heading {...props} icon={BookOpen} variant="headline" style={textStyles.heading} />
+  <Heading {...props} icon={BookOpen} variant="headline" style={useTextStyles().heading} />
 );
 
 /** What heads one file of a skill, in the same form: its path in the code face, and the skill it is in. */
