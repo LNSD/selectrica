@@ -1,7 +1,7 @@
 /** @module-tag e2e */
 // The Maestro journeys of test/android/ on this run's emulator and debug build: the app opens on setup, and the design
-// system's catalogue opens from there and shows every section, in each appearance. Each starts from a fresh install's
-// state, so one can run alone. The screenshots are kept for a person to look at; only their names are checked here.
+// system's catalogue opens from there and shows every section, in each appearance, and its Foundations in every theme.
+// Each starts from a fresh install's state, so one can run alone. The screenshots are kept for a person to look at; only their names are checked here.
 import { describe, expect } from 'vitest';
 import { it, journeyTimeout } from './maestro';
 
@@ -57,5 +57,22 @@ describe('the app on a fresh install', () => {
 
     //* Then
     expect(screenshots).toEqual(sections.map((section) => `dark-${section}.png`));
+  });
+
+  it('catalogue-themes: shows the Foundations of the catalogue in every theme and mode', {
+    timeout: journeyTimeout('catalogue-themes'),
+    tags: 'catalogue',
+  }, async ({ runJourney }) => {
+    //* When
+    const screenshots = await runJourney({ flow: 'catalogue-themes' });
+
+    //* Then
+    expect(screenshots).toEqual(
+      [1, 2, 3, 4].flatMap((theme) =>
+        ['Dark', 'Light'].flatMap((mode) =>
+          ['1-text', '2-states'].map((part) => `theme-${theme}-${mode}-${part}.png`),
+        ),
+      ),
+    );
   });
 });

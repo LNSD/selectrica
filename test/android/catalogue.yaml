@@ -15,6 +15,11 @@ appId: ${APP_ID}
 - tapOn: "About this app"
 - tapOn: "Design system catalogue.*"
 - assertVisible: "Design system"
+# Under the controls for the mode and the theme, which start as the app's: Selectric, as the phone is.
+- scrollUntilVisible:
+    element: "Foundations"
+    centerElement: true
+    timeout: 120000
 - takeScreenshot: ${PASS}-1-foundations
 - scrollUntilVisible:
     element: "Buttons"

@@ -1274,7 +1274,7 @@ describe('the tool an agent runs on', () => {
       const [image] = imagesIn(await row(name)).slice(-1);
       return StyleSheet.flatten(image?.props.style)?.tintColor;
     };
-    expect(await tintOn(/^Builder/)).toBe(colorsOf('L').textPrimary);
+    expect(await tintOn(/^Builder/)).toBe(colorsOf('selectric', 'L').textPrimary);
     expect(await tintOn(/^Other/)).toBeUndefined();
   });
 });

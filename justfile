@@ -1040,7 +1040,7 @@ _android-test FLOW MODE NETWORK:
     rm -f "$run_dir/installed.apk"
 
     # These journeys start at setup. Never erase a physical device or a stale target's data.
-    if [[ "$kind" == emulator && ( "$flow_name" == home || "$flow_name" == catalogue ) ]]; then
+    if [[ "$kind" == emulator && ( "$flow_name" == home || "$flow_name" == catalogue || "$flow_name" == catalogue-themes ) ]]; then
       just android-status >/dev/null || finish no-target "cannot verify this worktree's emulator"
       {{adb}} -s "$serial" shell pm clear "$app_id" | grep -q '^Success' ||
         finish infrastructure "could not reset $app_id on $serial"

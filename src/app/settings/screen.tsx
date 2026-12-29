@@ -6,8 +6,8 @@ import { space } from '../../design/space';
 import { spokenState } from '../../design/status-card';
 import { aboutTitle, installedVersion } from '../about';
 import { usePersonPicture } from '../account/picture';
-import { appearanceTitle, modeNames } from '../appearance/messages';
-import { useAppearance } from '../appearance/state';
+import { appearanceSummary, appearanceTitle } from '../appearance/messages';
+import { themesOf, useAppearance } from '../appearance/state';
 import { hostOf } from '../connection/shown';
 import { useConnectionStatus } from '../connection/view';
 import { NothingYet } from '../launch-screen';
@@ -27,7 +27,7 @@ const Menu = ({ session, account }: SignedInShown) => {
   const navigation = useNavigation();
   const picture = usePersonPicture(account.id);
   const status = useConnectionStatus();
-  const { mode } = useAppearance();
+  const appearance = useAppearance();
   if (status === undefined) return <NothingYet />;
   // The account's own fact: it stays so while the phone is offline, when the connection's word is another.
   const ended = session.status === 'signed-out' ? 'signed-out' : undefined;
@@ -62,7 +62,7 @@ const Menu = ({ session, account }: SignedInShown) => {
         <NavigationRow
           lead={{ icon: Contrast }}
           title={appearanceTitle}
-          below={modeNames[mode]}
+          below={appearanceSummary(appearance.mode, themesOf(appearance))}
           onPress={() => navigation.navigate('Appearance')}
         />
         <NavigationRow

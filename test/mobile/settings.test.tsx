@@ -22,7 +22,7 @@ const buttons = () =>
 const _settingsButton = () => buttons().find((name) => name.startsWith('Settings'));
 const accountRow = `Account, ${testAccount.name}, ${testAccount.email}`;
 const connectionRow = (word: string) => `Connection, multica.test, ${word}`;
-const appearanceRow = 'Appearance, System';
+const appearanceRow = 'Appearance, System · Selectric';
 const aboutRow = 'About this app, Version 1.2.3';
 /** What the row of a group draws. Its name is built apart from its lines, so a line can go and the name still tell it. */
 const drawnIn = (group: 'Account' | 'Connection') =>

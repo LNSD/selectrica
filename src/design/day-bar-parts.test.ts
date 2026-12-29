@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrast } from './contrast';
 import { barParts, type DayCount, partColor, partGap, plotHeight } from './day-bar-parts';
-import { colorsOf, shownOn, surfaceNames, target } from './palette';
+import { colorsOf, shownOn, surfaceNames, target, themeNames } from './palette';
 
 const tall = (day: DayCount, highest: number) => {
   const parts = barParts(day, highest);
@@ -75,12 +75,14 @@ describe('every day of up to a hundred', () => {
 
 describe('the colours of the day bars', () => {
   it.each(['L', 'D'] as const)('stand out from every surface a card can have, in %s', (mode) => {
-    const colors = colorsOf(mode);
-    const below = Object.values(partColor).flatMap((member) =>
-      surfaceNames.filter(
-        (surface) => contrast(colors[member], colors[surface]) < target('non-text'),
-      ),
-    );
+    const below = themeNames.flatMap((theme) => {
+      const colors = colorsOf(theme, mode);
+      return Object.values(partColor).flatMap((member) =>
+        surfaceNames
+          .filter((surface) => contrast(colors[member], colors[surface]) < target('non-text'))
+          .map((surface) => `${theme}: ${member} on ${surface}`),
+      );
+    });
 
     expect(below).toEqual([]);
   });

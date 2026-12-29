@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { Cause, Exit } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Atom from 'effect/reactivity/Atom';
+import type { ThemePair } from '../../design/theme';
 import { storesRuntime } from '../../runtime/runtime';
 import {
   type Appearance,
@@ -43,3 +44,9 @@ export const useChooseAppearance = (onNotKept: () => void) => {
 
 /** How the app looks, on a screen: `AppearanceProvider` draws none before it is known. */
 export const useAppearance = (): Appearance => useAtomValue(appearanceNow) ?? defaultAppearance;
+
+/** The two themes a record holds, as the design system takes them. */
+export const themesOf = ({ lightTheme, darkTheme }: Appearance): ThemePair => ({
+  light: lightTheme,
+  dark: darkTheme,
+});

@@ -1,9 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
-import { colorsOf, type Mode } from './palette';
+import { colorsOf, type Mode, type ThemeName } from './palette';
 import { radius, space } from './space';
 import { Text } from './text';
-import { type ModePreference, useTheme } from './theme';
+import { type ModePreference, type ThemePair, useTheme } from './theme';
 
 const choices = ['system', 'light', 'dark'] as const satisfies ReadonlyArray<ModePreference>;
 
@@ -15,15 +15,18 @@ const sidesOf: Readonly<Record<ModePreference, ReadonlyArray<Mode>>> = {
 };
 
 /**
- * The choice of light, dark or what the phone does: three cards side by side, each a small phone drawn from the palette
- * it stands for. The chosen one is told by a heavier outline, a fill and a bold name. A tap on it changes nothing.
+ * The choice of light, dark or what the phone does: three cards side by side, each a small phone drawn in the theme
+ * chosen for the side it stands for. The chosen one is told by a heavier outline, a fill and a bold name. A tap on it
+ * changes nothing.
  */
 export const ModeCards = ({
   names,
+  themes,
   value,
   onChange,
 }: {
   readonly names: Readonly<Record<ModePreference, string>>;
+  readonly themes: ThemePair;
   readonly value: ModePreference;
   readonly onChange: (value: ModePreference) => void;
 }) => {
@@ -50,13 +53,13 @@ export const ModeCards = ({
                 StyleSheet.absoluteFill,
                 styles.outline,
                 chosen
-                  ? { borderWidth: 2, borderColor: colors.textPrimary }
+                  ? { borderWidth: 2, borderColor: colors.primaryFill }
                   : { borderWidth: 1, borderColor: colors.controlOutline },
               ]}
             />
             <View style={[styles.phone, { borderColor: colors.controlOutline }]}>
               {sidesOf[choice].map((side) => (
-                <Screen key={side} side={side} />
+                <Screen key={side} side={side} theme={side === 'D' ? themes.dark : themes.light} />
               ))}
             </View>
             <Text
@@ -73,9 +76,9 @@ export const ModeCards = ({
   );
 };
 
-/** What the small phone shows, in one side of the palette: a title, two lines of text and a button. */
-const Screen = ({ side }: { readonly side: Mode }) => {
-  const colors = colorsOf(side);
+/** What the small phone shows, in one side of a theme: a title, two lines of text and a button. */
+const Screen = ({ side, theme }: { readonly side: Mode; readonly theme: ThemeName }) => {
+  const colors = colorsOf(theme, side);
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.title}>
