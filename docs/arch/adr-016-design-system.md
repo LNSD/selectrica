@@ -67,6 +67,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    value that would miss its target there, and each looks different from the others and from a tinted theme's accent.
    The logo is artwork drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the
    welcome page only.
+   The states are working, idle, failed, warning, offline and merged. Merged, a purple, marks a merged pull request and
+   nothing else.
    A tinted theme's primary fill is its accent. Selectric's is neutral, not red, so there the field error's octagon and
    outline are the only red near a field.
    The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
@@ -82,7 +84,9 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    Icons come from one open-licence set and take a named member that meets the non-text target. One glyph is composed from two icons of
    that set: the mark of Team, Lucide's `copy` with the two eyes of its `bot` on the front tile. One
    more is outside the set and drawn for this app: the mark of Auto, a turning arrow around a bolt, on the set's grid
-   and with its stroke. No icon of the set says that an agent starts by itself, and Multica's own is not copied. Any
+   and with its stroke. No icon of the set says that an agent starts by itself, and Multica's own is not copied. The
+   marks of an issue's status are drawn for this app too: seven shapes on a grid of 14, since the set has no ring that
+   fills as the work advances. Any
    other glyph of the app's own needs an exception recorded here. The logos of agent tools are an exception too: they
    keep their own colours, or take the text's when they have none, under the owner exception in
    [adr-006](adr-006-multica-compatibility.md). Spacing comes from

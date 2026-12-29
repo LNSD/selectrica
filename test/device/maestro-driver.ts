@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { flowsOf } from '../../packages/android-runner/src/journey-flows.ts';
 
 interface Attempt {
   readonly serial: string;
@@ -12,6 +13,7 @@ interface Attempt {
   readonly pass: string;
   readonly directory: string;
   readonly since: string;
+  /** In seconds, for each flow of the journey. */
   readonly timeout: string;
   readonly retryAllowed: boolean;
   readonly signal?: AbortSignal;
@@ -95,8 +97,27 @@ type Outcome =
   | 'infrastructure'
   | 'assertion';
 
+interface Verdict {
+  readonly outcome: Outcome;
+  readonly message: string;
+}
+
+/**
+ * Plays every flow of the journey in turn, up to the first that does not pass. The flows of a journey that has several
+ * keep their reports and screenshots in a directory each.
+ */
+export async function attempt(options: Attempt): Promise<Verdict> {
+  const flows = flowsOf(options.flow);
+  for (const flow of flows) {
+    const directory = flows.length === 1 ? options.directory : join(options.directory, flow);
+    const verdict = await attemptFlow({ ...options, flow, directory });
+    if (verdict.outcome !== 'pass') return verdict;
+  }
+  return { outcome: 'pass', message: '' };
+}
+
 /** A lost target or a crash explains a failed assertion, even if the driver also timed out. */
-export async function attempt(options: Attempt): Promise<{ outcome: Outcome; message: string }> {
+async function attemptFlow(options: Attempt): Promise<Verdict> {
   const { serial, appId, flow, directory, since, timeout } = options;
   const status = await invoke(options);
   if (status === 127) return { outcome: 'missing-tool', message: 'Maestro is not on PATH' };

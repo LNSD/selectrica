@@ -5,6 +5,7 @@ import { just, type StepResult, type StepRunner, type Summary, timed } from './a
 import { RUN_GRACE_MS, runCommand } from './android-process.ts';
 import { makeDeadline } from './android-target.ts';
 import { TARGET_HELD } from './hold-device.ts';
+import { flowsOf } from './journey-flows.ts';
 import { TURN_LINE, TURN_WAITING_LINE } from './launcher-channel.ts';
 
 const MINUTE = 60_000;
@@ -14,8 +15,8 @@ const PROFILE_TIMEOUT = 10 * MINUTE;
 const STOP_GRACE_MS = RUN_GRACE_MS + 10_000;
 const APPEARANCE_TIMEOUT = 75_000;
 const CATALOGUE_PASSES = ['light', 'dark'];
-// A long scroll in each section can exceed Maestro's usual five minutes on a busy host.
-const CATALOGUE_TIMEOUT_S = '900';
+// The scrolls of one flow can exceed Maestro's usual five minutes on a busy host.
+const CATALOGUE_TIMEOUT_S = '600';
 
 interface Options {
   mode: string;
@@ -161,7 +162,7 @@ function journey(
       return { exitCode: 2, detail: 'ANDROID_TEST_TIMEOUT must be a positive number of seconds' };
     }
     // android-test retries a lost Maestro connection once. Bound installation and evidence too.
-    const deadline = 5 * MINUTE + 2 * seconds * 1000;
+    const deadline = 5 * MINUTE + 2 * flowsOf(options.flow).length * seconds * 1000;
     // Node turns delays outside its signed 32-bit timer range into a one-millisecond timer.
     if (deadline > 2_147_483_647) {
       return { exitCode: 2, detail: 'ANDROID_TEST_TIMEOUT exceeds the timer range' };

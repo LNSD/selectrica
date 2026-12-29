@@ -28,6 +28,7 @@ import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Info, Server } from '../../design/icons';
+import { IssueStatusMark } from '../../design/issue-status-mark';
 import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
 import { MarkdownBlock } from '../../design/markdown';
@@ -43,6 +44,7 @@ import { Panel } from '../../design/panel';
 import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
 import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar';
+import { PullRequestMark } from '../../design/pull-request-mark';
 import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
@@ -51,9 +53,10 @@ import { SizeStepper } from '../../design/size-stepper';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillFileHeading, SkillHeading } from '../../design/skill-heading';
 import { type SkillRow, SkillRows } from '../../design/skill-rows';
-import { space } from '../../design/space';
+import { radius, space } from '../../design/space';
 import { HandoffCard, MemberRow, SquadHeading, SquadRow } from '../../design/squad';
 import { StatTiles } from '../../design/stat-tiles';
+import { issueStatusMarks } from '../../design/state-marks';
 import { StateRow } from '../../design/state-row';
 import { Checks, StatusLabel } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenState } from '../../design/status-card';
@@ -227,6 +230,74 @@ const Foundations = () => {
     </Section>
   );
 };
+
+/** The sizes a state mark is shown at: its own, and a larger one that shows it scale. */
+const markSizes = [14, 18] as const;
+
+/** One state by its name, with its mark at each size on the page and on the fill a reference puts under it. */
+const MarkRow = ({
+  name,
+  mark,
+}: {
+  readonly name: string;
+  readonly mark: (size: number) => ReactNode;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <View testID={`mark ${name}`} style={styles.markRow}>
+      <Text variant="subhead" style={styles.markName}>
+        {name}
+      </Text>
+      {(['background', 'selected'] as const).map((surface) => (
+        <View key={surface} style={[styles.marks, { backgroundColor: colors[surface] }]}>
+          {markSizes.map((size) => (
+            <Fragment key={size}>{mark(size)}</Fragment>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+};
+
+const StateMarks = () => (
+  <>
+    <Section title="Issue status mark">
+      {(
+        [
+          ['Backlog', issueStatusMarks.backlog],
+          ['Todo', issueStatusMarks.todo],
+          ['In progress', issueStatusMarks.in_progress],
+          ['In review', issueStatusMarks.in_review],
+          ['Done', issueStatusMarks.done],
+          ['Blocked', issueStatusMarks.blocked],
+          ['Cancelled', issueStatusMarks.cancelled],
+        ] as const
+      ).map(([name, form]) => (
+        <MarkRow
+          key={name}
+          name={name}
+          mark={(size) => <IssueStatusMark {...form} size={size} />}
+        />
+      ))}
+    </Section>
+    <Section title="Pull request state mark">
+      {(
+        [
+          ['Draft', 'draft'],
+          ['Open', 'open'],
+          ['Merged', 'merged'],
+          ['Closed', 'closed'],
+        ] as const
+      ).map(([name, state]) => (
+        <MarkRow
+          key={name}
+          name={name}
+          mark={(size) => <PullRequestMark state={state} size={size} />}
+        />
+      ))}
+    </Section>
+  </>
+);
 
 const workNow = Date.UTC(2026, 11, 26, 9, 41);
 const workIssues: ReadonlyArray<KeptIssue> = [
@@ -1639,6 +1710,8 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
         <StatusLabel status="waiting" />
       </Section>
 
+      <StateMarks />
+
       <Section title="Work">
         <View>
           <NoteLine kind="working" text="APP-31 · Add a sign out row" aside="+2 · 12 min" />
@@ -1774,6 +1847,15 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chart: { flexGrow: 1 },
   fullWidth: { width: '100%' },
+  markRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  markName: { flex: 1 },
+  marks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
+    padding: space[1],
+    borderRadius: radius.tile,
+  },
   swatches: { gap: space[1] },
   swatch: {
     width: space[12],

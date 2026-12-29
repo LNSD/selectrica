@@ -8,9 +8,9 @@ allowed-tools: Bash(nix develop .#android -c just test-device*) Bash(nix develop
 
 A journey is a [Maestro](https://maestro.dev) flow in `test/android/`. It drives the installed app as a user would
 and asserts what is on the screen. `home` cold-launches the app and checks that it opens on setup; `catalogue` opens
-the design system's catalogue through About and screenshots each section, and needs a build with the catalogue
-(`/android-loop --flow catalogue` makes one); `catalogue-themes` shows its Foundations in every theme and mode, on the
-same build. On this worktree's emulator, these journeys clear the app's data after verifying
+the design system's catalogue through About and screenshots each section, in three flows that run one after another,
+and needs a build with the catalogue (`/android-loop --flow catalogue` makes one); `catalogue-themes`
+shows its Foundations in every theme and mode, on the same build. On this worktree's emulator, these journeys clear the app's data after verifying
 the installed APK so they start at setup. On a physical test device they preserve data and require setup to
 be visible already. A concurrent install or journey on the same serial fails with infrastructure status 8.
 
@@ -44,7 +44,7 @@ nix develop .#android -c just android-test home release offline   # the same wit
 `android-test [flow] [mode] [network]` runs on that one target and on nothing else. Before the
 journey it installs the build of the current source and reads the APK back from the device to check that it holds
 that exact build. `offline` turns off Wi-Fi and mobile data on this worktree's emulator and back on afterwards; it
-refuses a physical device. `ANDROID_TEST_TIMEOUT` (seconds, default 300) bounds the journey.
+refuses a physical device. `ANDROID_TEST_TIMEOUT` (seconds, default 300) bounds each flow of the journey.
 
 ## A journey may wait
 

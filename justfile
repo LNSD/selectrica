@@ -1072,12 +1072,13 @@ _android-test FLOW MODE NETWORK:
         "$device_start" "$flow_timeout" "$attempt") || finish infrastructure "Maestro driver failed; see $run_dir"
       if [[ "$verdict" == pass ]]; then finish pass; fi
       if [[ "$verdict" != retry ]]; then
-        finish "$verdict" "see $run_dir/last-screen.png and $run_dir/maestro.log"
+        finish "$verdict" "see last-screen.png, and maestro.log of the flow that failed, in $run_dir"
       fi
       reconnects=1
       ask retry maestro 2 "could not reach $serial" || true
-      mv "$run_dir/maestro.log" "$run_dir/maestro-attempt-1.log"
-      if [[ -f "$run_dir/report.xml" ]]; then mv "$run_dir/report.xml" "$run_dir/report-attempt-1.xml"; fi
+      # A journey of several flows keeps these in a directory for each.
+      find "$run_dir" -name maestro.log -execdir mv {} maestro-attempt-1.log \;
+      find "$run_dir" -name report.xml -execdir mv {} report-attempt-1.xml \;
     done
     finish infrastructure "Maestro could not reach $serial"
 

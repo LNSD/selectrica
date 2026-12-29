@@ -15,14 +15,15 @@ const sections = [
   '5-rows',
   '6-squad-members',
   '7-statuses',
-  '8-steps',
-  '9-day-bars',
-  '10-history',
-  '11-history-long-words',
-  '12-messages',
-  '13-request-record',
-  '14-toasts',
-  '15-waiting-and-dates',
+  '8-state-marks',
+  '9-steps',
+  '10-day-bars',
+  '11-history',
+  '12-history-long-words',
+  '13-messages',
+  '14-request-record',
+  '15-toasts',
+  '16-waiting-and-dates',
 ];
 
 // The word before the colon is the ID that `--scenario` selects by, so each title is a literal.

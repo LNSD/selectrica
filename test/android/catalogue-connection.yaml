@@ -1,0 +1,42 @@
+# The third flow of the catalogue journey, from the messages to the end. It starts where catalogue-work.yaml ends. The last
+# section ends the page, so it is scrolled to without centring.
+appId: ${APP_ID}
+---
+- assertVisible: "Catalogue"
+- scrollUntilVisible:
+    element: "Messages"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-13-messages
+- scrollUntilVisible:
+    element: "Connection"
+    timeout: 120000
+- scrollUntilVisible:
+    element: ".*, phone offline, last.*"
+    timeout: 120000
+- scrollUntilVisible:
+    element: ".*, server problem, last.*"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Connection, as a row in each state"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Connection notice"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Request record"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-14-request-record
+- scrollUntilVisible:
+    element: "Toasts"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-15-toasts
+- scrollUntilVisible:
+    element: "Confirmation prompt"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Waiting and dates"
+    timeout: 120000
+- takeScreenshot: ${PASS}-16-waiting-and-dates
