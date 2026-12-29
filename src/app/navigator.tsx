@@ -23,13 +23,16 @@ import { type ComponentProps, type ComponentType, useEffect, useState } from 're
 import { StyleSheet, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '../design/text';
-import { type Theme, ThemeProvider, useTheme } from '../design/theme';
+import { type Theme, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
 import About, { aboutTitle } from './about';
 import Account from './account/screen';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
+import { appearanceTitle } from './appearance/messages';
+import { AppearanceProvider } from './appearance/provider';
+import Appearance from './appearance/screen';
 import AllRuns from './autopilots/all-runs';
 import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
@@ -208,6 +211,11 @@ const screens = {
     linking: 'workspace/switch',
   },
   Settings: { screen: Settings, options: { title: settingsTitle }, linking: 'settings' },
+  Appearance: {
+    screen: Appearance,
+    options: { title: appearanceTitle },
+    linking: 'settings/appearance',
+  },
   Account: { screen: Account, options: { title: 'Account' }, linking: 'account' },
   Connection: { screen: Connection, options: { title: 'Connection' }, linking: 'connection' },
   Diagnostics: {
@@ -317,17 +325,17 @@ export const NavigationRoot = ({
 }) => (
   <SafeAreaProvider initialMetrics={initialWindowMetrics}>
     <KeepSystemInsets>
-      <ThemeProvider>
-        <LaunchScreen>
-          <ClientProvider>
+      <LaunchScreen>
+        <ClientProvider>
+          <AppearanceProvider>
             <Toasts>
               <StartupGate>
                 <Themed Navigation={Navigation} linking={links} navigationRef={navigationRef} />
               </StartupGate>
             </Toasts>
-          </ClientProvider>
-        </LaunchScreen>
-      </ThemeProvider>
+          </AppearanceProvider>
+        </ClientProvider>
+      </LaunchScreen>
     </KeepSystemInsets>
   </SafeAreaProvider>
 );

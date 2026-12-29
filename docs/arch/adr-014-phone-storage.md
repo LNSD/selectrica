@@ -47,6 +47,7 @@ The implementation and server evidence remain open.
    This is an invariant of the whole app, and other decisions and screens may rely on it. Separate app settings and the
    first-connection flag from server data.
 
+   - The appearance record, how the person chose the app to look, is an app setting: it survives sign-out.
    - Connection here means the link to the server, not the live connection of adr-004 decision 18,
      which is opened for one workspace. Losing that one does not make a workspace unreachable.
    - Every workspace the app lists belongs to the active server. The list, its order and the chosen
