@@ -136,7 +136,7 @@ const Page = ({ autopilot, list, reading, workspace, runner, notice }: OnAutopil
   );
 };
 
-/** Whether the connection bar tells that nothing can be loaded now, for a reason other than the server's own trouble. */
+/** Whether the connection notice tells that nothing can be loaded now, for a reason other than the server's own trouble. */
 const useIsOffline = () => {
   const problem = useToldProblem();
   return problem !== undefined && problem !== 'server-problem';

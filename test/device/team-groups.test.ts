@@ -1,13 +1,13 @@
 /** @module-tag e2e */
-// Whether Team home fits a small phone, and where a list lands when it opens one at a group. The renderer of the screen
+// Whether Team fits a small phone, and where a list lands when it opens one at a group. The renderer of the screen
 // tests measures neither.
 import { afterAll, expect, it } from 'vitest';
+import { agentsTitle } from '../../src/app/agents/messages';
 import { groupTitle } from '../../src/app/agents/work-messages';
-import { teamTitle } from '../../src/app/team/messages';
-import { barName } from '../../src/app/workspace/messages';
+import { runtimesTitle } from '../../src/app/computers/messages';
 import { get, post } from '../bounds/server';
-import { boundsOf, keep, launch, placeOf, readTree, shell, tap, waitForText } from './screen';
-import { selfHosted, setupTimeout, workspaceName } from './self-hosted';
+import { barTopIn, boundsOf, keep, launch, readTree, shell, tap, waitForText } from './screen';
+import { selfHosted, setupTimeout } from './self-hosted';
 
 const step = selfHosted();
 /** A phone of 360 by 800 units, in pixels. */
@@ -19,13 +19,12 @@ afterAll(() => {
 });
 
 const cornersOf = (bounds = '') => (bounds.match(/\d+/g) ?? []).map(Number);
-/** How far under the workspace bar the screen draws `text`, in the units of the layout. */
-const underTheBar = async (text: string) => {
-  const bar = new RegExp(`content-desc="${barName(workspaceName)}"[^>]* bounds="([^"]*)"`);
-  const [, , , barEnd = 0] = cornersOf(bar.exec(await readTree())?.[1]);
+/** How far under the words of the screen's `title` it draws `text`, in the units of the layout. */
+const underTheTitle = async (title: string, text: string) => {
+  const [, , , titleEnd = 0] = cornersOf(await boundsOf(title));
   const [, top = 0] = cornersOf(await boundsOf(text));
   const density = Number(/(\d+)\s*$/.exec(shell('wm density'))?.[1]);
-  return ((top - barEnd) * 160) / density;
+  return ((top - titleEnd) * 160) / density;
 };
 
 it(
@@ -65,33 +64,33 @@ it(
       const { task } = await send(`/api/daemon/runtimes/${online}/tasks/claim`);
       await send(`/api/daemon/tasks/${(task as { id: string }).id}/start`);
     }
-    // What follows a group lets the list scroll far enough to bring the group up to the bar.
+    // What follows a group lets the list scroll far enough to bring the group up to the title.
     for (const name of ['Joe', 'Kim', 'Lee', 'Max', 'Ned']) await agent(name, online);
     await send('/api/daemon/deregister', { runtime_ids: offline });
     // The new density restarted the screens, which can miss a change made before they are connected again.
     launch();
 
-    await placeOf('Team, 4 need attention · 4 computers offline');
-    await tap(teamTitle);
+    await waitForText('4 need attention · 4 computers offline');
     await waitForText('Victor');
     keep('team-at-its-fullest');
-    // The last row of the fullest summary, before anything scrolled. One that is cut off ends where the screen does.
-    const [, , , rowEnd = phone.height] = cornersOf(
-      /content-desc="Victor, [^"]*"[^>]* bounds="([^"]*)"/.exec(await readTree())?.[1],
+    // The last words of the fullest summary, before anything scrolled. The bar of the places hides what is under it.
+    const tree = await readTree();
+    const [, , , wordsEnd = phone.height] = cornersOf(
+      /text="[^"]*4 agents cannot start"[^>]* bounds="([^"]*)"/.exec(tree)?.[1],
     );
-    expect(rowEnd).toBeLessThan(phone.height);
+    expect(wordsEnd).toBeLessThanOrEqual(barTopIn(tree));
 
     await tap(`All 5, ${groupTitle.working}`);
     await waitForText('Hal');
     keep('agents-at-working');
-    await expect.poll(() => underTheBar(groupTitle.working)).toBeLessThan(40);
+    await expect.poll(() => underTheTitle(agentsTitle, groupTitle.working)).toBeLessThan(60);
 
     shell('input keyevent KEYCODE_BACK');
     await tap('All 4, Computers offline');
     await waitForText('Whiskey');
     keep('runtimes-at-offline');
     // The name stands in the padding of its card.
-    await expect.poll(() => underTheBar('Victor')).toBeLessThan(100);
+    await expect.poll(() => underTheTitle(runtimesTitle, 'Victor')).toBeLessThan(120);
   }),
   setupTimeout,
 );

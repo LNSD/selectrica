@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openTeamView, press, record } from './helpers';
+import { openSwitcher, press, record, routes } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -46,7 +46,6 @@ const notes = skill('scratch-notes');
 const answer = (path: string, list: ReadonlyArray<unknown>) =>
   phone.answer(path, () => json(200, list));
 const refuse = (path: string, status: number) => phone.answer(path, () => json(status, {}));
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const cards = () =>
   screen.queryAllByTestId(/^skill /).map(({ props }) => props.accessibilityLabel as string);
 /** The agents named under Used by. */
@@ -63,7 +62,7 @@ const buttons = () =>
 const open = async () => {
   await phone.start();
   await phone.pass('1 second');
-  await openTeamView(/^Skills/);
+  await press(/^Skills/);
 };
 const opened = async (name: RegExp) => {
   await open();
@@ -94,20 +93,20 @@ const all = [
   'scratch-notes. Not used by any agent',
 ];
 
-describe('Skills, opened from Team home', () => {
+describe('Skills, opened from Team', () => {
   test('shows a card for each skill in the server’s order, sends nothing, and Back returns', async () => {
     answer(skills, [dispatch, commit, notes]);
     await phone.start();
     await phone.pass('1 second');
     const before = phone.sent().length;
-    await openTeamView(/^Skills/);
+    await press(/^Skills/);
 
     expect(screen.getByRole('heading', { name: 'Skills' })).toBeOnTheScreen();
     expect(cards()).toEqual([all[1], all[0], all[2]]);
     expect(date()).not.toBeOnTheScreen();
     expect(phone.sent()).toHaveLength(before);
     await act(async () => navigation.goBack());
-    expect(routes()).toEqual(['Home', 'Team']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
   test('draws the whole name, two lines of description and who uses it, in one button', async () => {
@@ -202,7 +201,7 @@ describe('Skills without the network or a list', () => {
     expect(cards()).toEqual(all);
     await phone.pass(dateDelay);
     expect(date()).toBeOnTheScreen();
-    expect(routes()).toEqual(['Home', 'Team', 'Skills']);
+    expect(routes()).toEqual(['Places:Team', 'Skills']);
   });
 
   test('says that a first list loads, then why it failed, and loads it on Try again', async () => {
@@ -258,7 +257,7 @@ describe('Skills without the network or a list', () => {
     ]);
     await open();
     const list = phone.hold(skills);
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
     expect(cards()).toEqual([]);
@@ -312,7 +311,7 @@ describe('a phone upgraded from a build that kept only the names of an agent’s
   });
 });
 
-describe('the line on Team home’s Skills button', () => {
+describe('the line on Team’s Skills button', () => {
   const start = async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
@@ -430,7 +429,7 @@ describe('One skill, opened from its card', () => {
     await press('Show all');
     await press('Show all 5 agents');
     await press('E');
-    expect(routes()).toEqual(['Home', 'Team', 'Skills', 'Skill', 'Agent']);
+    expect(routes()).toEqual(['Places:Team', 'Skills', 'Skill', 'Agent']);
     expect(navigation.getCurrentRoute()?.params).toEqual({ agent: 'id-E' });
     expect(within(screen.getByTestId('agent-detail')).getByText('commit')).toBeOnTheScreen();
     await act(async () => navigation.goBack());
@@ -450,7 +449,7 @@ describe('One skill, opened from its card', () => {
     expect(screen.getByText('This skill is no longer available to you.')).toBeOnTheScreen();
     expect(rows()).toEqual([]);
     await press('Back to skills');
-    expect(routes()).toEqual(['Home', 'Team', 'Skills']);
+    expect(routes()).toEqual(['Places:Team', 'Skills']);
     expect(cards()).toHaveLength(1);
   });
 

@@ -4,17 +4,18 @@ import { act, cleanup, screen, userEvent } from '@testing-library/react-native';
 import { useReducer } from 'react';
 import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { appClientLayer, transportFailure } from '../../src/client/test-transport';
 import { Text } from '../../src/design/text';
 import { writeTo } from '../../src/trace/trace';
-import { scrollerOf } from './helpers';
+import { goTo, record, scrollerOf } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation, renderApp } from './render-app';
 import { signedIn } from './signed-in';
 
-/** Home's own content, which only the test of Home draws. */
-vi.mock('../../src/app/workspace/launcher', () => ({
-  Launcher: () => {
-    throw new TypeError('the launcher failed');
+/** What Team holds, which only the test of a place draws. */
+vi.mock('../../src/app/team/screen', () => ({
+  default: () => {
+    throw new TypeError('Team failed');
   },
 }));
 
@@ -75,17 +76,27 @@ describe('a screen that throws while rendering', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
 
-  test('says so under the status bar on Home, which has no title bar', async () => {
+  test('says so under the status bar on a place, which has no title bar, and leaves the bar', async () => {
     //* Given
     phoneInsets({ top: 52 });
     await signedIn();
+    await AsyncStorage.setItem(
+      'environment/e0/account/account-1/workspaces',
+      record({
+        workspaces: [{ id: 'a', name: 'Acme', slug: 'acme' }],
+        unreadable: 0,
+        loadedAt: 0,
+      }),
+    );
 
     //* When
-    await renderApp({ initialUrl: '/' });
+    await renderApp({ initialUrl: '/', client: appClientLayer(transportFailure) });
 
     //* Then
     const { contentContainerStyle } = scrollerOf(await screen.findByText(title)).props;
     expect(StyleSheet.flatten(contentContainerStyle).paddingTop).toBe(52 + 16);
+    await goTo('Autopilots');
+    expect(screen.getByRole('heading', { name: 'Autopilots' })).toBeOnTheScreen();
   });
 
   test('leaves Back to the screen beneath', async () => {

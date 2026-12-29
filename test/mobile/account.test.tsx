@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { press, signInAgainOnAccount, textsInFront } from './helpers';
+import { press, routes, signInAgainOnAccount, textsInFront } from './helpers';
 import { navigation } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -23,8 +23,7 @@ const expectDrawn = (words: string) => {
   for (const part of words.split(', ')) expect(screen.getByText(part)).toBeOnTheScreen();
 };
 
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
-const isFor = (route: string) => () => expect(routes()).toEqual([route]);
+const isFor = (route: string) => () => expect(routes()).toEqual(['Places:Team', route]);
 
 /** A server that knows the account, on a phone with a sign-in of `kind`. */
 const prepared = async (kind: 'session' | 'token') => {
@@ -220,7 +219,8 @@ describe('the Account screen once the sign-in has ended', () => {
   test('says how the person signed in again, without being reopened', async () => {
     //* Given
     await openedEnded();
-    const [opened] = navigation.getRootState()?.routes ?? [];
+    const keys = () => navigation.getRootState()?.routes.map(({ key }) => key);
+    const opened = keys();
     phone.answer('/api/workspaces', () => json(200, workspacesReply.response.body));
 
     //* When
@@ -231,7 +231,7 @@ describe('the Account screen once the sign-in has ended', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([opened?.key]);
+    expect(keys()).toEqual(opened);
     expect(screen.getByLabelText(withToken)).toBeOnTheScreen();
     expect(screen.queryByLabelText(ended)).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeOnTheScreen();

@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { notSentYet } from '../../src/app/request-state/messages';
 import { json, transportFailure } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openTeamView, press } from './helpers';
+import { openSwitcher, press } from './helpers';
 import { signedIn } from './signed-in';
 
 const workspaces = '/api/workspaces';
@@ -41,7 +41,7 @@ const statedTime = DateTime.makeUnsafe(now.getTime() + 900_000);
 const notSent = () => screen.queryByText(notSentYet(statedTime));
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
 
-/** Home, for an account whose first list was refused. */
+/** The places, for an account whose first list was refused. */
 const refusedWorkspaces = async () => {
   await signedIn();
   phone.answer(workspaces, refusal);
@@ -67,7 +67,7 @@ const refusedPicker = async () => {
   await open();
   await screen.findByTestId('agent Builder');
   phone.answer(workspaces, refusal);
-  await press('Workspace: Acme. Switch workspace');
+  await openSwitcher();
   await landed();
   await screen.findByRole('button', { name: 'Try again' });
 };
@@ -94,7 +94,7 @@ test.each([
     workspaces,
     refusedWorkspaces,
     () => json(200, [acme]),
-    () => openTeamView(/^Agents/),
+    () => press(/^Agents/),
   ],
   ['the agents', agents, refusedAgents, () => json(200, [builder]), async () => {}],
 ])(
@@ -142,7 +142,7 @@ test('the picker opened again before the stated time sends nothing, and answers 
   await press('Close');
 
   //* When
-  await press('Workspace: Acme. Switch workspace');
+  await openSwitcher();
 
   //* Then
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
@@ -179,7 +179,7 @@ test('what an early try again said of one workspace is gone over the agents of a
   await open();
   await press('Try again');
   await screen.findByText(notSentYet(statedTime));
-  await press('Workspace: Acme. Switch workspace');
+  await openSwitcher();
 
   //* When
   await press(/^Beta/);
@@ -201,7 +201,7 @@ test('what an early try again said in the picker is gone once it opens after the
   const before = sentTo(workspaces);
 
   //* When
-  await press('Workspace: Acme. Switch workspace');
+  await openSwitcher();
   await phone.pass('1 second');
 
   //* Then
@@ -224,7 +224,7 @@ const barOverHeldWorkspaces = async () => {
 const barOverHeldAgents = async () => {
   await refusedAgents();
   phone.answer(workspaces, transportFailure);
-  await press('Workspace: Acme. Switch workspace');
+  await openSwitcher();
   await phone.pass('5 seconds');
   await press('Close');
 };

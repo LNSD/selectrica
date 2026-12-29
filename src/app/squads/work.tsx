@@ -107,7 +107,7 @@ export const WorkBody = ({
   ) : (
     <View style={styles.body}>
       <Rows work={work} now={now} saved={isStale || Option.isSome(failure)} />
-      {/* While the connection bar tells why, there is nothing to add. */}
+      {/* While the connection notice tells why, there is nothing to add. */}
       {state === 'failed' ? <PartNotUpdated {...part} /> : null}
     </View>
   );

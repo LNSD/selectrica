@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
-import { StackActions, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { ComponentProps, ReactNode } from 'react';
@@ -14,7 +14,6 @@ import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { ScreenScroll } from '../screen-scroll';
 import { SignedIn } from '../signed-in';
-import { type Under, useUnder } from '../workspace/under';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { loadingAutopilotsText, notAvailable, notLoadedText } from './messages';
 import {
@@ -25,8 +24,6 @@ import {
 } from './page-messages';
 import type { Reading } from './standing';
 import { tryAutopilotsAgain, useAutopilotsOf, useNames } from './view';
-
-const under: ReadonlyArray<Under> = ['Home', 'Autopilots'];
 
 /** What a screen about one autopilot is given to draw. */
 export interface OnAutopilotShown {
@@ -66,7 +63,6 @@ type Props = Pick<ComponentProps<typeof OnAutopilot>, 'id' | 'children'> & {
 
 /** Waits for the phone to say which workspace is chosen, whose autopilot this is. */
 const Chosen = (props: Props) => {
-  useUnder(under);
   const result = useAtomValue(workspaceView);
   if (!AsyncResult.isSuccess(result) || result.value.status !== 'ready') return <NothingYet />;
   const { snapshot, failure, refreshing } = result.value;
@@ -153,7 +149,7 @@ const Gone = ({ title }: { readonly title: string }) => {
           <Button
             kind="secondary"
             label={backToAutopilotsLabel}
-            onPress={() => navigation.dispatch(StackActions.popTo('Autopilots'))}
+            onPress={() => navigation.navigate('Places', { screen: 'Autopilots' }, { pop: true })}
           />
         }
       />

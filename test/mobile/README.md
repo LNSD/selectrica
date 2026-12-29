@@ -47,14 +47,19 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   passes, fails, is asked for twice or is left, a refused or unreadable sign-in, no network, plain HTTP when a later
   step fails, a system bar at the side, signing out from its card, when the server was last reached from what the phone holds, and what the lists
   underneath then show.
-- [Connection bar](connection-bar.test.tsx): the bar on the signed-in screens over a controlled phone: each form with
+- [Start](start.test.tsx): the place a start opens on from what the phone holds, with a slow or silent server and offline,
+  and the tiles of Team.
+- [Places](places.test.tsx): one set of places under everything, over random taps, links and Back; each row of the Back
+  table; each link with the place under it, cold and with the app open; no bar without an account or a workspace; the
+  counts and the full menu; and each connection notice on a place and on a detail.
+- [Connection notice](connection-bar.test.tsx): the notice on the signed-in screens over a controlled phone: each form with
   its words and action, one try from any screen, the network lost and back without a tap, which reloads both lists,
-  the slide that takes only "Connected" away, "Connected" told once, the screens repeating nothing, the bar under a
+  the slide that takes only "Connected" away, "Connected" told once, the screens repeating nothing, the notice under a
   screen that fails to render, its way to the Connection screen and back, its absence before the first
   sign-in, and what is announced. Its place, its wrap at large text and what a screen reader
   speaks are device checks.
-- [Settings](settings.test.tsx): the menu opened from Home: what each row says and opens, the connection's word on Home
-  and in its row through a drop, a return and a sign-in that ended, signing out still within reach then, and what leads a
+- [Settings](settings.test.tsx): the page opened from the full menu: what each row says and opens, the connection's word in the
+  menu and in its row through a drop, a return and a sign-in that ended, signing out still within reach then, and what leads a
   row where width is short. The renderer lays nothing out, so what fits is a device check.
 - [Diagnostics](diagnostics.test.tsx): the record of what the app did, opened from Connection: the copied text after
   requests sent with a token, failed ones too, without any private value; the notice after copying on each system; rows
@@ -62,11 +67,9 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   ([`clipboard.setup.ts`](clipboard.setup.ts)), so the real one and the system's own notice are device checks.
 - [Client identity](client-identity.test.tsx): the installed build's version in a request sent through the app's own
   identity.
-- [Workspace switching](workspace-switching.test.tsx): the workspace bar in view above the agents, with its initial;
-  the swipe on it, with only the shown workspace's agents, offline too; and the picker's select-then-switch, its
-  "Not loaded yet" mark and the swipe tip. The drag is sent as responder events, so only a device shows how it shares the touch
-  with the list.
-- [Workspace logos](workspace-logos.test.tsx): a logo in the bar and in its picker row in place of the initial, the
+- [Workspace switching](workspace-switching.test.tsx): the picker opened from the full menu: its select-then-switch, with
+  only the shown workspace's agents, offline too, and its "Not loaded yet" mark.
+- [Workspace logos](workspace-logos.test.tsx): a logo in the full menu and in its picker row in place of the initial, the
   initial until it is drawn and after each failed load, a restart offline, a changed logo, what its requests carry, a
   screen reader's view of the avatar, and the phone's files after signing out and after losing the workspace. The test
   says when an image was drawn, so only a device shows the drawing.
@@ -74,7 +77,7 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   what a picture's request carries; the detail opened with no request, its text for a guest and for empty values, an
   agent that leaves the list while open, a screen reader's focus back on the row, lists saved by an earlier build, and the
   phone's stores after signing out. The test says when a transition ended, so only a device shows the focus move.
-- [Autopilots](autopilots.test.tsx): Home's word on whether an autopilot needs you, and the list it opens, over a
+- [Autopilots](autopilots.test.tsx): the menu's word on whether an autopilot needs you, and the place that lists them, over a
   controlled phone.
 - [Autopilot page](autopilot-page.test.tsx): one autopilot opened from its row: how it stands and its one way on, skipped
   runs folded, all its runs by twenty, each part that fails alone, the issue handed to the browser or left as words, and

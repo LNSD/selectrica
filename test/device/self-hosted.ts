@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { agentsTitle, noAgents } from '../../src/app/agents/messages';
-import { teamTitle } from '../../src/app/team/messages';
+import { moreTitle } from '../../src/app/places/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import {
   type BoundServer,
@@ -106,17 +106,28 @@ const heldLogo = async (earlier?: string) => {
   throw new Error('the app holds no new logo within 60s');
 };
 
-/** Opens the agents from Home, through Team home. */
+/** Opens the full menu from a place. */
+export const openMenu = async () => {
+  await tap(moreTitle);
+  await waitForText(switchText);
+};
+
+/** Opens the agents from Team, where the app opens. */
 export const openAgents = async () => {
-  await tap(teamTitle);
   await tapTile(agentsTitle);
   await waitForText(noAgents.body);
 };
 
-/** Loads the workspace list again, as opening the switcher does, and closes it. */
-export const reloadList = async () => {
+/** Opens the workspace switcher from the full menu. */
+export const openSwitcher = async () => {
+  await openMenu();
   await tap(switchText);
   await waitForText(closeLabel);
+};
+
+/** Loads the workspace list again, as opening the switcher does, and closes it. */
+export const reloadList = async () => {
+  await openSwitcher();
   await tap(closeLabel);
 };
 
@@ -173,7 +184,7 @@ const places = [
       await makeWorkspace(server.url, workspaceName, 'device', signIn);
       await tap(noWorkspace.checkAgain);
       await waitForText(workspaceName);
-      // The line of Home's button to the agents.
+      // The state of Team, where the app opens.
       await waitForText(noAgents.title);
     },
   },

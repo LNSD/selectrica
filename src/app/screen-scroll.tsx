@@ -2,11 +2,12 @@ import type { ComponentProps, ReactNode } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../design/space';
-import { useCoveredHeight } from './covered-height';
+import { useCoveredHeight, useSystemInsets } from './covered-height';
 
 /**
  * A screen's content when all of it scrolls. It scrolls until its last control is clear of the system bar and the
- * keyboard, and in landscape it keeps clear of the camera and the bar at the sides. The title bar covers the top inset.
+ * keyboard, and of what floats there, and in landscape it keeps clear of the camera and the bar at the sides. The title
+ * bar covers the top inset.
  */
 export const ScreenScroll = ({
   gap = space[4],
@@ -41,31 +42,34 @@ export const ScreenScroll = ({
 >) => {
   const { bottom, left, right } = useSafeAreaInsets();
   const covered = useCoveredHeight();
-  const lifted = covered > bottom || (below !== undefined && below !== null);
+  const system = useSystemInsets();
+  const hasBelow = below !== undefined && below !== null;
+  // The bottom inset also holds what the app floats there, which reaches higher than the system bar.
+  const lift = hasBelow ? Math.max(covered, bottom) : covered > system.bottom ? covered : 0;
   const sides = { paddingLeft: left, paddingRight: right };
   return (
     // The keyboard shortens what scrolls, so Android brings the field being edited into view. The system bar does not:
     // the content passes beneath it, unless something is kept in place there.
-    <View style={{ flex: 1, paddingBottom: lifted ? covered : 0 }}>
+    <View style={{ flex: 1, paddingBottom: lift }}>
       {above === undefined || above === null ? null : <View style={sides}>{above}</View>}
       <ScrollView
         {...scroll}
         contentContainerStyle={{
           gap,
           paddingTop: padding,
-          paddingBottom: padding + (lifted ? 0 : bottom),
+          paddingBottom: padding + Math.max(0, bottom - lift),
           paddingLeft: left + padding,
           paddingRight: right + padding,
         }}
       />
-      {below === undefined || below === null ? null : <View style={sides}>{below}</View>}
+      {hasBelow ? <View style={sides}>{below}</View> : null}
     </View>
   );
 };
 
 /**
- * A screen's content when it can be long: `ScreenScroll` for rows of which only those near the screen are laid out, under
- * a `top` that always is. A row brings the space over it.
+ * A screen's content when it can be long: `ScreenScroll` for rows of which only those near the screen are laid out,
+ * under a `top` that always is. A row brings the space over it.
  */
 export const ScreenList = <Row,>({
   top,

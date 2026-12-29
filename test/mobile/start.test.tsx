@@ -8,7 +8,7 @@ import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { press, scrollerOf, titleBarShows } from './helpers';
+import { heading, inPlaces, menuLine, press, routes, scrollerOf, titleBarShows } from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
@@ -42,11 +42,9 @@ const spaceAbove = (inside: ReturnType<typeof screen.getByText>) => {
   return total;
 };
 
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const agentsButton = () => screen.findByRole('button', { name: /^Agents/ });
 const line = async () => (await agentsButton()).props.accessibilityLabel;
-const teamLine = async () =>
-  (await screen.findByRole('button', { name: /^Team/ })).props.accessibilityLabel;
+const teamLine = () => menuLine(/^Team/);
 
 beforeEach(async () => {
   await signedIn();
@@ -56,15 +54,19 @@ beforeEach(async () => {
 afterEach(() => phone.reset());
 
 describe('a start, signed in', () => {
-  test('opens Home alone, with the Team tile over Auto and Settings', async () => {
+  test('opens on Team alone, with the bar and no title bar', async () => {
     await phone.start();
     await phone.pass('1 second');
-    expect(titleBarShows('Home')).toBe(false);
+    expect(titleBarShows('')).toBe(false);
     expect(screen.queryByText(/selectrica/i)).not.toBeOnTheScreen();
-    const tiles = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
-    expect(tiles.slice(-3)).toEqual(['Team, 5 agents', 'Auto, None yet', 'Settings, Connected']);
-    expect(screen.queryByRole('button', { name: /^(Agents|Runtimes)/ })).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Home']);
+    expect(heading()).toEqual(['Acme', 'Team', '5 agents']);
+    expect(screen.getAllByRole('tab').map(({ props }) => props.accessibilityLabel)).toEqual([
+      'Team',
+      'Autopilots',
+      'More',
+    ]);
+    expect(inPlaces('Team')).toBeSelected();
+    expect(routes()).toEqual(['Places:Team']);
     expect(navigation.canGoBack()).toBe(false);
   });
 
@@ -93,22 +95,19 @@ describe('a start, signed in', () => {
     },
   );
 
-  test('offline opens Home from what is saved, dated once the list is not current', async () => {
+  test('offline opens on Team from what is saved, dated once the list is not current', async () => {
     await phone.start();
     await phone.pass('1 second');
     await phone.disconnect();
     await phone.restart();
-    expect(
-      await screen.findByRole('button', { name: 'Workspace: Acme. Switch workspace' }),
-    ).toBeOnTheScreen();
-    expect(await teamLine()).toMatch(/^Team, /);
+    expect(await screen.findByText('Acme')).toBeOnTheScreen();
     await phone.pass(dateDelay);
     expect(await teamLine()).toMatch(/^Team, Updated \d\d:10/);
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
   });
 });
 
-describe('Home, with no title bar', () => {
+describe('a place, with no title bar', () => {
   test('starts under the status bar, with the workspace first', async () => {
     //* Given
     phoneInsets({ top: 52 });
@@ -118,36 +117,34 @@ describe('Home, with no title bar', () => {
     await phone.pass('1 second');
 
     //* Then
-    const bar = screen.getByRole('button', { name: 'Workspace: Acme. Switch workspace' });
-    expect(screen.getAllByRole('button')[0]).toBe(bar);
-    expect(spaceAbove(scrollerOf(bar))).toBe(52);
+    expect(spaceAbove(scrollerOf(screen.getByTestId('workspace-heading')))).toBe(52);
   });
 
   test('has none either after Back from a screen that has one', async () => {
     //* Given
     await phone.start();
     await phone.pass('1 second');
-    await press(/^Team/);
-    const onTeam = titleBarShows('Team');
+    await press(/^Agents/);
+    const onAgents = titleBarShows('Agents');
 
     //* When
     await act(async () => navigation.goBack());
 
     //* Then
-    expect(onTeam).toBe(true);
-    expect(titleBarShows('Home')).toBe(false);
+    expect(onAgents).toBe(true);
+    expect(titleBarShows('')).toBe(false);
   });
 });
 
 describe('the Agents button', () => {
-  test('opens the agents, and Back returns to the same Team home', async () => {
+  test('opens the agents, and Back returns to the same Team', async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
     const home = navigation.getRootState()?.routes.map(({ key }) => key);
     await press(/^Agents/);
     expect(await screen.findByTestId('agent Triage')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /^Runtimes/ })).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Home', 'Team', 'Agents']);
+    expect(routes()).toEqual(['Places:Team', 'Agents']);
     await act(async () => navigation.goBack());
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(home);
     expect(await line()).toBe('Agents, 5 agents · 2 working');
@@ -175,7 +172,7 @@ describe('the Agents button', () => {
     await phone.pass('1 second');
     expect(datedNow()).toBe(true);
     await act(async () => navigation.goBack());
-    // Team home says so once, and its tile keeps the count.
+    // Team says so once, and its tile keeps the count.
     expect(datedNow()).toBe(true);
     expect(await line()).toBe('Agents, 5 agents · 2 working');
   });
@@ -212,7 +209,7 @@ describe('the Agents button', () => {
   });
 });
 
-describe('the tiles of Team home', () => {
+describe('the tiles of Team', () => {
   const tiles = async () => {
     await agentsButton();
     return ['Agents', 'Skills', 'Runtimes'].map((name) =>
@@ -299,9 +296,7 @@ describe('the tiles of Team home', () => {
       await phone.pass(dateDelay);
 
       //* Then
-      const team = await screen.findByRole('button', { name: /^Team/ });
-      expect(team.props.accessibilityLabel).toMatch(new RegExp(`^Team, Updated ${day}$`));
-      await press(/^Team/);
+      expect(await teamLine()).toMatch(new RegExp(`^Team, Updated ${day}$`));
       const saved = new RegExp(`^Saved ${day}, \\d\\d:10`);
       for (const name of ['Agents, 5 agents · 2 working', 'Runtimes, No runtimes']) {
         expect(await screen.findByRole('button', { name })).toBeOnTheScreen();

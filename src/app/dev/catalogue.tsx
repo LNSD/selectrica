@@ -14,7 +14,7 @@ import { CodeField } from '../../design/code-field';
 import { ComputerCard, StateLabel } from '../../design/computer-card';
 import { ComputerStatus } from '../../design/computer-status';
 import { ConfirmationPrompt } from '../../design/confirmation-prompt';
-import { ConnectionStrip } from '../../design/connection-bar';
+import { NoticeLine, StillPill } from '../../design/connection-notice';
 import { DatedLine } from '../../design/dated-line';
 import { DayBars, DayBarsLoading, type DayCount } from '../../design/day-bars';
 import { DurationBar } from '../../design/duration-bar';
@@ -31,6 +31,7 @@ import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
 import { MarkdownBlock } from '../../design/markdown';
 import { blocksOf } from '../../design/markdown-blocks';
+import { MenuCard, MenuRow } from '../../design/menu-card';
 import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { NoteLine } from '../../design/note-line';
@@ -39,6 +40,7 @@ import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
 import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
+import { type BarItem, PlacesBar } from '../../design/places-bar';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
@@ -738,8 +740,26 @@ const Connections = () => {
   );
 };
 
-// Each form of the connection bar (adr-016 decision 20) drawn still; the app slides it in at the bottom edge.
-const ConnectionBars = () => {
+const barItems = (current: 'Team' | 'Autopilots'): ReadonlyArray<BarItem> => [
+  {
+    symbol: 'Team',
+    title: 'Team',
+    current: current === 'Team',
+    count: { number: 2, words: '2 need attention' },
+    onPress: () => {},
+  },
+  {
+    symbol: 'Autopilots',
+    title: 'Autopilots',
+    current: current === 'Autopilots',
+    onPress: () => {},
+  },
+  { symbol: 'More', title: 'More', current: false, onPress: () => {} },
+];
+
+// Each form of the connection notice (adr-016 decision 20) drawn still, as the pill a screen with no bar has, then as the
+// cap on the bar, then the full menu.
+const Navigation = () => {
   const [busy, setBusy] = useState(false);
   const tryAgain = {
     label: 'Try again',
@@ -751,29 +771,76 @@ const ConnectionBars = () => {
     },
   };
   return (
-    <Section title="Connection bar">
-      <ConnectionStrip
-        notice={{
-          form: 'phone-offline',
-          detail: 'Saved copies only',
-          action: tryAgain,
-          onOpen: () => {},
-        }}
+    <Section title="Connection notice">
+      <StillPill>
+        <NoticeLine
+          notice={{
+            form: 'phone-offline',
+            detail: 'Saved copies only',
+            action: tryAgain,
+            onOpen: () => {},
+          }}
+        />
+      </StillPill>
+      <StillPill>
+        <NoticeLine
+          notice={{ form: 'server-unreachable', detail: 'Check VPN or server.', action: tryAgain }}
+        />
+      </StillPill>
+      <StillPill>
+        <NoticeLine
+          notice={{ form: 'server-problem', detail: 'Saved copies only', action: tryAgain }}
+        />
+      </StillPill>
+      <StillPill>
+        <NoticeLine
+          notice={{
+            form: 'signed-out',
+            detail: 'Saved copies only',
+            action: { label: 'Sign in again', onPress: () => {} },
+          }}
+        />
+      </StillPill>
+      <StillPill>
+        <NoticeLine notice={{ form: 'connected' }} />
+      </StillPill>
+      <PlacesBar items={barItems('Team')} />
+      <PlacesBar
+        items={barItems('Autopilots')}
+        cap={
+          <NoticeLine
+            notice={{
+              form: 'server-unreachable',
+              detail: 'Check VPN or server.',
+              action: tryAgain,
+              onOpen: () => {},
+            }}
+          />
+        }
       />
-      <ConnectionStrip
-        notice={{ form: 'server-unreachable', detail: 'Check VPN or server.', action: tryAgain }}
-      />
-      <ConnectionStrip
-        notice={{ form: 'server-problem', detail: 'Saved copies only', action: tryAgain }}
-      />
-      <ConnectionStrip
-        notice={{
-          form: 'signed-out',
-          detail: 'Saved copies only',
-          action: { label: 'Sign in again', onPress: () => {} },
-        }}
-      />
-      <ConnectionStrip notice={{ form: 'connected' }} />
+      <MenuCard
+        workspace="Northwind"
+        about="Workspace"
+        avatar={<Avatar name="Northwind" />}
+        switchName="Switch workspace"
+        switchLabel="Switch"
+        onSwitch={() => {}}
+      >
+        <MenuRow
+          symbol="team"
+          title="Team"
+          state={{ parts: ['2 need attention', '1 computer offline'], mark: 'attention' }}
+          current
+          onPress={() => {}}
+        />
+        <MenuRow symbol="agents" title="Agents" state="unknown" onPress={() => {}} />
+        <MenuRow
+          symbol="settings"
+          title="Settings"
+          state={{ parts: ['Phone offline'] }}
+          onPress={() => {}}
+        />
+      </MenuCard>
     </Section>
   );
 };
@@ -1549,7 +1616,7 @@ const Catalogue = () => {
 
       <Connections />
 
-      <ConnectionBars />
+      <Navigation />
 
       <Records />
 

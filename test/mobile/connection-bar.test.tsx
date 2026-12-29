@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { notLoadedYetText } from '../../src/app/workspace/messages';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
-import { connectedTime } from '../../src/design/connection-bar';
+import { connectedTime } from '../../src/design/connection-notice';
 import { space } from '../../src/design/space';
 import { offlineDelay } from '../../src/services/connection-status';
 import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type: 'json' };
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, listLoaded, openTeamView, press, touchEvent } from './helpers';
+import { inBar, listLoaded, menuLine, openSwitcher, press, routes, touchEvent } from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -55,7 +55,7 @@ const losingServer = async () => {
   await showingAgents();
   await phone.disconnect();
   // Opening the picker loads the list.
-  await press(/^Workspace: /);
+  await openSwitcher();
   await repeatsPass();
   await press('Close');
 };
@@ -230,7 +230,7 @@ describe('the words of the connection bar', () => {
     //* Given
     await showingAgents();
     phone.answer(workspaces, () => json(401, {}));
-    await press(/^Workspace: /);
+    await openSwitcher();
 
     //* When
     await screen.findByRole('heading', { name: 'Sign in again' });
@@ -333,7 +333,7 @@ describe('a toast that stays, on a screen with the connection bar', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect(heldAt("Couldn't copy diagnostics")).toBe(96 + space[2]);
+    expect(heldAt("Couldn't copy diagnostics")).toBe(space[4] + 96 + space[2]);
   });
 });
 
@@ -384,13 +384,11 @@ describe('the connection bar with the phone offline', () => {
     dated();
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    expect(routes()).toEqual(['Places:Team']);
     // Once for the view: the tiles keep their counts.
     dated();
-    await act(async () => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
-    expect(screen.getAllByText(/^Updated /)).toHaveLength(1);
-    await press(/^Workspace: /);
+    expect(await menuLine(/^Team/)).toMatch(/^Team, Updated /);
+    await openSwitcher();
     dated();
     // The picker reads which workspaces have saved agents as it opens.
     expect(await screen.findByText(notLoadedYetText)).toBeOnTheScreen();
@@ -451,7 +449,7 @@ describe('a network that returns', () => {
     await repeatsPass();
 
     //* Then
-    await openTeamView(/^Agents, /);
+    await press(/^Agents, /);
     expect(screen.getByTestId(agentRow)).toBeOnTheScreen();
   });
 

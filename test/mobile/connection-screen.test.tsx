@@ -11,7 +11,7 @@ import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { openTeamView, press, pullToRefresh, signOut } from './helpers';
+import { openFromMenu, openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
@@ -25,8 +25,6 @@ const agents = '/api/agents';
 const config = '/api/config';
 const me = '/api/me';
 const [agent] = agentsReply.response.body;
-/** Home's way to the team, once it has a state to tell. */
-const teamButton = { name: /^Team, / };
 
 const repeatsPass = () => phone.pass('5 seconds');
 const sentTo = (path: string) => phone.sent().filter((sent) => sent === path).length;
@@ -56,17 +54,17 @@ const signedInPhone = async (url?: string) => {
   phone.answer('/readyz', () => json(200, { status: 'ok' }));
   phone.answer(me, () => json(200, testAccount));
 };
-/** The same on Home with its agents loaded. */
+/** The same on Team with its agents loaded. */
 const showingHome = async (url?: string) => {
   await signedInPhone(url);
   await phone.start();
-  await screen.findByRole('button', teamButton);
+  await screen.findByRole('button', { name: /^Agents, / });
   // The start's own requests are over, the read of the account among them.
   await phone.pass('1 second');
 };
 /** Opens the screen, which starts a check with no tap. */
 const openedFromSettings = async () => {
-  await press(/^Settings/);
+  await openFromMenu(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');
 };
@@ -80,7 +78,7 @@ const openedAndChecked = async () => {
 const openedUnreachable = async () => {
   await showingHome();
   await phone.disconnect();
-  await press(/^Workspace: /);
+  await openSwitcher();
   await repeatsPass();
   await press('Close');
   await openedFromSettings();
@@ -120,7 +118,7 @@ describe('the Connection screen with the server out of reach', () => {
     expect(step('Sign-in')).toBe(`Accepted. ${testAccount.name}`);
     await back();
     await back();
-    await openTeamView(/^Agents, /);
+    await press(/^Agents, /);
     expect(await screen.findByTestId('agent Renamed')).toBeOnTheScreen();
   });
 
@@ -270,7 +268,7 @@ describe('the sign-in step', () => {
     phone.answer(me, () => json(401, { error: 'invalid token' }));
 
     //* When
-    await press(/^Settings/);
+    await openFromMenu(/^Settings/);
     await press(/^Connection, /);
     await screen.findByRole('heading', { name: 'Sign in again' });
     await back();
@@ -319,7 +317,7 @@ describe('the sign-in step', () => {
       throw new Error('locked');
     });
     await phone.start();
-    await screen.findByRole('button', teamButton);
+    await screen.findByRole('button', { name: /^Agents, / });
 
     //* When
     await openedFromSettings();
@@ -338,7 +336,7 @@ describe('the sign-in step', () => {
 describe('signing out from the Connection screen', () => {
   const expectWelcome = async () => {
     expect(await screen.findByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
-    expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     expect(secureStore.has('secret.e0.s0')).toBe(false);
   };
 
@@ -363,7 +361,7 @@ describe('signing out from the Connection screen', () => {
     //* Given
     await showingHome();
     phone.answer(me, () => json(401, { error: 'invalid token' }));
-    await press(/^Settings/);
+    await openFromMenu(/^Settings/);
     await press(/^Connection, /);
     await screen.findByRole('heading', { name: 'Sign in again' });
     await back();
@@ -378,7 +376,7 @@ describe('signing out from the Connection screen', () => {
     expect(sentTo('/api/tokens')).toBe(0);
   });
 
-  test('leaves only Welcome to go back to over an account opened by its link, with no Home under it', async () => {
+  test('leaves only Welcome to go back to over an account opened by its link, with nothing under it', async () => {
     //* Given
     await signedIn();
     await phone.disconnect();
@@ -539,7 +537,7 @@ describe('the Connection screen', () => {
     // The switcher loads the workspaces alone, so they are the newer list.
     const loads = sentTo(workspaces);
     vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
-    await press(/^Workspace: /);
+    await openSwitcher();
     await waitFor(() => expect(sentTo(workspaces)).toBe(loads + 1));
     await press('Close');
     await phone.disconnect();
@@ -548,7 +546,7 @@ describe('the Connection screen', () => {
 
     //* When
     await phone.start();
-    await screen.findByRole('button', teamButton);
+    await screen.findByRole('button', { name: /^Agents, / });
     await openedFromSettings();
 
     //* Then
@@ -559,6 +557,7 @@ describe('the Connection screen', () => {
     await phone.start('/connection');
 
     expect(await screen.findByText('Connect to Multica')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Setup');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    expect(routes()).toEqual(['Places:Team']);
   });
 });

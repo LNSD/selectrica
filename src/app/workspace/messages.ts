@@ -7,7 +7,7 @@ export const savedText = (loadedAt: number, now: number) =>
   `Saved ${timeOrDayAndTime(loadedAt, now)}`;
 
 /**
- * The same on the tile that opens the team, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or
+ * The same as the state of the team in the full menu, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or
  * "Updated 14 Dec".
  */
 export const tileLoadedText = (loadedAt: number, now: number) =>
@@ -23,8 +23,6 @@ export const shownNowText = 'Shown now';
 export const switchText = 'Switch';
 /** What a tap on a workspace of the list does, after its name. */
 export const switchToThisText = 'switch to this workspace';
-export const swipeTip =
-  'Tip: swipe the workspace name left or right to move through this list without opening it.';
 /** A workspace whose agents the app never loaded, told while they may be out of reach. */
 export const notLoadedYetText = 'Not loaded yet';
 export const closeLabel = 'Close';
@@ -33,8 +31,11 @@ export const closeLabel = 'Close';
 export const fullName = (name: string, slug: string | undefined) =>
   slug === undefined ? name : `${name}, ${slug}`;
 
-/** The workspace bar's name as a control: the workspace, then what a tap does. */
-export const barName = (name: string) => `Workspace: ${name}. Switch workspace`;
+/** What names the workspace in the full menu. */
+export const workspaceText = 'Workspace';
+
+/** The full menu's way to another workspace, as a control: the workspace, then what a tap does. */
+export const switchName = (name: string) => `Workspace: ${name}. Switch workspace`;
 
 /** The list's refresh failed: the list stays and is marked as possibly out of date. */
 export const staleListTitle = 'This list may be out of date.';

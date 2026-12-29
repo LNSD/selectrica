@@ -7,40 +7,42 @@ import { partGap, partWidths } from '../../design/tile-layout';
 import { AgentsButton } from '../agents/button';
 import { RuntimesButton } from '../computers/button';
 import { NothingYet } from '../launch-screen';
-import { SignedIn } from '../signed-in';
+import { PlaceHeading, PlacePage } from '../places/page';
 import { SkillsButton } from '../skills/button';
 import { SquadsButton } from '../squads/button';
-import { HomeView } from '../workspace/home-view';
 import { useContentWidth } from '../workspace/page';
-import type { Under } from '../workspace/under';
+import { teamTitle } from './messages';
 import { Summary } from './parts';
+import { useTeamState } from './state';
 import { useTeam } from './view';
 
-const under: ReadonlyArray<Under> = ['Home'];
-
 /**
- * Team home, opened from Home under the same bar (prd-007, "Choose a workspace and read its agents"): who needs a person,
- * what is going on, then the ways into the lists. It shows what those lists hold and asks for nothing.
+ * Team, the place the app opens on (prd-007, "Choose a workspace and read its agents"): who needs a person, what is going
+ * on, then the ways into the lists. It shows what those lists hold and asks for nothing.
  */
-export default function TeamHome() {
+export default function Team() {
   return (
-    <SignedIn>
-      {({ notice, now }) => (
-        <HomeView under={under} notice={notice}>
-          {({ id }) => <Content workspace={id} now={now} />}
-        </HomeView>
-      )}
-    </SignedIn>
+    <PlacePage heading={({ id }, { now }) => <Heading workspace={id} now={now} />}>
+      {({ id }, { now }) => <Content workspace={id} now={now} />}
+    </PlacePage>
   );
 }
+
+const Heading = ({ workspace, now }: { readonly workspace: WorkspaceId; readonly now: number }) => {
+  const state = useTeamState(workspace, now);
+  // Lists that may be out of date have their date under it, once.
+  const { stale } = useTeam(workspace);
+  return <PlaceHeading title={teamTitle} state={stale ? undefined : state} />;
+};
 
 const Content = ({ workspace, now }: { readonly workspace: WorkspaceId; readonly now: number }) => {
   const navigation = useNavigation();
   const width = useContentWidth();
   const { fontScale } = useWindowDimensions();
   const view = useTeam(workspace);
-  // The tiles wait too, so that the summary does not push them down as it comes.
-  if (!view.isRead) return <NothingYet />;
+  // The tiles wait too, so that the summary does not push them down as it comes. The launch screen waits for the agents
+  // alone, so the app opens no later for the rest.
+  if (!view.isRead) return view.agents === undefined ? <NothingYet /> : null;
 
   const widths = partWidths({ width, fontScale });
   const menu = widths?.menu ?? width;

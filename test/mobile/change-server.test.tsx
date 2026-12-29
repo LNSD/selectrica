@@ -11,7 +11,7 @@ import {
   testServerUrl,
   transportFailure,
 } from '../../src/client/test-transport';
-import { press, record } from './helpers';
+import { press, record, routes } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { leftSignedOut, signedIn, testAccount } from './signed-in';
@@ -38,7 +38,6 @@ const type = async (label: string, text: string) =>
   userEvent.type(await screen.findByLabelText(label), text);
 const pause = (millis: number) => act(() => vi.advanceTimersByTimeAsync(millis));
 const back = () => act(async () => navigation.goBack());
-const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
 const cloud = 'Multica Cloud, multica.ai';
 const selfHosted = 'Self-hosted, A server you or your team run';
@@ -263,7 +262,7 @@ describe('choosing another server on a phone left signed out', () => {
     expect(index.value).toMatchObject({ active: { url: cloudServer }, pending: null });
   });
 
-  test('replaces it once signed in, with nothing before Home to go back to', async () => {
+  test('replaces it once signed in, with nothing before the places to go back to', async () => {
     await inUse();
     await chooseCloud();
 
@@ -271,7 +270,7 @@ describe('choosing another server on a phone left signed out', () => {
 
     expect(await screen.findByText(noWorkspace)).toBeOnTheScreen();
     await pause(1_000);
-    expect(routes()).toEqual(['Home']);
+    expect(routes()).toEqual(['Places:Team']);
     expect(await heldForOldServer()).toEqual({});
     const index = JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null');
     expect(index.value).toMatchObject({ active: { url: cloudServer }, pending: null });

@@ -6,8 +6,7 @@ import { shortDelay } from '../../src/design/delay';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, openTeamView, press } from './helpers';
-import { navigation } from './render-app';
+import { inBar, press, routes } from './helpers';
 import { signedIn } from './signed-in';
 
 // A press here reaches the control it names, wherever that is drawn. That the second of two taps on one spot of the
@@ -30,7 +29,7 @@ describe.each([
   {
     name: 'the workspace list',
     failing: workspaces,
-    openAgents: () => openTeamView(/^Agents/),
+    openAgents: () => press(/^Agents/),
   },
   { name: 'the agents', failing: agents, openAgents: async () => {} },
 ])('$name, never loaded and tried again', ({ failing, openAgents }) => {
@@ -58,16 +57,12 @@ describe.each([
     expect(inBar('Server problem')).toBeOnTheScreen();
     expect(phone.waiting()).toBe(1);
     await retry.release(failing.reply);
-    // Without a workspace list, Home had taken the place of the agents.
+    // Without a workspace list, the places had taken over from the agents.
     await openAgents();
     expect(
       await screen.findByTestId(`agent ${agentsReply.response.body[0].name}`),
     ).toBeOnTheScreen();
     expect(phone.sent().filter((path) => path === failing.path)).toHaveLength(before + 1);
-    expect(navigation.getRootState()?.routes.map((route) => route.name)).toEqual([
-      'Home',
-      'Team',
-      'Agents',
-    ]);
+    expect(routes()).toEqual(['Places:Team', 'Agents']);
   });
 });

@@ -22,9 +22,9 @@ export const useChooseServer = () => {
 
   const open = (choice: ServerChoice) => {
     switch (choice._tag) {
-      // Already signed in there: back to Home, with no form.
+      // Already signed in there: back to the places, with no form.
       case 'signed-in':
-        return navigation.dispatch(StackActions.popTo('Home'));
+        return navigation.dispatch(StackActions.popTo('Places'));
       case 'active':
         return navigation.navigate('SignIn');
       case 'staged':

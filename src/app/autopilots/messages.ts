@@ -17,8 +17,6 @@ import {
 
 // Every text of the autopilots, in one place so a later change can revise the wording at once.
 
-/** The name of Home's tile, which has room for no more. */
-export const autoTitle = 'Auto';
 export const autopilotsTitle = 'Autopilots';
 
 export const loadingAutopilotsText = 'Loading autopilots';

@@ -15,7 +15,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { phoneFiles } from './file-system.setup';
-import { openAccount, press, signOut } from './helpers';
+import { openAccount, openMenu, press, signOut } from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -62,10 +62,14 @@ const listed = () => pass(1_000);
 /** Lets the list, and a logo with every repeat of a failed load, end. */
 const settle = () => pass(10_000);
 
-const bar = () => screen.findByRole('button', { name: /^Workspace: / });
+/** The card of the full menu, whose head has the logo of the workspace. */
+const bar = async () => {
+  if (screen.queryByTestId('full-menu') === null) await openMenu();
+  return screen.getByTestId('full-menu');
+};
 const openPicker = async () => {
-  await userEvent.press(await bar());
-  await screen.findByRole('button', { name: 'Close' });
+  await userEvent.press(within(await bar()).getByRole('button', { name: /^Workspace: / }));
+  await screen.findByRole('button', { name: /, Shown now/ });
 };
 const row = (name: RegExp) => screen.getByRole('button', { name });
 /** Loads the workspace list again, as opening the picker does. */
@@ -260,7 +264,7 @@ describe('a workspace’s logo', () => {
     const [held] = heldImages();
     stub.refused = true;
     // Opening the picker loads the list, and the refusal opens the prompt over it.
-    await userEvent.press(await bar());
+    await userEvent.press(within(await bar()).getByRole('button', { name: /^Workspace: / }));
     await settle();
     await screen.findByText('Sign in again');
     await act(async () => navigation.goBack());
@@ -288,10 +292,9 @@ describe('a workspace’s logo', () => {
       part.queryAll(
         ({ props }) => props.accessible === true || props.accessibilityLabel !== undefined,
       );
-    const button = await bar();
-    expect(button).toHaveAccessibleName('Workspace: Acme. Switch workspace');
-    expect(inner(button)).toEqual([]);
-    expect(imagesIn(button)[0]?.props.importantForAccessibility).toBe('no');
+    const [logo] = imagesIn(await bar());
+    expect(logo?.props.accessible).toBe(false);
+    expect(logo?.props.importantForAccessibility).toBe('no');
 
     await openPicker();
     for (const [name, spoken] of [

@@ -18,6 +18,7 @@ import { SquadList } from '../../services/squads';
 import { type Place, placeKey } from '../../services/workspace-list';
 import { useMembersOf } from '../agents/owner';
 import { useClock } from '../clock';
+import { useIsCurrentPlace } from '../places/current';
 import { makeListHook } from '../request-state/list-view';
 import { isRefused } from '../request-state/refusal';
 import { useMayBeStale } from '../request-state/saved-data';
@@ -123,7 +124,7 @@ const recordShown = appRuntime.fn(
 
 /**
  * When the list on screen was last shown before this visit, undefined on a first one; showing it is then recorded for
- * the next. A visit is to one workspace, and lasts until the person leaves the screen or is away from the app past the
+ * the next. A visit is to one workspace, and lasts until the person goes to another place or is away from the app past the
  * away limit, so what is new stays marked until then. A list that loads while the app is away, or while another screen
  * covers it, was not shown.
  */
@@ -131,6 +132,7 @@ export const useLastVisit = (place: Place, loadedAt: number) => {
   const shown = AsyncResult.getOrElse(useAtomValue(lastShown), () => undefined);
   const record = useAtomSet(recordShown);
   const inFront = useIsFocused();
+  const isCurrent = useIsCurrentPlace();
   const key = placeKey(place);
   const current = `${key}/${shown?.returns}`;
   const [visit, setVisit] = useState<{
@@ -139,7 +141,8 @@ export const useLastVisit = (place: Place, loadedAt: number) => {
   }>();
   // Unknown until the phone's record has been read, and the visit begins only then.
   const last = shown?.times.get(key);
-  if (last !== undefined && visit?.of !== current)
+  if (!isCurrent && visit !== undefined) setVisit(undefined);
+  if (isCurrent && last !== undefined && visit?.of !== current)
     setVisit({ of: current, since: Option.getOrUndefined(last) });
   const begun = visit?.of === current;
   const isSeen = inFront && begun && shown?.leftAt === undefined;

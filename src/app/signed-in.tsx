@@ -19,7 +19,7 @@ type Connected = Extract<SessionView, { status: 'signed-in' | 'signed-out' }>;
 export interface SignedInShown {
   readonly session: Connected;
   readonly account: AccountRecord;
-  /** That the phone cannot read the sign-in; null when it can. The screen places it. The connection bar says signed out. */
+  /** That the phone cannot read the sign-in; null when it can. The screen places it. The connection notice says signed out. */
   readonly notice: ReactNode;
   readonly signOut: Omit<ReturnType<typeof useSignOut>, 'prompt'>;
   /** A time on the current day, which decides whether a load time reads as today's; not a running clock. */

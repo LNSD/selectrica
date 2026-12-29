@@ -1,4 +1,4 @@
-// The words of Settings and of its button on Home, in one place so a later change can revise them at once.
+// The words of Settings and of its row in the full menu, in one place so a later change can revise them at once.
 
 export const settingsTitle = 'Settings';
 /** Each group's title. */

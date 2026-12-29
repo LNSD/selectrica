@@ -13,7 +13,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import { writeTo } from '../../src/trace/trace';
-import { aboutTexts, press, record, textsInFront } from './helpers';
+import { aboutTexts, press, record, routes, textsInFront } from './helpers';
 import { navigation, renderApp } from './render-app';
 
 // Every request the app sends reaches this stub, by full URL; each test sets its own answers. Only the transport is
@@ -54,8 +54,6 @@ const openServerStep = async () => {
 
 /** A phone restarted with `address` typed and never continued with. */
 const keptDraft = (address: string) => AsyncStorage.setItem('setup/address', record(address));
-
-const routes = () => navigation.getRootState()?.routes.map((route) => route.name);
 
 const typeAddress = async (text: string) =>
   userEvent.type(await screen.findByLabelText('Server address'), text);
@@ -402,7 +400,7 @@ describe('a failed check', () => {
     await act(async () => held.resolve());
     await pause(1000);
 
-    expect(navigation.getCurrentRoute()?.name).toBe('Home');
+    expect(navigation.getCurrentRoute()?.name).toBe('Team');
     store.mockRestore();
   });
 

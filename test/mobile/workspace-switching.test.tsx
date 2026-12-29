@@ -1,20 +1,20 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  act,
-  cleanup,
-  fireEvent,
-  screen,
-  userEvent,
-  waitFor,
-  within,
-} from '@testing-library/react-native';
+import { act, cleanup, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { Profiler, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appClientLayer, json, transportFailure } from '../../src/client/test-transport';
 import { colorsOf } from '../../src/design/palette';
-import { inBar, listLoaded, press, touchEvent } from './helpers';
+import {
+  heading,
+  inBar,
+  listLoaded,
+  openFromMenu,
+  openMenu,
+  openSwitcher,
+  press,
+  routes,
+} from './helpers';
 import { navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -80,105 +80,21 @@ const settle = () => pass(1_000);
 /** Lets a failed attempt's repeats run out, as their delays pass. */
 const repeatsPass = () => pass(5_000);
 
-const bar = (name: string) =>
-  screen.findByRole('button', { name: `Workspace: ${name}. Switch workspace` });
+const bar = (name: string) => screen.findByText(name);
 const agentOf = (id: string) => `agent ${id} agent`;
 const row = (name: string) => screen.getByRole('button', { name });
 /** The row of a workspace that is not on screen, by the words on it. */
 const other = (words: string) => row(`${words}, switch to this workspace`);
 const openPicker = async () => {
-  await userEvent.press(await screen.findByRole('button', { name: /^Workspace: / }));
+  await openSwitcher();
   await screen.findByRole('button', { name: 'Close' });
 };
 
-const barWidth = 200;
-
-type Point = readonly [x: number, y: number];
-
-/** How a finger's events reach the app: within `act`, unless a test looks at each state drawn on the way. */
-const hand: { does: (move: () => void) => PromiseLike<void> } = { does: act };
-
-/**
- * Moves a finger over the bar through `path` in `duration`, then lifts it at `liftedAt`, holds it, or has the system or
- * the list take it over. The renderer has no touches, so this sends what React Native's responder system would, each event with
- * the position before it: the button under the finger holds the touch from its start to the lift, unless the bar asks
- * for the drag. `fireEvent` sends a responder event only to a view that asks for the touch at its start, which the bar
- * does not. Returns whether the bar asked.
- */
-const dragAlong = async (
-  path: ReadonlyArray<Point>,
-  duration: number,
-  ending: 'lifted' | 'held' | 'taken' = 'lifted',
-  liftedAt = path.at(-1) ?? ([0, 0] as const),
-) => {
-  await fireEvent(screen.getByTestId('workspace-names'), 'layout', {
-    nativeEvent: { layout: { x: 0, y: 0, width: barWidth, height: 56 } },
-  });
-  const area = screen.getByTestId('workspace-bar').props;
-  const button = screen.getByRole('button', { name: /^Workspace: / }).props;
-  const points = [...path, liftedAt];
-  const last = path.length - 1;
-  const timeOf = (index: number) => 1 + (duration * index) / last;
-  const touchAt = (index: number) => {
-    const [x, y] = points[index] ?? [0, 0];
-    return { x, y, time: timeOf(index) };
-  };
-  // The finger starts at the origin, as the first point of every path is.
-  const event = (index: number) =>
-    touchEvent(touchAt(index), { x: 0, y: 0, time: timeOf(0) }, touchAt(Math.max(0, index - 1)));
-  area.onStartShouldSetResponderCapture(event(0));
-  await hand.does(() => button.onResponderGrant(event(0)));
-  let asked = false;
-  for (let index = 1; index <= last; index += 1) {
-    const moved = event(index);
-    if (!asked) {
-      area.onMoveShouldSetResponderCapture(moved);
-      asked = area.onMoveShouldSetResponder(moved);
-      if (asked) {
-        await hand.does(() => button.onResponderTerminate(moved));
-        await hand.does(() => area.onResponderGrant(moved));
-      }
-    }
-    await hand.does(() => (asked ? area : button).onResponderMove(moved));
-  }
-  const holder = asked ? area : button;
-  if (ending === 'lifted') await hand.does(() => holder.onResponderRelease(event(last + 1)));
-  if (ending === 'taken') await hand.does(() => holder.onResponderTerminate(event(last + 1)));
-  return asked;
+/** Switches in the picker, which opens over any screen. */
+const switchTo = async (words: string) => {
+  await openPicker();
+  await userEvent.press(other(words));
 };
-/** Drags a finger straight over the bar, slowly, and rests it there before it ends. */
-const drag = (dx: number, dy: number, ending?: 'lifted' | 'held' | 'taken') =>
-  dragAlong(
-    [
-      [0, 0],
-      [dx, dy],
-      [dx, dy],
-    ],
-    4_000,
-    ending,
-  );
-/** Where the bar draws a name, in points from where the one at rest is. */
-const placeOf = (name: string) => {
-  let view = within(screen.getByTestId('workspace-names')).getByText(name).parent;
-  while (view !== null) {
-    const { transform } = StyleSheet.flatten(view.props.style) ?? {};
-    if (Array.isArray(transform)) return transform[0].translateX;
-    view = view.parent;
-  }
-  throw new Error(`"${name}" is not placed`);
-};
-/** Whether the part of the screen's list that stays in view as it scrolls is the bar. */
-const barIsPinned = () => {
-  let list = screen.getByTestId('workspace-bar').parent;
-  while (list !== null && list.props.stickyHeaderIndices === undefined) list = list.parent;
-  const [content] = list?.children ?? [];
-  if (list === null || content === undefined || typeof content === 'string') return false;
-  const pinned = content.children[list.props.stickyHeaderIndices[0]];
-  if (pinned === undefined || typeof pinned === 'string') return false;
-  return within(pinned).queryByTestId('workspace-bar') !== null;
-};
-const swipeLeft = () => drag(-120, 4);
-const swipeRight = () => drag(120, 4);
 
 afterEach(async () => {
   await cleanup();
@@ -207,144 +123,34 @@ const onAcme = async () => {
   await listLoaded();
 };
 
-describe('the workspace bar', () => {
-  test('stays in view as the agents scroll, also below a notice', async () => {
-    await onAcme();
-    expect(barIsPinned()).toBe(true);
-
-    stub.list = [beta, gamma];
-    // Opening the picker loads the list.
-    await openPicker();
+describe('the name of the workspace', () => {
+  test('is plain text on a place and on a list, and the full menu alone leads to the others', async () => {
+    await renderApp({ client: stubClient });
+    expect(await bar('Acme')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Acme/ })).not.toBeOnTheScreen();
+    await openFromMenu('Workspace: Acme. Switch workspace');
+    expect(routes()).toEqual(['Places:Team', 'SwitchWorkspace']);
+    await userEvent.press(await screen.findByRole('button', { name: /^Beta, / }));
     await settle();
-    await press('Close');
-    expect(screen.getByText('“Acme” is no longer available to you.')).toBeOnTheScreen();
-    expect(await bar('Beta')).toBeOnTheScreen();
-    expect(barIsPinned()).toBe(true);
+    expect(routes()).toEqual(['Places:Team']);
+    expect(heading()[0]).toBe('Beta');
+    await press(/^Agents/);
+    expect(heading()).toEqual(['Beta']);
   });
 
-  test('shows the workspace’s initial in upper case, as its row in the picker does', async () => {
-    stub.list = [named('acme', 'acme'), named('beta', 'beta')];
+  test('has its slug beside it when another workspace has the same one', async () => {
+    stub.list = [named('acme', 'Twin'), named('beta', 'Twin'), gamma];
     await start();
-    expect(within(await bar('acme')).getByText('A')).toBeOnTheScreen();
+    expect(await bar('Twin, acme')).toBeOnTheScreen();
+  });
+
+  test('has the same initial in the full menu and in the picker, in upper case', async () => {
+    stub.list = [named('acme', 'acme'), named('beta', 'beta')];
+    await renderApp({ client: stubClient });
+    expect((await openMenu()).getByText('A')).toBeOnTheScreen();
     await openPicker();
     expect(within(row('acme, Shown now')).getByText('A')).toBeOnTheScreen();
     expect(within(other('beta')).getByText('B')).toBeOnTheScreen();
-  });
-});
-
-describe('the workspace bar’s height', () => {
-  const longName = 'a-workspace-name-too-long-for-the-line-it-has-beside-switch';
-  const names = () => within(screen.getByTestId('workspace-names'));
-
-  test('is one line of name for every workspace, also in the middle of a swipe', async () => {
-    stub.list = [acme, named('long', longName), gamma];
-    await onAcme();
-    await drag(-60, 4, 'held');
-    for (const name of ['Acme', longName, 'Gamma'])
-      expect(names().getByText(name).props.numberOfLines).toBe(1);
-    expect(screen.queryByTestId('workspace-bar-height')).not.toBeOnTheScreen();
-  });
-
-  test('has room for a slug on every workspace of a list that shows one', async () => {
-    stub.list = [acme, named('beta', 'Twin'), named('gamma', 'Twin')];
-    await onAcme();
-    expect(names().queryByText('acme')).not.toBeOnTheScreen();
-    // A blank name and a blank slug. The query trims text unless told not to.
-    const height = within(screen.getByTestId('workspace-bar-height'));
-    expect(height.getAllByText(/^\s$/, { normalizer: (text) => text })).toHaveLength(2);
-    expect(screen.getByTestId('workspace-names')).toHaveStyle({ alignItems: 'center' });
-    await swipeLeft();
-    await settle();
-    expect(names().getByText('beta').props.numberOfLines).toBe(1);
-    expect(screen.getByTestId('workspace-bar-height')).toBeOnTheScreen();
-  });
-});
-
-describe('a swipe on the workspace bar', () => {
-  test('shows the next or the previous workspace and wraps at the ends', async () => {
-    await onAcme();
-    await swipeRight();
-    await settle();
-    expect(await bar('Gamma')).toBeOnTheScreen();
-    await swipeLeft();
-    await settle();
-    expect(await bar('Acme')).toBeOnTheScreen();
-    await swipeLeft();
-    await settle();
-    expect(await bar('Beta')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
-  });
-
-  test('shows only the new workspace’s saved agents, offline too', async () => {
-    await onAcme();
-    await swipeLeft();
-    await settle();
-    expect(await screen.findByTestId(agentOf('beta'))).toBeOnTheScreen();
-
-    stub.offline = true;
-    await restart();
-    expect(await screen.findByTestId(agentOf('beta'))).toBeOnTheScreen();
-    await swipeRight();
-    expect(await screen.findByTestId(agentOf('acme'))).toBeOnTheScreen();
-    expect(screen.queryByTestId(agentOf('beta'))).not.toBeOnTheScreen();
-    await repeatsPass();
-    expect(screen.getByText(/^Saved (?!copies)/)).toBeOnTheScreen();
-  });
-
-  test('moves the name with the finger, and the next one in beside it', async () => {
-    await onAcme();
-    await drag(-60, 4, 'held');
-    expect(placeOf('Acme')).toBe(-60);
-    expect(placeOf('Beta')).toBe(barWidth - 60);
-  });
-
-  test('loads only the workspace the person stops on', async () => {
-    await onAcme();
-    stub.asked = [];
-    await swipeLeft();
-    await swipeLeft();
-    await settle();
-    expect(await bar('Gamma')).toBeOnTheScreen();
-    expect(stub.asked).toEqual(['gamma']);
-  });
-
-  test('taken straight back to where it began switches nothing, however fast', async () => {
-    await onAcme();
-    const path = [0, -40, -80, -40, 0].map((x): Point => [x, 0]);
-    expect(await dragAlong(path, 64)).toBe(true);
-    await settle();
-    expect(await bar('Acme')).toBeOnTheScreen();
-  });
-
-  test('is measured to where the finger lifts, not to a last move Android guessed too far', async () => {
-    await onAcme();
-    const path = [0, -40, -80, -40, 25].map((x): Point => [x, 0]);
-    expect(await dragAlong(path, 64, 'lifted', [0, 0])).toBe(true);
-    await settle();
-    expect(await bar('Acme')).toBeOnTheScreen();
-  });
-
-  test('that the system interrupts switches nothing', async () => {
-    await onAcme();
-    await drag(-120, 0, 'taken');
-    await settle();
-    expect(await bar('Acme')).toBeOnTheScreen();
-    expect(await screen.findByTestId(agentOf('acme'))).toBeOnTheScreen();
-  });
-
-  test('is not taken from a vertical drag', async () => {
-    await onAcme();
-    expect(await drag(10, 120, 'taken')).toBe(false);
-    expect(await drag(-20, 4, 'taken')).toBe(true);
-  });
-
-  test('does nothing with one workspace, not even what a tap does', async () => {
-    stub.list = [acme];
-    await onAcme();
-    await swipeLeft();
-    await settle();
-    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
-    expect(await bar('Acme')).toBeOnTheScreen();
   });
 });
 
@@ -375,7 +181,7 @@ describe('the picker', () => {
   test('offline says so once and marks only what was never loaded, which can still be switched to', async () => {
     await onAcme();
     await settle();
-    await swipeLeft();
+    await switchTo('Beta');
     await settle();
     await openPicker();
     expect(screen.queryByText('Not loaded yet')).not.toBeOnTheScreen();
@@ -398,7 +204,7 @@ describe('the picker', () => {
     await onAcme();
     await settle();
     stub.offline = true;
-    await swipeLeft();
+    await switchTo('Beta');
     await settle();
     await openPicker();
     await repeatsPass();
@@ -473,24 +279,12 @@ describe('the picker', () => {
     await restart();
     await bar('Acme');
     await repeatsPass();
-    await swipeLeft();
+    await switchTo('Beta, Not loaded yet');
     await openPicker();
     expect(row('Beta, Shown now, Not loaded yet')).toBeOnTheScreen();
     await settle();
     expect(row('Beta, Shown now')).toBeOnTheScreen();
     expect(other('Gamma, Not loaded yet')).toBeOnTheScreen();
-  });
-
-  test('teaches the swipe only with more than one workspace', async () => {
-    await onAcme();
-    await openPicker();
-    expect(screen.getByText(/^Tip: swipe/)).toBeOnTheScreen();
-
-    stub.list = [acme];
-    await restart();
-    await settle();
-    await openPicker();
-    expect(screen.queryByText(/^Tip: swipe/)).not.toBeOnTheScreen();
   });
 });
 
@@ -510,17 +304,15 @@ const Recorded = ({ children }: { readonly children: ReactNode }) => (
 const drawingEachState = async (change: () => unknown) => {
   const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
   environment.IS_REACT_ACT_ENVIRONMENT = false;
-  hand.does = async (move) => move();
   try {
     await change();
     await vi.advanceTimersByTimeAsync(1_000);
   } finally {
-    hand.does = act;
     environment.IS_REACT_ACT_ENVIRONMENT = true;
   }
 };
 
-describe('the Team line on Home', () => {
+describe('the state of Team', () => {
   // Before the app closes, which commits once more with nothing on screen to read.
   afterEach(() => {
     commits.told = () => {};
@@ -528,57 +320,43 @@ describe('the Team line on Home', () => {
 
   const onAcme = '1 computer offline · 1 agent';
 
-  /** Home open on Acme, with what each commit since then drew: the workspace named, and the line of the Team tile. */
-  const recordingHome = async () => {
-    const drawn: Array<{ readonly named: string; readonly line: string }> = [];
-    const label = (name: RegExp) =>
-      screen.queryByRole('button', { name })?.props.accessibilityLabel ?? '';
+  test('after a switch is never the previous workspace’s, not for one commit', async () => {
+    //* Given
+    stub.agents = { beta: [working('one'), working('two')] };
+    stub.computers = { acme: ['offline'], beta: ['online', 'online'] };
+    /** The name of the workspace and the line, as each commit drew them. */
+    const drawn: Array<{ readonly named: string | undefined; readonly line: string | undefined }> =
+      [];
     await renderApp({ client: stubClient, wrapper: Recorded });
     commits.told = () => {
-      drawn.push({ named: label(/^Workspace: /), line: label(/^Team/) });
+      const [named, , line] = heading();
+      drawn.push({ named, line });
     };
-    await screen.findByRole('button', { name: `Team, ${onAcme}` });
+    await screen.findByText(onAcme);
     await settle();
-    return drawn;
-  };
+    await openPicker();
+    const { onClick } = other('Beta').props;
+    // A phone slow to read the next workspace's copy, which leaves the time to show another's.
+    const reading = Promise.withResolvers<void>();
+    vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+      if (/\/beta\/(agents|runtimes)$/.test(key)) await reading.promise;
+      return (await AsyncStorage.multiGet([key]))[0]?.[1] ?? null;
+    });
 
-  const switches = {
-    'a switch': async () => {
-      await openPicker();
-      const { onClick } = other('Beta').props;
-      return () => onClick({ persist: () => {}, stopPropagation: () => {}, nativeEvent: {} });
-    },
-    'a swipe': async () => async () => {
-      await swipeLeft();
-    },
-  };
+    //* When
+    await drawingEachState(() =>
+      onClick({ persist: () => {}, stopPropagation: () => {}, nativeEvent: {} }),
+    );
+    const waiting = heading();
+    await drawingEachState(() => reading.resolve());
+    await settle();
 
-  test.each(Object.entries(switches))(
-    'after %s never shows the previous workspace’s, not for one commit',
-    async (_name, prepare) => {
-      stub.agents = { beta: [working('one'), working('two')] };
-      stub.computers = { acme: ['offline'], beta: ['online', 'online'] };
-      const drawn = await recordingHome();
-      const change = await prepare();
-      // A phone slow to read the next workspace's copy, which leaves the time to show another's.
-      const reading = Promise.withResolvers<void>();
-      vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
-        if (/\/beta\/(agents|runtimes)$/.test(key)) await reading.promise;
-        return (await AsyncStorage.multiGet([key]))[0]?.[1] ?? null;
-      });
-      await drawingEachState(change);
-      expect(await bar('Beta')).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Team' })).toBeOnTheScreen();
-      await drawingEachState(() => reading.resolve());
-      await settle();
-
-      expect(
-        await screen.findByRole('button', { name: 'Team, 2 agents · 2 computers online' }),
-      ).toBeOnTheScreen();
-      expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Home']);
-      const onBeta = drawn.filter(({ named }) => named.startsWith('Workspace: Beta'));
-      expect(onBeta).not.toHaveLength(0);
-      expect(onBeta.filter(({ line }) => line.includes(onAcme))).toEqual([]);
-    },
-  );
+    //* Then
+    expect(waiting).toEqual(['Beta', 'Team', ' ']);
+    expect(heading()).toEqual(['Beta', 'Team', '2 agents · 2 computers online']);
+    expect(routes()).toEqual(['Places:Team']);
+    const onBeta = drawn.filter(({ named }) => named === 'Beta');
+    expect(onBeta).not.toHaveLength(0);
+    expect(onBeta.filter(({ line }) => line === onAcme)).toEqual([]);
+  });
 });

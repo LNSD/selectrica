@@ -7,12 +7,13 @@ import { NothingYet } from './launch-screen';
 import { sessionView } from './session';
 
 /**
- * Whether each screen shows an account, so that with none it cannot be filled. Home does unless it holds Welcome. All but
- * Connection and the diagnostics have the connection bar too, as they show saved data; the others tell a failure where
- * it happened.
+ * Whether each screen shows an account, so that with none it cannot be filled. The places do unless they hold Welcome. All
+ * but Connection and the diagnostics have the connection notice too, as they show saved data; the others tell a failure
+ * where it happened.
  */
 export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean>> = {
-  Home: true,
+  Places: true,
+  Menu: true,
   Setup: false,
   SelfHosted: false,
   SignIn: false,
@@ -20,12 +21,10 @@ export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, 
   SignInToReplacement: false,
   SignInToReplacementCode: false,
   SignInAgain: false,
-  Team: true,
   Agents: true,
   Agent: true,
   Runtimes: true,
   Runtime: true,
-  Autopilots: true,
   Skills: true,
   Skill: true,
   SkillFile: true,
@@ -46,7 +45,7 @@ export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, 
 /**
  * Takes this screen's place with `to`, as a start or a screen whose session no longer fits does: Back does not return
  * to the screen it replaced, nor, once no account is left, to a signed-in screen under it. When `to` is already open
- * below, returns to it as the person left it, so a link to home never opens a second one. A screen under another waits
+ * below, returns to it as the person left it, so the places are never open twice. A screen under another waits
  * until it is in front, so the screen in front is left alone.
  */
 export const Replace = ({ to }: { readonly to: SessionHome }) => {
@@ -56,15 +55,23 @@ export const Replace = ({ to }: { readonly to: SessionHome }) => {
   const welcome = !AsyncResult.isSuccess(session) || holdsWelcome(session.value);
   useEffect(() => {
     if (!focused) return;
-    const accountGone = to !== 'Home' || welcome;
-    navigation.dispatch(({ routes }) => {
-      const below = routes
+    const accountGone = to !== 'Places' || welcome;
+    navigation.dispatch((state) => {
+      const stays = ({ name }: { readonly name: keyof typeof needsAccount }) =>
+        !accountGone || !needsAccount[name] || (name === 'Places' && welcome);
+      const below = state.routes
         .slice(0, -1)
-        .filter(({ name }) => !(accountGone && needsAccount[name] && !(name === 'Home' && welcome)))
-        .map(({ name, key, params }) => ({ name, key, params }));
+        .filter(stays)
+        // The places keep what they show, and forget it with the account.
+        .map((route) =>
+          accountGone ? { name: route.name, key: route.key, params: route.params } : route,
+        );
       const open = below.findLastIndex(({ name }) => name === to);
-      const next = open === -1 ? [...below, { name: to }] : below.slice(0, open + 1);
-      return CommonActions.reset({ index: next.length - 1, routes: next });
+      // With no account the places hold Welcome, or the page a start opens, so nothing is added over them.
+      const places = below.findLastIndex(({ name }) => name === 'Places');
+      const at = open === -1 ? places : open;
+      const next = at === -1 ? [...below, { name: to }] : below.slice(0, at + 1);
+      return CommonActions.reset({ ...state, index: next.length - 1, routes: next });
     });
   }, [navigation, to, focused, welcome]);
   // One that waits its turn must not keep the launch screen over the screen in front.

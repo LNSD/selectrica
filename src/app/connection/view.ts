@@ -52,7 +52,7 @@ export const toldConnected = appRuntime.fn(() =>
   Effect.flatMap(connection, (service) => service.toldConnected),
 );
 
-/** The problem the connection bar tells on this screen, none on a screen without the bar. */
+/** The problem the connection notice tells on this screen, none on one that has no notice. */
 export const ToldProblemContext = createContext<Problem | undefined>(undefined);
 
 /** For the shared request UI alone: the problem already told, which it then neither repeats nor offers to try again. */

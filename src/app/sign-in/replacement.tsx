@@ -42,7 +42,7 @@ export default function SignInToReplacement() {
   const staged = useStagedAtOpening();
   if (staged === undefined) return <NothingYet />;
   // Opened from a link with nothing staged: the app opens as a start does.
-  if (Option.isNone(staged)) return <Replace to="Home" />;
+  if (Option.isNone(staged)) return <Replace to="Places" />;
   return <Replacement staged={staged.value} />;
 }
 
@@ -50,6 +50,6 @@ export default function SignInToReplacement() {
 export function SignInToReplacementCode() {
   const staged = useStagedAtOpening();
   if (staged === undefined) return <NothingYet />;
-  if (Option.isNone(staged)) return <Replace to="Home" />;
+  if (Option.isNone(staged)) return <Replace to="Places" />;
   return <CodePage on={{ server: staged.value, url: staged.value.environment.url }} />;
 }

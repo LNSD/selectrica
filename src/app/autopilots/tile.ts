@@ -8,9 +8,10 @@ const pick = (choose: (...times: ReadonlyArray<number>) => number, times: Readon
   times.length === 0 ? undefined : choose(...times);
 
 /**
- * The line of Home's Auto tile (adr-016 decision 8b): the first of these that applies. What needs a person comes
- * first, and nothing is said to be well while an autopilot is late, held back, or in a state this app could not read.
- * A list that may be out of date says nothing of now: neither what runs, nor what is late, nor what is next.
+ * The state of the autopilots in the full menu and under the place's title: the first of these that applies. What needs
+ * a person comes first, and nothing is said to be well while an autopilot is late, held back, or in a state this app
+ * could not read. A list that may be out of date says nothing of now: neither what runs, nor what is late, nor what is
+ * next.
  */
 export const tileLine = (
   {

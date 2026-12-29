@@ -9,11 +9,11 @@ import { unreadableItemText } from '../../src/app/request-state/messages';
 import { imageReply } from '../../src/client/test-images';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { press, pullToRefresh, scrollerOf } from './helpers';
+import { openSwitcher, press, pullToRefresh, routes, scrollerOf } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
 
-// The squads from Team home to a member's page, over the app's own services. What a phone draws, the scroll position on
+// The squads from Team to a member's page, over the app's own services. What a phone draws, the scroll position on
 // Back among it, is a device check.
 
 const now = new Date(2026, 11, 21, 9, 10);
@@ -77,7 +77,6 @@ const workRequests = () => phone.sent().filter((path) => path === '/api/issues')
 const rosterPath = (id: string) => `/api/squads/${id}/members`;
 const steps = Array.from({ length: 9 }, (_, at) => `Step ${at + 1}`).join('\n');
 
-const routes = () => navigation.getRootState()?.routes.map(({ name }) => name);
 const back = () => act(async () => navigation.goBack());
 const labels = (id: RegExp) =>
   screen.queryAllByTestId(id).map(({ props }) => props.accessibilityLabel as string);
@@ -146,7 +145,7 @@ afterEach(async () => {
   await phone.reset();
 });
 
-describe('the Squads tile on Team home', () => {
+describe('the Squads tile on Team', () => {
   test.each([
     [
       'a squad needs attention',
@@ -291,7 +290,7 @@ describe('the list of squads', () => {
     await open('/workspace/squads');
     const later = phone.hold('/api/squads');
 
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
 
@@ -305,17 +304,17 @@ describe('a squad’s page', () => {
     //* Given
     await open('/workspace/squads');
     await press(/^Dev team/);
-    expect(routes()).toEqual(['Home', 'Team', 'Squads', 'Squad']);
+    expect(routes()).toEqual(['Places:Team', 'Squads', 'Squad']);
     answer('/api/squads', [squad('Other')]);
     answer(rosterPath('Other'), [inSquad('Lead', 'leader')]);
 
     //* When
-    await press('Workspace: Acme. Switch workspace');
+    await openSwitcher();
     await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('3 seconds');
 
     //* Then
-    expect(routes()).toEqual(['Home', 'Team', 'Squads']);
+    expect(routes()).toEqual(['Places:Team', 'Squads']);
     expect(squadRow('Other')).toBeOnTheScreen();
   });
 
@@ -323,7 +322,7 @@ describe('a squad’s page', () => {
     await open('/workspace/squads');
     await press(/^Dev team/);
 
-    expect(routes()).toEqual(['Home', 'Team', 'Squads', 'Squad']);
+    expect(routes()).toEqual(['Places:Team', 'Squads', 'Squad']);
     const headings = screen.getAllByRole('heading').map(({ props }) => props.children);
     expect(headings.slice(-5).flat()).toEqual(
       expect.arrayContaining(['Members', 'How work moves', 'Instructions', 'Squads']),
@@ -407,7 +406,7 @@ describe('a squad’s page', () => {
 
     //* When
     await press(/^Busy, /);
-    expect(routes()).toEqual(['Home', 'Team', 'Squads', 'Squad', 'Agent']);
+    expect(routes()).toEqual(['Places:Team', 'Squads', 'Squad', 'Agent']);
     await phone.pass('2 seconds');
     await back();
 
@@ -475,7 +474,7 @@ describe('a squad’s page', () => {
 
     expect(screen.getByText('This squad is no longer in the workspace.')).toBeOnTheScreen();
     await press('Back to squads');
-    expect(routes()).toEqual(['Home', 'Team', 'Squads']);
+    expect(routes()).toEqual(['Places:Team', 'Squads']);
     expect(squadRows()).toHaveLength(1);
   });
 
@@ -887,9 +886,9 @@ describe('the requests for squads', () => {
 
 describe('a link', () => {
   test.each([
-    ['/workspace/squads', ['Home', 'Team', 'Squads']],
-    ['/workspace/squads/Dev', ['Home', 'Team', 'Squad']],
-  ])('to %s has Team home and Home on its way back, once each', async (path, stack) => {
+    ['/workspace/squads', ['Places:Team', 'Squads']],
+    ['/workspace/squads/Dev', ['Places:Team', 'Squad']],
+  ])('to %s has Team on its way back, once', async (path, stack) => {
     await open(path);
     expect(routes()).toEqual(stack);
     await act(async () => openUrl(path));

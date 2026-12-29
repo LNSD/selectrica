@@ -32,9 +32,11 @@ const tileState = ({ isRead, ready, copy, now: agents }: SquadsShown): TileState
   };
 };
 
+/** The squads' state in one line, unknown while the workspace's own copies are read, never another's. */
+export const useSquadsState = (workspace: WorkspaceId) => tileState(useSquads(workspace));
+
 /**
- * Team home's way to the squads, with their state in one line. It reads what the Squads screen reads and asks for
- * nothing. The line stays empty while the workspace's own copies are read, never another's.
+ * Team home's way to the squads, with their state. It reads what the Squads screen reads and asks for nothing.
  */
 export const SquadsButton = ({
   workspace,
@@ -42,9 +44,11 @@ export const SquadsButton = ({
 }: {
   readonly workspace: WorkspaceId;
   readonly onPress: () => void;
-}) => {
-  const shown = useSquads(workspace);
-  return (
-    <MenuTile symbol="squads" title={squadsTitle} state={tileState(shown)} onPress={onPress} />
-  );
-};
+}) => (
+  <MenuTile
+    symbol="squads"
+    title={squadsTitle}
+    state={useSquadsState(workspace)}
+    onPress={onPress}
+  />
+);

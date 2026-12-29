@@ -29,9 +29,14 @@ const stateLine = ({ copy, refreshing }: Extract<ComputersView, { status: 'ready
     },
   });
 
+/** The runtimes' state in one line, unknown while the workspace's own copy is read, never another's. */
+export const useRuntimesState = (workspace: WorkspaceId): TileState => {
+  const { ready } = useComputersOf(workspace);
+  return ready === undefined ? 'unknown' : stateLine(ready);
+};
+
 /**
- * Team home's way to the runtimes, with their state in one line. It reads what the Runtimes screen reads and asks for nothing.
- * The line stays empty while the workspace's own copy is read, never another's.
+ * Team home's way to the runtimes, with their state. It reads what the Runtimes screen reads and asks for nothing.
  */
 export const RuntimesButton = ({
   workspace,
@@ -39,14 +44,11 @@ export const RuntimesButton = ({
 }: {
   readonly workspace: WorkspaceId;
   readonly onPress: () => void;
-}) => {
-  const { ready } = useComputersOf(workspace);
-  return (
-    <MenuTile
-      symbol="runtimes"
-      title={runtimesTitle}
-      state={ready === undefined ? 'unknown' : stateLine(ready)}
-      onPress={onPress}
-    />
-  );
-};
+}) => (
+  <MenuTile
+    symbol="runtimes"
+    title={runtimesTitle}
+    state={useRuntimesState(workspace)}
+    onPress={onPress}
+  />
+);

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import { navigation } from './render-app';
 
 /** A stored record, in the format the app writes (adr-014 decision 17). */
 export const record = (value: unknown) => JSON.stringify({ version: 1, value });
@@ -25,15 +26,56 @@ export const listLoaded = async () => {
   throw new Error('The workspace list was not saved.');
 };
 
-/** Opens one of the team's views from Home, by way of Team home. */
-export const openTeamView = async (tile: RegExp) => {
-  await press(/^Team/);
-  await press(tile);
+/** The screens open, first to last, the places by the one that is current: `Places:Team`. */
+export const routes = () =>
+  navigation
+    .getRootState()
+    ?.routes.map(({ name, state }) =>
+      name === 'Places' ? `${name}:${state?.routes[state.index ?? 0]?.name}` : name,
+    );
+
+/** Opens the workspace switcher over any screen, as its link does. */
+export const openSwitcher = () => act(async () => navigation.navigate('SwitchWorkspace'));
+
+/** A place, or More, in the bar in front. */
+export const inPlaces = (name: string | RegExp) =>
+  within(screen.getAllByTestId('places-bar').slice(-1)[0]).getByRole('tab', { name });
+
+/** Taps a place in the bar, once the bar shows. */
+export const goTo = async (name: string | RegExp) => {
+  await screen.findAllByTestId('places-bar');
+  await userEvent.press(inPlaces(name));
 };
 
-/** Opens Account from Home, by way of Settings. */
+/** Opens the full menu, and returns what is in its card. */
+export const openMenu = async () => {
+  await goTo('More');
+  return within(await screen.findByTestId('full-menu'));
+};
+
+/** Opens a view, or the workspace switcher, from the full menu. */
+export const openFromMenu = async (name: string | RegExp) => {
+  const menu = await openMenu();
+  await userEvent.press(await menu.findByRole('button', { name }));
+};
+
+/** What the full menu says of a view, by its name and state. The menu is closed again. */
+export const menuLine = async (name: RegExp): Promise<string> => {
+  const menu = await openMenu();
+  const { accessibilityLabel } = (await menu.findByRole('button', { name })).props;
+  await act(async () => navigation.goBack());
+  return accessibilityLabel;
+};
+
+/** The name of the workspace, the title and the state at the top of the screen in front, as far as each is there. */
+export const heading = () => {
+  const [part] = screen.queryAllByTestId('workspace-heading').slice(-1);
+  return part === undefined ? [] : textsIn(part);
+};
+
+/** Opens Account from a place, by way of Settings. */
 export const openAccount = async () => {
-  await press(/^Settings/);
+  await openFromMenu(/^Settings/);
   await press(/^Account, /);
 };
 
@@ -54,7 +96,7 @@ export const textsInFront = () =>
     .getAllByText(/./)
     .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
 
-/** The connection bar's own `words`. Home and Settings say the state on their buttons in the same ones. */
+/** The connection notice's own `words`. The full menu and Settings say the state in the same ones. */
 export const inBar = (words: string) =>
   within(screen.getByTestId('connection-bar')).getByText(words);
 

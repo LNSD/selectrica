@@ -2,17 +2,16 @@ import { useAtomSet } from '@effect/atom-react';
 import type { StaticScreenProps } from '@react-navigation/native';
 import { openPrompt } from '../session';
 import { SignedIn, type SignedInShown } from '../signed-in';
-import { HomeView } from '../workspace/home-view';
-import { underTeamViews } from '../workspace/under';
+import { WorkspaceScreen } from '../workspace/screen';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { AgentsSection } from './parts';
 import type { Group } from './standing';
 import { refreshAgents } from './view';
 
 /**
- * The agents of the chosen workspace, opened from Team home (prd-007, "Choose a workspace and read its agents"), under the
- * same bar. The saved copy shows at once, online or offline, and catches up in the background. The workspace list's own
- * date and failure are the picker's. `group` is the one the list opens at, the top when absent.
+ * The agents of the chosen workspace, opened from Team home (prd-007, "Choose a workspace and read its agents"). The
+ * saved copy shows at once, online or offline, and catches up in the background. The workspace list's own date and
+ * failure are the picker's. `group` is the one the list opens at, the top when absent.
  */
 export default function Agents({
   route,
@@ -34,7 +33,7 @@ const ChosenAgents = ({
     reloadAgents();
   };
   return (
-    <HomeView under={underTeamViews} notice={notice}>
+    <WorkspaceScreen notice={notice}>
       {({ id }) => (
         // The agents' date is the screen's only one; the list's own is on the picker.
         <AgentsSection
@@ -45,6 +44,6 @@ const ChosenAgents = ({
           onSignInAgain={() => prompt()}
         />
       )}
-    </HomeView>
+    </WorkspaceScreen>
   );
 };
