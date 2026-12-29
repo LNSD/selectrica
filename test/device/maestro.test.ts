@@ -16,6 +16,8 @@ const sections = [
   '6-squad-members',
   '7-statuses',
   '8-state-marks',
+  '8-references',
+  '8-reference-limits',
   '9-steps',
   '10-day-bars',
   '11-history',

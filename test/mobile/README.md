@@ -72,6 +72,11 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
   typed after a chip, after a letter of the chip is removed, and after its screen empties it; and the reference a tap on
   a chip opens. The test says what the native input holds and where its caret is, so typing and the caret a tap moves are
   device checks.
+- [Reference](reference.test.tsx): an issue, a pull request and an agent named in a text, on the catalogue: each state shown,
+  an agent's emoji, image or robot, the one tap told of an item and none of an agent, of a reference with no item or of a
+  finger that slides off, the outline under a finger, a title left out where it has no room and back after a turn, and the
+  number after a cut repository. The test says how wide each text is, so where an ellipsis falls and how a sentence wraps
+  are device checks.
 - [Text size](text-size.test.tsx): the height of the box that centres each symbol on the line beside it, at the default size
   and the largest. Nothing is laid out, so how it looks is a device check.
 - [Diagnostics](diagnostics.test.tsx): the record of what the app did, opened from Connection: the copied text after

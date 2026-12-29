@@ -22,6 +22,17 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - takeScreenshot: ${PASS}-8-state-marks
+# The states of a reference, then its limits, its taps and a sentence.
+- scrollUntilVisible:
+    element: "SEL-367"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-8-references
+- scrollUntilVisible:
+    element: "Limit 110, no room for a title"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-8-reference-limits
 - scrollUntilVisible:
     element: "Work"
     timeout: 120000

@@ -1,5 +1,5 @@
 import { Option } from 'effect';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactElement, type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import { AnswerPanel } from '../../design/answer-panel';
@@ -45,6 +45,7 @@ import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
 import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar';
 import { PullRequestMark } from '../../design/pull-request-mark';
+import { Reference } from '../../design/reference';
 import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
@@ -299,6 +300,169 @@ const StateMarks = () => (
     </Section>
   </>
 );
+
+const issueReferences = [
+  ['SEL-361', 'backlog', 'Plan the release'],
+  ['SEL-362', 'todo', 'Name the exports'],
+  ['SEL-363', 'in_progress', 'Load the runs'],
+  ['SEL-364', 'in_review', 'Runtimes'],
+  ['SEL-365', 'done', 'Keep the drafts'],
+  ['SEL-366', 'blocked', 'Sign the build'],
+  ['SEL-367', 'cancelled', 'Print a report'],
+] as const;
+
+const pullReferences = [
+  [231, 'draft', 'Try a new cache'],
+  [232, 'open', 'Retry a lost request'],
+  [233, 'merged', 'Show the runtimes'],
+  [234, 'closed', 'Drop the old list'],
+] as const;
+
+const longTitle = "Read a workspace's runtimes and show each with its state";
+
+/** Words and references on lines of 28 that wrap between them, with 4 between two, as a view that holds a text has them. */
+const Sentence = ({ children }: { readonly children: ReadonlyArray<string | ReactElement> }) => (
+  <View style={styles.sentence}>
+    {children.flatMap((part, at) =>
+      typeof part === 'string' ? (
+        part.split(' ').map((word, place) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the words never change
+          <Text key={`${at} ${place}`} variant="subhead" style={styles.word}>
+            {word}
+          </Text>
+        ))
+      ) : (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the words never change
+        <Fragment key={at}>{part}</Fragment>
+      ),
+    )}
+  </View>
+);
+
+/** What a reference below it shows, in a few words. */
+const Case = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
+  <View style={styles.swatches}>
+    <Text variant="footnote" color="textSecondary">
+      {label}
+    </Text>
+    <View style={styles.wrap}>{children}</View>
+  </View>
+);
+
+/** The reference of each kind in each state. Under them, the last one tapped and how many taps were told. */
+const References = () => {
+  const [taps, setTaps] = useState<ReadonlyArray<string>>([]);
+  const tap = (name: string) => () => setTaps((all) => [...all, name]);
+  const longIssue = {
+    kind: 'issue',
+    identifier: 'SEL-369',
+    status: issueStatusMarks.in_review,
+    title: longTitle,
+    onPress: tap('SEL-369'),
+  } as const;
+  return (
+    <Section title="Reference">
+      {issueReferences.map(([identifier, status, title]) => {
+        const issue = {
+          kind: 'issue',
+          identifier,
+          status: issueStatusMarks[status],
+          onPress: tap(identifier),
+        } as const;
+        return (
+          <View key={identifier} style={styles.wrap}>
+            <Reference {...issue} />
+            <Reference {...issue} title={title} />
+          </View>
+        );
+      })}
+      {pullReferences.map(([number, state, title]) => {
+        const pull = { kind: 'pull', number, state, onPress: tap(`#${number}`) } as const;
+        return (
+          <View key={number} style={styles.wrap}>
+            <Reference {...pull} />
+            <Reference {...pull} title={title} />
+          </View>
+        );
+      })}
+      <View style={styles.wrap}>
+        <Reference
+          kind="pull"
+          number={235}
+          repository="acme/app"
+          state="open"
+          onPress={tap('acme/app#235')}
+        />
+      </View>
+      <Case label="State not known">
+        <Reference kind="issue" identifier="SEL-368" onPress={tap('SEL-368')} />
+        <Reference kind="pull" number={236} onPress={tap('#236')} />
+      </Case>
+      <Case label="Agent with an emoji, an image and neither">
+        <Reference kind="agent" name="Sage" emoji="🌱" />
+        <Reference kind="agent" name="Lens" image={samplePicture} />
+        <Reference kind="agent" name="Builder" />
+      </Case>
+      <Case label="No limit">
+        <Reference {...longIssue} />
+      </Case>
+      <Case label="Limit 200">
+        <Reference {...longIssue} limit={200} />
+      </Case>
+      <Case label="Limit 180, in a sentence">
+        <Sentence>
+          {['Waits on', <Reference key="issue" {...longIssue} limit={180} />, 'now.']}
+        </Sentence>
+      </Case>
+      <Case label="Limit 160, a mention">
+        <Reference kind="agent" name="Coverage Reviewer for the app" limit={160} />
+      </Case>
+      <Case label="Limit 110, no room for a title">
+        <Reference {...longIssue} limit={110} />
+      </Case>
+      <Case label="Limit 160, a repository">
+        <Reference
+          kind="pull"
+          number={237}
+          repository="multica-ai/multica"
+          state="open"
+          limit={160}
+          onPress={tap('multica-ai/multica#237')}
+        />
+      </Case>
+      <Case label="With an item, with none, and an agent">
+        <Reference
+          kind="issue"
+          identifier="SEL-370"
+          status={issueStatusMarks.in_review}
+          onPress={tap('SEL-370')}
+        />
+        <Reference kind="issue" identifier="SEL-3700" />
+        <Reference kind="agent" name="Scout" />
+      </Case>
+      <Text variant="footnote">{`Taps: ${taps.length}, last on ${taps.at(-1) ?? 'nothing'}`}</Text>
+      <Case label="In a sentence">
+        <Sentence>
+          {[
+            'Asked',
+            <Reference key="agent" kind="agent" name="Tester" emoji="🔎" />,
+            'to check',
+            <Reference
+              key="issue"
+              kind="issue"
+              identifier="SEL-371"
+              status={issueStatusMarks.in_progress}
+              onPress={tap('SEL-371')}
+            />,
+            'again once',
+            <Reference key="pull" kind="pull" number={238} state="merged" onPress={tap('#238')} />,
+            'is in the build.',
+          ]}
+        </Sentence>
+      </Case>
+    </Section>
+  );
+};
 
 const workNow = Date.UTC(2026, 11, 26, 9, 41);
 const workIssues: ReadonlyArray<KeptIssue> = [
@@ -1714,6 +1878,8 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
 
       <StateMarks />
 
+      <References />
+
       <Section title="Work">
         <View>
           <NoteLine kind="working" text="APP-31 · Add a sign out row" aside="+2 · 12 min" />
@@ -1848,6 +2014,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space[2] },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chart: { flexGrow: 1 },
+  sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[1] },
+  word: { paddingVertical: space[1] },
   fullWidth: { width: '100%' },
   markRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   markName: { flex: 1 },
