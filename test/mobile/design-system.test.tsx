@@ -199,7 +199,7 @@ describe('the history', () => {
     await renderHistory([entry('1'), entry('2')]);
 
     expect(StyleSheet.flatten(screen.getByTestId('history line').props.style)).toMatchObject({
-      backgroundColor: colorsOf('L').controlOutline,
+      backgroundColor: colorsOf('selectric', 'L').controlOutline,
     });
   });
 

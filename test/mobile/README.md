@@ -61,7 +61,8 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Settings](settings.test.tsx): the page opened from the full menu: what each row says and opens, the connection's word in the
   menu and in its row through a drop, a return and a sign-in that ended, signing out still within reach then, and what leads a
   row where width is short. The renderer lays nothing out, so what fits is a device check.
-- [Appearance](appearance.test.tsx): the mode chosen on Settings → Appearance: applied at once, the phone followed or ignored,
+- [Appearance](appearance.test.tsx): the mode and the themes chosen on Settings → Appearance: applied at once, the phone followed or ignored,
+  each side's theme kept apart, every theme drawn in both modes there and in the catalogue,
   kept over a restart offline and a sign-out, reset, and one the phone cannot store; a start whose read of the choice is
   slow, fails, never ends or gives something unknown; and a change of the phone or of the choice under a sign-in being
   sent. What Android draws itself is a device check.

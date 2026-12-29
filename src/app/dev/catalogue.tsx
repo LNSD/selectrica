@@ -58,13 +58,16 @@ import { StepLine } from '../../design/step-line';
 import { ComputerMark, SummaryGroup, SummaryNote, SummaryRow } from '../../design/summary';
 import { Text, type TextStyleName, textStyles } from '../../design/text';
 import { TextField } from '../../design/text-field';
-import { type ModePreference, useTheme } from '../../design/theme';
+import { type ModePreference, ThemeProvider, useTheme } from '../../design/theme';
+import { ThemePicker } from '../../design/theme-picker';
 import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
 import type { KeptIssue, Work } from '../../services/squads';
 import { skillClosedText, skillOffText } from '../agents/messages';
+import { modeNames, themeNames } from '../appearance/messages';
+import { themesOf, useAppearance } from '../appearance/state';
 import { handoffText } from '../squads/messages';
 import { WorkBody } from '../squads/work';
 
@@ -75,8 +78,9 @@ const samplePicture =
 const longText =
   'Backend lead on the payments team. Reviews from a phone between meetings, so keep summaries short and lead with what changed. Flag anything that touches billing or a migration before starting.';
 
-// The design system's catalogue (adr-016): every control and display element in its states, in the app's
-// light or dark mode, so the design-system checks run on one screen. `catalogue-gate.tsx` says which builds have it.
+// The design system's catalogue (adr-016): every control and display element in its states, in the
+// theme and mode picked at its top, so the design-system checks run on one screen. `catalogue-gate.tsx` says which
+// builds have it.
 
 const Section = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
   <View style={styles.section}>
@@ -1040,13 +1044,34 @@ const Prompts = () => {
   );
 };
 
+/**
+ * The catalogue in a mode and themes of its own, which start as the app's. They are kept here alone, so looking at
+ * another theme changes nothing the person chose. "System" is what the app follows, which an explicit choice there sets.
+ */
 const Catalogue = () => {
+  const stored = useAppearance();
+  const [mode, setMode] = useState<ModePreference>(stored.mode);
+  const [themes, setThemes] = useState(themesOf(stored));
+  return (
+    <ThemeProvider preference={mode} themes={themes}>
+      <Page>
+        <Section title="Mode and theme">
+          <ModeCards names={modeNames} themes={themes} value={mode} onChange={setMode} />
+          <ThemePicker names={themeNames} value={themes} onChange={setThemes} />
+        </Section>
+      </Page>
+    </ThemeProvider>
+  );
+};
+
+/** Every section, under the controls the catalogue opens with. */
+const Page = ({ children }: { readonly children: ReactNode }) => {
+  const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<'code' | 'token'>('code');
   const [narrowing, setNarrowing] = useState<'all' | 'active' | 'paused'>('all');
-  const [mode, setMode] = useState<ModePreference>('system');
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string | undefined>('Paste a token.');
   const [selected, setSelected] = useState('Selectrica');
@@ -1055,8 +1080,10 @@ const Catalogue = () => {
     setTimeout(() => set(false), 3000);
   };
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.page}>
       <Text variant="title">Design system</Text>
+
+      {children}
 
       <Foundations />
 
@@ -1090,11 +1117,6 @@ const Catalogue = () => {
           ]}
           value={narrowing}
           onChange={setNarrowing}
-        />
-        <ModeCards
-          names={{ system: 'System', light: 'Light', dark: 'Dark' }}
-          value={mode}
-          onChange={setMode}
         />
         <View style={styles.row}>
           <BackButton onPress={() => {}} />

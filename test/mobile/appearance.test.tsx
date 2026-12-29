@@ -1,12 +1,13 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, userEvent } from '@testing-library/react-native';
+import { act, screen, userEvent, within } from '@testing-library/react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { DeviceEventEmitter, NativeModules, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { welcomeQuestion } from '../../src/app/setup/messages';
 import { json } from '../../src/client/test-transport';
-import { colorsOf, type Mode } from '../../src/design/palette';
+import { colorsOf, type Mode, type ThemeName, themeNames } from '../../src/design/palette';
+import { type Appearance, defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
 import { confirmSignOut, openFromMenu, press, record, routes, scrollerOf } from './helpers';
 import { navigation } from './render-app';
@@ -67,20 +68,36 @@ const recordReads = (end: () => Promise<string | null>) =>
     asked === key ? end() : ((await reads?.(asked)) ?? null),
   );
 
-/** The mode the text with these words is drawn in. */
-const drawnIn = (words: string) => {
-  const { color } = StyleSheet.flatten(screen.getAllByText(words).slice(-1)[0].props.style);
-  return (['L', 'D'] as const satisfies ReadonlyArray<Mode>).find(
-    (mode) => colorsOf(mode).textPrimary === color,
-  );
-};
 const card = (name: string) => screen.getByRole('radio', { name });
 const choose = (name: string) => userEvent.press(card(name));
 const chosen = () =>
   ['System', 'Light', 'Dark'].filter(
     (name) => card(name).props.accessibilityState?.checked === true,
   );
+/** The whole record a choice leaves: what was chosen, and the defaults. */
+const recordOf = (chosen: Partial<Appearance>) => record({ ...defaultAppearance, ...chosen });
 const kept = () => AsyncStorage.getItem(key);
+/** The theme and mode the text with these words is drawn in. */
+const drawnIn = (words: string) => {
+  const { color } = StyleSheet.flatten(screen.getAllByText(words).slice(-1)[0].props.style);
+  return themeNames
+    .flatMap((theme) => (['L', 'D'] as const).map((mode) => [theme, mode] as const))
+    .find(([theme, mode]) => colorsOf(theme, mode).textPrimary === color)
+    ?.join(' ');
+};
+/** The names of the themes in each column's checked keys. */
+const themesChosen = () =>
+  ['light', 'dark'].map((side) =>
+    ['Selectric', 'Heather', 'Lagoon', 'Clay'].filter((name) =>
+      Boolean(card(`${name}, ${side}`).props.accessibilityState?.checked),
+    ),
+  );
+type Drawn = ReturnType<typeof card>;
+/** The fill of every view in a control, in the order they are drawn. */
+const fillsIn = (view: Drawn): ReadonlyArray<unknown> => [
+  ...[StyleSheet.flatten(view.props.style)?.backgroundColor].filter((fill) => fill !== undefined),
+  ...view.children.flatMap((child) => (typeof child === 'string' ? [] : fillsIn(child))),
+];
 const open = async (at = '/settings/appearance') => {
   await phone.start(at);
   await phone.pass('1 second');
@@ -105,11 +122,11 @@ describe('Appearance', () => {
     android.reset('dark');
     await open('/');
     await openFromMenu(/^Settings/);
-    await press('Appearance, System');
+    await press('Appearance, System · Selectric');
     expect(routes()).toEqual(['Places:Team', 'Settings', 'Appearance']);
     expect(chosen()).toEqual(['System']);
     expect(screen.getByText('Follows your phone, which is dark now.')).toBeOnTheScreen();
-    expect([drawnIn('System'), statusBar.style]).toEqual(['D', 'light']);
+    expect([drawnIn('System'), statusBar.style]).toEqual(['selectric D', 'light']);
 
     //* When
     await choose('Light');
@@ -117,32 +134,32 @@ describe('Appearance', () => {
     //* Then
     expect(chosen()).toEqual(['Light']);
     expect(screen.getByText('Always light, whatever your phone is set to.')).toBeOnTheScreen();
-    expect([drawnIn('Light'), statusBar.style]).toEqual(['L', 'dark']);
+    expect([drawnIn('Light'), statusBar.style]).toEqual(['selectric L', 'dark']);
     await act(async () => navigation.goBack());
-    expect(screen.getByRole('button', { name: 'Appearance, Light' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Appearance, Light · Selectric' })).toBeOnTheScreen();
   });
 
   test('follows the phone live with System, and ignores it with a choice', async () => {
     await open();
     await phoneTurns('dark');
-    expect(drawnIn('System')).toBe('D');
+    expect(drawnIn('System')).toBe('selectric D');
     expect(screen.getByText('Follows your phone, which is dark now.')).toBeOnTheScreen();
     await phoneTurns('light');
-    expect(drawnIn('System')).toBe('L');
+    expect(drawnIn('System')).toBe('selectric L');
 
     await choose('Dark');
     await phoneTurns('dark');
     await phoneTurns('light');
-    expect(drawnIn('Dark')).toBe('D');
+    expect(drawnIn('Dark')).toBe('selectric D');
     await choose('Light');
     await phoneTurns('dark');
-    expect([drawnIn('Light'), android.asked]).toEqual(['L', 'light']);
+    expect([drawnIn('Light'), android.asked]).toEqual(['selectric L', 'light']);
 
     // Back to System, Android and the app follow the phone again.
     await choose('System');
-    expect([drawnIn('System'), android.asked]).toEqual(['D', undefined]);
+    expect([drawnIn('System'), android.asked]).toEqual(['selectric D', undefined]);
     await phoneTurns('light');
-    expect(drawnIn('System')).toBe('L');
+    expect(drawnIn('System')).toBe('selectric L');
   });
 
   test('keeps the choice over a restart offline and over a sign-out', async () => {
@@ -159,7 +176,7 @@ describe('Appearance', () => {
 
     //* Then
     expect(chosen()).toEqual(['Dark']);
-    expect(drawnIn('Dark')).toBe('D');
+    expect(drawnIn('Dark')).toBe('selectric D');
 
     //* When
     phone.reconnect();
@@ -169,8 +186,8 @@ describe('Appearance', () => {
     await phone.pass('30 seconds');
 
     //* Then
-    expect(drawnIn(welcomeQuestion)).toBe('D');
-    expect(await kept()).toBe(record({ mode: 'dark' }));
+    expect(drawnIn(welcomeQuestion)).toBe('selectric D');
+    expect(await kept()).toBe(recordOf({ mode: 'dark' }));
     // The sign-out has removed the server and all under it.
     expect((await AsyncStorage.getAllKeys()).filter((at) => at.startsWith('environment/'))).toEqual(
       [],
@@ -190,7 +207,7 @@ describe('Appearance', () => {
     await press('Reset mode');
 
     //* Then
-    expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'L']);
+    expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'selectric L']);
     expect(screen.queryByText('Appearance reset')).not.toBeOnTheScreen();
 
     //* When
@@ -198,9 +215,9 @@ describe('Appearance', () => {
     await press('Reset appearance');
 
     //* Then
-    expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'L']);
+    expect([chosen(), resets(), drawnIn('System')]).toEqual([['System'], 0, 'selectric L']);
     expect(screen.getByText('Appearance reset')).toBeOnTheScreen();
-    expect(await kept()).toBe(record({ mode: 'system' }));
+    expect(await kept()).toBe(recordOf({ mode: 'system' }));
   });
 
   test('keeps the last of two quick choices, and says nothing of the one it replaced', async () => {
@@ -222,7 +239,7 @@ describe('Appearance', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect([saves, await kept()]).toEqual([2, record({ mode: 'light' })]);
+    expect([saves, await kept()]).toEqual([2, recordOf({ mode: 'light' })]);
     expect(screen.queryByText(/couldn't save/)).not.toBeOnTheScreen();
 
     //* When
@@ -230,7 +247,7 @@ describe('Appearance', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect([chosen(), await kept()]).toEqual([['Light'], record({ mode: 'light' })]);
+    expect([chosen(), await kept()]).toEqual([['Light'], recordOf({ mode: 'light' })]);
     expect(screen.queryByText(/couldn't save/)).not.toBeOnTheScreen();
   });
 
@@ -247,10 +264,209 @@ describe('Appearance', () => {
     await phone.pass('1 second');
 
     //* Then
-    expect(drawnIn('Dark')).toBe('D');
+    expect(drawnIn('Dark')).toBe('selectric D');
     expect(
       screen.getByText("This phone couldn't save your choice. It lasts until the app closes."),
     ).toBeOnTheScreen();
+  });
+});
+
+describe('the themes', () => {
+  test('are chosen for each side alone, and the phone turning dark brings the other one', async () => {
+    //* Given
+    await open();
+    expect(themesChosen()).toEqual([['Selectric'], ['Selectric']]);
+    expect(screen.getByText('Light · now')).toBeOnTheScreen();
+
+    //* When
+    await choose('Heather, light');
+    await choose('Clay, dark');
+
+    //* Then
+    expect([themesChosen(), chosen(), drawnIn('System')]).toEqual([
+      [['Heather'], ['Clay']],
+      ['System'],
+      'violet L',
+    ]);
+    expect(await kept()).toBe(recordOf({ lightTheme: 'violet', darkTheme: 'terracotta' }));
+
+    //* When
+    await phoneTurns('dark');
+
+    //* Then
+    expect(drawnIn('System')).toBe('terracotta D');
+    expect(screen.getByText('Dark · now')).toBeOnTheScreen();
+    expect(screen.queryByText('Light · now')).not.toBeOnTheScreen();
+
+    //* When
+    await choose('Light');
+
+    //* Then
+    expect([themesChosen(), drawnIn('Light')]).toEqual([[['Heather'], ['Clay']], 'violet L']);
+    expect(screen.getByText('Light · now')).toBeOnTheScreen();
+
+    //* When
+    await phone.restart({ at: '/settings/appearance' });
+    await phone.pass('1 second');
+
+    //* Then
+    expect([themesChosen(), chosen(), drawnIn('Light')]).toEqual([
+      [['Heather'], ['Clay']],
+      ['Light'],
+      'violet L',
+    ]);
+  });
+
+  test('are both set by a tap on a name, and Settings names what is in use', async () => {
+    await open('/');
+    await openFromMenu(/^Settings/);
+    await press('Appearance, System · Selectric');
+    await press('Lagoon, light and dark');
+    expect([themesChosen(), drawnIn('System')]).toEqual([[['Lagoon'], ['Lagoon']], 'teal L']);
+
+    await choose('Heather, dark');
+    await act(async () => navigation.goBack());
+    expect(
+      screen.getByRole('button', { name: 'Appearance, System · Lagoon and Heather' }),
+    ).toBeOnTheScreen();
+  });
+
+  test('go back to Selectric with their own reset, which leaves the mode, and with the one of the page', async () => {
+    //* Given
+    await open();
+    await choose('Dark');
+    await choose('Clay, light');
+
+    //* When
+    await press('Reset theme');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({ mode: 'dark' }));
+    expect([themesChosen(), chosen()]).toEqual([[['Selectric'], ['Selectric']], ['Dark']]);
+    expect(screen.queryByRole('button', { name: 'Reset theme' })).not.toBeOnTheScreen();
+
+    //* When
+    await press('Reset mode');
+    await press('Lagoon, light and dark');
+    await press('Reset appearance');
+
+    //* Then
+    expect(await kept()).toBe(recordOf({}));
+    expect(themesChosen()).toEqual([['Selectric'], ['Selectric']]);
+  });
+
+  test('are pictured by keys and mode cards in their own colours, not those in use', async () => {
+    //* Given
+    await AsyncStorage.setItem(key, recordOf({ lightTheme: 'violet', darkTheme: 'terracotta' }));
+    await open();
+    const [light, dark] = [colorsOf('violet', 'L'), colorsOf('terracotta', 'D')];
+
+    //* Then
+    const names = { selectric: 'Selectric', violet: 'Heather', teal: 'Lagoon', terracotta: 'Clay' };
+    const keys = themeNames.flatMap((theme) =>
+      (['light', 'dark'] as const).map((side) => ({
+        name: `${names[theme]}, ${side}`,
+        own: colorsOf(theme, side === 'dark' ? 'D' : 'L'),
+      })),
+    );
+    const isChosen = (name: string) => ['Heather, light', 'Clay, dark'].includes(name);
+    for (const { name, own } of keys) {
+      // The check of a chosen key is filled as the app's primary button is.
+      const check = isChosen(name) ? [light.primaryFill] : [];
+      expect([name, fillsIn(card(name))]).toEqual([name, [own.background, own.accent, ...check]]);
+      expect(within(card(name)).getByText('Aa')).toHaveStyle({ color: own.textPrimary });
+      expect(card(name)).toHaveStyle({
+        borderColor: isChosen(name) ? light.primaryFill : light.raised,
+      });
+    }
+
+    // Each small phone is told by its background: System has both, light first.
+    const phones = ['System', 'Light', 'Dark'].map((name) =>
+      fillsIn(card(name)).filter((fill) => [light.background, dark.background].includes(`${fill}`)),
+    );
+    expect(phones).toEqual([
+      [light.background, dark.background],
+      [light.background],
+      [dark.background],
+    ]);
+  });
+
+  test('fall back alone, with no message, when this build does not know the one kept', async () => {
+    const stored = record({ mode: 'dark', lightTheme: 'violet', darkTheme: 'moss' });
+    await AsyncStorage.setItem(key, stored);
+    await open();
+
+    expect([themesChosen(), chosen(), drawnIn('Dark')]).toEqual([
+      [['Heather'], ['Selectric']],
+      ['Dark'],
+      'selectric D',
+    ]);
+    expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+    expect(await kept()).toBe(stored);
+  });
+
+  test.each(
+    themeNames.flatMap((theme) =>
+      (['light', 'dark'] as const).map((side) => [theme, side] as const),
+    ),
+  )('draw the app in %s, %s', async (theme: ThemeName, side) => {
+    await AsyncStorage.setItem(
+      key,
+      record({
+        mode: side,
+        lightTheme: 'selectric',
+        darkTheme: 'selectric',
+        [`${side}Theme`]: theme,
+      }),
+    );
+    await open();
+    const palette = colorsOf(theme, side === 'dark' ? 'D' : 'L');
+
+    expect(StyleSheet.flatten(screen.getByText('Mode').props.style).color).toBe(
+      palette.textSecondary,
+    );
+    // The card of the mode in use has the theme's own selected fill.
+    expect(card(side === 'dark' ? 'Dark' : 'Light')).toHaveStyle({
+      backgroundColor: palette.selected,
+    });
+    expect(screen.getByRole('button', { name: 'Reset appearance' })).toHaveStyle({
+      backgroundColor: palette.background,
+      borderColor: palette.controlOutline,
+    });
+  });
+});
+
+describe('the catalogue', () => {
+  test('shows every theme in both modes, and leaves the choice of the app alone', async () => {
+    //* Given
+    const stored = recordOf({ lightTheme: 'teal' });
+    await AsyncStorage.setItem(key, stored);
+    await open('/dev/catalogue');
+    expect(drawnIn('Design system')).toBe('teal L');
+
+    //* When
+    const seen: Array<string | undefined> = [];
+    for (const name of ['Selectric', 'Heather', 'Lagoon', 'Clay']) {
+      await press(`${name}, light and dark`);
+      for (const side of ['Light', 'Dark']) {
+        await choose(side);
+        seen.push(drawnIn('Design system'));
+      }
+    }
+
+    //* Then
+    expect(seen).toEqual(themeNames.flatMap((theme) => [`${theme} L`, `${theme} D`]));
+    expect(await kept()).toBe(stored);
+
+    //* When
+    await act(async () => navigation.navigate('Appearance'));
+
+    //* Then
+    expect([themesChosen(), chosen(), drawnIn('System')]).toEqual([
+      [['Lagoon'], ['Selectric']],
+      ['System'],
+      'teal L',
+    ]);
   });
 });
 
@@ -269,7 +485,7 @@ describe('a start', () => {
     await phone.pass(500);
     expect(hide).not.toHaveBeenCalled();
     expect(screen.queryByText('Mode')).not.toBeOnTheScreen();
-    let first: Mode | undefined;
+    let first: string | undefined;
     hide.mockImplementationOnce(() => {
       first = drawnIn('Dark');
     });
@@ -280,7 +496,7 @@ describe('a start', () => {
 
     //* Then
     expect(hide).toHaveBeenCalledTimes(1);
-    expect(first).toBe('D');
+    expect(first).toBe('selectric D');
   });
 
   test('tells Android the choice that was kept', async () => {
@@ -288,7 +504,7 @@ describe('a start', () => {
     await AsyncStorage.setItem(key, record({ mode: 'light' }));
     await open();
 
-    expect([drawnIn('Light'), android.asked]).toEqual(['L', 'light']);
+    expect([drawnIn('Light'), android.asked]).toEqual(['selectric L', 'light']);
   });
 
   test.each([
@@ -308,10 +524,10 @@ describe('a start', () => {
     //* Then
     expect(hide).toHaveBeenCalledTimes(1);
     expect(chosen()).toEqual(['System']);
-    expect(drawnIn('System')).toBe('D');
+    expect(drawnIn('System')).toBe('selectric D');
     // The app is whole: a choice still applies.
     await choose('Light');
-    expect(drawnIn('Light')).toBe('L');
+    expect(drawnIn('Light')).toBe('selectric L');
   });
 
   test('that cannot open the app’s services says so in the mode kept', async () => {
@@ -319,7 +535,7 @@ describe('a start', () => {
     await AsyncStorage.setItem('environments', '{"version":99}');
     await open('/');
 
-    expect(drawnIn("Couldn't read your saved server")).toBe('D');
+    expect(drawnIn("Couldn't read your saved server")).toBe('selectric D');
 
     // Starting over takes the choice with everything else, and the app shows that at once.
     await press('Start over');
@@ -327,15 +543,16 @@ describe('a start', () => {
     await userEvent.press(screen.getAllByRole('button', { name: 'Start over' }).slice(-1)[0]);
     expect(await screen.findByText(welcomeQuestion)).toBeOnTheScreen();
     await phone.pass('1 second');
-    expect([await kept(), drawnIn(welcomeQuestion)]).toEqual([null, 'L']);
+    expect([await kept(), drawnIn(welcomeQuestion)]).toEqual([null, 'selectric L']);
   });
 });
 
 describe('a change of appearance under a sign-in being sent', () => {
-  /** A code asked for and not answered yet, with the address typed. */
+  /** A code asked for and not answered yet, with the address typed, in a theme for light and another for dark. */
   const sending = async () => {
     await phone.reset();
     await remembered();
+    await AsyncStorage.setItem(key, recordOf({ lightTheme: 'violet', darkTheme: 'teal' }));
     const code = phone.hold('/auth/send-code');
     await open('/sign-in');
     await userEvent.type(screen.getByLabelText('Email'), 'ada@example.org');
@@ -354,23 +571,35 @@ describe('a change of appearance under a sign-in being sent', () => {
         await act(async () => navigation.goBack());
       },
     ],
-  ])('by %s keeps the text, the busy state and the page it scrolls', async (_, change) => {
-    //* Given
-    const code = await sending();
-    const field = screen.getByLabelText('Email');
-    const page = scrollerOf(field);
-    const busy = screen.getByRole('button', { name: /^Sending/ });
+    [
+      'the theme',
+      async () => {
+        await act(async () => navigation.navigate('Appearance'));
+        await press('Lagoon, light and dark');
+        await act(async () => navigation.goBack());
+      },
+      'L',
+    ],
+  ] as ReadonlyArray<[string, () => Promise<void>, Mode?]>)(
+    'by %s keeps the text, the busy state and the page it scrolls',
+    async (_, change, mode = 'D') => {
+      //* Given
+      const code = await sending();
+      const field = screen.getByLabelText('Email');
+      const page = scrollerOf(field);
+      const busy = screen.getByRole('button', { name: /^Sending/ });
 
-    //* When
-    await change();
+      //* When
+      await change();
 
-    //* Then
-    expect(StyleSheet.flatten(field.props.style).color).toBe(colorsOf('D').textPrimary);
-    expect(screen.getByLabelText('Email')).toBe(field);
-    expect(field).toHaveDisplayValue('ada@example.org');
-    expect(screen.getByRole('button', { name: /^Sending/ })).toBe(busy);
-    // The same native view, which is what holds how far the page is scrolled.
-    expect(scrollerOf(screen.getByLabelText('Email'))).toBe(page);
-    await code.release(() => json(400, {}));
-  });
+      //* Then
+      expect(StyleSheet.flatten(field.props.style).color).toBe(colorsOf('teal', mode).textPrimary);
+      expect(screen.getByLabelText('Email')).toBe(field);
+      expect(field).toHaveDisplayValue('ada@example.org');
+      expect(screen.getByRole('button', { name: /^Sending/ })).toBe(busy);
+      // The same native view, which is what holds how far the page is scrolled.
+      expect(scrollerOf(screen.getByLabelText('Email'))).toBe(page);
+      await code.release(() => json(400, {}));
+    },
+  );
 });

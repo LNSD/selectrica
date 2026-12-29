@@ -159,7 +159,9 @@ describe('the picker', () => {
     await onAcme();
     await openPicker();
     expect(row('Acme, Shown now')).toBeSelected();
-    expect(row('Acme, Shown now')).toHaveStyle({ backgroundColor: colorsOf('L').selected });
+    expect(row('Acme, Shown now')).toHaveStyle({
+      backgroundColor: colorsOf('selectric', 'L').selected,
+    });
     expect(other('Beta')).not.toBeSelected();
     expect(screen.queryByRole('button', { name: /^Switch/ })).not.toBeOnTheScreen();
 

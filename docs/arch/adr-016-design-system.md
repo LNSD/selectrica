@@ -31,8 +31,12 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 1. **Colour roles and modes.** Each semantic role is a member of one private palette, and each member is
    measured on the surfaces it is shown on. Two modes exist, light and dark, and they share the same keys. A person prefers
-   the phone's mode, which is the default and is followed live, or always light or always dark. The design system takes
-   that preference as a plain value and the app keeps it ([adr-014](adr-014-phone-storage.md) decision 6).
+   the phone's mode, which is the default and is followed live, or always light or always dark.
+   Four themes exist: Selectric, which is the default, and three tinted ones, violet, teal and terracotta. Each gives
+   every member a light and a dark value, and each is held to the same targets. A person chooses the theme for light
+   and the theme for dark apart, so the two can differ. A component asks for a member and never for a theme,
+   but for the two that picture the themes to choose from: the mode cards and the theme picker.
+   The design system takes these choices as plain values and the app keeps them ([adr-014](adr-014-phone-storage.md) decision 6).
    The app tells Android the same preference, so that the text selection and its menu,
    which Android draws, are in that mode too. Its navigation buttons keep the mode the app's window opened in.
    A palette member that is not measured on at least one surface, or is not exempt with a reason, must fail
@@ -55,12 +59,16 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    | Scrim | none | Dims the content beneath it and marks nothing |
    | Surfaces (background, raised, field, pressed, selected) | none | They are what every other member is measured on |
 
-4. **The red accent beside the failure red.** The brand red is an accent and never marks a failure, a
-   status, a step or a message. Failure is told apart from the accent by its word, and by the octagon symbol
-   that only failure uses. The accent member appears only on the check of a selected row and,
-   as a dot, in the small phones that picture each mode on the Appearance page. The logo is artwork
-   drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the welcome page only.
-   The primary button is neutral, not red, so the field error's octagon and outline are the only red near a field.
+4. **The accent beside the failure red.** Each theme has one accent. The brand red is Selectric's, and the brand
+   mark's. Another theme uses its own colour for the same jobs, at the same contrast targets. An accent never marks a
+   failure, a status, a step or a message. Failure is told apart from the accent by its word, and by the octagon symbol
+   that only failure uses. The accent member appears only on the check of a selected row and in the small pictures of a
+   mode or a theme on the Appearance page. The colours that tell a state are Selectric's in every theme, except a
+   value that would miss its target there, and each looks different from the others and from a tinted theme's accent.
+   The logo is artwork drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the
+   welcome page only.
+   A tinted theme's primary fill is its accent. Selectric's is neutral, not red, so there the field error's octagon and
+   outline are the only red near a field.
    The one control in red is the exit, such as "Sign out". Its member is measured as text, and its icon and words say so
    too.
 
@@ -152,7 +160,7 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
     system dialog.
 
 15. **Input survives failures and the app's end.** A field whose step fails keeps its content and gains an
-    error message. A change of appearance, by the phone or by the person's preference, redraws in the new
+    error message. A change of appearance, by the phone or by the person's choice of mode or theme, redraws in the new
     values without clearing any field, ending any busy state or moving what is scrolled. After a return from the background, a busy state that ended shows its result or
     failure in its normal form.
 
@@ -164,13 +172,14 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 18. **Sources and what was not adopted.** Colour values were recorded from the two stylesheets that
     multica.ai links, read on 2026-12-20 and matched on 2026-12-21. Only colour values were taken, as
-    [adr-006](adr-006-multica-compatibility.md) decision 5 allows. The typeface is Inter 4.1 and the icons
+    [adr-006](adr-006-multica-compatibility.md) decision 5 allows. Those are Selectric's values. The values of the violet,
+    teal and terracotta themes are the app's own: they come from its Appearance design of 2026-12-25, and one that missed a
+    target was changed. The typeface is Inter 4.1 and the icons
     are Lucide 1.94.0. The red is the logo's own. Not adopted, each with the condition that would reopen it:
     - A styling library: reopened when the app needs a style system that `StyleSheet` cannot express.
     - Design-token JSON with a build tool: reopened when a second tool must read the tokens.
     - A Storybook-style tool: reopened when a screen is reviewed outside the app and the catalogue cannot serve.
-    - Component-tier tokens: reopened when a second brand or theme needs them.
-    - An in-app choice of named themes: reopened when the app offers a second palette. A choice of mode is decision 1's.
+    - Component-tier tokens: reopened when a theme needs a component to use another member than the other themes do.
 
 19. **Toasts.** A toast is a short notice drawn over the screen that confirms something the person just did. A
     message of decision 14 is laid out in the screen, moves what is under it, and holds what a person must read

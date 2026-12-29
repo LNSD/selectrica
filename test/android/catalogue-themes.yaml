@@ -1,0 +1,48 @@
+# Opens the design system's catalogue as catalogue.yaml does, and shows its Foundations in every theme and mode by the
+# controls at its top. For each it takes two screenshots: the text and surface members, then the accent and the states.
+# The themes are taken in the order they are listed, so the journey holds none of their names.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+# A debug launch may still be loading the bundle from Metro.
+- extendedWaitUntil:
+    visible: "Connect to Multica"
+    timeout: 90000
+- scrollUntilVisible:
+    element: "About this app"
+- tapOn: "About this app"
+- tapOn: "Design system catalogue.*"
+- assertVisible: "Design system"
+- evalScript: ${output.theme = 0}
+- repeat:
+    times: 4
+    commands:
+      - evalScript: ${output.mode = 0}
+      - repeat:
+          times: 2
+          commands:
+            - evalScript: ${output.modeName = ["Light", "Dark"][output.mode]}
+            - scrollUntilVisible:
+                element: "Design system"
+                direction: UP
+                speed: 80
+                timeout: 120000
+            - tapOn:
+                text: ".*, light and dark"
+                index: ${output.theme}
+            - tapOn:
+                text: ${output.modeName}
+                index: 0
+            - scrollUntilVisible:
+                element: "exit"
+                centerElement: true
+                timeout: 120000
+            - takeScreenshot: theme-${output.theme + 1}-${output.modeName}-1-text
+            - scrollUntilVisible:
+                element: "failed"
+                centerElement: true
+                timeout: 120000
+            - takeScreenshot: theme-${output.theme + 1}-${output.modeName}-2-states
+            - evalScript: ${output.mode = output.mode + 1}
+      - evalScript: ${output.theme = output.theme + 1}

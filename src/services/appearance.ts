@@ -5,8 +5,19 @@ import { records } from './environment/record';
 // An app setting, kept apart from any server's data (adr-014 decision 6), so signing out leaves it.
 const appearanceKey = 'settings/appearance';
 
+const defaultTheme = 'selectric' as const;
+
 /** What the app looks like until the person chooses. */
-export const defaultAppearance = { mode: 'system' } as const;
+export const defaultAppearance = {
+  mode: 'system',
+  lightTheme: defaultTheme,
+  darkTheme: defaultTheme,
+} as const;
+
+const Theme = Schema.Literals(['selectric', 'violet', 'teal', 'terracotta']).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(defaultTheme)),
+  Schema.withDecodingDefaultKey(Effect.succeed(defaultTheme)),
+);
 
 /**
  * How the app looks, as the person chose it. Each field that is absent, or holds what this build does not know, reads as
@@ -18,6 +29,8 @@ const Appearance = Schema.Struct({
     Schema.catchDecoding(() => Effect.succeedSome(defaultAppearance.mode)),
     Schema.withDecodingDefaultKey(Effect.succeed(defaultAppearance.mode)),
   ),
+  lightTheme: Theme,
+  darkTheme: Theme,
 });
 export type Appearance = typeof Appearance.Type;
 

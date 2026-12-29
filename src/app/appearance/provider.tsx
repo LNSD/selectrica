@@ -4,11 +4,11 @@ import { Appearance } from 'react-native';
 import { ThemeProvider } from '../../design/theme';
 import { appRuntime } from '../../runtime/runtime';
 import { NothingYet } from '../launch-screen';
-import { appearanceNow } from './state';
+import { appearanceNow, themesOf } from './state';
 
 /**
  * The design system's theme in the appearance the person chose. It draws nothing until the phone's record is read, so
- * the first frame is in the right mode. That read always ends.
+ * the first frame is in the right mode and theme. That read always ends.
  */
 export const AppearanceProvider = ({ children }: { readonly children: ReactNode }) => {
   // The app's services start beside that read, not after it.
@@ -19,6 +19,10 @@ export const AppearanceProvider = ({ children }: { readonly children: ReactNode 
   useEffect(() => {
     if (mode !== undefined) Appearance.setColorScheme(mode === 'system' ? 'auto' : mode);
   }, [mode]);
-  if (mode === undefined) return <NothingYet />;
-  return <ThemeProvider preference={mode}>{children}</ThemeProvider>;
+  if (appearance === undefined) return <NothingYet />;
+  return (
+    <ThemeProvider preference={appearance.mode} themes={themesOf(appearance)}>
+      {children}
+    </ThemeProvider>
+  );
 };

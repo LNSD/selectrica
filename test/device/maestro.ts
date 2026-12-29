@@ -9,10 +9,15 @@ import { adb, appId, evidence, keep, shell } from './screen';
 const { serial } = inject('device');
 
 type Journey =
-  { readonly flow: 'home' } | { readonly flow: 'catalogue'; readonly appearance: 'light' | 'dark' };
+  | { readonly flow: 'home' | 'catalogue-themes' }
+  | { readonly flow: 'catalogue'; readonly appearance: 'light' | 'dark' };
 
 /** What Maestro gets for one attempt. A long scroll in each section of the catalogue can take minutes on a busy host. */
-const limitSeconds: Record<Journey['flow'], number> = { home: 300, catalogue: 900 };
+const limitSeconds: Record<Journey['flow'], number> = {
+  home: 300,
+  catalogue: 900,
+  'catalogue-themes': 900,
+};
 
 /** A test's budget: two attempts, and five minutes to reset the app and keep the evidence. */
 export const journeyTimeout = (flow: Journey['flow']) => (2 * limitSeconds[flow] + 300) * 1000;
@@ -136,6 +141,7 @@ const runJourney = async (journey: Journey, signal: AbortSignal) => {
   prerequisite(() => {
     resetApp();
     if (journey.flow === 'catalogue') setNightMode(journey.appearance === 'dark' ? 'yes' : 'no');
+    if (journey.flow === 'catalogue-themes') setNightMode('no');
   });
 
   const verdict = await play(journey, directory, since, signal);

@@ -45,6 +45,24 @@ describe('the catalogue', () => {
     expect(checked()).toEqual(['Dark']);
   });
 
+  test('checks one key in each column of the themes, and moves only the one pressed', async () => {
+    //* Given
+    await renderCatalogue();
+    const checked = (side: string) =>
+      ['Selectric', 'Heather', 'Lagoon', 'Clay'].filter(
+        (name) =>
+          screen.getByRole('radio', { name: `${name}, ${side}` }).props.accessibilityState
+            ?.checked === true,
+      );
+    expect([checked('light'), checked('dark')]).toEqual([['Selectric'], ['Selectric']]);
+
+    //* When
+    await userEvent.press(screen.getByRole('radio', { name: 'Clay, dark' }));
+
+    //* Then
+    expect([checked('light'), checked('dark')]).toEqual([['Selectric'], ['Clay']]);
+  });
+
   test('keeps a code field one control under its label, enabled or not', async () => {
     //* When
     await renderCatalogue();

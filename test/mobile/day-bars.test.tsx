@@ -41,7 +41,7 @@ describe('the day bars', () => {
 
   test('draw each day in the order given, against the highest, with its failed part on top', async () => {
     //* Given
-    const { failed, textPrimary, controlOutline } = colorsOf('L');
+    const { failed, textPrimary, controlOutline } = colorsOf('selectric', 'L');
 
     //* When
     await show(

@@ -9,7 +9,8 @@ allowed-tools: Bash(nix develop .#android -c just test-device*) Bash(nix develop
 A journey is a [Maestro](https://maestro.dev) flow in `test/android/`. It drives the installed app as a user would
 and asserts what is on the screen. `home` cold-launches the app and checks that it opens on setup; `catalogue` opens
 the design system's catalogue through About and screenshots each section, and needs a build with the catalogue
-(`/android-loop --flow catalogue` makes one). On this worktree's emulator, both journeys clear the app's data after verifying
+(`/android-loop --flow catalogue` makes one); `catalogue-themes` shows its Foundations in every theme and mode, on the
+same build. On this worktree's emulator, these journeys clear the app's data after verifying
 the installed APK so they start at setup. On a physical test device they preserve data and require setup to
 be visible already. A concurrent install or journey on the same serial fails with infrastructure status 8.
 
@@ -22,9 +23,9 @@ lines and give both logcat and UI Automator dumps a ten-second timeout.
 
 In the Android shell, `just test-device` runs the self-hosted scenarios and the Maestro flows on one emulator.
 Vitest builds or reuses the debug APK, leases the emulator, starts Metro, installs the app and releases the
-resources at the end. Use `just test-device --scenario home`, `--scenario catalogue-light` or
-`--scenario catalogue-dark` for one Maestro case. Only the self-hosted files need a container runtime.
-Use `--tags-filter functional` for all functional checks or `--tags-filter catalogue` for both appearances.
+resources at the end. Use `just test-device --scenario home`, `--scenario catalogue-light`,
+`--scenario catalogue-dark` or `--scenario catalogue-themes` for one Maestro case. Only the self-hosted files need a container runtime.
+Use `--tags-filter functional` for all functional checks or `--tags-filter catalogue` for the three of the catalogue.
 Use `/code-test` for the cumulative tiers across projects.
 The Maestro reports and screenshots live under the run's `maestro/` directory in `.android-target/run/self-hosted/`.
 Use the standalone journey below for release builds, physical devices or an offline run.

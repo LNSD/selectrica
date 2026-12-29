@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../../design/button';
 import { TextAction } from '../../design/link';
 import { ModeCards } from '../../design/mode-cards';
 import { minimumTarget, space } from '../../design/space';
 import { Text } from '../../design/text';
-import { useTheme } from '../../design/theme';
+import { type ThemePair, useTheme } from '../../design/theme';
+import { ThemePicker } from '../../design/theme-picker';
 import { useToast } from '../../design/toast';
 import { defaultAppearance } from '../../services/appearance';
 import { ScreenScroll } from '../screen-scroll';
@@ -18,8 +20,12 @@ import {
   resetDoneText,
   resetLabel,
   resetModeName,
+  resetThemeName,
+  themeLine,
+  themeNames,
+  themeTitle,
 } from './messages';
-import { useAppearance, useChooseAppearance } from './state';
+import { themesOf, useAppearance, useChooseAppearance } from './state';
 
 /** How the app looks. Each choice shows at once, here and on every screen under this one. */
 export default function Appearance() {
@@ -27,30 +33,41 @@ export default function Appearance() {
   const toast = useToast();
   const choose = useChooseAppearance(() => toast(notKeptText, { kind: 'error', tone: 'surface' }));
   const { mode: shown } = useTheme();
-  const { mode } = appearance;
+  const { mode, lightTheme, darkTheme } = appearance;
+  const themes = themesOf(appearance);
+  const chooseThemes = ({ light, dark }: ThemePair) =>
+    void choose({ ...appearance, lightTheme: light, darkTheme: dark });
   const modeChanged = mode !== defaultAppearance.mode;
-  const resetMode = () => void choose({ ...appearance, mode: defaultAppearance.mode });
+  const themeChanged =
+    lightTheme !== defaultAppearance.lightTheme || darkTheme !== defaultAppearance.darkTheme;
   return (
     <ScreenScroll gap={space[6]}>
-      <View>
-        <View style={styles.heading}>
-          <Text variant="subhead" color="textSecondary">
-            {modeTitle}
-          </Text>
-          {modeChanged ? (
-            <TextAction label={resetLabel} name={resetModeName} onPress={resetMode} />
-          ) : null}
-        </View>
+      <Section
+        title={modeTitle}
+        line={modeLine(mode, shown)}
+        resetName={resetModeName}
+        onReset={
+          modeChanged
+            ? () => void choose({ ...appearance, mode: defaultAppearance.mode })
+            : undefined
+        }
+      >
         <ModeCards
           names={modeNames}
+          themes={themes}
           value={mode}
           onChange={(next) => void choose({ ...appearance, mode: next })}
         />
-        <Text variant="footnote" color="textSecondary" style={styles.line}>
-          {modeLine(mode, shown)}
-        </Text>
-      </View>
-      {modeChanged ? (
+      </Section>
+      <Section
+        title={themeTitle}
+        line={themeLine}
+        resetName={resetThemeName}
+        onReset={themeChanged ? () => chooseThemes(themesOf(defaultAppearance)) : undefined}
+      >
+        <ThemePicker names={themeNames} value={themes} onChange={chooseThemes} />
+      </Section>
+      {modeChanged || themeChanged ? (
         <Button
           kind="secondary"
           label={resetAllLabel}
@@ -68,8 +85,38 @@ export default function Appearance() {
   );
 }
 
+/** One choice under its title, and a line on what it does. It offers a reset only when given one. */
+const Section = ({
+  title,
+  line,
+  resetName,
+  onReset,
+  children,
+}: {
+  readonly title: string;
+  readonly line: string;
+  readonly resetName: string;
+  readonly onReset: (() => void) | undefined;
+  readonly children: ReactNode;
+}) => (
+  <View>
+    <View style={styles.heading}>
+      <Text variant="subhead" color="textSecondary">
+        {title}
+      </Text>
+      {onReset === undefined ? null : (
+        <TextAction label={resetLabel} name={resetName} onPress={onReset} />
+      )}
+    </View>
+    {children}
+    <Text variant="footnote" color="textSecondary" style={styles.line}>
+      {line}
+    </Text>
+  </View>
+);
+
 const styles = StyleSheet.create({
-  // As tall with the reset as without it, so the cards stay under the finger that chose one.
+  // As tall with the reset as without it, so what is under it stays under the finger that chose one.
   heading: {
     minHeight: minimumTarget,
     flexDirection: 'row',
