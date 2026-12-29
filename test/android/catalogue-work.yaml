@@ -1,0 +1,51 @@
+# The second flow of the catalogue journey, from the computers to the histories. It starts where catalogue.yaml ends.
+appId: ${APP_ID}
+---
+- assertVisible: "Catalogue"
+- scrollUntilVisible:
+    element: "Computers"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Skills"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Used by many"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Statuses"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-7-statuses
+# Centred on a state near the top of the two sections, so that the screenshot holds both.
+- scrollUntilVisible:
+    element: "In progress"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-8-state-marks
+- scrollUntilVisible:
+    element: "Work"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Steps"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-9-steps
+- scrollUntilVisible:
+    element: "Day bars"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Loading, then its numbers"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-10-day-bars
+# Each of the two stops is centred to show as much of the histories as fits.
+- scrollUntilVisible:
+    element: "One entry"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-11-history
+- scrollUntilVisible:
+    element: "Long words"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-12-history-long-words

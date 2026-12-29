@@ -1,6 +1,7 @@
 import { globSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { it as base, inject } from 'vitest';
+import { flowsOf } from '../../packages/android-runner/src/journey-flows.ts';
 import { redact } from '../../packages/android-runner/src/redact.ts';
 import { resetApp } from './debug-app';
 import { attempt } from './maestro-driver';
@@ -12,15 +13,16 @@ type Journey =
   | { readonly flow: 'home' | 'catalogue-themes' }
   | { readonly flow: 'catalogue'; readonly appearance: 'light' | 'dark' };
 
-/** What Maestro gets for one attempt. A long scroll in each section of the catalogue can take minutes on a busy host. */
+/** What Maestro gets for one attempt at each flow. The scrolls of the catalogue can take minutes on a busy host. */
 const limitSeconds: Record<Journey['flow'], number> = {
   home: 300,
-  catalogue: 900,
+  catalogue: 600,
   'catalogue-themes': 900,
 };
 
 /** A test's budget: two attempts, and five minutes to reset the app and keep the evidence. */
-export const journeyTimeout = (flow: Journey['flow']) => (2 * limitSeconds[flow] + 300) * 1000;
+export const journeyTimeout = (flow: Journey['flow']) =>
+  (2 * flowsOf(flow).length * limitSeconds[flow] + 300) * 1000;
 
 /** What failed: the app, the device or its tools, the step before the journey, or the journey's time. */
 type FailureKind = 'app' | 'device' | 'prerequisite' | 'timeout';
@@ -58,7 +60,7 @@ const setNightMode = (mode: string) => shell(`cmd uimode night ${mode}`);
 
 /** The screenshots the flow asked for, in the order of the numbers in their names. */
 const screenshotsIn = (directory: string) =>
-  globSync('maestro/**/takeScreenshot/*.png', { cwd: directory })
+  globSync('**/takeScreenshot/*.png', { cwd: directory })
     .map((path) => basename(path))
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 

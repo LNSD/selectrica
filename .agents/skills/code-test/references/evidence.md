@@ -66,7 +66,7 @@ nix develop -c just evidence export .android-target/run/entries.json .android-ta
 | `just test` | `.expo/test-results.json` |
 | `just test-mobile` | `.expo/test-mobile-results.json` |
 | `just test-device` | `.expo/android-self-hosted-results.json` |
-| `just android-loop` (`--profile` for `L4`) | `.android-target/loop/latest.json`, with `test/android/<flow>.yaml` as the scenario |
+| `just android-loop` (`--profile` for `L4`) | `.android-target/loop/latest.json`, with `test/android/<flow>.yaml` as the scenario. For `catalogue`, list its other flows as dependencies |
 
 The result, revision, time, duration, build and `target` (`host`, `emulator` or `device`) come from the summary,
 never from the entry. Each recipe replaces

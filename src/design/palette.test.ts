@@ -7,10 +7,10 @@ const modes: ReadonlyArray<Mode> = ['L', 'D'];
 const palettes = themeNames.flatMap((theme) => modes.map((mode) => [theme, mode] as const));
 
 /**
- * The least two states may differ. Colour is what sets two marks apart at a glance, so it is just under the closest pair
- * Selectric had before there were themes: working and offline in light, at 0.152.
+ * The least two states may differ. Colour is what sets two marks apart at a glance, so it is just under the closest pair:
+ * working and merged in light, at 0.146.
  */
-const leastBetweenStates = 0.15;
+const leastBetweenStates = 0.145;
 /**
  * The least a state may differ from a tinted theme's accent. It is lower, because an accent never marks a state and a
  * state has a symbol or a word beside its colour, but still four times what the eye can tell. The closest pair is
@@ -60,7 +60,7 @@ describe('the palette', () => {
     'of %s tells each state from the others and from its accent, in %s',
     (theme, mode) => {
       const colors = colorsOf(theme, mode);
-      const states = ['working', 'idle', 'failed', 'warning', 'offline'] as const;
+      const states = ['working', 'idle', 'failed', 'warning', 'offline', 'merged'] as const;
       const pairs = states.flatMap((state, at) => [
         ...states.slice(at + 1).map((other) => ({ one: state, other, least: leastBetweenStates })),
         // Selectric's accent and its failure are both red: a word and an octagon tell them apart (adr-016 decision 4).

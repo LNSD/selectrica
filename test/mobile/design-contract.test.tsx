@@ -1,7 +1,7 @@
 /** @module-tag integration */
 import { screen, userEvent } from '@testing-library/react-native';
 import { describe, expect, test } from 'vitest';
-import { shownOn } from '../../src/design/palette';
+import { colorsOf, shownOn } from '../../src/design/palette';
 import { textStyleNames } from '../../src/design/text';
 import { renderApp } from './render-app';
 
@@ -151,5 +151,74 @@ describe('the catalogue', () => {
     for (const { member } of shownOn) {
       expect(screen.getByText(member)).toBeOnTheScreen();
     }
+  });
+
+  describe('the state marks', () => {
+    const colors = colorsOf('selectric', 'L');
+    const isSvg = ({ type }: { readonly type: string }) => type === 'Svg';
+    /** The marks beside a state's name: at 14 and 18 on the page, then at 14 and 18 on the selected fill. */
+    const marksOf = (name: string) => screen.getByTestId(`mark ${name}`).queryAll(isSvg);
+    const inkOf = (part: ReturnType<typeof marksOf>[number]) =>
+      part.props.stroke === undefined || part.props.stroke === 'none'
+        ? part.props.fill
+        : part.props.stroke;
+
+    test.each([
+      ['Backlog', 'offline', ['dashed ring']],
+      ['Todo', 'offline', ['ring']],
+      ['In progress', 'warning', ['ring', 'M7 7V3.5A3.5 3.5 0 0 1 7 10.5Z']],
+      ['In review', 'idle', ['ring', 'M7 7V3.5A3.5 3.5 0 1 1 3.5 7Z']],
+      ['Done', 'working', ['disc', 'M4.2 7.3L6.1 9.2L9.8 5.3']],
+      ['Blocked', 'failed', ['ring', 'M4.6 9.4L9.4 4.6']],
+      ['Cancelled', 'offline', ['ring', 'M4.8 4.8L9.2 9.2M9.2 4.8L4.8 9.2']],
+    ] as const)(
+      'draws the issue status %s in its shape and colour, at both sizes',
+      async (name, color, drawing) => {
+        //* When
+        await renderCatalogue();
+
+        //* Then
+        const marks = marksOf(name);
+        expect(marks.map(({ props }) => props.width)).toEqual([14, 18, 14, 18]);
+        for (const mark of marks) {
+          const parts = mark.queryAll(({ type }) => type === 'Circle' || type === 'Path');
+          expect(mark.props.viewBox).toBe('0 0 14 14');
+          expect(
+            parts.map(({ props }) => {
+              if (props.d !== undefined) return props.d;
+              if (props.strokeDasharray !== undefined) return 'dashed ring';
+              return props.fill === 'none' ? 'ring' : 'disc';
+            }),
+          ).toEqual(drawing);
+          // The check is cut out of its disc in the page's colour.
+          expect(parts.map(inkOf)).toEqual(
+            parts.map((_, at) => (name === 'Done' && at === 1 ? colors.background : colors[color])),
+          );
+        }
+      },
+    );
+
+    test.each([
+      ['Draft', 'offline', 'git-pull-request-draft'],
+      ['Open', 'idle', 'git-pull-request'],
+      ['Merged', 'merged', 'git-merge'],
+      ['Closed', 'failed', 'git-pull-request-closed'],
+    ] as const)(
+      'draws the pull request state %s with its icon and colour, at both sizes',
+      async (name, color, icon) => {
+        //* When
+        await renderCatalogue();
+
+        //* Then
+        const marks = marksOf(name);
+        expect(marks.map(({ props }) => props.width)).toEqual([14, 18, 14, 18]);
+        for (const { props } of marks) {
+          expect(props.className.split(' ')).toContain(`lucide-${icon}`);
+          expect(props.stroke).toBe(colors[color]);
+          // 1.5 points at 14, on a grid of 24 that grows with the mark.
+          expect((props.strokeWidth * 14) / 24).toBeCloseTo(1.5);
+        }
+      },
+    );
   });
 });

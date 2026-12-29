@@ -48,6 +48,8 @@ const selectric = {
   exit: { L: '#d90013', D: '#ff6568' },
   warning: { L: '#ad8200', D: '#c99500' },
   offline: { L: '#64636e', D: '#9f9fa9' },
+  // A merged pull request, and nothing else.
+  merged: { L: '#8250df', D: '#a371f7' },
 } as const satisfies { readonly [member: string]: ByMode };
 
 export type Member = keyof typeof selectric;
@@ -180,6 +182,7 @@ export const shownOn = [
   { member: 'failed', use: 'non-text', on: surfaceNames },
   { member: 'warning', use: 'non-text', on: surfaceNames },
   { member: 'offline', use: 'non-text', on: surfaceNames },
+  { member: 'merged', use: 'non-text', on: surfaceNames },
 ] as const satisfies ReadonlyArray<{
   readonly member: Member;
   readonly use: Use;
