@@ -10,6 +10,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { autopilotsTitle } from '../../src/app/autopilots/messages';
 import {
   chatsTitle,
+  copyLinkLabel,
+  followUpsTitle,
   messageLabel,
   messageToLabel,
   newChatTitle,
@@ -19,9 +21,13 @@ import {
   returnedText,
   sendingLine,
   startText,
+  stepsName,
+  stepsNoteText,
   stoppedText,
   stoppingText,
+  workedLabel,
   workingText,
+  writeAgainLabel,
 } from '../../src/app/chats/messages';
 import { squadsTitle } from '../../src/app/squads/messages';
 import { teamTitle } from '../../src/app/team/messages';
@@ -75,26 +81,35 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
     visibility: 'workspace',
   });
   /** The agent takes the message that waits. */
-  const begin = async () => {
+  const take = async () => {
     // The server gives a computer it has not heard from for a while no work, and a journey can outlast that.
     await send('/api/daemon/heartbeat', { runtime_id: runtime });
     const { task } = await send(`/api/daemon/runtimes/${runtime}/tasks/claim`);
     const { id } = task as { id: string };
     await send(`/api/daemon/tasks/${id}/start`);
-    return id;
+    return {
+      tell: (...messages: ReadonlyArray<object>) =>
+        send(`/api/daemon/tasks/${id}/messages`, { messages }),
+      complete: (output: string) => send(`/api/daemon/tasks/${id}/complete`, { output }),
+      fail: (failure_reason: string) =>
+        send(`/api/daemon/tasks/${id}/fail`, { error: 'raw words', failure_reason }),
+    };
   };
   /** The agent takes the message that waits and answers it with `output`. */
   const answer = async (output: string) => {
-    await send(`/api/daemon/tasks/${await begin()}/complete`, { output });
+    await (await take()).complete(output);
   };
   return {
+    id: String(agent.id),
+    take,
+    say: (chat: string, content: string) =>
+      send(`/api/chat/sessions/${chat}/messages`, { content }),
     make: async (title: string) =>
       String((await send('/api/chat/sessions', { agent_id: agent.id, title })).id),
     answer,
     /** The agent takes the message that waits and has written `content` so far. */
     write: async (content: string) => {
-      const messages = [{ seq: 1, type: 'text', content }];
-      await send(`/api/daemon/tasks/${await begin()}/messages`, { messages });
+      await (await take()).tell({ seq: 1, type: 'text', content });
     },
     /** Says `content` in a conversation, which the agent answers with `output`. */
     talk: async (chat: string, content: string, output: string) => {
@@ -143,9 +158,10 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
  * Stands between the phone and the server, to see each message sent, each conversation asked for and each stop, and to keep
  * the reply back. `hold` keeps the reply to a message, or a stop before the server has it, until the function it returns is
  * called; `lose` breaks the connection in place of a reply to any of them, once the server has it. `cut` keeps
- * the phone from the server, live updates included, while the server and its agents go on.
+ * the phone from the server, live updates included, while the server and its agents go on. `change` may rewrite the reply
+ * to a GET.
  */
-const between = async (url: string) => {
+const between = async (url: string, change?: (path: string, body: string) => string) => {
   const target = new URL(url);
   const sends: Array<{ content: string; submission_id: string }> = [];
   /** The agent of each conversation asked for. */
@@ -172,6 +188,9 @@ const between = async (url: string) => {
         stops.push(incoming.url ?? '');
         await held;
       }
+      const isChanged = change !== undefined && incoming.method === 'GET';
+      // A reply to be read here comes as it is, not packed.
+      if (isChanged) delete incoming.headers['accept-encoding'];
       const forwarded = request(
         {
           host: target.hostname,
@@ -185,6 +204,14 @@ const between = async (url: string) => {
           if ((isSend || isStart || isStop) && mode === 'lose') {
             reply.resume();
             incoming.socket.destroy();
+            return;
+          }
+          if (isChanged) {
+            const read: Array<Buffer> = [];
+            for await (const part of reply) read.push(part);
+            const { 'content-length': _, 'transfer-encoding': __, ...headers } = reply.headers;
+            outgoing.writeHead(reply.statusCode ?? 502, headers);
+            outgoing.end(change(incoming.url ?? '', Buffer.concat(read).toString()));
             return;
           }
           outgoing.writeHead(reply.statusCode ?? 502, reply.headers);
@@ -569,6 +596,9 @@ describe('the conversations', { tags: 'functional' }, () => {
         wire.cut(true);
         await waitForDate(true);
         await placeOf('Try again');
+        // Over the keyboard there is room for the newest message and the work alone.
+        if (isKeyboardUp()) back();
+        await waitForText('The parcels are sorted.');
         expect(await timesShown('The parcels are sorted.')).toBe(1);
         expect(await timesShown('Weigh the parcels')).toBe(1);
         keep('return-offline');
@@ -814,10 +844,155 @@ describe('the conversations', { tags: 'functional' }, () => {
         await openSheet();
         keep('new-chat-open-material');
         openLink('multica://settings/appearance');
+        // The covered field closes it, and a Back meant for the keyboard would close Appearance instead.
+        await expect.poll(isKeyboardUp).toBe(false);
         await tap('Floating');
       } finally {
         shell('settings put system user_rotation 0; cmd uimode night no');
         shell('cmd connectivity airplane-mode disable');
+        wire.close();
+      }
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'chats-steps: shows the work of a reply, where its links lead, and what to write next',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
+      const title = 'Slow tests';
+      const { id, make, talk, take, say } = await talker({ server, signIn }, 'Rigel');
+      const chat = await make(title);
+      await talk(chat, 'Are you there?', 'Ready.');
+      const issue = '0b7e4c1a-5d2f-4e83-9a6c-3f1d8e2b70a1';
+      const prompt = 'Which test is the slowest?';
+      const suggests = 'The sign-in tests wait too long.';
+      // The server names no web app, and suggests nothing without a language model, so both are put into its replies.
+      const wire = await between(server.url, (path, body) => {
+        if (path === '/api/config')
+          return JSON.stringify({
+            ...JSON.parse(body),
+            daemon_app_url: 'https://web.example.test',
+          });
+        if (!path.startsWith(`/api/chat/sessions/${chat}/messages/page`)) return body;
+        const page = JSON.parse(body) as { messages: Array<{ content: string }> };
+        const quick_actions = [{ label: 'Show the slowest', prompt }];
+        return JSON.stringify({
+          ...page,
+          messages: page.messages.map((message) =>
+            message.content.startsWith(suggests) ? { ...message, quick_actions } : message,
+          ),
+        });
+      });
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await tapTile(title);
+        await waitForText('Ready.');
+        await tap(messageLabel);
+        await typeText('Run the tests');
+        await tapTwice('Send');
+        await waitForPart(' · Delivered"');
+
+        // The steps come one by one. The one that runs now stands last.
+        const work = await take();
+        const uses = (seq: number, tool: string, input: object) => ({
+          seq,
+          type: 'tool_use',
+          call_id: `c${seq}`,
+          tool,
+          input,
+        });
+        const gives = (seq: number, of: number, output: string) => ({
+          seq,
+          type: 'tool_result',
+          call_id: `c${of}`,
+          output,
+        });
+        await work.tell(uses(1, 'Read', { file_path: 'test/sign-in.test.ts' }), gives(2, 1, 'ok'));
+        await work.tell(uses(3, 'Bash', { command: 'just test sign-in' }));
+        await waitForPart('content-desc="Running just test sign-in"');
+        keep('steps-live');
+
+        // The answer starts while the app is away, which closes the list.
+        shell('input keyevent KEYCODE_HOME');
+        await sleep(2000);
+        await work.tell(gives(4, 3, '12 passed, 1 failed\nsession-expiry waits 30 s'), {
+          seq: 5,
+          type: 'text',
+          content: `${suggests} See [ACM-1](mention://iss`,
+        });
+        shell(`monkey -p ${appId} -c android.intent.category.LAUNCHER 1`);
+        await waitForPart(`content-desc="${stepsName(workedLabel, false)}"`);
+        expect(await readTree()).not.toContain('Ran just test sign-in');
+        await waitForPart('See [ACM-1](mention://iss');
+        keep('steps-answering');
+
+        await work.complete(
+          `${suggests} See [ACM-1](mention://issue/${issue}), which [@Rigel](mention://agent/${id}) took, and [the fix](https://github.com/acme/app/pull/234) for it. The command is \`just test\`, and [the notes](https://example.com/notes) say more.`,
+        );
+        await waitForText(followUpsTitle);
+        keep('reply-chips');
+        // Over an open keyboard too, which would hide where the chip leads.
+        await tapHere('ACM-1');
+        await waitForPart(`/issues/${issue}"`);
+        await expect.poll(isKeyboardUp).toBe(false);
+        back();
+        await waitForNoText(copyLinkLabel);
+        // The list grows from its end, so what is opened needs the room of the keyboard to stay in sight.
+        await tapHere(stepsName(workedLabel, false));
+        await tapHere('Ran just test sign-in');
+        await waitForPart('12 passed, 1 failed');
+        await waitForText(stepsNoteText.done);
+        keep('steps-opened');
+        await tapHere(stepsName(workedLabel, true));
+
+        // The sheet says where the chip leads, whatever its words are, and Back leaves the conversation as it was.
+        await tapHere('ACM-1');
+        await waitForPart(`/issues/${issue}"`);
+        expect(await readTree()).toContain('text="https://web.example.test/');
+        keep('leave-app');
+        back();
+        await waitForNoText(copyLinkLabel);
+
+        await tapHere('Show the slowest');
+        await waitForText(prompt);
+        await waitForNoText(followUpsTitle);
+        expect(wire.sends).toHaveLength(1);
+        keep('suggestion-in-field');
+        await tap(messageLabel);
+        await typeText(' ');
+        back();
+
+        // A message put back in the field has its chip, whose tap opens the same sheet.
+        await say(chat, `[ACM-1](mention://issue/${issue}) again`);
+        await (await take()).fail('agent_error.provider_quota_limit');
+        await waitForPart(writeAgainLabel);
+        expect(await readTree()).not.toContain('mention://');
+        keep('reply-failed');
+        await tapHere(writeAgainLabel);
+        await sleep(1000);
+        keep('draft-chip');
+        const [left = 0, top = 0, , bottom = 0] =
+          new RegExp(
+            `content-desc="${messageLabel}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+          )
+            .exec(await readTree())
+            ?.slice(1)
+            .map(Number) ?? [];
+        shell(`input tap ${left + 90} ${Math.round((top + bottom) / 2)}`);
+        await waitForPart(`/issues/${issue}"`);
+        await expect.poll(isKeyboardUp).toBe(false);
+        keep('leave-app-from-field');
+        back();
+        await waitForNoText(copyLinkLabel);
+        await waitForPart('ACM-1 again');
+        expect(wire.sends).toHaveLength(1);
+
+        shell('cmd uimode night yes');
+        await sleep(3000);
+        keep('steps-dark');
+      } finally {
+        shell('cmd uimode night no');
         wire.close();
       }
     }),

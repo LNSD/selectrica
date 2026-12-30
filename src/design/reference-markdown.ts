@@ -2,36 +2,17 @@
 // the HTML of the native input that draws it. A chip goes out as a link only while it still says what it was made to say.
 
 import { closesFence, codeSpan, escaped as escapedMark, fenceOf } from './markdown-blocks';
-
-/** A reference that a tap on its chip opens: what the chip says, and the address it is sent with. */
-export interface OpenReference {
-  readonly kind: 'issue' | 'pull';
-  readonly text: string;
-  readonly address: string;
-}
-
-/** Any reference. An agent opens nothing. */
-export type Reference =
-  OpenReference | { readonly kind: 'agent'; readonly text: string; readonly address: string };
+import {
+  type OpenReference,
+  type Reference,
+  referenceLink,
+  referenceOf,
+} from './reference-address';
 
 /** Text as typed, or a reference that is drawn as a chip and sent as a link. */
 export type Piece = { readonly kind: 'text'; readonly text: string } | Reference;
 
-// Any link in brackets and parentheses. Its label may hold brackets, in pairs, as an agent's name can.
-const link = /\[((?:[^[\]`\n]|\[[^[\]`\n]*\])+)\]\(([^\s()]+)\)/g;
-const pullAddress = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
-
-/** The reference a link is, if it is one of those drawn as chips and its label names what it leads to. */
-const referenceOf = (text: string, address: string): Reference | undefined => {
-  if (/^mention:\/\/agent\/[0-9a-f-]+$/i.test(address))
-    return /^@./.test(text) ? { kind: 'agent', text, address } : undefined;
-  if (/^mention:\/\/issue\/[0-9a-f-]+$/i.test(address))
-    return /^[a-z][a-z0-9]*-\d+$/i.test(text) ? { kind: 'issue', text, address } : undefined;
-  const [, repository, number] = pullAddress.exec(address) ?? [];
-  return number !== undefined && (text === `#${number}` || text === `${repository}#${number}`)
-    ? { kind: 'pull', text, address }
-    : undefined;
-};
+const links = new RegExp(referenceLink, 'g');
 
 /**
  * Where `text` is code, in fences or between backticks, as pairs of start and end. No reference is read there. A code
@@ -86,7 +67,7 @@ export const piecesOf = (markdown: string): ReadonlyArray<Piece> => {
   const isCode = codeIn(markdown);
   const pieces: Array<Piece> = [];
   let read = 0;
-  for (const { index, 0: whole, 1: text = '', 2: address = '' } of markdown.matchAll(link)) {
+  for (const { index, 0: whole, 1: text = '', 2: address = '' } of markdown.matchAll(links)) {
     const end = index + whole.length;
     // After these, Markdown reads no link.
     const isEscaped = index > 0 && '!\\'.includes(markdown.charAt(index - 1));

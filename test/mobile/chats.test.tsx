@@ -2,34 +2,47 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { UrlParams } from 'effect/http';
-import { AppState } from 'react-native';
+import { AppState, Linking, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
   afterReplyText,
   backToChatsLabel,
   chatGoneText,
+  copyLinkLabel,
+  earlierStepsLabel,
   earlierTexts,
+  failedTitle,
+  followUpsTitle,
+  loadStepsLabel,
   messageLabel,
   messagesTexts,
   newerTexts,
   noChats,
   noMessages,
+  noReplyText,
   notAvailable,
   notStoppedText,
   offlineStopText,
   offlineText,
+  openInBrowserLabel,
   returnedText,
   sendingLine,
   showEarlierLabel,
   startText,
+  stepsFailedText,
+  stepsNoteText,
   stoppedText,
   stoppedUnknownText,
   stoppingText,
+  unknownKindText,
   workingText,
+  writeAgainLabel,
 } from '../../src/app/chats/messages';
 import { nothingSaved } from '../../src/app/connection/messages';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { type Answer, json, transportFailure } from '../../src/client/test-transport';
+import failedReply from '../exchanges/fixtures/v0.17.0/OUT-122.json' with { type: 'json' };
+import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
 import { goTo, heading, inPlaces, menuLine, openSwitcher, press, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
@@ -514,7 +527,8 @@ describe('a conversation', () => {
     conversation('one', messages('one', 1, 6));
     phone.reconnect();
     await phone.network('wifi');
-    await phone.pass('30 seconds');
+    // The live connection waits up to 30 seconds before it tries again.
+    await phone.pass('35 seconds');
 
     //* Then
     expect(shownMessages()).toEqual(
@@ -592,11 +606,8 @@ describe('a conversation', () => {
     ]);
     await start();
     await openChat('one');
-    expect(
-      screen.getByText(
-        'The agent could not finish this reply. The AI provider’s usage limit was reached.',
-      ),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(failedTitle('Scribe'))).toBeOnTheScreen();
+    expect(screen.getByText('The AI provider’s usage limit was reached.')).toBeOnTheScreen();
     expect(screen.queryByText(/raw text/)).not.toBeOnTheScreen();
     expect(screen.getByText(/^A wakeup set the agent to work/)).toBeOnTheScreen();
     expect(screen.getAllByText(/^You · /)).toHaveLength(1);
@@ -1145,7 +1156,7 @@ const stoppedMidway = () => {
   ]);
   works('one', false);
 };
-const wrote = (content: string) => () => json(200, [{ type: 'text', content }]);
+const wrote = (content: string) => () => json(200, [{ seq: 1, type: 'text', content }]);
 const handedBack = () => {
   conversation('one', messages('one', 1, 4));
   works('one', false);
@@ -1368,5 +1379,453 @@ describe('Stop in a conversation', () => {
     await press('Stop');
     await phone.pass('3 seconds');
     expect(count(stopPath)).toBe(2);
+  });
+});
+
+const id = (n: number) => `0b7e4c1a-5d2f-4e83-9a6c-3f1d8e2b70a${n}`;
+const stepsOf = (task: string) => `/api/tasks/${task}/messages`;
+/** One entry of what the agent did in task `t1`, as an event tells of it. */
+const step = (seq: number, over: object) =>
+  phone.event('task:message', { task_id: 't1', seq, created_at: minutesAgo(0), ...over });
+const ranTests = { type: 'tool_use', call_id: 'c1', tool: 'Bash', input: { command: 'just test' } };
+const passed = {
+  type: 'tool_result',
+  call_id: 'c1',
+  tool: 'Bash',
+  output: '12 passed',
+  output_truncated: true,
+};
+const answered = (n: number, over: Session = {}) =>
+  message('one', n, { task_id: 't1', elapsed_ms: 72_000, ...over });
+const webApp = () =>
+  phone.answer('/api/config', () => json(200, { daemon_app_url: 'https://multica.test' }));
+const opening = () => {
+  const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  onTestFinished(() => open.mockRestore());
+  return open;
+};
+describe('the reply of an agent', () => {
+  test('is watched as it works, across a stay in the background, then leads to what it names and to the next message', async () => {
+    //* Given
+    webApp();
+    const open = opening();
+    await start();
+    await openChat('one');
+    phone.answer(messagesOf('one'), () => {
+      conversation('one', messages('one', 1, 5));
+      works('one', true);
+      return reply('one-5');
+    });
+
+    //* When the message is sent and the agent sets to work
+    await type(instruction);
+    await press('Send');
+    await phone.pass('3 seconds');
+    await step(1, ranTests);
+    await phone.pass('2 seconds');
+
+    //* Then
+    expect(screen.getByText('Running command')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Running just test' })).toBeOnTheScreen();
+    expect(screen.getByTestId('current step')).toBeOnTheScreen();
+
+    //* When the answer starts while the app is away, with a link that is not whole yet
+    await phone.app('background');
+    await phone.dropLive();
+    phone.answer(stepsOf('t1'), () =>
+      json(200, [
+        { task_id: 't1', seq: 1, ...ranTests },
+        { task_id: 't1', seq: 2, ...passed },
+        {
+          task_id: 't1',
+          seq: 3,
+          type: 'text',
+          content: `All pass. See [ACM-1](mention://issue/${id(1)}`,
+        },
+      ]),
+    );
+    await phone.pass('10 minutes');
+    await phone.app('active');
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(screen.queryByRole('button', { name: 'Ran just test' })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Worked, show steps' })).toBeOnTheScreen();
+    expect(screen.getByText(/^All pass\. See \[ACM-1\]\(mention/)).toBeOnTheScreen();
+    expect(screen.queryByRole('link')).not.toBeOnTheScreen();
+
+    //* When the link is whole and the reply is saved
+    conversation('one', [
+      ...messages('one', 1, 5),
+      answered(6, {
+        content: `All pass. See [ACM-1](mention://issue/${id(1)})`,
+        quick_actions: [
+          { label: 'Show the slowest', prompt: 'Which test is the slowest, and why?' },
+        ],
+      }),
+    ]);
+    works('one', false);
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(screen.getAllByText(/All pass/)).toHaveLength(1);
+    expect(screen.getByText('1m 12s')).toBeOnTheScreen();
+
+    //* When
+    await userEvent.press(screen.getByRole('link', { name: 'ACM-1' }));
+
+    //* Then
+    expect(routes()).toEqual(['Places:Chats', 'Conversation', 'LeaveApp']);
+    expect(screen.getByText(`https://multica.test/acme/issues/${id(1)}`)).toBeOnTheScreen();
+    expect(screen.getByText('Issue in Acme')).toBeOnTheScreen();
+    expect(open).not.toHaveBeenCalled();
+
+    //* When
+    await back();
+    await press('Show the slowest');
+
+    //* Then
+    expect(sendButton()).toBeEnabled();
+    expect(screen.queryByText(followUpsTitle)).not.toBeOnTheScreen();
+    expect(count(messagesOf('one'))).toBe(1);
+
+    //* When
+    const sent = phone.hold(messagesOf('one'));
+    await press('Send');
+    await act(() => sent.asked);
+
+    //* Then
+    expect(screen.getByText('Which test is the slowest, and why?')).toBeOnTheScreen();
+    await sent.release(() => reply('one-7'));
+    await phone.pass('1 second');
+  });
+
+  test('that is there ends the work, though the server was asked of that just before', async () => {
+    conversation('one', [message('one', 1), answered(2)]);
+    works('one', true);
+    await start();
+    await openChat('one');
+    await type('And the next?');
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(sendButton()).toBeEnabled();
+  });
+
+  test('takes no step of another task, and keeps what the person opened while more come', async () => {
+    works('one', true);
+    await start();
+    await openChat('one');
+    await phone.event('task:message', { task_id: 't2', seq: 1, ...ranTests });
+    await phone.pass('1 second');
+    expect(screen.queryByText('Running command')).not.toBeOnTheScreen();
+    await step(1, ranTests);
+    await press('Running just test');
+    expect(screen.getByText('Nothing has come back yet.')).toBeOnTheScreen();
+    await step(2, passed);
+    await step(3, { type: 'tool_use', call_id: 'c2', tool: 'deploy_preview', input: {} });
+    await phone.pass('1 second');
+    expect(screen.getByText('12 passed')).toBeOnTheScreen();
+    expect(screen.getByText('First 8 KB of the output.')).toBeOnTheScreen();
+    expect(screen.getAllByText('deploy_preview')).toHaveLength(2);
+    await press('deploy_preview, hide steps');
+    expect(screen.queryByText('12 passed')).not.toBeOnTheScreen();
+  });
+
+  test('has what a step gave back once the connection returns, when its event was lost and a later one came', async () => {
+    const held = [
+      { task_id: 't1', seq: 1, ...ranTests },
+      { task_id: 't1', seq: 2, ...passed },
+      {
+        task_id: 't1',
+        seq: 3,
+        type: 'tool_use',
+        call_id: 'c2',
+        tool: 'Read',
+        input: { path: 'a.ts' },
+      },
+    ];
+    works('one', true);
+    await start();
+    await openChat('one');
+    const asked: Array<string | null> = [];
+    phone.answer(stepsOf('t1'), ({ urlParams }) => {
+      const since = new URLSearchParams(UrlParams.toString(urlParams)).get('since');
+      asked.push(since);
+      return json(
+        200,
+        held.filter(({ seq }) => seq > Number(since ?? 0)),
+      );
+    });
+    await step(1, ranTests);
+    // The event of entry 2 never arrives.
+    await step(3, { type: 'tool_use', call_id: 'c2', tool: 'Read', input: { path: 'a.ts' } });
+    await press('Ran just test');
+    expect(screen.getByText('Nothing has come back yet.')).toBeOnTheScreen();
+    await phone.dropLive();
+    await phone.pass('35 seconds');
+    expect(asked.length).toBeGreaterThan(0);
+    expect(screen.getByText('12 passed')).toBeOnTheScreen();
+  });
+
+  test('says how long the work takes, from when the server made it', async () => {
+    phone.answer(workOf('one'), () =>
+      json(200, {
+        supports_queue: true,
+        task_id: 't1',
+        status: 'running',
+        created_at: minutesAgo(1),
+      }),
+    );
+    await start();
+    await openChat('one');
+    const seconds = () => {
+      const [m = 0, s = 0] = String(screen.getByText(/^\d+:\d\d$/).props.children)
+        .split(':')
+        .map(Number);
+      return m * 60 + s;
+    };
+    const before = seconds();
+    expect(before).toBeGreaterThanOrEqual(60);
+    expect(before).toBeLessThan(75);
+    await phone.pass('5 seconds');
+    expect(seconds() - before).toBe(5);
+  });
+
+  test('that is there shows its steps on a tap, the last three first, and says when they do not load', async () => {
+    //* Given what the server recorded of a reply that failed
+    phone.answer(stepsOf('t1'), () => json(503, {}));
+    conversation('one', [
+      message('one', 1),
+      answered(2, { failure_reason: 'agent_error.provider_network' }),
+    ]);
+    await start();
+    await openChat('one');
+    expect(count(stepsOf('t1'))).toBe(0);
+
+    //* When
+    await press('Stopped after, show steps');
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(screen.getByText(stepsFailedText)).toBeOnTheScreen();
+
+    //* When
+    phone.answer(stepsOf('t1'), () => json(200, failedReply.response.body));
+    await press(loadStepsLabel);
+    await phone.pass('1 second');
+
+    //* Then
+    expect(screen.getByText('the provider refused')).toBeOnTheScreen();
+    expect(screen.queryByText('Reading the tests.')).not.toBeOnTheScreen();
+    await press(earlierStepsLabel(2));
+    expect(screen.getByText('Reading the tests.')).toBeOnTheScreen();
+    expect(screen.queryByText(stepsNoteText.done)).not.toBeOnTheScreen();
+  });
+
+  test('ends its steps with Done, and says which the agent keeps private', async () => {
+    phone.answer(stepsOf('t1'), () =>
+      json(200, [{ task_id: 't1', seq: 1, type: 'tool_use', tool: 'Bash', details_hidden: true }]),
+    );
+    conversation('one', [message('one', 1), answered(2)]);
+    await start();
+    await openChat('one');
+    await press('Worked, show steps');
+    await phone.pass('1 second');
+    expect(screen.getByText(stepsNoteText.done)).toBeOnTheScreen();
+    expect(screen.getByText(stepsNoteText.private)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Ran/ })).not.toBeOnTheScreen();
+  });
+
+  test('that failed gives the message back before what is written since, once, and sends nothing', async () => {
+    conversation('one', [
+      message('one', 1),
+      answered(2, { failure_reason: 'agent_error.provider_network' }),
+    ]);
+    await start();
+    await openChat('one');
+    await type('And hurry');
+    await press(writeAgainLabel);
+    await press(writeAgainLabel);
+    expect(count(messagesOf('one'))).toBe(0);
+    const sent = phone.hold(messagesOf('one'));
+    await press('Send');
+    await act(() => sent.asked);
+    expect(screen.getByText('one message 1\nAnd hurry')).toBeOnTheScreen();
+    await sent.release(() => reply('one-3'));
+    await phone.pass('1 second');
+  });
+
+  test.each([
+    [
+      'with no answer',
+      { message_kind: 'no_response', content: 'server words' },
+      noReplyText('Scribe'),
+    ],
+    ['the person stopped', { content: 'Stopped.' }, stoppedText],
+    ['of a kind not known', { message_kind: 'poll', content: 'Pick one' }, unknownKindText],
+  ])('%s has words of its own', async (_, over: Session, words) => {
+    conversation('one', [message('one', 1), answered(2, over)]);
+    await start();
+    await openChat('one');
+    expect(screen.getByText(words)).toBeOnTheScreen();
+    expect(screen.queryByText('server words')).not.toBeOnTheScreen();
+    if (over.message_kind === 'poll') expect(screen.getByText('Pick one')).toBeOnTheScreen();
+  });
+
+  test('opens a link by its address, whatever its words say, and copies that address', async () => {
+    const open = opening();
+    conversation('one', [
+      message('one', 1),
+      answered(2, {
+        content: '[ACM-1](https://evil.test/a) and [#3](https://github.com/acme/app/pull/2)',
+      }),
+    ]);
+    await start();
+    await openChat('one');
+    await userEvent.press(screen.getByText('#3'));
+    expect(screen.getByRole('heading', { name: 'acme/app#2' })).toBeOnTheScreen();
+    expect(screen.getByText('https://github.com/acme/app/pull/2')).toBeOnTheScreen();
+    await back();
+    await userEvent.press(screen.getByText('ACM-1'));
+    expect(screen.getByRole('heading', { name: 'evil.test' })).toBeOnTheScreen();
+    await press(copyLinkLabel);
+    expect(clipboard.text).toBe('https://evil.test/a');
+    await press(openInBrowserLabel);
+    expect(open).toHaveBeenCalledWith('https://evil.test/a');
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(routes()).toEqual(['Places:Chats', 'Conversation']);
+  });
+
+  test('opens no link whose address passes for another site, and shows the unseen characters of one in its sheet', async () => {
+    conversation('one', [
+      message('one', 1),
+      answered(2, {
+        content:
+          '[Sign in](https://github.com@evil.test/login)\n\n[report](https://evil.test/a\u202Efdp.exe)',
+      }),
+    ]);
+    await start();
+    await openChat('one');
+    expect(screen.getByText('[Sign in](https://github.com@evil.test/login)')).toBeOnTheScreen();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeOnTheScreen();
+    await userEvent.press(screen.getByText('report'));
+    expect(screen.getByRole('heading', { name: 'evil.test' })).toBeOnTheScreen();
+    expect(screen.getByText('https://evil.test/a%E2%80%AEfdp.exe')).toBeOnTheScreen();
+  });
+
+  test('keeps the start of a long address and both buttons in its sheet, whatever a link is called', async () => {
+    webApp();
+    const address = `https://example.com/start?next=${'0123456789'.repeat(200)}`;
+    const label = 'The page of the issue '.repeat(100).trim();
+    conversation('one', [
+      message('one', 1),
+      answered(2, { content: `[a page](${address})\n\n[${label}](mention://issue/${id(1)})` }),
+    ]);
+    await start();
+    await openChat('one');
+
+    //* Then each scrolls in a part of the sheet that holds nothing else
+    const scrollerOf = (part: ReturnType<typeof screen.getByText>) => {
+      let around = part.parent;
+      while (around !== null && !/ScrollView/.test(String(around.type))) around = around.parent;
+      if (around === null) throw new Error('it does not scroll');
+      return around;
+    };
+    await userEvent.press(screen.getByText('a page'));
+    const scrolled = scrollerOf(screen.getByText(address));
+    expect(StyleSheet.flatten(scrolled.props.style).maxHeight).toBeGreaterThan(0);
+    expect(within(scrolled).queryByRole('button')).toBeNull();
+    expect(screen.getByRole('button', { name: openInBrowserLabel })).toBeOnTheScreen();
+    await back();
+
+    await userEvent.press(screen.getByText(label));
+    const name = scrollerOf(screen.getByRole('heading', { name: label }));
+    expect(within(name).queryByText(/^https:/)).toBeNull();
+    expect(within(name).queryByRole('button')).toBeNull();
+    expect(screen.getByText(`https://multica.test/acme/issues/${id(1)}`)).toBeOnTheScreen();
+  });
+
+  test('opens the chip of a message put back in the field, which is then sent as it was', async () => {
+    webApp();
+    const asked = `Look at [ACM-1](mention://issue/${id(1)}) `;
+    conversation('one', [
+      message('one', 1, { content: asked.trim() }),
+      answered(2, { failure_reason: 'agent_error.provider_network' }),
+    ]);
+    await start();
+    await openChat('one');
+    expect(screen.queryByText(/mention:/)).not.toBeOnTheScreen();
+    await userEvent.press(screen.getByRole('link', { name: 'ACM-1' }));
+    expect(routes()).toEqual(['Places:Chats', 'Conversation', 'LeaveApp']);
+    await back();
+    await press(writeAgainLabel);
+
+    //* When the chip is tapped, as its native input tells of it
+    const at = (nativeEvent: object) => ({ nativeEvent });
+    const chip = `<mention text="ACM-1" indicator="@" address="mention://issue/${id(1)}">ACM-1</mention>`;
+    await fireEvent(field(), 'changeSelection', at({ start: 10, end: 10, text: '' }));
+    await fireEvent(field(), 'touchStart', at({ pageX: 60, pageY: 20 }));
+    await fireEvent(field(), 'touchEnd', at({ pageX: 60, pageY: 20 }));
+    await fireEvent(
+      field(),
+      'requestHtmlResult',
+      at({ requestId: 1, html: `<html>\n<p>Look at ${chip}</p>\n</html>` }),
+    );
+
+    //* Then
+    expect(routes()).toEqual(['Places:Chats', 'Conversation', 'LeaveApp']);
+    expect(screen.getByText(`https://multica.test/acme/issues/${id(1)}`)).toBeOnTheScreen();
+
+    //* When
+    await back();
+    const bodies = vi.fn();
+    phone.answer(messagesOf('one'), ({ body }) => {
+      bodies(body._tag === 'Uint8Array' ? new TextDecoder().decode(body.body) : body._tag);
+      return reply('one-3');
+    });
+    await press('Send');
+    await phone.pass('1 second');
+
+    //* Then
+    expect(bodies.mock.calls.join()).toContain(JSON.stringify(asked.trim()).slice(1, -1));
+  });
+
+  test('names an agent as the phone knows it, and opens nothing for one or for an item with no page', async () => {
+    phone.answer('/api/agents', () =>
+      json(200, [
+        { id: 'scribe', name: 'Scribe', status: 'idle', runtime_bound: true },
+        { id: id(2), name: 'Sage', status: 'idle', runtime_bound: true },
+      ]),
+    );
+    conversation('one', [
+      message('one', 1),
+      answered(2, {
+        content: `[@Builder](mention://agent/${id(2)}) took [ACM-1](mention://issue/${id(1)}) from [@Ada](mention://member/${id(3)})`,
+      }),
+    ]);
+    await start();
+    await openChat('one');
+    await userEvent.press(screen.getByText('@Sage'));
+    await userEvent.press(screen.getByText('ACM-1'));
+    await userEvent.press(screen.getByText('@Ada'));
+    expect(screen.queryByText('@Builder')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('link')).not.toBeOnTheScreen();
+    expect(routes()).toEqual(['Places:Chats', 'Conversation']);
+  });
+
+  test('suggests what comes after it without a tap or a reload by the person, and nothing when the server sends none', async () => {
+    conversation('one', [message('one', 1), answered(2, { quick_actions: [] })]);
+    await start();
+    await openChat('one');
+    expect(screen.queryByText(followUpsTitle)).not.toBeOnTheScreen();
+    const quick_actions = [{ label: 'Go on', prompt: 'Go on with the next one' }];
+    conversation('one', [message('one', 1), answered(2, { quick_actions })]);
+    await phone.event('chat:quick_actions', { chat_session_id: 'one', quick_actions });
+    await phone.pass('5 seconds');
+    expect(screen.getByText(followUpsTitle)).toBeOnTheScreen();
+    await type('My own words');
+    expect(screen.queryByText(followUpsTitle)).not.toBeOnTheScreen();
+    await type('');
+    expect(screen.getByText(followUpsTitle)).toBeOnTheScreen();
   });
 });

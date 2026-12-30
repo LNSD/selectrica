@@ -9,21 +9,17 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import {
-  type ChatId,
-  type ChatMessage,
-  readChatMessages,
-  readChatWork,
-  readWrittenText,
-} from '../client/chats';
+import { type ChatId, type ChatMessage, readChatMessages, readChatWork } from '../client/chats';
 import type { ClientFailure, Failure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain, heldAt } from '../client/retry';
 import { DeviceSignals, returnsAfter } from '../client/signals';
+import { readWrittenText } from '../client/task-messages';
 import type { TaskId } from '../client/tasks';
 import { isUnreadable } from '../client/tolerant';
 import { timeOf } from './autopilots';
 import { ChatDrafts, type Outgoing, type Standing } from './chat-drafts';
+import type { Works } from './chat-steps';
 import {
   ChatTranscripts,
   type KeptMessage,
@@ -33,6 +29,7 @@ import {
   withNewest,
   workToRead,
 } from './chat-transcripts';
+import { openWorks } from './chat-work';
 import { ChatList, chatKinds, quietChatTypes } from './chats';
 import { type LiveEvent, LiveEvents } from './live-events';
 import { loadPolicy } from './load-policy';
@@ -57,7 +54,10 @@ export const isAbout =
   ({ type, frame }: LiveEvent) => {
     // Work that starts with no message to tell of it, as a second try of a reply that failed does.
     const startsWork = type === 'task:queued';
-    if ((quietChatTypes.includes(type) && !startsWork) || listOnly.includes(type)) return false;
+    // What to write next comes after the reply it is of.
+    const suggests = type === 'chat:quick_actions';
+    if ((quietChatTypes.includes(type) && !startsWork && !suggests) || listOnly.includes(type))
+      return false;
     return Option.match(decodeEvent(frame), {
       onNone: () => type.startsWith('chat:'),
       onSome: ({ payload }) => payload.chat_session_id === id,
@@ -99,12 +99,18 @@ const isGoneBy = ({ kind }: Failure) => kind === 'not-allowed' || kind === 'not-
 type Earlier = PageLoad;
 const noEarlier: Earlier = { loading: false, failure: Option.none(), heldUntil: Option.none() };
 
+/** The work an agent has now, and when it was asked for. */
+export interface WorkNow {
+  readonly task: TaskId;
+  readonly since: number | undefined;
+}
+
 interface Held extends PageLoad {
   readonly transcript: Option.Option<Transcript>;
   /** Whether the newest messages loaded since the page opened, so they are not only what was held before. */
   readonly isCurrent: boolean;
-  /** The work the agent had here when they loaded, by its ID. */
-  readonly task: TaskId | undefined;
+  /** What the agent had to do here when they loaded. */
+  readonly working: Option.Option<WorkNow>;
   readonly earlier: Earlier;
 }
 
@@ -112,16 +118,22 @@ interface Held extends PageLoad {
  * Whether the agent has something to do in a conversation. A message the server took is work too: the load after it may not
  * have ended, or have failed, and so not have told of the work.
  */
-export const hasWork = ({ task }: Pick<Held, 'task'>, { delivered }: Pick<Outgoing, 'delivered'>) =>
-  task !== undefined || delivered.length > 0;
+export const hasWork = (
+  { working }: Pick<Held, 'working'>,
+  { delivered }: Pick<Outgoing, 'delivered'>,
+) => Option.isSome(working) || delivered.length > 0;
 
 /** An open conversation. */
 export interface OpenChat extends Held {
+  /** What the agent did for each reply whose steps were asked for or told of. */
+  readonly works: Works;
   /** The server no longer has the conversation, or no longer lets this person read it, so nothing of it is held. */
   readonly isGone: boolean;
   readonly tryAgain: () => void;
   /** Loads the messages before those held. It does nothing while it runs, or with none before them. */
   readonly showEarlier: () => void;
+  /** Loads what the agent did for a reply that is over. It does nothing once that is held whole. */
+  readonly showSteps: (task: TaskId) => void;
   /** The newest messages are before the person, so the conversation is read. */
   readonly seen: () => void;
   /** Stops the work the agent has now, once, and none that waits after it. */
@@ -145,9 +157,15 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       ...pageOpens,
       transcript: yield* transcripts.held(place, id),
       isCurrent: false,
-      task: undefined,
+      working: Option.none(),
       earlier: noEarlier,
     });
+    const { works, ask, forget } = yield* openWorks(
+      place.workspace,
+      Effect.map(SubscriptionRef.get(state), ({ working }) =>
+        Option.map(working, ({ task }) => task),
+      ),
+    );
 
     /** Changes the messages held, here and for the next time the conversation opens. */
     const change = (by: (now: Held) => Partial<Held>) =>
@@ -162,12 +180,15 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     /** Nothing loaded of a conversation stays once the server refuses it. */
     const loseIfRefused = ({ failure }: ClientFailure) =>
       isGoneBy(failure)
-        ? change(() => ({
-            transcript: Option.none(),
-            isCurrent: false,
-            task: undefined,
-            earlier: noEarlier,
-          }))
+        ? Effect.andThen(
+            change(() => ({
+              transcript: Option.none(),
+              isCurrent: false,
+              working: Option.none(),
+              earlier: noEarlier,
+            })),
+            forget,
+          )
         : Effect.void;
 
     /**
@@ -267,14 +288,24 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         );
         const texts = yield* readWritten(part);
         const loadedAt = yield* Clock.currentTimeMillis;
+        // The work is read first, so its reply can be among the messages read after it: it is over then.
+        const isOver = (task: TaskId) =>
+          part.items.some(
+            (entry) => !isUnreadable(entry) && entry.role === 'assistant' && entry.task_id === task,
+          );
+        const working = Option.map(
+          Option.filter(Option.fromNullishOr(work.task_id), (task) => !isOver(task)),
+          (task): WorkNow => ({ task, since: timeOf(work.created_at) }),
+        );
         // In one step with what is held then: earlier messages may have come while this was read.
         yield* change(({ transcript, earlier }) => ({
           transcript: Option.some(withNewest(transcript, part, loadedAt, texts)),
           isCurrent: true,
-          task: work.task_id ?? undefined,
+          working,
           // What kept them from loading may be over.
           earlier: { ...earlier, failure: Option.none(), heldUntil: Option.none() },
         }));
+        if (Option.isSome(working)) ask({ task: working.value.task, isOver: false });
         // The history now stands for them, but for one that waits its turn, which the server leaves out until then.
         const waiting = new Set(
           (work.queued_tasks ?? []).flatMap(({ message_id }) => message_id ?? []),
@@ -286,7 +317,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
           settled.map((message) => message.id),
         );
         yield* drafts.endStop(place, id, {
-          task: work.task_id ?? undefined,
+          task: Option.getOrUndefined(working)?.task,
           standing: standingIn(part, waiting),
         });
         return {};
@@ -327,8 +358,9 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     });
 
     const stopWork = Effect.gen(function* () {
-      const { task, transcript } = yield* SubscriptionRef.get(state);
-      if (task === undefined) return;
+      const { working, transcript } = yield* SubscriptionRef.get(state);
+      if (Option.isNone(working)) return;
+      const { task } = working.value;
       const outgoing = yield* Stream.runHead(drafts.outgoing(place, id));
       const messages = [
         ...Option.match(transcript, { onNone: () => [], onSome: (its) => its.messages }),
@@ -350,13 +382,17 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     const seen = yield* starter(tellRead);
     const showEarlier = yield* starter(loadEarlier);
     const stop = yield* starter(stopWork);
-    return Stream.map(
+    const showSteps = (task: TaskId) => ask({ task, isOver: true });
+    return Stream.zipLatestWith(
       SubscriptionRef.changes(state),
-      (held): OpenChat => ({
+      works,
+      (held, works): OpenChat => ({
         ...held,
+        works,
         isGone: Option.exists(held.failure, isGoneBy),
         tryAgain,
         showEarlier,
+        showSteps,
         seen,
         stop,
       }),

@@ -41,7 +41,7 @@ export type RouteId =
   | 'chat-start'
   | 'chat-delete'
   | 'chat-stop'
-  | 'chat-written'
+  | 'chat-steps'
   | 'avatar'
   | 'agent-picture';
 
@@ -82,7 +82,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'chat-start': { method: 'POST', path: '/api/chat/sessions' },
     'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
     'chat-stop': { method: 'POST', path: '/api/tasks/{id}/cancel' },
-    'chat-written': { method: 'GET', path: '/api/tasks/{id}/messages' },
+    'chat-steps': { method: 'GET', path: '/api/tasks/{id}/messages' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -612,7 +612,7 @@ export const outcomes: ReadonlyArray<Outcome> = [
   },
   {
     id: 'OUT-119',
-    route: 'chat-written',
+    route: 'chat-steps',
     expected: { decodes: true },
     lower: owed,
     upper: owed,
@@ -627,6 +627,36 @@ export const outcomes: ReadonlyArray<Outcome> = [
   {
     id: 'OUT-121',
     route: 'chat-stop',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  // What the agent did for the reply of OUT-091 that failed. OUT-122: all of it. OUT-123: what came after an entry. OUT-124:
+  // the member of OUT-038, from whom the server hides that there is such a task. OUT-125: a task that is not there.
+  {
+    id: 'OUT-122',
+    route: 'chat-steps',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-123',
+    route: 'chat-steps',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-124',
+    route: 'chat-steps',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-125',
+    route: 'chat-steps',
     expected: { kind: 'not-found' },
     lower: owed,
     upper: owed,
@@ -683,7 +713,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chat-start',
       'chat-delete',
       'chat-stop',
-      'chat-written',
+      'chat-steps',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

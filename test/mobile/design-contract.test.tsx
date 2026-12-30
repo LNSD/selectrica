@@ -154,6 +154,24 @@ describe('the catalogue', () => {
     expect(screen.getByRole('button', { name: 'Change' })).toBeEnabled();
   });
 
+  test('opens and closes the steps of the work, and a step in place', async () => {
+    await renderCatalogue();
+
+    await userEvent.press(screen.getByRole('button', { name: 'Ran just test sign-in' }));
+    expect(screen.queryByRole('button', { name: 'Copy output' })).not.toBeOnTheScreen();
+    await userEvent.press(screen.getByRole('button', { name: 'Running command, hide steps' }));
+    expect(screen.queryByTestId('current step')).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Running command, show steps' })).toBeEnabled();
+  });
+
+  test('tells which suggestion was tapped', async () => {
+    await renderCatalogue();
+
+    await userEvent.press(screen.getByRole('button', { name: /^Explain why the session/ }));
+
+    expect(screen.getByText('Chosen: suggestion 2')).toBeOnTheScreen();
+  });
+
   test('shows an action that has to wait as a disabled button', async () => {
     await renderCatalogue();
 

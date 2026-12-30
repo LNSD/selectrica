@@ -1,16 +1,26 @@
 import { Option } from 'effect';
+import type { TaskId } from '../../client/tasks';
 import { type Block, blocksOf } from '../../design/markdown-blocks';
 import type { Outgoing } from '../../services/chat-drafts';
-import type { KeptMessage, Transcript } from '../../services/chat-transcripts';
+import type { WorkNow } from '../../services/chat-page';
+import { type HeldWork, noWork, type Step, type Works } from '../../services/chat-steps';
+import type { FollowUp, KeptMessage, Transcript } from '../../services/chat-transcripts';
 
 type Delivery = 'sending' | 'delivered' | undefined;
 
 /**
- * One row of an open conversation. A reply is a row for its head and one for each of its blocks, so that only what is near
- * the screen of a long one is laid out.
+ * One row of an open conversation. A reply is a row for its head and one for each of its steps and blocks, so that only what
+ * is near the screen of a long one is laid out.
  */
 export type ChatPart =
-  | { readonly key: string; readonly kind: 'head' | 'wakeup'; readonly of: KeptMessage }
+  | {
+      readonly key: string;
+      readonly kind: 'head';
+      readonly from: 'agent' | 'system';
+      /** Undefined for a reply that is not there yet. */
+      readonly at: number | undefined;
+    }
+  | { readonly key: string; readonly kind: 'wakeup'; readonly at: number | undefined }
   | {
       readonly key: string;
       readonly kind: 'person';
@@ -18,76 +28,283 @@ export type ChatPart =
       /** On its way, or the last thing in the conversation; undefined on any other, which the server has too. */
       readonly delivery: Delivery;
     }
-  | { readonly key: 'working'; readonly kind: 'working' }
   /** That a message is back in the field, as its reply was stopped before it began. */
   | { readonly key: 'returned'; readonly kind: 'returned' }
   | { readonly key: string; readonly kind: 'stopped'; readonly isTextKnown: boolean }
+  | WorkPart
   | { readonly key: string; readonly kind: 'block'; readonly block: Block }
   | { readonly key: string; readonly kind: 'files'; readonly count: number }
-  | { readonly key: string; readonly kind: 'failed'; readonly reason: string }
-  | { readonly key: string; readonly kind: 'no-text' };
+  | {
+      readonly key: string;
+      readonly kind: 'failed';
+      readonly reason: string;
+      /** The message the reply was to, when it is the last one and has words to write again. */
+      readonly again: string | undefined;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'no-text' | 'no-reply' | 'unknown-kind';
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'follow-ups';
+      readonly followUps: ReadonlyArray<FollowUp>;
+    };
 
-const partsOf = (message: KeptMessage, delivery: Delivery): ReadonlyArray<ChatPart> => {
-  const { id, from, text, files, failure, stopped } = message;
+/** What tells of the work of a reply. `task` is undefined while the server has not said which it is. */
+type WorkPart =
+  | {
+      readonly key: string;
+      readonly kind: 'work';
+      readonly state: 'working' | 'worked' | 'stopped';
+      /** What it does now. */
+      readonly step: Step | undefined;
+      /** When it began, for work whose time still runs. */
+      readonly since: number | undefined;
+      readonly took: number | undefined;
+      /** What opens and closes its steps; undefined while there are none. */
+      readonly toggles: { readonly key: string; readonly isOpen: boolean } | undefined;
+      /** The task whose steps are read as the person opens the list; undefined for those that come by themselves. */
+      readonly reads: TaskId | undefined;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'earlier-steps';
+      readonly count: number;
+      /** What brings them back. */
+      readonly toggle: string;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'step';
+      readonly step: Step;
+      readonly isCurrent: boolean;
+      /** Whether more can still come back of it. */
+      readonly isOver: boolean;
+      readonly isOpen: boolean;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'steps-note';
+      readonly note: 'done' | 'private' | 'loading' | 'none';
+    }
+  | { readonly key: string; readonly kind: 'steps-failed'; readonly task: TaskId };
+
+/** What the person opened (true) and closed (false), by the key of what they tapped. */
+export type Opened = ReadonlyMap<string, boolean>;
+
+/** How many of the last steps show before the person asks for those before them. */
+const stepsShown = 3;
+
+interface Listed {
+  readonly task: TaskId;
+  readonly held: HeldWork;
+  readonly phase: 'working' | 'worked' | 'failed' | 'stopped';
+  /** Whether it ended in words that stand nowhere else. */
+  readonly losesWords: boolean;
+  readonly opened: Opened;
+}
+
+/** The steps of a list, the last of them the words that a reply ended in and that stand nowhere else. */
+const stepsOf = ({ held: { steps, answer }, losesWords }: Listed): ReadonlyArray<Step> =>
+  answer === '' || !losesWords
+    ? steps
+    : [...steps, { key: wordsCutOff, isHidden: false, kind: 'words', text: answer }];
+/** A key that no entry has, as those count from 1. */
+const wordsCutOff = 0;
+
+const stepParts = (listed: Listed): ReadonlyArray<ChatPart> => {
+  const { task, held, phase, opened } = listed;
+  const steps = stepsOf(listed);
+  const all = `${task} earlier`;
+  const hidden = opened.get(all) === true ? 0 : Math.max(0, steps.length - stepsShown);
+  const isWorking = phase === 'working';
+  const isRead = isWorking || held.isWhole;
+  const note = (of: 'done' | 'private' | 'loading' | 'none'): ChatPart => ({
+    key: `${task} ${of}`,
+    kind: 'steps-note',
+    note: of,
+  });
+  return [
+    ...(hidden === 0
+      ? []
+      : [{ key: all, kind: 'earlier-steps' as const, count: hidden, toggle: all }]),
+    ...steps.slice(hidden).map((step, at): ChatPart => {
+      const key = `${task} step ${step.key}`;
+      return {
+        key,
+        kind: 'step',
+        step,
+        isCurrent: isWorking && held.answer === '' && hidden + at === steps.length - 1,
+        isOver: !isWorking,
+        isOpen: opened.get(key) === true,
+      };
+    }),
+    ...(held.failed && !isRead
+      ? [{ key: `${task} failed`, kind: 'steps-failed' as const, task }]
+      : isRead
+        ? []
+        : [note('loading')]),
+    ...(isRead && !isWorking && steps.length === 0 ? [note('none')] : []),
+    ...(isRead && phase === 'worked' && steps.length > 0 ? [note('done')] : []),
+    ...(steps.some(({ isHidden }) => isHidden) ? [note('private')] : []),
+  ];
+};
+
+/** The work of a reply that is there. Its steps are read once the person opens them. */
+const workParts = (message: KeptMessage, works: Works, opened: Opened): ReadonlyArray<ChatPart> => {
+  const { work, form, failure, stopped } = message;
+  if (work === undefined || form === 'unknown') return [];
+  const { task, took } = work;
+  const held = works.get(task) ?? noWork;
+  const phase = failure !== undefined ? 'failed' : stopped !== undefined ? 'stopped' : 'worked';
+  const isOpen = opened.get(task) === true;
+  const losesWords = failure !== undefined || stopped === 'unknown';
+  return [
+    {
+      key: `${task} work`,
+      kind: 'work',
+      state: phase === 'worked' ? 'worked' : 'stopped',
+      step: undefined,
+      since: undefined,
+      took,
+      toggles: { key: task, isOpen },
+      reads: task,
+    },
+    ...(isOpen ? stepParts({ task, held, phase, losesWords, opened }) : []),
+  ];
+};
+
+/** The reply being written. Its steps are open until its answer starts, unless the person says otherwise. */
+const nowParts = (now: WorkNow | undefined, works: Works, opened: Opened) => {
+  const head: ChatPart = { key: 'working head', kind: 'head', from: 'agent', at: undefined };
+  const task = now?.task;
+  const held = (task && works.get(task)) ?? noWork;
+  const answers = held.answer !== '';
+  // Two keys, so that a list opened again while the agent works still closes as the answer starts.
+  const key = answers ? `${task} answers` : `${task} works`;
+  const isOpen = opened.get(key) ?? !answers;
+  const took =
+    answers && held.answeredAt !== undefined && now?.since !== undefined
+      ? held.answeredAt - now.since
+      : undefined;
+  const line: ChatPart = {
+    key: 'working',
+    kind: 'work',
+    state: answers ? 'worked' : 'working',
+    step: answers ? undefined : held.steps.at(-1),
+    since: answers ? undefined : now?.since,
+    took,
+    toggles: held.steps.length === 0 ? undefined : { key, isOpen },
+    reads: undefined,
+  };
+  return [
+    head,
+    line,
+    ...(task !== undefined && isOpen
+      ? stepParts({ task, held, phase: 'working', losesWords: false, opened })
+      : []),
+    ...(answers ? blocksOf(held.answer) : []).map(
+      (block, index): ChatPart => ({ key: `${task} answer ${index}`, kind: 'block', block }),
+    ),
+  ];
+};
+
+/** What a message says, without its head and its work. */
+const saidParts = (message: KeptMessage, again: string | undefined): ReadonlyArray<ChatPart> => {
+  const { id, text, files, failure, form, stopped } = message;
   const ends: ReadonlyArray<ChatPart> = [
     ...(files > 0 ? [{ key: `${id} files`, kind: 'files' as const, count: files }] : []),
     ...(failure === undefined
       ? []
-      : [{ key: `${id} failed`, kind: 'failed' as const, reason: failure }]),
+      : [{ key: `${id} failed`, kind: 'failed' as const, reason: failure, again }]),
+    ...(form === 'unknown' ? [{ key: `${id} unknown`, kind: 'unknown-kind' as const }] : []),
+    ...(failure === undefined && form === 'no-reply' ? [{ key: `${id} ${form}`, kind: form }] : []),
     ...(stopped === undefined
       ? []
-      : [
-          {
-            key: `${id} stopped`,
-            kind: 'stopped' as const,
-            isTextKnown: stopped === 'known',
-          },
-        ]),
+      : [{ key: `${id} stopped`, kind: 'stopped' as const, isTextKnown: stopped === 'known' }]),
   ];
-  if (message.isWakeup) return [{ key: id, kind: 'wakeup', of: message }];
-  const nothing: ReadonlyArray<ChatPart> =
-    text === '' && ends.length === 0 ? [{ key: `${id} no text`, kind: 'no-text' }] : [];
-  if (from === 'person')
-    return [{ key: id, kind: 'person', of: message, delivery }, ...nothing, ...ends];
-  return [
-    { key: id, kind: 'head', of: message },
-    ...(text === '' ? [] : blocksOf(text)).map(
-      (block, index): ChatPart => ({ key: `${id} ${index}`, kind: 'block', block }),
-    ),
-    ...nothing,
-    ...ends,
-  ];
+  return text === '' && ends.length === 0 ? [{ key: `${id} no text`, kind: 'no-text' }] : ends;
 };
+
+interface MessageParts {
+  /** Its head, or the whole of a person's message. */
+  readonly first: ReadonlyArray<ChatPart>;
+  readonly said: ReadonlyArray<ChatPart>;
+}
+
+const partsOf = (
+  message: KeptMessage,
+  delivery: Delivery,
+  again: string | undefined,
+): MessageParts => {
+  const { id, from, text, at } = message;
+  if (message.form === 'wakeup') return { first: [{ key: id, kind: 'wakeup', at }], said: [] };
+  const said = saidParts(message, again);
+  if (from === 'person')
+    return { first: [{ key: id, kind: 'person', of: message, delivery }], said };
+  return {
+    first: [{ key: id, kind: 'head', from, at }],
+    said: [
+      ...(text === '' ? [] : blocksOf(text)).map(
+        (block, index): ChatPart => ({ key: `${id} ${index}`, kind: 'block', block }),
+      ),
+      ...said,
+    ],
+  };
+};
+
+/** What the rows are made of beside the messages. */
+export interface Going {
+  readonly isWorking: boolean;
+  /** Whether the field holds a message that came back as its reply was stopped. */
+  readonly isReturned: boolean;
+  /** Which work that is, once the server has said. */
+  readonly now: WorkNow | undefined;
+  readonly works: Works;
+  readonly opened: Opened;
+}
 
 /**
  * Makes the rows of a conversation, the last one first, as a list that opens at its end takes them. A message that has not
  * changed keeps its rows, so a refresh of a long conversation reads no reply's Markdown again.
  */
 export const makeChatRows = () => {
-  let known = new Map<string, { readonly of: string; readonly parts: ReadonlyArray<ChatPart> }>();
+  let known = new Map<string, { readonly of: string; readonly parts: MessageParts }>();
   return (
     { messages }: Pick<Transcript, 'messages'>,
     { delivered, sending, returned }: Pick<Outgoing, 'delivered' | 'sending' | 'returned'>,
-    { isWorking, isReturned }: { readonly isWorking: boolean; readonly isReturned: boolean },
+    { isWorking, isReturned, now, works, opened }: Going,
   ): ReadonlyArray<ChatPart> => {
     const next: typeof known = new Map();
-    const add = (message: KeptMessage, delivery: Delivery) => {
-      const of = JSON.stringify([message, delivery]);
+    const rows: Array<ChatPart> = [];
+    const add = (message: KeptMessage, delivery: Delivery, again?: string) => {
+      const of = JSON.stringify([message, delivery, again]);
       const before = known.get(message.id);
-      next.set(message.id, before?.of === of ? before : { of, parts: partsOf(message, delivery) });
+      const parts = before?.of === of ? before.parts : partsOf(message, delivery, again);
+      next.set(message.id, { of, parts });
+      rows.push(...parts.first, ...workParts(message, works, opened), ...parts.said);
     };
     // The history can have a delivered message already.
     const held = new Set(messages.map(({ id }) => id));
     const all = [...messages, ...delivered.filter(({ id }) => !held.has(id))].filter(
       ({ id }) => !returned.has(id),
     );
-    for (const message of all) add(message, message === all.at(-1) ? 'delivered' : undefined);
+    const last = all.at(-1);
+    const isAtRest = !isWorking && Option.isNone(sending);
+    // What set the agent to work on the last reply: a message of the person, or a wakeup, which holds nothing to send again.
+    const cause = all.slice(0, -1).findLast(({ from }) => from !== 'agent');
+    const asked = cause?.from === 'person' ? cause.text : undefined;
+    for (const message of all)
+      if (message === last) add(message, 'delivered', isAtRest ? asked || undefined : undefined);
+      else add(message, undefined);
     if (Option.isSome(sending)) add(sending.value, 'sending');
     known = next;
-    const last: ReadonlyArray<ChatPart> = [
-      ...(isReturned ? [{ key: 'returned', kind: 'returned' } as const] : []),
-      ...(isWorking ? [{ key: 'working', kind: 'working' } as const] : []),
-    ];
-    return [...[...next.values()].flatMap(({ parts }) => parts), ...last].reverse();
+    if (isReturned) rows.push({ key: 'returned', kind: 'returned' });
+    if (isWorking) rows.push(...nowParts(now, works, opened));
+    const followUps = last?.from === 'agent' && isAtRest ? (last.followUps ?? []) : [];
+    if (followUps.length > 0)
+      rows.push({ key: `${last?.id} follow-ups`, kind: 'follow-ups', followUps });
+    return rows.reverse();
   };
 };

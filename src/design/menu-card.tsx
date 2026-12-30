@@ -1,18 +1,11 @@
-import { type ReactNode, useRef, useState } from 'react';
-import {
-  Animated,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useAnimatedValue,
-  View,
-} from 'react-native';
+import type { ReactNode } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
 import { Check, ChevronRight, ChevronsUpDown } from './icons';
 import { menuName, menuSymbols, StateLine, type TileState } from './menu-tile';
 import { useFloating } from './places-bar';
+import { SheetHandle, useSheetDrag } from './sheet';
 import { minimumTarget, radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -91,30 +84,6 @@ export const MenuCard = ({ maxHeight, ...content }: MenuProps) => (
   </View>
 );
 
-/** How far down the sheet is dragged before it closes as the finger lifts. */
-const sheetCloseDistance = 80;
-
-/** Follows a finger down from the handle, and closes the sheet or puts it back as the finger lifts. */
-const useSheetDrag = (onClose: () => void) => {
-  const dragged = useAnimatedValue(0);
-  const latest = useRef(onClose);
-  latest.current = onClose;
-  const [pan] = useState(() => {
-    const settleBack = () =>
-      Animated.timing(dragged, { toValue: 0, duration: 200, useNativeDriver: false }).start();
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dx, dy }) => dy > space[1] && dy > Math.abs(dx),
-      onPanResponderMove: (_, { dy }) => dragged.setValue(Math.max(0, dy)),
-      onPanResponderRelease: (_, { dy }) => {
-        if (dy > sheetCloseDistance) latest.current();
-        else settleBack();
-      },
-      onPanResponderTerminate: settleBack,
-    });
-  });
-  return { dragged, handlers: pan.panHandlers };
-};
-
 /**
  * The full menu as a sheet that covers a Material bar, from edge to edge. It closes by a drag of its handle too.
  * `foot`, what the bar would have held, stays in sight at its end while the rest scrolls.
@@ -131,7 +100,6 @@ export const MenuSheet = ({
   readonly foot?: ReactNode;
   readonly onClose: () => void;
 }) => {
-  const { colors } = useTheme();
   const { dragged, handlers } = useSheetDrag(onClose);
   return (
     <Animated.View
@@ -148,9 +116,7 @@ export const MenuSheet = ({
         },
       ]}
     >
-      <View testID="menu-handle" {...handlers} style={styles.handleArea}>
-        <View style={[styles.handle, { backgroundColor: colors.controlOutline }]} />
-      </View>
+      <SheetHandle testID="menu-handle" {...handlers} />
       <MenuContent {...content} />
       {foot}
     </Animated.View>
@@ -204,9 +170,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.menu,
     overflow: 'hidden',
   },
-  // As tall as a finger needs to take hold of it.
-  handleArea: { height: minimumTarget, alignItems: 'center', justifyContent: 'center' },
-  handle: { width: space[8], height: space[1], borderRadius: 2 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { padding: space[2] },
   head: {

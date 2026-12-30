@@ -13,6 +13,8 @@ import { renderApp } from './render-app';
 
 /** What the field has put into the native input, which takes the place of all that is typed in it. */
 const put = vi.hoisted((): Array<string> => []);
+/** How often the field has given up the caret, and with it the keyboard. */
+const blurred = vi.hoisted(() => vi.fn());
 vi.mock('react-native-enriched-html', async (load) => {
   const library = await load<typeof import('react-native-enriched-html')>();
   const EnrichedTextInput = ({ ref, ...props }: EnrichedTextInputProps) => {
@@ -20,6 +22,7 @@ vi.mock('react-native-enriched-html', async (load) => {
     useImperativeHandle(ref, () => ({
       ...(input.current as EnrichedTextInputInstance),
       setValue: (value) => put.push(value),
+      blur: blurred,
     }));
     return <library.EnrichedTextInput {...props} ref={input} />;
   };
@@ -27,6 +30,7 @@ vi.mock('react-native-enriched-html', async (load) => {
 });
 beforeEach(() => {
   put.length = 0;
+  blurred.mockClear();
 });
 
 const issue = '[ACM-367](mention://issue/a1)';
@@ -117,6 +121,25 @@ test('A caret moved into a chip, a drag and a tap on an edited chip open nothing
   await touch(1, 'ACM-36');
 
   expect(screen.getByText('Opened:')).toBeOnTheScreen();
+});
+
+const Covered = () => {
+  const [covered, setCovered] = useState(false);
+  return (
+    <>
+      <ReferenceField label="Message" value="" onChangeText={() => {}} covered={covered} />
+      <Button kind="secondary" label="Cover" onPress={() => setCovered(true)} />
+    </>
+  );
+};
+
+test('A field closes its keyboard once another screen stands over it', async () => {
+  await renderApp({ initialUrl: '/fixtures/covered', routes: { 'fixtures/covered': Covered } });
+  expect(blurred).not.toHaveBeenCalled();
+
+  await userEvent.press(screen.getByRole('button', { name: 'Cover' }));
+
+  expect(blurred).toHaveBeenCalledTimes(1);
 });
 
 test('References typed by hand stay the text they are', async () => {

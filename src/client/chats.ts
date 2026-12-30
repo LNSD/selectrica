@@ -5,7 +5,7 @@ import { AgentId } from './agents';
 import { readSignedIn, sendIgnoringBodySignedIn, sendSignedIn } from './call';
 import type { Part } from './paging';
 import { TaskId } from './tasks';
-import { isUnreadable, tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
+import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
@@ -56,6 +56,13 @@ export const readChats = (workspaceId: WorkspaceId) =>
   );
 
 /**
+ * What the server suggests the person writes next: a short name for it, and the whole message.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const FollowUp = Schema.Struct({ label: Schema.String, prompt: Schema.String });
+
+/**
  * One message of a conversation. Its open values are kept as sent.
  *
  * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
@@ -69,11 +76,14 @@ export const ChatMessage = Schema.Struct({
   created_at: tolerantOptional(Schema.String),
   /** Why the agent failed, on the message that stands for its reply; null on any other. */
   failure_reason: tolerantOptional(Schema.String),
-  /** The work a reply came from. */
-  task_id: tolerantOptional(TaskId),
   /** What it is beside a plain message, one word of an open set. */
   message_kind: tolerantOptional(Schema.String),
   attachments: tolerantOptional(Schema.Array(Schema.Unknown)),
+  /** The work the message asked for, or the work it is the reply of. */
+  task_id: tolerantOptional(TaskId),
+  /** How long the work of a reply took, in milliseconds; null on any other message. */
+  elapsed_ms: tolerantOptional(Schema.Number),
+  quick_actions: tolerantOptional(tolerantArray(FollowUp)),
 });
 export type ChatMessage = typeof ChatMessage.Type;
 
@@ -152,6 +162,8 @@ export const markChatRead = (workspaceId: WorkspaceId, id: ChatId) =>
 export const ChatWork = Schema.Struct({
   /** Absent when the agent has nothing to do here. */
   task_id: tolerantOptional(TaskId),
+  /** When that task was made. */
+  created_at: tolerantOptional(Schema.String),
   queued_tasks: tolerantOptional(
     Schema.Array(Schema.Struct({ message_id: tolerantOptional(Schema.String) })),
   ),
@@ -238,40 +250,6 @@ export const stopChatWork = (workspaceId: WorkspaceId, task: TaskId) =>
 
 /** What the server writes in place of a reply that was stopped once the agent had begun; no field says that it was. */
 export const stoppedContent = 'Stopped.';
-
-/**
- * One entry of what an agent did in a piece of work. Its text comes in pieces, to be put together as they are.
- *
- * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
- */
-export const WorkEntry = Schema.Struct({
-  /** `text`, `tool_use`, `tool_result` or `error`, one word of an open set. */
-  type: tolerantOptional(Schema.String),
-  content: tolerantOptional(Schema.String),
-});
-
-/**
- * What the agent had written in a piece of work, without its steps; empty when it had written nothing.
- *
- * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
- */
-export const readWrittenText = (workspaceId: WorkspaceId, task: TaskId) =>
-  readSignedIn(
-    'load stopped reply',
-    HttpClientRequest.get(`/api/tasks/${encodeURIComponent(task)}/messages`).pipe(
-      inWorkspace(workspaceId),
-    ),
-    tolerantArray(WorkEntry),
-  ).pipe(
-    Effect.map((entries) =>
-      entries
-        .flatMap((entry) =>
-          isUnreadable(entry) || entry.type !== 'text' ? [] : [entry.content ?? ''],
-        )
-        .join('')
-        .trim(),
-    ),
-  );
 
 /**
  * Makes a conversation with an agent, once, and yields it as the list would give it. The server makes it at this request,

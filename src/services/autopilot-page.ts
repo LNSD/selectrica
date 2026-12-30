@@ -6,7 +6,6 @@ import {
   readAutopilot,
   readAutopilotRuns,
 } from '../client/autopilots';
-import { readCapabilities } from '../client/capabilities';
 import type { ClientFailure, Failure } from '../client/failure';
 import { type IssueId, readIssue } from '../client/issues';
 import { type ProjectId, readProject } from '../client/projects';
@@ -15,7 +14,7 @@ import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { AutopilotTriggers, type TriggerCopy, toTriggers } from './autopilot-triggers';
 import { AutopilotList, timeOf } from './autopilots';
 import { type LiveEvent, LiveEvents } from './live-events';
-import { openPart } from './page-part';
+import { openOnce, openPart } from './page-part';
 import { type PlaceId, placeKey } from './workspace-list';
 
 // What the page of one autopilot reads beside the list it was opened from: each part loads, fails and is tried again by
@@ -218,30 +217,15 @@ export const openAutopilotRuns = (place: PlaceId, id: AutopilotId) =>
   });
 
 /** Something the page only names, read once for as long as it is on screen. */
-const openOnce = <A>(place: PlaceId, read: Effect.Effect<A, ClientFailure, ClientServices>) =>
-  Effect.gen(function* () {
-    const list = yield* AutopilotList;
-    const { state } = yield* openPart({
-      place: placeKey(place),
-      list: list.view,
-      read,
-      events: Stream.empty,
-      readsOnce: true,
-    });
-    return SubscriptionRef.changes(state);
-  });
+const openNamed = <A>(place: PlaceId, read: Effect.Effect<A, ClientFailure, ClientServices>) =>
+  Effect.flatMap(AutopilotList, ({ view }) =>
+    openOnce({ place: placeKey(place), list: view, read }),
+  );
 
 /** The key and title of the issue a run made. */
 export const openIssue = (place: PlaceId, issue: IssueId) =>
-  openOnce(place, readIssue(place.workspace, issue));
+  openNamed(place, readIssue(place.workspace, issue));
 
 /** The title of an autopilot's project. */
 export const openProject = (place: PlaceId, project: ProjectId) =>
-  openOnce(place, readProject(place.workspace, project));
-
-/** Where the server's web app is, as sent. */
-export const openWebApp = (place: PlaceId) =>
-  openOnce(
-    place,
-    Effect.map(readCapabilities, ({ webApp }) => webApp),
-  );
+  openNamed(place, readProject(place.workspace, project));

@@ -19,7 +19,6 @@ import {
   readChatMessages,
   readChats,
   readChatWork,
-  readWrittenText,
   sendChatMessage,
   stopChatWork,
 } from '../../src/client/chats';
@@ -35,6 +34,7 @@ import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
 import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
+import { readTaskMessages } from '../../src/client/task-messages';
 import { readTasks, TaskId } from '../../src/client/tasks';
 import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
@@ -172,11 +172,14 @@ export const calls: RouteCalls = {
     deleteChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
   'chat-stop': (exchange) =>
     stopChatWork(WorkspaceId.make(exchange.inputs.workspace ?? ''), TaskId.make(named(exchange))),
-  'chat-written': (exchange) =>
-    readWrittenText(
-      WorkspaceId.make(exchange.inputs.workspace ?? ''),
-      TaskId.make(named(exchange)),
-    ),
+  'chat-steps': ({ inputs, request }) => {
+    const since = new URLSearchParams(request.query).get('since');
+    return readTaskMessages(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      TaskId.make(request.path.split('/')[3] ?? ''),
+      since === null ? Option.none() : Option.some(Number(since)),
+    );
+  },
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

@@ -8,7 +8,7 @@ const noon = Date.parse('2026-12-30T12:00:00Z');
 const message = (id: string, from: KeptMessage['from'], at = noon): KeptMessage => ({
   id,
   from,
-  isWakeup: false,
+  form: 'message',
   failure: undefined,
   stopped: undefined,
   text: id,

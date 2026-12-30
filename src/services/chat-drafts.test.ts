@@ -41,7 +41,7 @@ const bodyOf = ({ body }: HttpClientRequest.HttpClientRequest) =>
 const answered = (id: string, text: string): KeptMessage => ({
   id,
   from: 'person',
-  isWakeup: false,
+  form: 'message',
   failure: undefined,
   stopped: undefined,
   text,

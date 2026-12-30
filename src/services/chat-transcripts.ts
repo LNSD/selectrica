@@ -13,8 +13,12 @@ export interface KeptMessage {
   readonly id: string;
   /** Who wrote it; `system` for what neither did, or whose writer this app does not know. */
   readonly from: 'person' | 'agent' | 'system';
-  /** Whether it only says that something set the agent to work, whose text the server keeps back. */
-  readonly isWakeup: boolean;
+  /**
+   * What it is: a `wakeup` only says that something set the agent to work, whose text the server keeps back; `no-reply`
+   * stands for work that ended with no answer. `unknown` is a kind this app does not know, whose text may not be all there
+   * is to it.
+   */
+  readonly form: 'message' | 'wakeup' | 'no-reply' | 'unknown';
   /** Why the reply it stands for failed, one word of the server's; undefined when none did. */
   readonly failure: string | undefined;
   /** That it stands for a stopped reply, and whether what the agent had written by then is known. */
@@ -27,6 +31,16 @@ export interface KeptMessage {
   readonly at: number | undefined;
   /** How many files came with it. */
   readonly files: number;
+  /** The work it is the reply of, and how long that took in milliseconds; undefined on any other message. */
+  readonly work?: { readonly task: TaskId; readonly took: number | undefined } | undefined;
+  /** What the server suggests the person writes next. */
+  readonly followUps?: ReadonlyArray<FollowUp>;
+}
+
+/** A short name for a message the person may send, and that message. */
+export interface FollowUp {
+  readonly label: string;
+  readonly prompt: string;
 }
 
 /** What is loaded of one conversation: its newest messages, from the oldest to the newest, with none left out between. */
@@ -42,6 +56,9 @@ export interface Transcript {
 
 /** One part of a conversation as the server sent it. */
 export type SentPart = Part<ChatMessage | UnreadableItem, ChatCursor>;
+
+/** The kinds whose text is what was written. */
+const plainKinds: ReadonlyArray<string> = ['message', 'onboarding_opening'];
 
 /** What agents had written in the replies that may have been stopped, by the ID of their work. */
 export type Written = ReadonlyMap<TaskId, string>;
@@ -63,23 +80,40 @@ const stopOf = (message: ChatMessage, written: Written) => {
   return text.endsWith(stoppedContent) ? undefined : ({ stopped: 'known', text } as const);
 };
 
+const formOf = ({ message_kind }: ChatMessage): KeptMessage['form'] => {
+  if (message_kind === 'wakeup') return 'wakeup';
+  if (message_kind === 'no_response') return 'no-reply';
+  return message_kind && !plainKinds.includes(message_kind) ? 'unknown' : 'message';
+};
+
 const keep = (message: ChatMessage, written: Written): KeptMessage => {
-  const isWakeup = message.message_kind === 'wakeup';
+  const form = formOf(message);
   const stop = stopOf(message, written);
+  const { failure_reason, role, task_id } = message;
+  const hasNoText = Boolean(failure_reason) || form === 'no-reply';
   return {
     id: message.id,
     from:
-      isWakeup || (message.role !== 'user' && message.role !== 'assistant')
+      form === 'wakeup' || (role !== 'user' && role !== 'assistant')
         ? 'system'
-        : message.role === 'user'
+        : role === 'user'
           ? 'person'
           : 'agent',
-    isWakeup,
-    failure: message.failure_reason || undefined,
+    form,
+    failure: failure_reason || undefined,
     stopped: stop?.stopped,
-    text: stop?.text ?? (message.failure_reason ? '' : (message.content?.trim() ?? '')),
+    text: stop?.text ?? (hasNoText ? '' : (message.content?.trim() ?? '')),
     at: timeOf(message.created_at),
     files: message.attachments?.length ?? 0,
+    work:
+      role === 'assistant' && task_id
+        ? { task: task_id, took: message.elapsed_ms ?? undefined }
+        : undefined,
+    followUps: (message.quick_actions ?? []).flatMap((entry) =>
+      isUnreadable(entry) || entry.label.trim() === '' || entry.prompt.trim() === ''
+        ? []
+        : [{ label: entry.label.trim(), prompt: entry.prompt }],
+    ),
   };
 };
 

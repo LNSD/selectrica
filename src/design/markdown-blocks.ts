@@ -2,6 +2,8 @@
 // and links. Anything else, as a table, a quote, an image or HTML, stays the text it was written as. The blocks are
 // found in one pass over the lines, and the words of a block only when it is drawn, so a long text opens fast.
 
+import { type Reference, referenceLink, referenceOf } from './reference-address';
+
 /** One part of a text that is drawn by itself, from top to bottom. */
 export type Block =
   | { readonly kind: 'heading'; readonly level: 1 | 2 | 3; readonly text: string }
@@ -26,6 +28,17 @@ export interface Span {
   readonly emphasis: boolean;
   readonly code: boolean;
   readonly link?: string;
+  /** The reference that link is, whose label is then all of `text`. */
+  readonly reference?: Reference;
+}
+
+/** What the links of a text are. One of neither kind stays as written. */
+export interface LinkReading {
+  readonly isLink: (address: string) => boolean;
+  /** Whether a link stands for its words alone, as the mention of a person does. */
+  readonly isName?: (address: string) => boolean;
+  /** Whether references are told from other links. */
+  readonly readsReferences?: boolean;
 }
 
 /**
@@ -287,10 +300,12 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
 
 /** A character that a backslash makes a plain one, at the start of a text. */
 export const escaped = /^\\([!-/:-@[-`{-~])/;
+const escapes = /\\([!-/:-@[-`{-~])/g;
 /** Inline code with its marks, at the start of a text. */
 export const codeSpan = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/;
 const linkSpan =
   /^\[((?:[^[\]\\]|\\.)*)\]\(\s*(?:<([^<>]*)>|([^\s()<>]*))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/;
+const referenceSpan = new RegExp(`^${referenceLink.source}`);
 const word = /[\p{L}\p{N}]/u;
 
 /**
@@ -312,12 +327,12 @@ const closing = (text: string, from: number, mark: string) => {
 };
 
 /**
- * The words of one block. `text` is within `blockLimit`, which bounds the work. A link to an address that `isLink`
- * refuses stays as written.
+ * The words of one block. `text` is within `blockLimit`, which bounds the work. What its links are, `reading` says; a link
+ * that is not whole yet, as in a reply still being written, stays as written.
  */
 export const spansOf = (
   text: string,
-  isLink: (address: string) => boolean,
+  reading: LinkReading,
   look: Omit<Span, 'text'> = { strong: false, emphasis: false, code: false },
 ): ReadonlyArray<Span> => {
   const spans: Array<Span> = [];
@@ -355,12 +370,27 @@ export const spansOf = (
       at += image[0].length + 1;
       continue;
     }
+    const named =
+      reading.readsReferences === true && look.link === undefined ? referenceSpan.exec(rest) : null;
+    const reference =
+      named === null
+        ? undefined
+        : referenceOf((named[1] ?? '').replace(escapes, '$1'), named[2] ?? '');
+    if (named !== null && reference !== undefined) {
+      flush();
+      spans.push({ ...look, text: reference.text, link: reference.address, reference });
+      at += named[0].length;
+      continue;
+    }
     const link = look.link === undefined ? linkSpan.exec(rest) : null;
     if (link !== null) {
       const address = link[2] ?? link[3] ?? '';
-      if (isLink(address)) {
+      if (reading.isLink(address)) {
         flush();
-        spans.push(...spansOf(link[1] ?? '', isLink, { ...look, link: address }));
+        spans.push(...spansOf(link[1] ?? '', reading, { ...look, link: address }));
+      } else if (reading.isName?.(address)) {
+        flush();
+        spans.push(...spansOf(link[1] ?? '', reading, look));
       } else words += link[0];
       at += link[0].length;
       continue;
@@ -370,7 +400,7 @@ export const spansOf = (
     if (mark !== undefined && end !== -1) {
       flush();
       const inner = mark.length === 2 ? { ...look, strong: true } : { ...look, emphasis: true };
-      spans.push(...spansOf(text.slice(at + mark.length, end), isLink, inner));
+      spans.push(...spansOf(text.slice(at + mark.length, end), reading, inner));
       at = end + mark.length;
       continue;
     }

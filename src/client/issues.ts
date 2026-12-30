@@ -3,6 +3,7 @@ import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { readSignedIn } from './call';
 import type { SquadId } from './squads';
 import { isUnreadable, tolerantArray, tolerantOptional } from './tolerant';
+import { webPage } from './web-app';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
@@ -91,9 +92,7 @@ export const readSquadIssues = (workspaceId: WorkspaceId, squadId: SquadId, limi
 const issueKey = /^[\p{L}\p{N}_]+-\d+$/u;
 
 /**
- * The page of an issue in the server's web app, for the phone's browser. None unless the server named its web app with
- * an `http` or `https` address, which alone may be opened: any other scheme could start another app on the phone. An
- * address holding a name or a password is refused too, as it can pass for another site.
+ * The page of an issue in the server's web app, for the phone's browser, under the rules of `webPage`.
  *
  * @server present by Multica v0.15.0, unconfirmed (its path is read in upstream `packages/core/paths/paths.ts` alone)
  */
@@ -102,18 +101,4 @@ export const issueAddress = (
   workspaceSlug: string,
   key: string,
 ): Option.Option<string> =>
-  Option.flatMap(webApp, (sent) => {
-    if (!issueKey.test(key) || workspaceSlug === '') return Option.none();
-    let base: URL;
-    try {
-      base = new URL(sent.trim());
-    } catch {
-      return Option.none();
-    }
-    if (base.protocol !== 'http:' && base.protocol !== 'https:') return Option.none();
-    if (base.username !== '' || base.password !== '') return Option.none();
-    const under = base.pathname.replace(/\/+$/, '');
-    return Option.some(
-      `${base.origin}${under}/${encodeURIComponent(workspaceSlug)}/issues/${encodeURIComponent(key)}`,
-    );
-  });
+  issueKey.test(key) ? webPage(webApp, workspaceSlug, 'issues', key) : Option.none();

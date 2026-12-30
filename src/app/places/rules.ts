@@ -46,6 +46,7 @@ const belongs: Readonly<
   SignInAgain: app,
   Conversation: chats,
   NewChat: chats,
+  LeaveApp: chats,
   Agents: listOfTeam,
   Agent: team,
   Runtimes: listOfTeam,
