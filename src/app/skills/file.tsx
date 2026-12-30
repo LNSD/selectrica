@@ -62,7 +62,8 @@ const File = ({
   const file = text?.files.find((its) => its.path === path);
   const content = typeof file?.content === 'string' ? file.content : undefined;
   const blocks = useMemo(
-    () => (content === undefined || !isMarkdown(path) ? [] : blocksOf(content)),
+    () =>
+      content === undefined || !isMarkdown(path) ? [] : blocksOf(content, { hasFrontMatter: true }),
     [content, path],
   );
   const openFile = useCallback(

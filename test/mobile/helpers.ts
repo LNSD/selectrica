@@ -152,6 +152,13 @@ export const scrollerOf = (inside: Shown) => {
   return view;
 };
 
+/** Whether what is `inside` can be scrolled sideways, as code is. */
+export const scrollsSideways = (inside: Shown) => {
+  let view: Shown | null = inside;
+  while (view !== null && view.type !== 'AndroidHorizontalScrollView') view = view.parent;
+  return view !== null;
+};
+
 /** Pulls down the list or page that scrolls `inside`, the refresh gesture, which has no control to press. */
 export const pullToRefresh = (inside: Shown) => userEvent.pullToRefresh(scrollerOf(inside));
 

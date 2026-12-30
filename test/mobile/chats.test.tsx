@@ -44,7 +44,17 @@ import { type Answer, json, transportFailure } from '../../src/client/test-trans
 import failedReply from '../exchanges/fixtures/v0.19.1/OUT-122.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
-import { goTo, heading, inPlaces, menuLine, openSwitcher, press, routes, signOut } from './helpers';
+import {
+  goTo,
+  heading,
+  inPlaces,
+  menuLine,
+  openSwitcher,
+  press,
+  routes,
+  scrollsSideways,
+  signOut,
+} from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -611,6 +621,22 @@ describe('a conversation', () => {
     expect(screen.queryByText(/raw text/)).not.toBeOnTheScreen();
     expect(screen.getByText(/^A wakeup set the agent to work/)).toBeOnTheScreen();
     expect(screen.getAllByText(/^You · /)).toHaveLength(1);
+  });
+
+  test('shows a reply with its code whole, its addresses as links, and HTML as the text it is', async () => {
+    const written = [
+      'Ran it on https://ci.test/run/7.',
+      '```sh\nif slow; then\n  just test --with a-line-wider-than-the-phone\nfi\n```',
+      '<script>alert(1)</script>\n<img src="https://tracker.test/pixel.png">',
+    ];
+    conversation('one', [message('one', 1), message('one', 2, { content: written.join('\n\n') })]);
+    await start();
+    await openChat('one');
+    expect(screen.getByRole('link', { name: 'https://ci.test/run/7' })).toBeOnTheScreen();
+    const code = 'if slow; then\n  just test --with a-line-wider-than-the-phone\nfi';
+    expect(scrollsSideways(screen.getByText(code))).toBe(true);
+    expect(screen.getByText(written[2] ?? '')).toBeOnTheScreen();
+    expect(screen.queryAllByRole('image', { name: /pixel/ })).toEqual([]);
   });
 
   test('opened by its link stands over Chats, and goes with a change of workspace', async () => {
@@ -1212,6 +1238,20 @@ describe('Stop in a conversation', () => {
     expect(numbers()).toEqual(upTo(1, 5));
     expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
     expect(sendButton()).toBeDisabled();
+  });
+
+  test.each([
+    ['in the middle of code', 'Run:\n```sh\nif slow; then\n  just te', 'if slow; then\n  just te'],
+    ['at the first mark of code', '```', '```'],
+    ['in a link', 'See [the run](https://ci.te', 'See [the run](https://ci.te'],
+  ])('keeps what the agent had written readable when it ends %s', async (_, content, shown) => {
+    phone.answer(writtenPath, () => json(200, [{ task_id: 't1', seq: 1, type: 'text', content }]));
+    stoppedMidway();
+    await start();
+    await openChat('one');
+    await phone.pass('5 seconds');
+    expect(screen.getByText(shown)).toBeOnTheScreen();
+    expect(screen.getByText(stoppedText)).toBeOnTheScreen();
   });
 
   test('says so when what the agent had written does not load, with the rest of the messages', async () => {
