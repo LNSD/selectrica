@@ -1,0 +1,62 @@
+{
+  "outcome": "OUT-118",
+  "release": {
+    "tag": "v0.19.1",
+    "sha": "54933bffa71faefa01d14655274a40a8cbb6ca2d"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:1b21761f10a23da166fa7919f25fbab3dd8f39a31b10624d03f1281a7afc3862",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-30T23:18:34.736Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-117",
+    "workspace": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chat/sessions/01a2c93f-8b05-760e-8fec-f2262a603dd9/messages/page",
+    "query": "limit=50",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "messages": [
+        {
+          "id": "01a2c93f-8b5d-7553-b09c-51b07212d492",
+          "chat_session_id": "01a2c93f-8b05-760e-8fec-f2262a603dd9",
+          "role": "user",
+          "content": "Stopped late",
+          "task_id": "01a2c93f-8b5b-77b9-9734-671db49684b7",
+          "created_at": "2026-12-30T23:18:34Z",
+          "failure_reason": null,
+          "elapsed_ms": null,
+          "message_kind": "message",
+          "quick_actions": []
+        },
+        {
+          "id": "01a2c93f-8bde-71d9-beee-f9b85cf48e1b",
+          "chat_session_id": "01a2c93f-8b05-760e-8fec-f2262a603dd9",
+          "role": "assistant",
+          "content": "Stopped.",
+          "task_id": "01a2c93f-8b5b-77b9-9734-671db49684b7",
+          "created_at": "2026-12-30T23:18:34Z",
+          "failure_reason": null,
+          "elapsed_ms": 106,
+          "message_kind": "message",
+          "quick_actions": []
+        }
+      ],
+      "limit": 50,
+      "has_more": false
+    }
+  }
+}

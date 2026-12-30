@@ -41,7 +41,7 @@ import {
 import { nothingSaved } from '../../src/app/connection/messages';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { type Answer, json, transportFailure } from '../../src/client/test-transport';
-import failedReply from '../exchanges/fixtures/v0.17.0/OUT-122.json' with { type: 'json' };
+import failedReply from '../exchanges/fixtures/v0.19.1/OUT-122.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
 import { goTo, heading, inPlaces, menuLine, openSwitcher, press, routes, signOut } from './helpers';

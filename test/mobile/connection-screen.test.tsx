@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { offlineDelay } from '../../src/services/connection-status';
-import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type: 'json' };
-import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
+import configReply from '../exchanges/fixtures/v0.19.1/OUT-001.json' with { type: 'json' };
+import workspacesReply from '../exchanges/fixtures/v0.19.1/OUT-002.json' with { type: 'json' };
+import agentsReply from '../exchanges/fixtures/v0.19.1/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
 import { openFromMenu, openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
@@ -244,7 +244,7 @@ describe('a check that runs', () => {
     await act(() => again.asked);
     expect(status()).toMatch(/connected/);
     await again.release(() => json(200, configReply.response.body));
-    await stepSays('Multica identity', 'Passed. Multica v0.17.0');
+    await stepSays('Multica identity', 'Passed. Multica v0.19.1');
   });
 
   test('ends within the limit when the server never says whether it is ready', async () => {
@@ -275,7 +275,7 @@ describe('the sign-in step', () => {
 
     //* Then
     await says(/^multica\.test, signed out, last reached/);
-    expect(step('Multica identity')).toBe('Passed. Multica v0.17.0');
+    expect(step('Multica identity')).toBe('Passed. Multica v0.19.1');
     expect(step('Sign-in')).toBe('Ended. The server refused it');
     expect(screen.queryByText(`as ${testAccount.name}`)).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /check/i })).not.toBeOnTheScreen();
@@ -323,7 +323,7 @@ describe('the sign-in step', () => {
     await openedFromSettings();
 
     //* Then
-    await stepSays('Multica identity', 'Passed. Multica v0.17.0');
+    await stepSays('Multica identity', 'Passed. Multica v0.19.1');
     expect(sentTo(me)).toBe(asked);
     expect(status()).toMatch(/^multica\.test, sign-in not checked/);
     expect(step('Sign-in')).toMatch(/^Not run\. .*still signed in$/);
@@ -527,7 +527,7 @@ describe('the Connection screen', () => {
     expect(screen.getByText('https://multica.test')).toBeOnTheScreen();
     await asked.release(() => json(200, configReply.response.body));
     expect(
-      await screen.findByLabelText(/^Server version, v0\.17\.0, Reported today at/),
+      await screen.findByLabelText(/^Server version, v0\.19\.1, Reported today at/),
     ).toBeOnTheScreen();
   });
 

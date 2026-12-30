@@ -1,0 +1,104 @@
+{
+  "outcome": "OUT-088",
+  "release": {
+    "tag": "v0.19.1",
+    "sha": "54933bffa71faefa01d14655274a40a8cbb6ca2d"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:1b21761f10a23da166fa7919f25fbab3dd8f39a31b10624d03f1281a7afc3862",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-30T23:18:32.389Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the member of OUT-038, who is in the squad",
+    "workspace": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/issues",
+    "query": "assignee_filters=squad%3A0d7e13c3-ca5d-47b5-8b9b-da06e2604f69&sort=updated_at&direction=desc&limit=5",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "created_by_user_id": "",
+      "issues": [
+        {
+          "id": "01a2c93f-8251-71f9-ba93-fdb5998918ae",
+          "workspace_id": "52aaac56-6d13-45a5-b7e1-7f74888ffefe",
+          "number": 4,
+          "identifier": "REC9-4",
+          "title": "First squad issue, changed",
+          "description": null,
+          "status": "backlog",
+          "status_category": "backlog",
+          "status_name": "",
+          "priority": "none",
+          "assignee_type": "squad",
+          "assignee_id": "0d7e13c3-ca5d-47b5-8b9b-da06e2604f69",
+          "creator_type": "member",
+          "creator_id": "949eeca7-345a-4df2-b180-9809140953a8",
+          "requester_id": null,
+          "parent_issue_id": null,
+          "blocked_by": [],
+          "blocked_count": 0,
+          "duplicate_of": null,
+          "project_id": null,
+          "position": -1,
+          "stage": null,
+          "start_date": null,
+          "due_date": null,
+          "created_at": "2026-12-30T23:18:32Z",
+          "updated_at": "2026-12-30T23:18:32Z",
+          "revision": 2,
+          "last_activity_at": "2026-12-30T23:18:32.347653Z",
+          "metadata": {},
+          "properties": {},
+          "labels": []
+        },
+        {
+          "id": "01a2c93f-827a-781d-bf59-19c924adccff",
+          "workspace_id": "52aaac56-6d13-45a5-b7e1-7f74888ffefe",
+          "number": 5,
+          "identifier": "REC9-5",
+          "title": "Second squad issue",
+          "description": null,
+          "status": "backlog",
+          "status_category": "backlog",
+          "status_name": "",
+          "priority": "none",
+          "assignee_type": "squad",
+          "assignee_id": "0d7e13c3-ca5d-47b5-8b9b-da06e2604f69",
+          "creator_type": "member",
+          "creator_id": "949eeca7-345a-4df2-b180-9809140953a8",
+          "requester_id": null,
+          "parent_issue_id": null,
+          "blocked_by": [],
+          "blocked_count": 0,
+          "duplicate_of": null,
+          "project_id": null,
+          "position": -2,
+          "stage": null,
+          "start_date": null,
+          "due_date": null,
+          "created_at": "2026-12-30T23:18:32Z",
+          "updated_at": "2026-12-30T23:18:32Z",
+          "revision": 1,
+          "last_activity_at": "2026-12-30T23:18:32.312696Z",
+          "metadata": {},
+          "properties": {},
+          "labels": []
+        }
+      ],
+      "total": 2
+    }
+  }
+}

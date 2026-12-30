@@ -50,12 +50,15 @@ const placeholderToken = 'mul_recorded';
 /** Where the next page of an agent's runs starts (adr-004 decision 35). */
 export const nextPageHeader = 'x-agent-tasks-next-cursor';
 
-/** A stored reply's body, as sent. One with no body, such as a 204, has none; an image is stored in Base64. */
+/**
+ * A stored reply's body, as sent. One with no body, such as a 204, has none; an image is stored in Base64, and the text
+ * of a reply that is not declared as JSON, such as a refusal's, as it came.
+ */
 const bodyOf = ({ body, contentType }: Exchange['response']) => {
   if (body === null) return null;
-  return isImage(contentType) && typeof body === 'string'
-    ? new Uint8Array(Buffer.from(body, 'base64'))
-    : JSON.stringify(body);
+  if (typeof body !== 'string' || contentType.startsWith('application/json'))
+    return JSON.stringify(body);
+  return isImage(contentType) ? new Uint8Array(Buffer.from(body, 'base64')) : body;
 };
 
 /** Runs the client's call for a route over the stored reply, and returns the request it built and its exit. */

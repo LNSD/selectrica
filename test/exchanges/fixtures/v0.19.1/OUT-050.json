@@ -1,0 +1,33 @@
+{
+  "outcome": "OUT-050",
+  "release": {
+    "tag": "v0.19.1",
+    "sha": "54933bffa71faefa01d14655274a40a8cbb6ca2d"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:1b21761f10a23da166fa7919f25fbab3dd8f39a31b10624d03f1281a7afc3862",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-30T23:18:31.234Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the guest of OUT-004, in whose project the running task of OUT-048 is",
+    "workspace": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-task-snapshot",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": []
+  }
+}

@@ -4,9 +4,9 @@ import { AccessibilityInfo, Dimensions, Platform, StyleSheet } from 'react-nativ
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
 import { writeTo } from '../../src/trace/trace';
-import configReply from '../exchanges/fixtures/v0.17.0/OUT-001.json' with { type: 'json' };
-import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
+import configReply from '../exchanges/fixtures/v0.19.1/OUT-001.json' with { type: 'json' };
+import workspacesReply from '../exchanges/fixtures/v0.19.1/OUT-002.json' with { type: 'json' };
+import agentsReply from '../exchanges/fixtures/v0.19.1/OUT-035.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
 import { openFromMenu, press, pullToRefresh } from './helpers';

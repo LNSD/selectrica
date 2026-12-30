@@ -1,0 +1,62 @@
+{
+  "outcome": "OUT-092",
+  "release": {
+    "tag": "v0.19.1",
+    "sha": "54933bffa71faefa01d14655274a40a8cbb6ca2d"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:1b21761f10a23da166fa7919f25fbab3dd8f39a31b10624d03f1281a7afc3862",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-30T23:18:34.289Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the messages before those of OUT-091",
+    "workspace": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chat/sessions/01a2c93f-82e8-7993-b0cb-4882cf760c47/messages/page",
+    "query": "limit=50&before_created_at=2026-12-30T23%3A18%3A32.559997Z&before_id=01a2c93f-8375-7149-b1bb-3f257d28f65a",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "52aaac56-6d13-45a5-b7e1-7f74888ffefe"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "messages": [
+        {
+          "id": "01a2c93f-82fa-76ce-b3c9-b672587eef68",
+          "chat_session_id": "01a2c93f-82e8-7993-b0cb-4882cf760c47",
+          "role": "user",
+          "content": "Question 1",
+          "task_id": "01a2c93f-82f5-7998-87ee-8800104f2d36",
+          "created_at": "2026-12-30T23:18:32Z",
+          "failure_reason": null,
+          "elapsed_ms": null,
+          "message_kind": "message",
+          "quick_actions": []
+        },
+        {
+          "id": "01a2c93f-8363-754e-874a-c015f88bf3a9",
+          "chat_session_id": "01a2c93f-82e8-7993-b0cb-4882cf760c47",
+          "role": "assistant",
+          "content": "Answer 1",
+          "task_id": "01a2c93f-82f5-7998-87ee-8800104f2d36",
+          "created_at": "2026-12-30T23:18:32Z",
+          "failure_reason": null,
+          "elapsed_ms": 105,
+          "message_kind": "message",
+          "quick_actions": []
+        }
+      ],
+      "limit": 50,
+      "has_more": false
+    }
+  }
+}
