@@ -7,6 +7,7 @@ import type { LiveConnection } from '../client/live';
 import * as PhoneEvents from '../client/phone-events';
 import * as Server from '../client/server';
 import type { AppClient, ClientServices } from '../client/services';
+import * as ActionNotices from '../services/action-notices';
 import * as AgentList from '../services/agents';
 import * as AutopilotTriggers from '../services/autopilot-triggers';
 import * as AutopilotList from '../services/autopilots';
@@ -72,6 +73,7 @@ export type AppServices =
   | ChatTranscripts.ChatTranscripts
   | ChatDrafts.ChatDrafts
   | NewChat.NewChat
+  | ActionNotices.ActionNotices
   | LastShown.LastShown
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
@@ -93,7 +95,8 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
  * their pictures, tasks, week and owners, its squads, its computers, its skills with the texts of those opened, its
  * autopilots with their allowance and triggers and when they were last shown, the person's conversations with the messages
- * loaded and the one about to be started, what all of them say of the connection, and what runs again once it may be back.
+ * loaded and the one about to be started, the actions that failed after their screen was left, what all of them say of the
+ * connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -131,6 +134,7 @@ export const appServices = (
           ChatList.layer,
           ChatTranscripts.layer,
           ChatDrafts.layer,
+          ActionNotices.layer,
         ),
       ),
       Layer.provideMerge(WorkspaceChoice.layer),

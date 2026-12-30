@@ -12,7 +12,7 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import { closeApp, realWorkEnds, renderApp } from './render-app';
+import { closeApp, type RenderAppOptions, realWorkEnds, renderApp } from './render-app';
 import { secureStore } from './secure-store.setup';
 import { testAccount } from './signed-in';
 
@@ -110,12 +110,12 @@ export const controlledPhone = (now: Date) => {
       });
   };
 
-  const start = async (initialUrl = '/') => {
+  const start = async (initialUrl = '/', routes?: RenderAppOptions['routes']) => {
     if (!vi.isFakeTimers()) {
       vi.useFakeTimers();
       vi.setSystemTime(now);
     }
-    await renderApp({ initialUrl, client: services });
+    await renderApp({ initialUrl, routes, client: services });
   };
 
   /** Ends the app's process, and fails when a request or a timer is left. */

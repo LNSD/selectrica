@@ -1,7 +1,17 @@
-import { Context, Duration, Effect, Option, Random, type Redacted, Schedule, Schema } from 'effect';
+import {
+  Context,
+  Duration,
+  Effect,
+  Option,
+  Random,
+  type Redacted,
+  Ref,
+  Schedule,
+  Schema,
+} from 'effect';
 import * as Headers from 'effect/http/Headers';
 import * as HttpClient from 'effect/http/HttpClient';
-import type * as HttpClientError from 'effect/http/HttpClientError';
+import * as HttpClientError from 'effect/http/HttpClientError';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import type { Activity, RequestName } from './activity';
@@ -49,11 +59,28 @@ export const CallRecord = Context.Reference<(session: ServerSession) => Pick<Act
   { defaultValue: () => (session) => session.activity },
 );
 
-/** How a call runs: whether a failed attempt may be repeated, and whether the user entered what it sends. */
+/**
+ * How a call runs: whether a failed attempt may be repeated, and whether the user entered what it sends. `keyed` is a
+ * change that may be repeated because each attempt carries the same `Idempotency-Key`.
+ */
 interface CallOptions {
-  readonly repeat: boolean;
+  readonly repeat: boolean | 'keyed';
   readonly userEntered: boolean;
 }
+
+/**
+ * Names one change, so the server answers a repeat of it as it did the first (upstream
+ * `server/internal/handler/comment.go`, read at `2e230d5e` and `1d0a8180`). Only a route that reads it recognises a repeat.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+const idempotencyKeyHeader = 'Idempotency-Key';
+
+/** A 409 to a keyed change says that the server works on it, or did: not that it was refused (decision 9). */
+const isKeyInUse = (error: unknown) =>
+  HttpClientError.isHttpClientError(error) &&
+  error.reason._tag === 'StatusCodeError' &&
+  error.reason.response.status === 409;
 
 // A list read in part succeeds, so its span says how many entries were left out. Only a reply that is itself the list
 // is counted, as every list read so far is.
@@ -109,13 +136,19 @@ const run = <A, E>(
     const record = (yield* CallRecord)(session);
     const http = yield* HttpClient.HttpClient;
     const context: RequestContext = { userEntered: options.userEntered };
+    // Set once any try ended without saying whether the change was made, whatever a later one says. The server checks who
+    // asks before it looks for the key, so it can refuse the repeat of a change it made.
+    const isUnsaid = yield* Ref.make(false);
     const clientWith = (noteTries: NoteTries) => {
       const checked = http.pipe(HttpClient.filterStatusOk);
       return (
-        options.repeat
+        options.repeat !== false
           ? checked.pipe(
               HttpClient.timeout(parameters.attemptLimit),
               noteTries,
+              HttpClient.tapError((error) =>
+                isRepeatable(error) ? Ref.set(isUnsaid, true) : Effect.void,
+              ),
               HttpClient.retry({
                 schedule: repeatSchedule,
                 times: parameters.repeats.times,
@@ -135,9 +168,12 @@ const run = <A, E>(
       }).pipe(
         Effect.tapError(recordRejection),
         Effect.catch((error) =>
-          Effect.flatMap(classify(error, context), (failure) =>
-            Effect.fail(new ClientFailure({ failure })),
-          ),
+          Effect.gen(function* () {
+            const failure = yield* classify(error, context);
+            const unsettled =
+              options.repeat === 'keyed' && (isKeyInUse(error) || (yield* Ref.get(isUnsaid)));
+            return yield* new ClientFailure(unsettled ? { failure, unsettled } : { failure });
+          }),
         ),
         Effect.timeout(parameters.waitLimit),
         Effect.catchTag('TimeoutError', () =>
@@ -210,12 +246,8 @@ const runUnder = <A, E>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
-  { repeat }: { readonly repeat: boolean },
-) =>
-  run(server, name, authorizationHeader(request, secret), readReply, {
-    repeat,
-    userEntered: false,
-  });
+  options: CallOptions,
+) => run(server, name, authorizationHeader(request, secret), readReply, options);
 
 /** `read` under the given credential, on the server session it belongs to. It signals nothing. */
 export const readUnder = <A>(
@@ -223,7 +255,7 @@ export const readUnder = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
-) => runUnder(credential, name, request, decoded(schema), { repeat: true });
+) => runUnder(credential, name, request, decoded(schema), { repeat: true, userEntered: false });
 
 /** `sendIgnoringBody` under the given credential, on the server session it belongs to. It signals nothing. */
 export const sendIgnoringBodyUnder = (
@@ -247,7 +279,7 @@ const runSignedIn = <A, E>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
-  options: { readonly repeat: boolean },
+  options: CallOptions,
 ) =>
   Effect.gen(function* () {
     const sentUnder = yield* (yield* Credential).current.pipe(
@@ -272,20 +304,40 @@ export const readSignedIn = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
-) => runSignedIn(name, request, decoded(schema), { repeat: true });
+) => runSignedIn(name, request, decoded(schema), { repeat: true, userEntered: false });
 
 /** `send` under the current credential, with what `runSignedIn` says of a refused one. */
 export const sendSignedIn = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
-) => runSignedIn(name, request, decoded(schema), { repeat: false });
+  { userEntered }: { readonly userEntered: boolean } = { userEntered: false },
+) => runSignedIn(name, request, decoded(schema), { repeat: false, userEntered });
+
+/**
+ * Sends a change on a route that recognises its repeat by the `Idempotency-Key` header, so a failed attempt is repeated
+ * as a read is, with the same `key`. Bind a key to one exact input: the server does not compare what is sent under it,
+ * and answers a changed text with the first one's reply. For any other route use `sendSignedIn`.
+ */
+export const sendKeyedSignedIn = <A>(
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  key: string,
+  schema: Schema.Decoder<A>,
+  { userEntered }: { readonly userEntered: boolean },
+) =>
+  runSignedIn(
+    name,
+    HttpClientRequest.setHeader(request, idempotencyKeyHeader, key),
+    decoded(schema),
+    { repeat: 'keyed', userEntered },
+  );
 
 /** `sendIgnoringBody` under the current credential, with what `runSignedIn` says of a refused one. */
 export const sendIgnoringBodySignedIn = (
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
-) => runSignedIn(name, request, () => Effect.void, { repeat: false });
+) => runSignedIn(name, request, () => Effect.void, { repeat: false, userEntered: false });
 
 /** `readSignedIn` for one part of a list whose reply names the next part in the header `nextHeader`. */
 export const readPartSignedIn = <Item>(
@@ -293,4 +345,5 @@ export const readPartSignedIn = <Item>(
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<ReadonlyArray<Item>>,
   nextHeader: string,
-) => runSignedIn(name, request, decodedPart(schema, nextHeader), { repeat: true });
+) =>
+  runSignedIn(name, request, decodedPart(schema, nextHeader), { repeat: true, userEntered: false });

@@ -32,10 +32,14 @@ interface ScreenEdges {
 
 const ReportEdgesContext = createContext<(edges: ScreenEdges) => void>(() => {});
 const ReportPinnedContext = createContext<(height: number) => void>(() => {});
+const TitleBarContext = createContext(0);
 const ReportBarContext = createContext<(bar: Bar | undefined) => void>(() => {});
 
 /** Tells the toasts, and whoever listens to the phone speak, what floats at the bottom of this screen. */
 export const useReportBar = () => useContext(ReportBarContext);
+
+/** Where the title bar of the screen in front ends, for what the navigator draws over every screen. */
+export const useTitleBarEnd = () => useContext(TitleBarContext);
 
 /** The app's one toast host, between the title bar and whatever holds the bottom edge. */
 export const Toasts = ({ children }: { readonly children: ReactNode }) => {
@@ -50,7 +54,7 @@ export const Toasts = ({ children }: { readonly children: ReactNode }) => {
         bottomEdge={Math.max(covered, bar?.height ?? 0) + pinned}
         outranked={bar?.urgent}
       >
-        {children}
+        <TitleBarContext.Provider value={titleBar}>{children}</TitleBarContext.Provider>
       </ToastHost>
     </ReportEdgesContext.Provider>
   );
