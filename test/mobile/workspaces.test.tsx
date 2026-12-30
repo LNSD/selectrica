@@ -13,7 +13,7 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
-import { inBar, openAccount, openSwitcher, press, routes, signOut } from './helpers';
+import { goTo, inBar, openAccount, openSwitcher, press, routes, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -149,7 +149,7 @@ describe('a start, signed in', () => {
     await start();
     expect(await bar('Acme')).toBeOnTheScreen();
     expect(screen.queryByText('Choose a workspace')).not.toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    expect(navigation.getCurrentRoute()?.name).toBe('Chats');
   });
 
   test('with several opens the first in the server order, then reopens on the one switched to', async () => {
@@ -265,7 +265,7 @@ describe('the picker over another screen', () => {
     await act(async () => navigation.navigate('SwitchWorkspace'));
     await tapRow('Beta');
 
-    expect(routes()).toEqual(['Places:Team', 'About']);
+    expect(routes()).toEqual(['Places:Chats', 'About']);
     await act(async () => navigation.goBack());
     expect(await bar('Beta')).toBeOnTheScreen();
   });
@@ -278,7 +278,7 @@ describe('the picker over another screen', () => {
     await act(async () => navigation.navigate('SwitchWorkspace'));
     await tapRowTwice('Beta');
 
-    expect(routes()).toEqual(['Places:Team', 'About']);
+    expect(routes()).toEqual(['Places:Chats', 'About']);
   });
 
   test('keeps the places under it when a workspace is tapped twice at once', async () => {
@@ -328,6 +328,7 @@ describe('a switch', () => {
         ? json(200, [agent(request.headers['x-workspace-id'] === 'a' ? 'Builder' : 'Critic')])
         : json(200, [acme, beta]);
     await start();
+    await goTo(/^Team/);
     await press(/^Agents/);
     await switchTo('Beta');
     await screen.findByTestId('agent Critic');
@@ -396,7 +397,7 @@ describe('the picker opened from a cold link', () => {
     await openPicker();
     await tapRow('Beta');
     expect(await bar('Beta')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
 
     await choiceSaved('b');
     offline();
@@ -409,7 +410,7 @@ describe('the picker opened from a cold link', () => {
     await screen.findByRole('button', { name: rowOf('Beta') });
     await press('Close');
     expect(await bar('Acme')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 });
 

@@ -6,8 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { runtimesTitle } from '../../src/app/computers/messages';
 import { skillsTitle } from '../../src/app/skills/messages';
 import { squadsTitle } from '../../src/app/squads/messages';
-import { keep, launch, readTree, shell, waitForText } from './screen';
-import { selfHosted, setupTimeout } from './self-hosted';
+import { keep, launch, readTree, shell } from './screen';
+import { openTeam, selfHosted, setupTimeout } from './self-hosted';
 
 const rotations = { upright: 0, 'on its side': 1 } as const;
 type Side = keyof typeof rotations;
@@ -77,7 +77,7 @@ describe('the layout of Team', { tags: 'functional' }, () => {
       shell('settings put system accelerometer_rotation 0');
       turn(opened);
       launch();
-      await waitForText(squadsTitle);
+      await openTeam();
       await expectTeam(opened);
       turn(turned);
       try {

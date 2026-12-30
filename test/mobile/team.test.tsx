@@ -8,7 +8,16 @@ import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
-import { heading, menuLine, openFromMenu, openSwitcher, press, record, routes } from './helpers';
+import {
+  goTo,
+  heading,
+  menuLine,
+  openFromMenu,
+  openSwitcher,
+  press,
+  record,
+  routes,
+} from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -95,8 +104,8 @@ afterEach(async () => {
 });
 
 describe('the way to what needs a person, and back', () => {
-  test('is one tap from the opening place, with no request', async () => {
-    await open('/');
+  test('is one tap from Team, with no request', async () => {
+    await open();
     expect(await teamLine()).toBe('Team, 1 needs attention · 1 computer offline');
     const before = phone.sent().length;
     expect(heading()).toEqual(['Acme', 'Team', '1 needs attention · 1 computer offline']);
@@ -108,13 +117,14 @@ describe('the way to what needs a person, and back', () => {
     ).toBeOnTheScreen();
     await back();
     expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
-    expect(navigation.canGoBack()).toBe(false);
+    expect(routes()).toEqual(['Places:Team']);
   });
 
   test('is the same offline, from what is saved after a restart', async () => {
-    await open('/');
+    await open();
     await phone.disconnect();
     await phone.restart();
+    await goTo(/^Team/);
     await phone.pass(dateDelay);
     expect(await teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
     // Said once for the whole view: the tiles and the rows keep what they hold.
@@ -158,16 +168,19 @@ describe('a link', () => {
     ['/workspace/runtimes', ['Places:Team', 'Runtimes']],
     ['/workspace/skills', ['Places:Team', 'Skills']],
     [attic, ['Places:Team', 'Runtime']],
-  ])('to %s has Team on its way back, once', async (path, stack) => {
+  ])('to %s has Team on its way back, once, then the opening place', async (path, stack) => {
     await open(path);
     expect(routes()).toEqual(stack);
     for (let left = stack.length - 1; left > 0; left -= 1) {
       await back();
       expect(routes()).toEqual(stack.slice(0, left));
     }
+    await back();
+    expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
 
     // Over Team already open, the way back is the same.
+    await act(async () => openUrl('/workspace/team'));
     await act(async () => openUrl(path));
     expect(routes()).toEqual(stack);
     await act(async () => openUrl('/workspace/team'));
@@ -180,7 +193,7 @@ describe('a link', () => {
     await open('/');
     await openFromMenu(/^Settings/);
     await act(async () => openUrl('/workspace/agent/Builder'));
-    expect(routes()).toEqual(['Places:Team', 'Settings', 'Agent']);
+    expect(routes()).toEqual(['Places:Chats', 'Settings', 'Agent']);
   });
 });
 
@@ -272,7 +285,7 @@ describe('the summary', () => {
     answer(agents, [agent('Idler'), agent('Critic')]);
     answer(tasks, []);
     answer(runtimes, [computer('studio')]);
-    await open('/');
+    await open();
     expect(await teamLine()).toBe('Team, 2 agents · 1 computer online');
     answer(agents, [agent('Idler'), critic]);
     answer(tasks, [review]);
@@ -312,7 +325,7 @@ describe('the tiles under the summary', () => {
 describe('the lists behind the summary', () => {
   test('say that they load, then what they hold, and never count one that did not', async () => {
     const list = phone.hold(agents);
-    await phone.start('/');
+    await phone.start('/workspace/team');
     await act(() => list.asked);
     await phone.pass('1 second');
     expect(await teamLine()).toBe('Team, 1 computer offline · 1 computer online');
@@ -342,7 +355,7 @@ describe('the lists behind the summary', () => {
 
   test('leave the Team row its name alone while neither has loaded', async () => {
     const lists = [phone.hold(agents), phone.hold(runtimes)];
-    await phone.start('/');
+    await phone.start('/workspace/team');
     await act(() => Promise.all(lists.map(({ asked }) => asked)));
     expect(await teamLine()).toBe('Team');
     for (const list of lists) await list.release(() => json(200, []));
@@ -529,7 +542,7 @@ describe('the parts of Team', () => {
 });
 
 test('Back from either list returns to Team', async () => {
-  await open('/');
+  await open();
   await press(/^Agents/);
   await back();
   await press(/^Runtimes/);

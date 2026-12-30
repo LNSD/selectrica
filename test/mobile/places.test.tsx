@@ -133,6 +133,7 @@ describe('the places', () => {
   /** The style the walk chose last. */
   let chosen: 'Floating' | 'Material' = 'Floating';
   const steps = {
+    'tap Chats': () => tapPlace(/^Chats/),
     'tap Team': () => tapPlace(/^Team/),
     'tap Autopilots': () => tapPlace(/^Autopilots/),
     'tap More': () => tapPlace('More'),
@@ -149,6 +150,8 @@ describe('the places', () => {
     },
     'link to /': () => link('/'),
     'link to a path of no screen': () => link('/nowhere'),
+    'link to Chats': () => link('/workspace/chats'),
+    'link to a conversation': () => link('/workspace/chats/c1'),
     'link to Team': () => link('/workspace/team'),
     'link to Autopilots': () => link('/workspace/autopilots'),
     'link to the agents': () => link('/workspace'),
@@ -181,7 +184,7 @@ describe('the places', () => {
   const holds = () => {
     const open = routes() ?? [];
     expect(open.filter((name) => name.startsWith('Places'))).toEqual([open[0]]);
-    expect(open[0]).toMatch(/^Places:(Team|Autopilots)$/);
+    expect(open[0]).toMatch(/^Places:(Chats|Team|Autopilots)$/);
     const front = open.at(-1) ?? '';
     expect(open.slice(0, -1)).not.toContain('Menu');
     // Over a Material bar the menu is a sheet that covers it.
@@ -228,22 +231,23 @@ describe('the places', () => {
 describe('Back', () => {
   /** Each row of the Back table: where the person came from, and the screens open before and after Back. */
   test.each<[string, () => Promise<unknown>, ReadonlyArray<string>, ReadonlyArray<string>]>([
-    ['the full menu', () => openMenu(), ['Places:Team', 'Menu'], ['Places:Team']],
+    ['the full menu', () => openMenu(), ['Places:Chats', 'Menu'], ['Places:Chats']],
     [
       'the workspace switcher',
       () => openFromMenu(/^Workspace: /),
-      ['Places:Team', 'SwitchWorkspace'],
-      ['Places:Team'],
+      ['Places:Chats', 'SwitchWorkspace'],
+      ['Places:Chats'],
     ],
     [
       'the sign-in prompt',
       () => act(async () => navigation.navigate('SignInAgain')),
-      ['Places:Team', 'SignInAgain'],
-      ['Places:Team'],
+      ['Places:Chats', 'SignInAgain'],
+      ['Places:Chats'],
     ],
     [
       'an agent opened from its list',
       async () => {
+        await goTo(/^Team/);
         await press(/^Agents, /);
         await userEvent.press(await screen.findByTestId('agent Critic'));
       },
@@ -252,13 +256,17 @@ describe('Back', () => {
     ],
     [
       'an agent opened from Team',
-      () => press(/^Builder, needs attention/),
+      async () => {
+        await goTo(/^Team/);
+        await press(/^Builder, needs attention/);
+      },
       ['Places:Team', 'Agent'],
       ['Places:Team'],
     ],
     [
       'a runtime opened from its list',
       async () => {
+        await goTo(/^Team/);
         await press(/^Runtimes, /);
         await press(/^studio/);
       },
@@ -280,8 +288,8 @@ describe('Back', () => {
         await openFromMenu(/^Settings/);
         await press(/^Account, /);
       },
-      ['Places:Team', 'Settings', 'Account'],
-      ['Places:Team', 'Settings'],
+      ['Places:Chats', 'Settings', 'Account'],
+      ['Places:Chats', 'Settings'],
     ],
     [
       'Settings opened from the menu, which stays closed',
@@ -310,7 +318,8 @@ describe('Back', () => {
       ['Places:Team', 'Runtimes'],
       ['Places:Team'],
     ],
-    ['another place', () => goTo(/^Autopilots/), ['Places:Autopilots'], ['Places:Team']],
+    ['Autopilots', () => goTo(/^Autopilots/), ['Places:Autopilots'], ['Places:Chats']],
+    ['Team', () => goTo(/^Team/), ['Places:Team'], ['Places:Chats']],
   ])('from %s returns to what is under it', async (_, open, before, after) => {
     await ready();
     await start();
@@ -327,11 +336,14 @@ describe('Back', () => {
     expect(routes()).toEqual(['Places:Team', 'Agents']);
     await back();
     expect(routes()).toEqual(['Places:Team']);
+    await back();
+    expect(routes()).toEqual(['Places:Chats']);
+    expect(navigation.canGoBack()).toBe(false);
   });
 
   test('from the first list opened finds Team as it was left', async () => {
     await ready();
-    await start();
+    await start('/workspace/team');
     const built = keysOfPlaces();
     await press(/^Agents, /);
     await back();
@@ -346,7 +358,7 @@ describe('Back', () => {
     await goTo(/^Team/);
     await goTo(/^Autopilots/);
     await back();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
   });
 });
@@ -354,7 +366,9 @@ describe('Back', () => {
 describe('a link', () => {
   const runtime = encodeURIComponent('["local","studio"]');
   const links = [
-    ['/', 'Places:Team', undefined],
+    ['/', 'Places:Chats', undefined],
+    ['/workspace/chats', 'Places:Chats', undefined],
+    ['/workspace/chats/c1', 'Places:Chats', 'Conversation'],
     ['/workspace/team', 'Places:Team', undefined],
     ['/workspace/autopilots', 'Places:Autopilots', undefined],
     ['/workspace', 'Places:Team', 'Agents'],
@@ -368,12 +382,12 @@ describe('a link', () => {
     ['/workspace/skills/commit/file/notes.md', 'Places:Team', 'SkillFile'],
     ['/workspace/autopilots/Audit', 'Places:Autopilots', 'Autopilot'],
     ['/workspace/autopilots/Audit/runs', 'Places:Autopilots', 'AutopilotRuns'],
-    ['/workspace/switch', 'Places:Team', 'SwitchWorkspace'],
-    ['/settings', 'Places:Team', 'Settings'],
-    ['/account', 'Places:Team', 'Account'],
-    ['/connection', 'Places:Team', 'Connection'],
-    ['/connection/diagnostics', 'Places:Team', 'Diagnostics'],
-    ['/about', 'Places:Team', 'About'],
+    ['/workspace/switch', 'Places:Chats', 'SwitchWorkspace'],
+    ['/settings', 'Places:Chats', 'Settings'],
+    ['/account', 'Places:Chats', 'Account'],
+    ['/connection', 'Places:Chats', 'Connection'],
+    ['/connection/diagnostics', 'Places:Chats', 'Diagnostics'],
+    ['/about', 'Places:Chats', 'About'],
   ] as const;
 
   test.each(links)('to %s opens over %s on a cold start, then Back leads out', async (...row) => {
@@ -387,8 +401,8 @@ describe('a link', () => {
     }
     expect(routes()).toEqual([place]);
     expect(bars()).toHaveLength(1);
-    if (place !== 'Places:Team') await back();
-    expect(routes()).toEqual(['Places:Team']);
+    if (place !== 'Places:Chats') await back();
+    expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
   });
 
@@ -406,7 +420,7 @@ describe('a link', () => {
     expect(navigation.getRootState()?.routes[0]?.key).toBe(key);
     await back();
     expect(routes()).toEqual(
-      opened === undefined ? ['Places:Team'] : [lists.includes(opened) ? 'Places:Team' : under],
+      opened === undefined ? ['Places:Chats'] : [lists.includes(opened) ? 'Places:Team' : under],
     );
   });
 });
@@ -473,7 +487,12 @@ describe('a change of the bar’s style', () => {
     await back();
     expect(barStyle()).toBe('material');
     expect(tabs()).toEqual(floating);
-    expect(tabs()).toEqual(['Team, 1 needs attention', 'Autopilots, 2 need attention', 'More']);
+    expect(tabs()).toEqual([
+      'Chats',
+      'Team, 1 needs attention',
+      'Autopilots, 2 need attention',
+      'More',
+    ]);
   });
 });
 
@@ -499,21 +518,21 @@ describe('the full menu over a Material bar', () => {
     await ready();
     await start();
     const menu = await openMenu();
-    expect(menu.getAllByRole('button')).toHaveLength(8);
-    expect(menu.getByRole('button', { selected: true })).toHaveAccessibleName(/^Team/);
+    expect(menu.getAllByRole('button')).toHaveLength(9);
+    expect(menu.getByRole('button', { selected: true })).toHaveAccessibleName(/^Chats/);
     expect(bars()).toEqual([]);
 
     //* When
     await drag(40);
 
     //* Then
-    expect(routes()).toEqual(['Places:Team', 'Menu']);
+    expect(routes()).toEqual(['Places:Chats', 'Menu']);
 
     //* When
     await drag(100);
 
     //* Then
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 });
 
@@ -569,7 +588,7 @@ describe('a session with nothing to show in the places', () => {
   const saved = (workspaces: ReadonlyArray<object>) =>
     AsyncStorage.setItem(at, record({ workspaces, unreadable: 0, loadedAt: 0 }));
 
-  test('forgets on a sign-out which place was current, so the next account opens on Team', async () => {
+  test('forgets on a sign-out which place was current, so the next account opens on Chats', async () => {
     await ready();
     await start();
     await goTo(/^Autopilots/);
@@ -578,7 +597,7 @@ describe('a session with nothing to show in the places', () => {
     await signOut();
     await phone.pass('5 seconds');
     expect(bars()).toEqual([]);
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 
   test.each(['/', '/workspace', '/workspace/autopilots', '/workspace/agent/Critic', '/account'])(
@@ -642,15 +661,15 @@ describe('the bar and the full menu', () => {
   test.each([
     ['outside it', () => press('Close')],
     ['on More again', () => goTo('More')],
-    ['on the current place in the bar', () => goTo(/^Team/)],
-    ['on the current place in the card', () => press(/^Team, /)],
+    ['on the current place in the bar', () => goTo(/^Chats/)],
+    ['on the current place in the card', () => press(/^Chats, /)],
   ])('close the menu on a tap %s', async (_, tap) => {
     await ready();
     await start();
     await openMenu();
-    expect(routes()).toEqual(['Places:Team', 'Menu']);
+    expect(routes()).toEqual(['Places:Chats', 'Menu']);
     await tap();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 
   test('count what needs the person on a place not opened yet, with no request for it', async () => {
@@ -660,7 +679,8 @@ describe('the bar and the full menu', () => {
     const before = phone.sent().length;
 
     //* Then
-    expect(inPlaces('Team, 1 needs attention')).toBeSelected();
+    expect(inPlaces('Chats')).toBeSelected();
+    expect(inPlaces('Team, 1 needs attention')).toBeOnTheScreen();
     expect(inPlaces('Autopilots, 2 need attention')).toBeOnTheScreen();
     expect(within(inPlaces(/^Autopilots/)).getByText('2')).toBeOnTheScreen();
     expect(await menuLine(/^Autopilots/)).toBe('Autopilots, 2 failed');
@@ -674,6 +694,7 @@ describe('the bar and the full menu', () => {
     const menu = await openMenu();
     expect(menu.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
       'Workspace: Acme. Switch workspace',
+      'Chats, No conversations yet',
       'Team, 1 needs attention · 1 computer offline',
       'Agents, 2 agents · 1 idle',
       'Squads, No squads',
@@ -857,7 +878,7 @@ describe('the connection notice', () => {
     await phone.pass('1 second');
     expect(inBar('Connected')).toBeOnTheScreen();
     expect(menu.getByRole('button', { name: /^Settings/ })).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team', 'Menu']);
+    expect(routes()).toEqual(['Places:Chats', 'Menu']);
   });
 
   test('stays through a change of the bar’s style, and ends the menu’s sheet with its action', async () => {
@@ -888,7 +909,7 @@ describe('the connection notice', () => {
     await userEvent.press(menu.getByRole('button', { name: 'Try again' }));
     await phone.pass('1 second');
     expect(inBar('Connected')).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team', 'Menu']);
+    expect(routes()).toEqual(['Places:Chats', 'Menu']);
   });
 
   test('stands above the keyboard, which takes the place of the bar', async () => {

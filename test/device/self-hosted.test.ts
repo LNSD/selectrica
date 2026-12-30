@@ -19,6 +19,7 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 
 import { noAgents } from '../../src/app/agents/messages';
 import { autopilotsTitle } from '../../src/app/autopilots/messages';
+import { chatsTitle, noChats } from '../../src/app/chats/messages';
 import { runtimesTitle } from '../../src/app/computers/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
@@ -71,6 +72,7 @@ import {
   openMenu,
   openSignIn,
   openSwitcher,
+  openTeam,
   reloadList,
   selfHosted,
   setupTimeout,
@@ -209,6 +211,8 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   it(
     "agents-refresh: shows the chosen workspace's agents, here none, live with no date, then the date and the connection bar once the server is silent, until it answers (prd-007)",
     step({ needs: 'workspace' }, async ({ whilePaused }) => {
+      await waitForText(noChats.title);
+      await openTeam();
       await waitForText(noAgents.title);
       expect(await showsDate()).toBe(false);
       keep('team');
@@ -251,10 +255,11 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'back: returns from a detail to the opening place by Back and by a link, and from the other place, and leaves the app by Back from it',
+    'back: returns from a list to its place by Back and to the opening place by a link, and from another place, and leaves the app by Back from it',
     step({ needs: 'workspace' }, async () => {
       const back = () => shell('input keyevent KEYCODE_BACK');
       launch();
+      await waitForText(noChats.title);
       await openAgents();
       back();
       await waitForText(runtimesTitle);
@@ -263,15 +268,15 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       await waitForNoText(runtimesTitle);
       keep('autopilots');
       back();
-      await waitForText(runtimesTitle);
+      await waitForText(noChats.title);
       await openAgents();
       openLink('multica://');
-      await waitForText(runtimesTitle);
-      keep('team-by-link');
+      await waitForText(noChats.title);
+      keep('chats-by-link');
       back();
       await expect.poll(inFront, { timeout: 20_000 }).toBe(false);
       launch();
-      await waitForText(runtimesTitle);
+      await waitForText(noChats.title);
     }),
     stepTimeout,
   );
@@ -405,7 +410,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       );
       keep('scrolled');
       await tap(closeLabel);
-      await waitForText(runtimesTitle);
+      await waitForText(chatsTitle);
     }),
     setupTimeout,
   );
@@ -417,6 +422,7 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
       launch();
       await waitForText(serverProblem);
       // The bar tells the problem. The date alone is on the page, then on the agents.
+      await openTeam();
       await waitForDate(true);
       keep('team-stale');
       await openAgents();

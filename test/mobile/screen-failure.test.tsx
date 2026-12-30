@@ -90,7 +90,7 @@ describe('a screen that throws while rendering', () => {
     );
 
     //* When
-    await renderApp({ initialUrl: '/', client: appClientLayer(transportFailure) });
+    await renderApp({ initialUrl: '/workspace/team', client: appClientLayer(transportFailure) });
 
     //* Then
     const { contentContainerStyle } = scrollerOf(await screen.findByText(title)).props;

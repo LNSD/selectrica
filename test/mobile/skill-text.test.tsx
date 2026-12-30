@@ -66,7 +66,7 @@ const notSaved =
   'The content and files of this skill are not saved on this phone. They load when the connection is back.';
 
 const openList = async () => {
-  await phone.start();
+  await phone.start('/workspace/team');
   await phone.pass('1 second');
   await press(/^Skills/);
 };

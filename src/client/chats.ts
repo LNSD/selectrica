@@ -1,0 +1,140 @@
+import { Option, Schema } from 'effect';
+import * as Effect from 'effect/Effect';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import { AgentId } from './agents';
+import { readSignedIn, sendIgnoringBodySignedIn } from './call';
+import type { Part } from './paging';
+import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
+import { inWorkspace } from './workspace';
+import type { WorkspaceId } from './workspaces';
+
+// Every shape here was read in `server/internal/handler/chat.go` and `server/pkg/db/queries/chat.sql` at Multica v0.15.0
+// (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). None of these
+// routes answers that a feature is turned off: their refusals are a 403 and a 404, both without a code.
+
+/**
+ * The server-issued ID of a conversation. Only a decoder and a link make one.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const ChatId = Schema.String.pipe(Schema.brand('ChatId'));
+export type ChatId = typeof ChatId.Type;
+
+/**
+ * One entry of `GET /api/chat/sessions`. Its open values are kept as sent. The start of the last message comes with it and
+ * is dropped here but for its time.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const Chat = Schema.Struct({
+  id: ChatId,
+  title: tolerantOptional(Schema.String),
+  agent_id: tolerantOptional(AgentId),
+  /** `active` or `archived`, one word of an open set. */
+  status: tolerantOptional(Schema.String),
+  /** How many replies of the agent came since the person last read it. */
+  unread_count: tolerantOptional(Schema.Number),
+  /** Null when nothing was written yet. */
+  last_message: tolerantOptional(Schema.Struct({ created_at: Schema.String })),
+  updated_at: tolerantOptional(Schema.String),
+});
+export type Chat = typeof Chat.Type;
+
+/**
+ * The person's own conversations in one workspace, whole, archived ones left out. The pinned ones come first, so the order
+ * is not that of their activity.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readChats = (workspaceId: WorkspaceId) =>
+  readSignedIn(
+    'load chats',
+    HttpClientRequest.get('/api/chat/sessions').pipe(inWorkspace(workspaceId)),
+    tolerantArray(Chat),
+  );
+
+/**
+ * One message of a conversation. Its open values are kept as sent.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const ChatMessage = Schema.Struct({
+  id: Schema.String,
+  /** `user` or `assistant`, one word of an open set. */
+  role: tolerantOptional(Schema.String),
+  /** What was written; of a reply that failed, the raw text of the error. */
+  content: tolerantOptional(Schema.String),
+  created_at: tolerantOptional(Schema.String),
+  /** Why the agent failed, on the message that stands for its reply; null on any other. */
+  failure_reason: tolerantOptional(Schema.String),
+  /** What it is beside a plain message, one word of an open set. */
+  message_kind: tolerantOptional(Schema.String),
+  attachments: tolerantOptional(Schema.Array(Schema.Unknown)),
+});
+export type ChatMessage = typeof ChatMessage.Type;
+
+/**
+ * Where the messages before a part start. The server takes both values or neither.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const ChatCursor = Schema.Struct({ created_at: Schema.String, id: Schema.String });
+export type ChatCursor = typeof ChatCursor.Type;
+
+/**
+ * One part of a conversation, its messages from the oldest to the newest.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const ChatMessages = Schema.Struct({
+  messages: tolerantArray(ChatMessage),
+  has_more: Schema.Boolean,
+  next_cursor: tolerantOptional(ChatCursor),
+});
+
+/** How many messages are read at once; the server gives at most 100. */
+export const messagesAtOnce = 50;
+
+/**
+ * The newest messages of a conversation, or those just before `before`.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readChatMessages = (
+  workspaceId: WorkspaceId,
+  id: ChatId,
+  before: Option.Option<ChatCursor>,
+) =>
+  readSignedIn(
+    'load chat messages',
+    HttpClientRequest.get(`/api/chat/sessions/${encodeURIComponent(id)}/messages/page`, {
+      urlParams: {
+        limit: messagesAtOnce,
+        ...Option.match(before, {
+          onNone: () => ({}),
+          onSome: (from) => ({ before_created_at: from.created_at, before_id: from.id }),
+        }),
+      },
+    }).pipe(inWorkspace(workspaceId)),
+    ChatMessages,
+  ).pipe(
+    Effect.map(
+      ({ messages, has_more, next_cursor }): Part<ChatMessage | UnreadableItem, ChatCursor> => ({
+        items: messages,
+        next: has_more ? Option.fromNullishOr(next_cursor) : Option.none(),
+      }),
+    ),
+  );
+
+/**
+ * Marks every reply of a conversation read, up to when the server answers. It is sent once.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const markChatRead = (workspaceId: WorkspaceId, id: ChatId) =>
+  sendIgnoringBodySignedIn(
+    'mark chat read',
+    HttpClientRequest.post(`/api/chat/sessions/${encodeURIComponent(id)}/read`).pipe(
+      inWorkspace(workspaceId),
+    ),
+  );

@@ -10,6 +10,8 @@ import { space } from '../../design/space';
 import { useAppearance } from '../appearance/state';
 import { autopilotsTitle } from '../autopilots/messages';
 import { useAutopilotsAttention } from '../autopilots/state';
+import { chatsTitle, unreadText } from '../chats/messages';
+import { useUnreadReplies } from '../chats/state';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
 import { useFloatingEdge, useSystemInsets } from '../covered-height';
 import { attentionText, teamTitle } from '../team/messages';
@@ -41,8 +43,8 @@ export const useBar = (onConnection: () => void) => {
 
 type Bar = ReturnType<typeof useBar>;
 
-const counted = (number: number) =>
-  number === 0 ? undefined : { number, words: attentionText(number) };
+const counted = (number: number, words: (count: number) => string) =>
+  number === 0 ? undefined : { number, words: words(number) };
 
 /** Draws the bar over the bottom of the screen that holds it. The keyboard takes its place, and the notice stays above. */
 export const BottomBar = ({
@@ -59,6 +61,7 @@ export const BottomBar = ({
   readonly onMore: () => void;
 }) => {
   const { left, right } = useSafeAreaInsets();
+  const unread = useUnreadReplies(workspace);
   const team = useTeamAttention(workspace);
   const autopilots = useAutopilotsAttention(workspace);
   return (
@@ -81,17 +84,24 @@ export const BottomBar = ({
           onHeight={setHeight}
           items={[
             {
+              symbol: 'Chats',
+              title: chatsTitle,
+              current: current === 'Chats',
+              count: counted(unread, unreadText),
+              onPress: () => onPlace('Chats'),
+            },
+            {
               symbol: 'Team',
               title: teamTitle,
               current: current === 'Team',
-              count: counted(team),
+              count: counted(team, attentionText),
               onPress: () => onPlace('Team'),
             },
             {
               symbol: 'Autopilots',
               title: autopilotsTitle,
               current: current === 'Autopilots',
-              count: counted(autopilots),
+              count: counted(autopilots, attentionText),
               onPress: () => onPlace('Autopilots'),
             },
             { symbol: 'More', title: moreTitle, current: current === 'More', onPress: onMore },

@@ -414,7 +414,7 @@ describe('the connection bar with the phone offline', () => {
   test('says of a screen with no copy only that nothing is saved', async () => {
     await signedIn();
     await phone.disconnect();
-    await phone.start();
+    await phone.start('/workspace/team');
     // By now the app listens to the phone's network, whose fake tells a change only once.
     await repeatsPass();
     expect(inBar('Server unreachable')).toBeOnTheScreen();
@@ -433,7 +433,7 @@ describe('a network that returns', () => {
     //* Given
     await signedIn();
     await phone.disconnect();
-    await phone.start();
+    await phone.start('/workspace/team');
     // By now the app listens to the phone's network, whose fake tells a change only once.
     await repeatsPass();
     expect(inBar('Server unreachable')).toBeOnTheScreen();

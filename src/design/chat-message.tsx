@@ -1,0 +1,78 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Icon } from './icon';
+import { radius, space } from './space';
+import { agentStatus } from './status';
+import { Text } from './text';
+import { useTheme } from './theme';
+
+/** What a person wrote, as they wrote it, on a fill at the right. Its line says who and when, over it. */
+export const PersonMessage = ({
+  line,
+  text,
+}: {
+  readonly line: string;
+  /** Undefined when nothing was written, as with a file alone. */
+  readonly text: string | undefined;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.person}>
+      <Text variant="footnote" color="textSecondary">
+        {line}
+      </Text>
+      {text === undefined ? null : (
+        <View style={[styles.bubble, { backgroundColor: colors.pressed }]}>
+          <Text>{text}</Text>
+        </View>
+      )}
+    </View>
+  );
+};
+
+/** Over an agent's reply, which takes the whole width under it: its picture, and a line that says who and when. */
+export const AgentMessageHead = ({
+  avatar,
+  line,
+}: {
+  readonly avatar: ReactNode;
+  readonly line: string;
+}) => (
+  <View style={styles.head}>
+    {avatar}
+    <Text variant="footnote" color="textSecondary" style={styles.words}>
+      {line}
+    </Text>
+  </View>
+);
+
+/** A line about a message or between two: what cannot be shown here, or that a reply failed. */
+export const MessageNote = ({
+  text,
+  hasFailed = false,
+}: {
+  readonly text: string;
+  readonly hasFailed?: boolean;
+}) => {
+  const { icon, color } = agentStatus.failed;
+  return (
+    <View style={styles.note}>
+      {hasFailed ? <Icon icon={icon} size={16} color={color} /> : null}
+      <Text variant="footnote" color="textSecondary" style={styles.words}>
+        {text}
+      </Text>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  person: { alignItems: 'flex-end', gap: space[1], paddingTop: space[6], paddingLeft: space[8] },
+  bubble: {
+    paddingVertical: space[2],
+    paddingHorizontal: space[3],
+    borderRadius: radius.control,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingTop: space[6] },
+  note: { flexDirection: 'row', alignItems: 'center', gap: space[1], paddingTop: space[2] },
+  words: { flexShrink: 1 },
+});

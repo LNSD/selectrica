@@ -57,7 +57,7 @@ const signedInPhone = async (url?: string) => {
 /** The same on Team with its agents loaded. */
 const showingHome = async (url?: string) => {
   await signedInPhone(url);
-  await phone.start();
+  await phone.start('/workspace/team');
   await screen.findByRole('button', { name: /^Agents, / });
   // The start's own requests are over, the read of the account among them.
   await phone.pass('1 second');
@@ -316,7 +316,7 @@ describe('the sign-in step', () => {
     const read = vi.spyOn(secureStore, 'get').mockImplementation(() => {
       throw new Error('locked');
     });
-    await phone.start();
+    await phone.start('/workspace/team');
     await screen.findByRole('button', { name: /^Agents, / });
 
     //* When
@@ -336,7 +336,7 @@ describe('the sign-in step', () => {
 describe('signing out from the Connection screen', () => {
   const expectWelcome = async () => {
     expect(await screen.findByRole('button', { name: /^Multica Cloud/ })).toBeEnabled();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     expect(secureStore.has('secret.e0.s0')).toBe(false);
   };
 
@@ -545,7 +545,7 @@ describe('the Connection screen', () => {
     vi.setSystemTime(new Date(2026, 11, 22, 10, 0));
 
     //* When
-    await phone.start();
+    await phone.start('/workspace/team');
     await screen.findByRole('button', { name: /^Agents, / });
     await openedFromSettings();
 
@@ -557,7 +557,7 @@ describe('the Connection screen', () => {
     await phone.start('/connection');
 
     expect(await screen.findByText('Connect to Multica')).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Team');
-    expect(routes()).toEqual(['Places:Team']);
+    expect(navigation.getCurrentRoute()?.name).toBe('Chats');
+    expect(routes()).toEqual(['Places:Chats']);
   });
 });

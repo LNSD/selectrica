@@ -11,9 +11,9 @@ import type {
 // links, the menu and every other way to a screen follow one rule.
 
 /** The place the app opens on, and the one Back passes last. */
-export const openingPlace = 'Team' satisfies PlaceName;
+export const openingPlace = 'Chats' satisfies PlaceName;
 
-const placeNames = ['Team', 'Autopilots'] as const;
+const placeNames = ['Chats', 'Team', 'Autopilots'] as const;
 export type PlaceName = (typeof placeNames)[number];
 
 export const isPlace = (name: string): name is PlaceName =>
@@ -28,6 +28,9 @@ type Belongs = {
 const team: Belongs = { under: 'Team' };
 const listOfTeam: Belongs = { under: 'Team', teamList: true };
 const autopilots: Belongs = { under: 'Autopilots' };
+const chats: Belongs = { under: 'Chats' };
+/** About the app and no place's own. */
+const app: Belongs = { under: openingPlace };
 const beforeAccount: Belongs = { under: undefined };
 
 /** Where every screen over the places belongs. */
@@ -40,7 +43,8 @@ const belongs: Readonly<
   SignInCode: beforeAccount,
   SignInToReplacement: beforeAccount,
   SignInToReplacementCode: beforeAccount,
-  SignInAgain: team,
+  SignInAgain: app,
+  Conversation: chats,
   Agents: listOfTeam,
   Agent: team,
   Runtimes: listOfTeam,
@@ -52,15 +56,15 @@ const belongs: Readonly<
   Squad: team,
   Autopilot: autopilots,
   AutopilotRuns: autopilots,
-  SwitchWorkspace: team,
-  Settings: team,
-  Appearance: team,
-  Account: team,
-  Connection: team,
-  Diagnostics: team,
-  DiagnosticsEntry: team,
-  About: team,
-  Catalogue: team,
+  SwitchWorkspace: app,
+  Settings: app,
+  Appearance: app,
+  Account: app,
+  Connection: app,
+  Diagnostics: app,
+  DiagnosticsEntry: app,
+  About: app,
+  Catalogue: app,
 };
 /** By any name, as the screen tests add screens of their own, which open over the opening place. */
 const belongsByName: Readonly<Record<string, Belongs | undefined>> = belongs;
@@ -71,16 +75,17 @@ export const opensOnce = (screen: string) => belongingOf(screen).teamList === tr
 
 type Route = NavigationState['routes'][number];
 
-/** The places with the opening one current, from which Back leaves the app. */
-const onOpeningPlace = (route: Route): Route => {
+/** The places with `current` the one that is current, from which Back leads to the opening one and then out of the app. */
+const onPlace = (route: Route, current: PlaceName): Route => {
   const { state } = route;
   if (state === undefined) return route;
-  const at = state.routes.findIndex(({ name }) => name === openingPlace);
+  const at = state.routes.findIndex(({ name }) => name === current);
   const place = state.routes[at];
   if (place === undefined || at === state.index) return route;
   // A state its navigator has not read yet has no history: that is worked out as it is read.
   if (state.stale !== false) return { ...route, state: { ...state, index: at } };
-  const history = [{ type: 'route', key: place.key }];
+  const opening = state.routes.filter(({ name }) => name === openingPlace && name !== current);
+  const history = [...opening, place].map(({ key }) => ({ type: 'route', key }));
   return { ...route, state: { ...state, index: at, history } as NavigationState };
 };
 
@@ -117,7 +122,7 @@ export const settle = <State extends NavigationState>(state: State): State => {
     .filter((route) => route.name !== 'Menu' || route === front);
   // Team is current under a list it opens.
   const [next] = above;
-  const current = next !== undefined && opensOnce(next.name) ? onOpeningPlace(places) : places;
+  const current = next !== undefined && opensOnce(next.name) ? onPlace(places, 'Team') : places;
 
   const settled = [...beneath, current, ...above];
   if (current === firstPlaces && settled.length === routes.length) return state;

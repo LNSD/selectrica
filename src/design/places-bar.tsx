@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Auto, Menu, Team } from './icons';
+import { Auto, Chat, Menu, Team } from './icons';
 import { radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -14,7 +14,7 @@ import { useTheme } from './theme';
 /** Floating over the page with round corners, or the standard Android bar, edge to edge. */
 export type BarStyle = 'floating' | 'material';
 
-const symbols = { Team, Autopilots: Auto, More: Menu } as const satisfies {
+const symbols = { Chats: Chat, Team, Autopilots: Auto, More: Menu } as const satisfies {
   readonly [symbol: string]: LucideIcon;
 };
 

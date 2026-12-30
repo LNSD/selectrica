@@ -37,6 +37,8 @@ import AllRuns from './autopilots/all-runs';
 import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
+import Conversation from './chats/conversation';
+import { chatsTitle } from './chats/messages';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
@@ -114,7 +116,7 @@ const screenOptions = ({
 });
 
 /**
- * Every screen. The places are where a start opens: Team once signed in, else they hold Welcome or hand over to setup or
+ * Every screen. The places are where a start opens: Chats once signed in, else they hold Welcome or hand over to setup or
  * sign-in (prd-007, "Connect and sign in"). A release build registers no development screen, so a link to one opens the
  * places (adr-017 decision 6); the device-test build keeps the catalogue.
  */
@@ -180,6 +182,12 @@ const screens = {
     options: { title: runsTitle },
     linking: 'workspace/autopilots/:autopilot/runs',
   },
+  // As an agent's page, under the title of its list.
+  Conversation: {
+    screen: Conversation,
+    options: { title: chatsTitle },
+    linking: 'workspace/chats/:conversation',
+  },
   Skills: { screen: Skills, options: { title: skillsTitle }, linking: 'workspace/skills' },
   Skill: {
     screen: SkillDetail,
@@ -200,7 +208,7 @@ const screens = {
     linking: 'workspace/skills/:skill/file/:file',
   },
   // The switcher is a sheet of the same stack: Back and Close both return to the screen under it unchanged (adr-017
-  // decision 5), Team when a cold link opened it.
+  // decision 5), the opening place when a cold link opened it.
   SwitchWorkspace: {
     screen: SwitchWorkspace,
     options: {

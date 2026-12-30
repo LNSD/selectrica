@@ -11,6 +11,7 @@ import {
   readAutopilots,
 } from '../../src/client/autopilots';
 import { readCapabilities } from '../../src/client/capabilities';
+import { ChatId, markChatRead, readChatMessages, readChats } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
 import { type ImageFailed, type ImageLoad, logoLoad, pictureLoad } from '../../src/client/image';
@@ -56,6 +57,8 @@ export const pictureAt = imageAt(pictureLoad);
 
 /** The skill a stored request names in its path. */
 const skillIn = ({ path }: { readonly path: string }) => SkillId.make(path.split('/')[3] ?? '');
+/** The conversation a stored request names in its path. */
+const chatIn = ({ path }: { readonly path: string }) => ChatId.make(path.split('/')[4] ?? '');
 /** The ID a request's path names, after `/api` and the collection. */
 const named = ({ request }: Exchange) => request.path.split('/')[3] ?? '';
 
@@ -127,6 +130,21 @@ export const calls: RouteCalls = {
       Number(query.get('limit')),
     );
   },
+  chats: (exchange) => readChats(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  // The part the exchange was recorded for, by the same cursor.
+  'chat-messages': ({ inputs, request }) => {
+    const query = new URLSearchParams(request.query);
+    const id = query.get('before_id');
+    return readChatMessages(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      chatIn(request),
+      id === null
+        ? Option.none()
+        : Option.some({ created_at: query.get('before_created_at') ?? '', id }),
+    );
+  },
+  'chat-read': ({ inputs, request }) =>
+    markChatRead(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

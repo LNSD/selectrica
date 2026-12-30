@@ -12,7 +12,7 @@ import { loadPolicy } from '../../src/services/load-policy';
 import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.17.0/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
+import { goTo, openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -456,7 +456,7 @@ describe('a workspace list the server sends after signing out of it', () => {
     phone.answer(workspaces, () => json(200, []));
     phone.answer(agents, () => agentReply());
     phone.answer('/api/tokens', () => json(401, {}));
-    await phone.start();
+    await phone.start('/workspace/team');
     // The first load is answered before the next one is held.
     await screen.findByRole('button', { name: 'Check again' });
     const late = phone.hold(workspaces);
@@ -470,6 +470,8 @@ describe('a workspace list the server sends after signing out of it', () => {
     await userEvent.press(await screen.findByRole('radio', { name: 'Access token' }));
     await userEvent.type(await screen.findByLabelText('Personal access token'), newToken);
     await press('Sign in');
+    await screen.findByTestId('workspace-heading');
+    await goTo(/^Team/);
     await press(/^Agents/);
     await row('Other agent');
 
@@ -503,7 +505,7 @@ describe('a new phone', () => {
 
     //* When
     await phone.reset();
-    await phone.start();
+    await phone.start('/workspace/team');
     await pending.release(() => agentReply({ name: 'Late agent' }));
 
     //* Then

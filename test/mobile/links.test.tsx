@@ -50,19 +50,19 @@ describe('a multica:// link', () => {
   test('to / opens Welcome in the places, with no account', async () => {
     await openAt('/');
     expect(await screen.findByRole('heading', { name: 'Connect to Multica' })).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 
   test('to a path that matches no screen does too', async () => {
     await openAt('/nowhere/at-all');
     expect(await screen.findByRole('heading', { name: 'Connect to Multica' })).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 
   test('to a screen has the places under it', async () => {
     await openAt('/about');
     await screen.findByRole('heading', { name: 'About this app' });
-    expect(routes()).toEqual(['Places:Team', 'About']);
+    expect(routes()).toEqual(['Places:Chats', 'About']);
     await act(async () => navigation.navigate('Catalogue'));
     expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
@@ -82,7 +82,7 @@ describe('a multica:// link to the app already open', () => {
     await onServerStep();
     const home = navigation.getRootState()?.routes[0]?.key;
     await act(async () => openUrl(path));
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     // The same home, with what the person typed, not a new one in its place.
     expect(navigation.getRootState()?.routes[0]?.key).toBe(home);
   });
@@ -90,7 +90,7 @@ describe('a multica:// link to the app already open', () => {
   test('to a screen opens it over the one the person is on', async () => {
     await onServerStep();
     await act(async () => openUrl('/about'));
-    expect(routes()).toEqual(['Places:Team', 'SelfHosted', 'About']);
+    expect(routes()).toEqual(['Places:Chats', 'SelfHosted', 'About']);
     await act(async () => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('SelfHosted');
   });
@@ -111,7 +111,7 @@ describe("a link meant for one of Multica's own apps", () => {
     (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
 
   const people = [
-    ['signed in', signedInWithWorkspace, 'Team'],
+    ['signed in', signedInWithWorkspace, 'Chats'],
     ['signed out', async () => {}, 'Connect to Multica'],
   ] as const;
 
@@ -122,7 +122,7 @@ describe("a link meant for one of Multica's own apps", () => {
       const printed = consoles();
       await openAt(link);
       expect(await screen.findByRole('heading', { name: title })).toBeOnTheScreen();
-      expect(routes()).toEqual(['Places:Team']);
+      expect(routes()).toEqual(['Places:Chats']);
       expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
     },
   );
@@ -137,7 +137,7 @@ describe("a link meant for one of Multica's own apps", () => {
       await act(async () => navigation.navigate('About'));
       await act(async () => openUrl(link));
       expect(await screen.findByRole('heading', { name: title })).toBeOnTheScreen();
-      expect(routes()).toEqual(['Places:Team']);
+      expect(routes()).toEqual(['Places:Chats']);
       expect(await kept(printed)).not.toMatch(/handed-over|one-time|auth\/callback/);
     },
   );
@@ -155,9 +155,9 @@ describe('a link to home once a server is chosen', () => {
     await signedInWithWorkspace();
     const errors = unhandled();
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Team' });
+    await screen.findByRole('heading', { name: 'Chats' });
     const before = stack();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     expect(errors).not.toHaveBeenCalled();
@@ -167,17 +167,17 @@ describe('a link to home once a server is chosen', () => {
     await signedInWithWorkspace();
     const errors = unhandled();
     await openAt('/');
-    await screen.findByRole('heading', { name: 'Team' });
+    await screen.findByRole('heading', { name: 'Chats' });
     const before = stack();
     await openFromMenu(/^Settings/);
     await screen.findByRole('heading', { name: 'Settings' });
     await act(async () => navigation.navigate('About'));
-    expect(routes()).toEqual(['Places:Team', 'Settings', 'About']);
+    expect(routes()).toEqual(['Places:Chats', 'Settings', 'About']);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
     await act(async () => openUrl(path));
     expect(stack()).toEqual(before);
-    expect(screen.getByRole('heading', { name: 'Team' })).toBeOnTheScreen();
+    expect(screen.getByRole('heading', { name: 'Chats' })).toBeOnTheScreen();
     expect(errors).not.toHaveBeenCalled();
   });
 
@@ -216,7 +216,7 @@ describe('a link to home once a server is chosen', () => {
     await openAt('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/'));
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
     const before = stack();
     await act(async () => openUrl('/nowhere'));
     expect(stack()).toEqual(before);
@@ -231,7 +231,7 @@ describe('a link to a development screen in a release build', () => {
     vi.stubGlobal('__DEV__', false);
     await openAt(path);
     await screen.findByRole('heading', { name: 'Connect to Multica' });
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 
   test.each(dev)('to %s with the app open leaves the person where they are', async (path) => {
@@ -240,7 +240,7 @@ describe('a link to a development screen in a release build', () => {
     await screen.findByRole('heading', { name: 'Connect to Multica' });
     await act(async () => navigation.navigate('SelfHosted'));
     await act(async () => openUrl(path));
-    expect(routes()).toEqual(['Places:Team', 'SelfHosted']);
+    expect(routes()).toEqual(['Places:Chats', 'SelfHosted']);
   });
 
   test('About offers no catalogue', async () => {
@@ -276,6 +276,6 @@ describe('the device-test build', () => {
     release('false');
     await openAt('/dev/catalogue');
     await screen.findByRole('heading', { name: 'Connect to Multica' });
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Chats']);
   });
 });

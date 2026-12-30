@@ -42,7 +42,7 @@ const onConnection = async () => {
       ? json(200, testAccount)
       : json(401, { error: replyWords }),
   );
-  await phone.start();
+  await phone.start('/workspace/team');
   await screen.findByRole('button', { name: /^Agents, / });
   await openFromMenu(/^Settings/);
   await press(/^Connection, /);

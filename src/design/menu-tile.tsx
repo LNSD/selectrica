@@ -5,7 +5,7 @@ import { autopilotMark } from './autopilot-row';
 import { computerState } from './computer-card';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Auto, BookOpen, Bot, Monitor, Settings, Team, UsersRound } from './icons';
+import { Auto, BookOpen, Bot, Chat, Monitor, Settings, Team, UsersRound } from './icons';
 import { minimumTarget, radius, space } from './space';
 import { messageKind } from './status';
 import { Text, useLineHeight, useTextScale } from './text';
@@ -16,6 +16,7 @@ import { type TilePlace, tileGap, tilePlaces } from './tile-layout';
 export const menuSymbols = {
   agents: Bot,
   autopilots: Auto,
+  chats: Chat,
   runtimes: Monitor,
   settings: Settings,
   skills: BookOpen,

@@ -155,7 +155,7 @@ describe('Appearance', () => {
     await open('/');
     await openFromMenu(/^Settings/);
     await press('Appearance, System · Selectric');
-    expect(routes()).toEqual(['Places:Team', 'Settings', 'Appearance']);
+    expect(routes()).toEqual(['Places:Chats', 'Settings', 'Appearance']);
     expect(chosen()).toEqual(['System']);
     expect(screen.getByText('Follows your phone, which is dark now.')).toBeOnTheScreen();
     expect([drawnIn('System'), statusBar.style]).toEqual(['selectric D', 'light']);

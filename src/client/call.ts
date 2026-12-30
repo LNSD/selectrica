@@ -211,9 +211,10 @@ const runUnder = <A, E>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
+  { repeat }: { readonly repeat: boolean },
 ) =>
   run(server, name, authorizationHeader(request, secret), readReply, {
-    repeat: true,
+    repeat,
     userEntered: false,
   });
 
@@ -223,7 +224,7 @@ export const readUnder = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
-) => runUnder(credential, name, request, decoded(schema));
+) => runUnder(credential, name, request, decoded(schema), { repeat: true });
 
 /** `sendIgnoringBody` under the given credential, on the server session it belongs to. It signals nothing. */
 export const sendIgnoringBodyUnder = (
@@ -238,7 +239,7 @@ export const sendIgnoringBodyUnder = (
   });
 
 /**
- * Runs a read with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
+ * Runs a request with the current credential as `Authorization: Bearer`. A refused credential, or none at all, is signalled
  * stamped with the credential the request was sent under (adr-004 decision 13). A 503 from the credential check is
  * a server problem and signals nothing (FR-018). A credential the phone cannot read sends nothing and signals
  * nothing: the sign-in is kept (adr-014 decision 1).
@@ -247,6 +248,7 @@ const runSignedIn = <A, E>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   readReply: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
+  options: { readonly repeat: boolean },
 ) =>
   Effect.gen(function* () {
     const sentUnder = yield* (yield* Credential).current.pipe(
@@ -259,7 +261,7 @@ const runSignedIn = <A, E>(
       yield* refused.signal(sentUnder);
       return yield* Effect.fail(new ClientFailure({ failure: signedOut }));
     }
-    return yield* runUnder(sentUnder.value, name, request, readReply).pipe(
+    return yield* runUnder(sentUnder.value, name, request, readReply, options).pipe(
       Effect.tapError((error) =>
         error.failure.kind === 'signed-out' ? refused.signal(sentUnder) : Effect.void,
       ),
@@ -271,7 +273,13 @@ export const readSignedIn = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
-) => runSignedIn(name, request, decoded(schema));
+) => runSignedIn(name, request, decoded(schema), { repeat: true });
+
+/** `sendIgnoringBody` under the current credential, with what `runSignedIn` says of a refused one. */
+export const sendIgnoringBodySignedIn = (
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+) => runSignedIn(name, request, () => Effect.void, { repeat: false });
 
 /** `readSignedIn` for one part of a list whose reply names the next part in the header `nextHeader`. */
 export const readPartSignedIn = <Item>(
@@ -279,4 +287,4 @@ export const readPartSignedIn = <Item>(
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<ReadonlyArray<Item>>,
   nextHeader: string,
-) => runSignedIn(name, request, decodedPart(schema, nextHeader));
+) => runSignedIn(name, request, decodedPart(schema, nextHeader), { repeat: true });

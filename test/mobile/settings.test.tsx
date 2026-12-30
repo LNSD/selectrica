@@ -48,7 +48,7 @@ const opensEveryRow = async (account: string, connection: string) => {
     [aboutRow, 'About'],
   ] as const) {
     await press(row);
-    expect(routes()).toEqual(['Places:Team', 'Settings', route]);
+    expect(routes()).toEqual(['Places:Chats', 'Settings', route]);
     if (route === 'Account') expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
     // The connection bar may be there too, so its words are left out.
     if (route === 'About') {
@@ -59,7 +59,7 @@ const opensEveryRow = async (account: string, connection: string) => {
       expect(texts.join('\n')).not.toMatch(/selectrica/i);
     }
     await back();
-    expect(routes()).toEqual(['Places:Team', 'Settings']);
+    expect(routes()).toEqual(['Places:Chats', 'Settings']);
   }
 };
 
@@ -151,7 +151,7 @@ test('the page that says there is no workspace leads to Settings too', async () 
   phone.answer(workspaces, () => json(200, []));
   await home();
   await press('Settings, Connected');
-  expect(routes()).toEqual(['Places:Team', 'Settings']);
+  expect(routes()).toEqual(['Places:Chats', 'Settings']);
 });
 
 /** How many drawings a control holds: its leading icon, a state's mark and the chevron. */

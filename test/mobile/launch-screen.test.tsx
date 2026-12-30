@@ -93,7 +93,7 @@ describe('the launch screen', () => {
     const shown = shownAtHide('Kept workspace', 'Team');
 
     //* When
-    await open();
+    await open('/workspace/team');
     await settle();
 
     //* Then
@@ -113,7 +113,7 @@ describe('the launch screen', () => {
     });
 
     //* When
-    await open();
+    await open('/workspace/team');
     await settle();
 
     //* Then
@@ -133,7 +133,7 @@ describe('the launch screen', () => {
     const shown = shownAtHide('Kept workspace', noAgents.title, 'Team');
 
     //* When
-    await open();
+    await open('/workspace/team');
     await settle();
 
     //* Then

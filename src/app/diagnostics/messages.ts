@@ -37,6 +37,9 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'load issue': 'Load issue',
   'load project': 'Load project',
   'load squad work': 'Load a squad’s recent work',
+  'load chats': 'Load conversations',
+  'load chat messages': 'Load a conversation’s messages',
+  'mark chat read': 'Mark a conversation read',
 };
 
 export const serverCheckTitle = 'Server check';
