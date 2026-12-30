@@ -3,7 +3,8 @@ import { describe, expect, it } from '@effect/vitest';
 import { Duration, Effect, Exit, Fiber, Ref, Schema } from 'effect';
 import { HttpClientRequest, type HttpClientRequest as Request } from 'effect/http';
 import { TestClock } from 'effect/testing';
-import { read, send, sendIgnoringBody } from './call';
+import { read, send, sendIgnoringBody, sendKeyedSignedIn } from './call';
+import { isUnsettled } from './failure';
 import { parameters } from './parameters';
 import { Server } from './server';
 import { type Answer, clientLayer, json, onServerHere, transportFailure } from './test-transport';
@@ -181,6 +182,67 @@ describe('a send that decodes its reply', () => {
       //* Then
       expect(Exit.isFailure(exit)).toBe(true);
       expect((yield* Ref.get(stub.sent)).length).toBe(1);
+    }),
+  );
+});
+
+describe('a keyed change', () => {
+  const change = sendKeyedSignedIn(
+    'start chat',
+    HttpClientRequest.post('/api/thing'),
+    'k1',
+    Reply,
+    {
+      userEntered: true,
+    },
+  );
+  /** How it ends over a server that answers each try by its number, with the keys it was sent under. */
+  const ending = (answer: Parameters<typeof counting>[0]) =>
+    Effect.gen(function* () {
+      const stub = yield* counting(answer);
+      const fiber = yield* Effect.forkChild(
+        Effect.result(change).pipe(Effect.provide(clientLayer(stub.answer))),
+      );
+      yield* TestClock.adjust(parameters.waitLimit);
+      const result = yield* Fiber.join(fiber);
+      const keys = (yield* Ref.get(stub.sent)).map(({ headers }) => headers['idempotency-key']);
+      return { result, keys };
+    });
+
+  it.effect('is repeated under the same key until the server answers', () =>
+    Effect.gen(function* () {
+      const { result, keys } = yield* ending((n) => json(n === 1 ? 503 : 200, { name: 'made' }));
+
+      expect(result).toMatchObject({ success: { name: 'made' } });
+      expect(keys).toEqual(['k1', 'k1']);
+    }),
+  );
+
+  it.effect.each([
+    { status: 409, unsettled: true },
+    { status: 422, unsettled: false },
+    { status: 403, unsettled: false },
+    { status: 429, unsettled: false },
+  ])('answered $status is sent once, and may have been made: $unsettled', ({ status, unsettled }) =>
+    Effect.gen(function* () {
+      const { result, keys } = yield* ending(() => json(status, {}));
+
+      expect(keys).toEqual(['k1']);
+      expect(result._tag === 'Failure' && isUnsettled(result.failure)).toBe(unsettled);
+      expect(result._tag).toBe('Failure');
+    }),
+  );
+
+  it.effect('refused after a try that got no answer may have been made by that one', () =>
+    Effect.gen(function* () {
+      const { result, keys } = yield* ending((n, request) =>
+        n === 1 ? transportFailure(request) : json(403, {}),
+      );
+
+      expect(keys).toEqual(['k1', 'k1']);
+      expect(result).toMatchObject({
+        failure: { failure: { kind: 'not-allowed' }, unsettled: true },
+      });
     }),
   );
 });

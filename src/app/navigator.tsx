@@ -27,6 +27,7 @@ import { type Theme, useTheme } from '../design/theme';
 import { ClientProvider } from '../runtime/provider';
 import About, { aboutTitle } from './about';
 import Account from './account/screen';
+import { ActionNoticeHost } from './actions/notice';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
 import Agents from './agents/screen';
@@ -399,6 +400,7 @@ const Themed = ({
         onReady={() => setReady(true)}
       />
       <PromptHost navigation={ref} ready={ready} />
+      {ready ? <ActionNoticeHost navigation={ref} /> : null}
       <SignedOutToast />
     </>
   );

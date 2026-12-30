@@ -21,7 +21,7 @@ export const realWorkEnds = async () => {
     await new Promise<void>((resolve) => void realImmediate(resolve));
 };
 
-interface RenderAppOptions {
+export interface RenderAppOptions {
   /** The path the app opens at, as a `multica://` link would give it: `/dev/catalogue`. The places when absent. A
    * promise holds the navigation back until it resolves, as Android does while it reads the link. */
   readonly initialUrl?: string | Promise<string>;

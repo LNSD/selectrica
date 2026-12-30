@@ -132,6 +132,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
    - **Known refusal.** Any other 4xx means the change was not applied. **HYP-008**: no route answers a 4xx after
      applying a change, other than the keyed 409 and the 408 above. A 422 to a keyed request means the key was
      already used for another target, and is a known refusal (Reported).
+   - **A refusal does not settle an earlier try.** The server looks for the key only after it has checked who asks
+     (Reported, upstream `server/internal/handler/comment.go` at `2e230d5e` and `1d0a8180`), so it can refuse the repeat
+     of a change it made. When a try of a keyed request got no answer and a later one is refused, the outcome is unknown,
+     and try again sends the same key. This holds for the client's own repeats and for the user's.
+   - **Only the header makes a 409 unknown.** A route that recognises a repeat by something else can refuse with a 409:
+     the send of a chat message does, for an archived agent (Observed, both bounds; OUT-107).
    - **The key is bound to the exact payload.** Where the route recognises a repeat, the client creates one
      `Idempotency-Key` when the user starts the action, for what the user entered, keeps it with that input
     , and sends it on every attempt and on the user's try again of the same input. **This is why an edit
@@ -598,18 +604,18 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
       replace it.
     - It is a new dependency, and it shapes how the feature for the data kept on the phone holds data.
 25. **An action outlives the screen that started it**.
-    - An action is an `Atom.fn` atom run with `useAtomSet`; its `waiting` state shows it running and blocks a
-      second start.
-    - **An action atom is keyed by the action and its target**, such as "add a comment to this issue", so a screen
-      that is left and opened again finds the same atom, still waiting, and cannot start the action twice.
-    - **HYP-007**: an action atom kept alive, or forked into a scope the app owns (`FiberHandle`, `Effect.forkIn`),
+    - An action is one change a person asks for. Its state says that it runs, and a second start then does nothing.
+    - **An action is keyed by what it does and its target**, such as "add a comment to this issue", so a screen
+      that is left and opened again finds the same state, still running, and cannot start the action twice.
+    - **HYP-007 holds**: an action atom kept alive, or forked into a scope the app owns (`FiberHandle`, `Effect.forkIn`),
       runs to its end after its screen leaves. The `uninterruptible` option of `Atom.fn` is not used
      .
-    - **If HYP-007 fails**, actions run in one action service outside the binding: it forks each action into the
-      app's scope through the app's runtime, keyed the same way, and the action atom only reads that service's state.
-      The screen sees the same running, done and failed states.
+    - **An action is forked into the scope of a service**, the second of these forms, and atoms only read its state and
+      ask it to start. An atom alone does not hold back a second start: writing to it again stops the first run and
+      sends another. The service decides the start in one step, and holds what the user entered (decision 13).
     - An action that fails after its screen left posts a notice to one notice service, which the current screen
-      shows; the notice names the action and leads back to it, with what the user entered kept.
+      shows; the notice names the action and leads back to it, with what the user entered kept. It waits while another
+      workspace is shown, where its screen would open on the wrong one.
 26. **One set of shared components shows every state of this record**. They render the loading, empty, failure, end-of-list and live-connection indications from the
     client's values, so each screen shows them the same way. Every state is told in text. The failure
     says what failed, the next step and, where the user entered something, whether it was kept; a failure
@@ -1824,7 +1830,7 @@ Each is a design point that rests on an inference. A review may challenge any of
 | HYP-004 | React Native's `WebSocket` delivers the last frame before reporting an abrupt drop | Decision 20; FR-050, FR-051, FR-065, FR-066, FR-076 | Holds on Android; iOS in DEF-001 |
 | HYP-005 | `expo-network`'s listener fires on a switch between Wi-Fi and mobile data | Decision 21; the expected time of SC-005, not its bound | Holds on Android; iOS in DEF-001 |
 | HYP-006 | Disposing a read atom when its screen leaves interrupts its request | Decision 24, FR-008 | The first build: a read of `@effect/atom-react`'s declarations before the first screen lands, then DEF-001. If false, the screen interrupts its reads itself when it leaves, through the same hooks; failing that, hooks over `ManagedRuntime` replace the binding (decision 24) |
-| HYP-007 | A kept-alive action atom, or an action forked into an app scope, runs to its end after its screen leaves | Decision 25, FR-060 | The build that adds the first action: a read of `@effect/atom-react`'s declarations and a test, before that action lands. If false, the action service of decision 25 |
+| HYP-007 | A kept-alive action atom, or an action forked into an app scope, runs to its end after its screen leaves | Decision 25, FR-060 | Holds with `effect@4.2.1`: read in its atom registry, which never releases a kept-alive atom, and tested in `test/effect/action-atom.test.ts` |
 | HYP-008 | No route answers a 4xx after applying a change, other than a 409 to a keyed request and a 408 | Decision 9, FR-010 | The recorded-reply check (DEF-002) |
 | HYP-009 | React Native's `WebSocket` answers the server's protocol pings by itself | Decision 22, FR-045 | Holds on Android; iOS in DEF-001 |
 | HYP-010 | Timers run while the app is in the background, so the grace period closes the connection; only battery depends on it | Decision 23 | False on Android; iOS in DEF-001 |
@@ -1860,7 +1866,7 @@ Each is a design point that rests on an inference. A review may challenge any of
   `auth_ack`, classifies each end by the table of decision 20, and makes no connection attempt while stopped
 - [ ] A device signal pings an open-looking connection, dials a down one only when no dial is in flight, and does
   not reset the back-off
-- [ ] An action atom is keyed by its action and target
+- [ ] An action is keyed by what it does and its target
 - [ ] Every number of the design is read from the parameters set in one place
 - [ ] Each part of the server's contract the client relies on carries a recorded Multica release, written with
   the product name; a field, an enum value or a parameter carries its own only when it arrived later than the

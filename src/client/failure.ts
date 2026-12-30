@@ -35,6 +35,11 @@ export type Failure =
 
 export class ClientFailure extends Data.TaggedError('ClientFailure')<{
   readonly failure: Failure;
+  /**
+   * Set when a change was refused and may have been made all the same, which its kind alone does not say: the refusal
+   * answered a repeat of a try that got no answer, or the server still works on the same key (adr-004 decision 9).
+   */
+  readonly unsettled?: true;
 }> {}
 
 const unreachable: Failure = { kind: 'unreachable', nextStep: 'try-again' };
@@ -69,6 +74,10 @@ export const mayHaveHappened = ({ kind }: Failure): boolean => {
       return false;
   }
 };
+
+/** `mayHaveHappened` of how a call ended, with what only the call knows of its tries. */
+export const isUnsettled = ({ failure, unsettled }: ClientFailure): boolean =>
+  unsettled === true || mayHaveHappened(failure);
 
 /** What the request was: whether the user entered something they can change and send again. */
 export interface RequestContext {
@@ -165,7 +174,7 @@ const fromFailureStatus = (
     }
     if (status === 404) return { kind: 'not-found', nextStep: 'none' };
     // HYP-011: a 408 is told as the server taking too long. On a change it is also an unknown outcome
-    // (decision 9), which arrives with the first action.
+    // (`mayHaveHappened`).
     if (status === 408) return tookTooLong;
     if (status === 429)
       return { kind: 'too-many-requests', nextStep: 'wait', retryAt: yield* retryAt(response) };
