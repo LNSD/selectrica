@@ -27,6 +27,7 @@ import { ExitButton } from '../../design/exit-button';
 import { FactCard, FactRows } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { FileRow } from '../../design/file-row';
+import { FollowUps } from '../../design/follow-ups';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
@@ -54,7 +55,7 @@ import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
-import { Sheet } from '../../design/sheet';
+import { LowSheet, Sheet } from '../../design/sheet';
 import { SizeStepper } from '../../design/size-stepper';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillFileHeading, SkillHeading } from '../../design/skill-heading';
@@ -76,6 +77,7 @@ import { TimelineGap, TimelineRow } from '../../design/timeline';
 import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
+import { StepRow, StepsNote, StepText, WorkLine, WorkTime } from '../../design/work-steps';
 import { usePhoneMode } from '../../runtime/phone-mode';
 import type { KeptIssue, Work } from '../../services/squads';
 import { skillClosedText, skillOffText } from '../agents/messages';
@@ -813,6 +815,100 @@ const ChatChoice = () => {
           </View>
         </Sheet>
       </View>
+    </Section>
+  );
+};
+
+// How the work behind a reply is shown, from its first step to its end, and what stands under or in place of a reply.
+const MessageItems = () => {
+  const [open, setOpen] = useState(true);
+  const [stepOpen, setStepOpen] = useState(true);
+  const [chosen, setChosen] = useState('nothing yet');
+  const steps = open ? 'hide' : 'show';
+  return (
+    <Section title="Message items">
+      <View>
+        <WorkLine
+          state="working"
+          label="Running command"
+          time={<WorkTime text="0:42" />}
+          name={`Running command, ${steps} steps`}
+          open={open}
+          onPress={() => setOpen(!open)}
+        />
+        {open ? (
+          <>
+            <StepRow verb="Read" target="test/sign-in/session-expiry.test.ts" isCode />
+            <StepRow
+              verb="Ran"
+              target="just test sign-in"
+              isCode
+              onPress={() => setStepOpen(!stepOpen)}
+            >
+              {stepOpen ? (
+                <StepText
+                  title="Output"
+                  text={'12 passed\n1 failed, in a line that is wider than the phone it is on'}
+                  cutNote="First 8 KB of the output."
+                  copyLabel="Copy output"
+                  onCopy={() => {}}
+                />
+              ) : null}
+            </StepRow>
+            <StepRow verb="Ran" isCode={false} look="private" />
+            <StepRow verb="Error" target="The provider refused" isCode={false} look="error" />
+            <StepRow verb="Running" target="just check" isCode look="current" />
+          </>
+        ) : null}
+      </View>
+      <View>
+        <WorkLine
+          state="worked"
+          label="Worked"
+          time={<WorkTime text="1m 12s" />}
+          name="Worked"
+          open={false}
+          onPress={() => {}}
+        />
+        <StepsNote kind="done" text="Done" />
+        <StepsNote kind="private" text="This agent keeps the details of some actions private." />
+        <StepsNote kind="plain" text="The steps could not be loaded." />
+        <WorkLine state="stopped" label="Stopped after 38s" name="Stopped" open={false} />
+      </View>
+      <MarkdownBlock
+        block={{
+          kind: 'paragraph',
+          text: '[@Juno](mention://agent/a2) fixed [ACM-12](mention://issue/b2) and [ACM-13](mention://issue/b3), as [the notes](https://example.com/notes) say.',
+        }}
+        links={{
+          isLink: () => true,
+          onPress: (address) => setChosen(address),
+          chip: ({ kind, text, address }) =>
+            kind === 'agent' ? (
+              <Reference kind="agent" name={text.slice(1)} />
+            ) : (
+              <Reference kind="issue" identifier={text} onPress={() => setChosen(address)} />
+            ),
+        }}
+      />
+      <FollowUps
+        title="Suggested next"
+        labels={[
+          'Fix the slowest test',
+          'Explain why the session test waits for the whole timeout',
+        ]}
+        onChoose={(index) => setChosen(`suggestion ${index + 1}`)}
+      />
+      <Text variant="footnote">{`Chosen: ${chosen}`}</Text>
+      <LowSheet
+        title="example.com"
+        about="Web page"
+        edges={{ bottom: 0, left: 0, right: 0 }}
+        onClose={() => {}}
+      >
+        <Text variant="subhead">What a low sheet asks, over its answers.</Text>
+        <Button kind="secondary" label="An answer" onPress={() => {}} />
+      </LowSheet>
     </Section>
   );
 };
@@ -1782,7 +1878,11 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           />
         </Group>
         <View>
-          <PersonMessage line="You · 09:40" text="Which tests are slow?" />
+          <PersonMessage
+            line="You · 09:40"
+            text="Which tests of [ACM-14](mention://issue/b4) are slow?"
+            chip={({ text }) => <Reference kind="issue" identifier={text} />}
+          />
           <AgentMessageHead avatar={<AgentAvatar size="line" />} line="Builder · 09:41" />
           <MarkdownBlock
             block={{ kind: 'paragraph', text: 'The **sign-in** tests take the longest.' }}
@@ -1791,10 +1891,11 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           <MessageNote text="1 file, to open in the browser" />
           <MessageNote text="The agent could not finish this reply." status="failed" />
           <MessageNote text="This reply was stopped." />
-          <PersonMessage line="You · Sending" text="And the slowest one?" />
+          <PersonMessage line="You · Sending" text="And the slowest one?" chip={() => null} />
           <MessageNote text="Builder is working" status="working" />
         </View>
       </Section>
+      <MessageItems />
       <MessageFields />
       <ChatChoice />
 

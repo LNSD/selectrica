@@ -25,7 +25,6 @@ import {
   readChatMessages,
   readChats,
   readChatWork,
-  readWrittenText,
   sendChatMessage,
   stopChatWork,
 } from '../../src/client/chats';
@@ -39,6 +38,7 @@ import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
 import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
+import { readTaskMessages, readWrittenText } from '../../src/client/task-messages';
 import { readTasks, TaskId } from '../../src/client/tasks';
 import {
   clientServices,
@@ -548,7 +548,26 @@ const makeChats = async (server: BoundServer, workspace: string, ownerToken: str
   const long = await make('Long recording');
   for (let n = 1; n <= 25; n += 1)
     await daemon(`tasks/${await say(long, `Question ${n}`)}/complete`, { output: `Answer ${n}` });
-  await daemon(`tasks/${await say(long, 'Question 26')}/fail`, {
+  const failed = await say(long, 'Question 26');
+  // Two uses of a tool, the first with a result, then the error that ended it.
+  await daemon(`tasks/${failed}/messages`, {
+    messages: [
+      { seq: 1, type: 'thinking', content: 'Which tests are there?' },
+      { seq: 2, type: 'text', content: 'Reading the tests.' },
+      { seq: 3, type: 'tool_use', call_id: 'c1', tool: 'Bash', input: { command: 'ls test' } },
+      {
+        seq: 4,
+        type: 'tool_result',
+        call_id: 'c1',
+        tool: 'Bash',
+        output: 'one.test.ts',
+        output_truncated: false,
+      },
+      { seq: 5, type: 'tool_use', tool: 'Read', input: { file_path: 'test/one.test.ts' } },
+      { seq: 6, type: 'error', content: 'the provider refused' },
+    ],
+  });
+  await daemon(`tasks/${failed}/fail`, {
     error: 'the raw text of an error',
     failure_reason: 'agent_error.provider_quota_limit',
   });
@@ -565,7 +584,7 @@ const makeChats = async (server: BoundServer, workspace: string, ownerToken: str
   });
   if (!changed.ok)
     throw new Error(`archive a conversation: ${changed.status} ${await changed.text()}`);
-  return { long, empty, talker: agent, talkerRuntime: runtime };
+  return { long, empty, talker: agent, talkerRuntime: runtime, failed };
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -1423,6 +1442,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             empty: unused,
             talker,
             talkerRuntime,
+            failed,
           } = await makeChats(server, first, signIn);
           type Page = { messages: Array<Entry>; has_more: boolean; next_cursor?: ChatCursor };
           const pageIn = ({ body }: Captured) => JSON.parse(body) as Page;
@@ -1513,6 +1533,24 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
               'the member of OUT-038, of the conversation of OUT-091',
             ],
             ['OUT-098', messagesOf(agent), signIn, isMissing, 'an ID that is no conversation'],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
+
+          const stepsOf = (id: string, after?: number) =>
+            readTaskMessages(first, TaskId.make(id), Option.fromUndefinedOr(after));
+          const holdsSteps =
+            (...expected: ReadonlyArray<number>) =>
+            (reply: Captured) =>
+              reply.decoded &&
+              (JSON.parse(reply.body) as ReadonlyArray<Entry>).map(({ seq }) => seq).join() ===
+                expected.join();
+          for (const [outcome, call, who, holds, action] of [
+            ['OUT-122', stepsOf(failed), signIn, holdsSteps(1, 2, 3, 4, 5, 6), 'the failed reply'],
+            ['OUT-123', stepsOf(failed, 4), signIn, holdsSteps(5, 6), 'those after the fourth'],
+            ['OUT-124', stepsOf(failed), outsider, isMissing, 'the member of OUT-038'],
+            ['OUT-125', stepsOf(agent), signIn, isMissing, 'an ID that is no task'],
           ] as const) {
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
@@ -1801,6 +1839,10 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-119',
             'OUT-120',
             'OUT-121',
+            'OUT-122',
+            'OUT-123',
+            'OUT-124',
+            'OUT-125',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

@@ -38,7 +38,8 @@ import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
 import Conversation from './chats/conversation';
-import { chatsTitle, newChatTitle } from './chats/messages';
+import LeaveApp from './chats/leave-app';
+import { chatsTitle, newChatTitle, openInBrowserLabel } from './chats/messages';
 import NewChat from './chats/new-chat';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
@@ -140,6 +141,17 @@ const screens = {
     screen: NewChat,
     options: {
       title: newChatTitle,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
+  // Over the screen whose link was tapped, before the app is left. No link opens it.
+  LeaveApp: {
+    screen: LeaveApp,
+    options: {
+      title: openInBrowserLabel,
       headerShown: false,
       presentation: 'transparentModal' as const,
       animation: 'fade' as const,

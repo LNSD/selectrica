@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
+import { WrittenText } from './markdown';
+import type { Reference } from './reference-address';
 import { radius, space } from './space';
 import { agentStatus } from './status';
 import { Text } from './text';
@@ -10,10 +12,13 @@ import { useTheme } from './theme';
 export const PersonMessage = ({
   line,
   text,
+  chip,
 }: {
   readonly line: string;
   /** Undefined when nothing was written, as with a file alone. */
   readonly text: string | undefined;
+  /** Draws a reference in it as its chip. */
+  readonly chip: (reference: Reference) => ReactNode;
 }) => {
   const { colors } = useTheme();
   return (
@@ -23,7 +28,7 @@ export const PersonMessage = ({
       </Text>
       {text === undefined ? null : (
         <View style={[styles.bubble, { backgroundColor: colors.pressed }]}>
-          <Text>{text}</Text>
+          <WrittenText text={text} chip={chip} />
         </View>
       )}
     </View>

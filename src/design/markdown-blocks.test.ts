@@ -94,7 +94,7 @@ describe('the blocks of a text', () => {
   ])('are found soon in %s', (_, text) => {
     const started = performance.now();
     for (const block of blocksOf(text).slice(0, 20))
-      if ('text' in block) spansOf(block.text, () => false);
+      if ('text' in block) spansOf(block.text, { isLink: () => false, readsReferences: true });
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
@@ -112,7 +112,7 @@ describe('the front matter of a skill', () => {
 describe('the words of a block', () => {
   /** Each span as its text with the looks it has. */
   const spans = (text: string) =>
-    spansOf(text, (address) => address.endsWith('.md')).map(
+    spansOf(text, { isLink: (address) => address.endsWith('.md') }).map(
       ({ text: words, strong, emphasis, code: isCode, link }) =>
         [words, strong && 'strong', emphasis && 'emphasis', isCode && 'code', link]
           .filter(Boolean)
@@ -138,5 +138,63 @@ describe('the words of a block', () => {
     ['[](a.md) **', [' **']],
   ])('of %s', (text, expected) => {
     expect(spans(text)).toEqual(expected);
+  });
+});
+
+describe('the references in a reply', () => {
+  const id = '0b7e4c1a-5d2f-4e83-9a6c-3f1d8e2b70ad';
+  /** Each span as what it is, its text and where it leads. */
+  const read = (text: string) =>
+    spansOf(text, {
+      isLink: (address) => address.startsWith('https:'),
+      isName: (address) => address.startsWith('mention:'),
+      readsReferences: true,
+    }).map(({ text: words, link, reference, code: isCode }) =>
+      [reference?.kind ?? (link ? 'link' : isCode ? 'code' : 'text'), words, link]
+        .filter(Boolean)
+        .join(' | '),
+    );
+  const issue = `[ACM-1](mention://issue/${id})`;
+
+  test.each([
+    ['an issue', issue, [`issue | ACM-1 | mention://issue/${id}`]],
+    ['an agent', `[@Sage](mention://agent/${id})`, [`agent | @Sage | mention://agent/${id}`]],
+    [
+      'an agent whose name holds brackets',
+      `[@Sage \\[beta\\]](mention://agent/${id})`,
+      [`agent | @Sage [beta] | mention://agent/${id}`],
+    ],
+    [
+      'a pull request',
+      '[acme/app#2](https://github.com/acme/app/pull/2)',
+      ['pull | acme/app#2 | https://github.com/acme/app/pull/2'],
+    ],
+  ])('are read by their address and label: %s', (_, text, spans) => {
+    expect(read(text)).toEqual(spans);
+  });
+
+  test.each([
+    [
+      'names another pull request',
+      '[#3](https://github.com/acme/app/pull/2)',
+      ['link | #3 | https://github.com/acme/app/pull/2'],
+    ],
+    [
+      'names an issue on a web page',
+      '[ACM-1](https://evil.test)',
+      ['link | ACM-1 | https://evil.test'],
+    ],
+    ['is of a person', `[@Ada](mention://member/${id})`, ['text | @Ada']],
+    ['stands in code', `\`${issue}\``, [`code | ${issue}`]],
+    ['has an address of no ID', '[ACM-1](mention://issue/ACM-1)', ['text | ACM-1']],
+    ['leads to another scheme', '[ACM-1](intent://x)', ['text | [ACM-1](intent://x)']],
+  ])('are not a chip when a link %s', (_, text, spans) => {
+    expect(read(text)).toEqual(spans);
+  });
+
+  test('stay text until the last letter of their link is written', () => {
+    for (let end = 1; end < issue.length; end += 1)
+      expect(read(`See ${issue.slice(0, end)}`)).toEqual([`text | See ${issue.slice(0, end)}`]);
+    expect(read(`See ${issue}`)).toHaveLength(2);
   });
 });

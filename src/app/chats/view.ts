@@ -4,13 +4,12 @@ import { Data, Effect, Option, Stream } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Atom from 'effect/reactivity/Atom';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState } from 'react-native';
 import type { AccountId } from '../../client/account';
 import type { AgentId } from '../../client/agents';
 import type { ChatId } from '../../client/chats';
 import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
-import type { Links } from '../../design/markdown';
 import { appRuntime } from '../../runtime/runtime';
 import { ChatDrafts, type Draft, type Outgoing } from '../../services/chat-drafts';
 import { openChat } from '../../services/chat-page';
@@ -142,10 +141,4 @@ export const useIsBeforePerson = () => {
     return () => change.remove();
   }, []);
   return isFocused && isActive;
-};
-
-/** The links of a reply: a web address opens in the phone's browser, and any other stays as written. */
-export const webLinks: Links = {
-  isLink: (address) => /^https?:\/\/[^\s/]/i.test(address),
-  onPress: (address) => void Linking.openURL(address),
 };

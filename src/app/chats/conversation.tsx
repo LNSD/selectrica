@@ -4,19 +4,25 @@ import { Option } from 'effect';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ChatId } from '../../client/chats';
+import type { TaskId } from '../../client/tasks';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-message';
+import { FollowUps } from '../../design/follow-ups';
+import { TextAction } from '../../design/link';
 import { MarkdownBlock } from '../../design/markdown';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
+import { StepsNote } from '../../design/work-steps';
 import type { Kept } from '../../services/agents';
 import { isUnderWay } from '../../services/chat-drafts';
 import { hasWork, type OpenChat } from '../../services/chat-page';
+import type { Works } from '../../services/chat-steps';
+import type { FollowUp } from '../../services/chat-transcripts';
 import type { ChatCopy } from '../../services/chats';
 import type { PageLoad } from '../../services/page-load';
-import type { ReadyList } from '../../services/workspace-list';
+import type { PlaceId, ReadyList } from '../../services/workspace-list';
 import { useClock } from '../clock';
 import { WithPill } from '../connection/layout';
 import { NothingYet } from '../launch-screen';
@@ -36,14 +42,20 @@ import {
   backToChatsLabel,
   chatGoneText,
   deliveredText,
+  earlierStepsLabel,
   earlierTexts,
   failedText,
+  failedTitle,
   filesText,
+  followUpsTitle,
   loadingChatsText,
+  loadStepsLabel,
   messageLine,
   messagesTexts,
   newerTexts,
   noMessages,
+  noReplyText,
+  noReplyTitle,
   noTextText,
   notLoadedText,
   notStoppedText,
@@ -51,16 +63,21 @@ import {
   sendingLine,
   showEarlierLabel,
   startText,
+  stepsFailedText,
+  stepsNoteText,
   stoppedText,
   stoppedUnknownText,
+  systemText,
+  unknownKindText,
   unnamedAgent,
   unreadableText,
   untitled,
   wokenText,
-  workingText,
+  writeAgainLabel,
   youText,
 } from './messages';
-import { type ChatPart, makeChatRows } from './rows';
+import { type ReferenceLinks, useReferences } from './references';
+import { type ChatPart, makeChatRows, type Opened } from './rows';
 import {
   useAgentOf,
   useChatsOf,
@@ -68,8 +85,8 @@ import {
   useIsBeforePerson,
   useOpenChat,
   useOutgoing,
-  webLinks,
 } from './view';
+import { EarlierSteps, Work, WorkStep } from './work';
 
 /** One conversation with an agent: it opens at its newest message, is read once that shows, and takes the next one. */
 export default function Conversation({
@@ -113,6 +130,7 @@ const Chosen = ({ id, notice }: Shown) => {
       key={`${chosen.id}/${id}`}
       id={id}
       notice={notice}
+      workspace={chosen}
       list={ready}
       isListStale={stale}
       copy={copy}
@@ -121,6 +139,7 @@ const Chosen = ({ id, notice }: Shown) => {
 };
 
 const nothing = () => {};
+const noWorks: Works = new Map();
 
 /** What the request states need of a part, whether or not it was read yet. */
 const usePart = (part: PageLoad | undefined, onTryAgain: (() => void) | undefined) => {
@@ -137,10 +156,12 @@ const usePart = (part: PageLoad | undefined, onTryAgain: (() => void) | undefine
 const Page = ({
   id,
   notice,
+  workspace,
   list,
   isListStale,
   copy,
 }: Shown & {
+  readonly workspace: { readonly name: string; readonly slug: string };
   readonly list: ReadyList<ChatCopy>;
   readonly isListStale: boolean;
   readonly copy: ChatCopy | undefined;
@@ -152,20 +173,37 @@ const Page = ({
   const agentName = agent?.name ?? unnamedAgent;
   const transcript = Option.getOrUndefined(chat?.transcript ?? Option.none());
   const outgoing = useOutgoing(list, id);
-  const isWorking = hasWork({ task: chat?.task }, outgoing);
+  const working = chat?.working ?? Option.none();
+  const work = Option.getOrUndefined(working);
+  const isWorking = hasWork({ working }, outgoing);
   const { isReturned } = useDraft(list, id).draft;
   const stopState = Option.getOrUndefined(outgoing.stop)?.state;
   const isStopping = Option.exists(outgoing.stop, isUnderWay);
   // Once the stop is taken that work is over, and the next history says whether more waits.
   const showsWork = isWorking && stopState?.status !== 'taken';
   const [rowsOf] = useState(makeChatRows);
+  const [opened, setOpened] = useState<Opened>(new Map());
+  const toggle = useCallback(
+    (key: string, isOpen: boolean) => setOpened((all) => new Map(all).set(key, isOpen)),
+    [],
+  );
+  const works = chat?.works ?? noWorks;
   const rows = useMemo(
     () =>
       transcript === undefined
         ? []
-        : rowsOf(transcript, outgoing, { isWorking: showsWork, isReturned }),
-    [transcript, outgoing, showsWork, isReturned, rowsOf],
+        : rowsOf(transcript, outgoing, {
+            isWorking: showsWork,
+            isReturned,
+            now: work,
+            works,
+            opened,
+          }),
+    [transcript, outgoing, showsWork, isReturned, work, works, opened, rowsOf],
   );
+  const showSteps = chat?.showSteps;
+  const { links, openReference } = useReferences(list, workspace);
+
   const part = usePart(chat, chat?.tryAgain);
 
   // Told again after each load, for one the server did not take.
@@ -177,8 +215,20 @@ const Page = ({
   }, [isSeen, loadedAt, seen]);
 
   const drawRow = useCallback(
-    (row: ChatPart) => <Row row={row} agent={agent} agentName={agentName} now={now} />,
-    [agent, agentName, now],
+    (row: ChatPart) => (
+      <Row
+        row={row}
+        agent={agent}
+        agentName={agentName}
+        now={now}
+        links={links}
+        place={list}
+        id={id}
+        onToggle={toggle}
+        onLoadSteps={showSteps}
+      />
+    ),
+    [agent, agentName, now, links, list, id, toggle, showSteps],
   );
 
   if (chat?.isGone) return <Gone notice={notice} />;
@@ -202,9 +252,10 @@ const Page = ({
       place={list}
       id={id}
       whySendIsOff={isWorking ? afterReplyText : undefined}
+      onPressReference={openReference}
       canSend={chat?.isCurrent === true && !isWorking && Option.isNone(outgoing.sending)}
       stop={
-        chat?.task === undefined || Option.isSome(outgoing.sending)
+        chat === undefined || work === undefined || Option.isSome(outgoing.sending)
           ? undefined
           : { onPress: chat.stop, isOn: chat.isCurrent && !isStopping, isBusy: isStopping }
       }
@@ -286,11 +337,19 @@ const Row = ({
   agent,
   agentName,
   now,
-}: {
+  links,
+  place,
+  id,
+  onToggle,
+  onLoadSteps,
+}: In & {
   readonly row: ChatPart;
   readonly agent: Kept | undefined;
   readonly agentName: string;
   readonly now: number;
+  readonly links: ReferenceLinks;
+  readonly onToggle: (key: string, isOpen: boolean) => void;
+  readonly onLoadSteps: ((task: TaskId) => void) | undefined;
 }) => {
   switch (row.kind) {
     case 'person':
@@ -298,32 +357,137 @@ const Row = ({
         <PersonMessage
           line={personLine(row, now)}
           text={row.of.text === '' ? undefined : row.of.text}
+          chip={links.chip}
         />
       );
     case 'head':
-      return (
+      return row.from === 'system' ? (
+        <MessageNote text={messageLine(systemText, row.at, now)} />
+      ) : (
         <AgentMessageHead
           avatar={<ChatAvatar agent={agent} size="line" />}
-          line={messageLine(agentName, row.of.at, now)}
+          line={messageLine(agentName, row.at, now)}
         />
       );
+    case 'work':
+      return (
+        <Work
+          part={row}
+          agentName={agentName}
+          onToggle={(key, isOpen) => {
+            onToggle(key, isOpen);
+            if (isOpen && row.reads !== undefined) onLoadSteps?.(row.reads);
+          }}
+        />
+      );
+    case 'earlier-steps':
+      return (
+        <EarlierSteps
+          label={earlierStepsLabel(row.count)}
+          onPress={() => onToggle(row.toggle, true)}
+        />
+      );
+    case 'step':
+      return <WorkStep part={row} onToggle={onToggle} />;
+    case 'steps-note':
+      return (
+        <StepsNote
+          kind={row.note === 'done' || row.note === 'private' ? row.note : 'plain'}
+          text={stepsNoteText[row.note]}
+        />
+      );
+    case 'steps-failed':
+      return (
+        <>
+          <StepsNote kind="plain" text={stepsFailedText} />
+          <TextAction label={loadStepsLabel} onPress={() => onLoadSteps?.(row.task)} />
+        </>
+      );
     case 'block':
-      return <MarkdownBlock block={row.block} links={webLinks} />;
+      return <MarkdownBlock block={row.block} links={links} />;
     case 'files':
       return <MessageNote text={filesText(row.count)} />;
     case 'failed':
-      return <MessageNote text={failedText(row.reason)} status="failed" />;
-    case 'working':
-      return <MessageNote text={workingText(agentName)} status="working" />;
+      return <Failed place={place} id={id} part={row} agentName={agentName} />;
     case 'returned':
       return <MessageNote text={returnedText(agentName)} />;
+    case 'follow-ups':
+      return <Suggested place={place} id={id} followUps={row.followUps} />;
+    case 'no-reply':
+      return (
+        <View style={styles.card}>
+          <Message kind="notice" title={noReplyTitle} body={noReplyText(agentName)} />
+        </View>
+      );
     case 'stopped':
       return <MessageNote text={row.isTextKnown ? stoppedText : stoppedUnknownText} />;
+    case 'unknown-kind':
+      return <MessageNote text={unknownKindText} />;
     case 'no-text':
       return <MessageNote text={noTextText} />;
     case 'wakeup':
-      return <MessageNote text={wokenText(row.of.at, now)} />;
+      return <MessageNote text={wokenText(row.at, now)} />;
   }
+};
+
+/** Whose message field it is. */
+interface In {
+  readonly place: PlaceId;
+  readonly id: ChatId;
+}
+
+/** Why a reply failed. Its action gives the person their message back, before anything they have written since. */
+const Failed = ({
+  place,
+  id,
+  part: { reason, again },
+  agentName,
+}: In & { readonly part: Extract<ChatPart, { kind: 'failed' }>; readonly agentName: string }) => {
+  const {
+    draft: { text },
+    write,
+  } = useDraft(place, id);
+  const writeAgain = (message: string) => {
+    if (text.trim() === '') write(message);
+    else if (!text.startsWith(message)) write(`${message}\n${text}`);
+  };
+  return (
+    <View style={styles.card}>
+      <Message
+        kind="error"
+        title={failedTitle(agentName)}
+        body={failedText(reason)}
+        actions={
+          again === undefined ? undefined : (
+            <Button kind="secondary" label={writeAgainLabel} onPress={() => writeAgain(again)} />
+          )
+        }
+      />
+    </View>
+  );
+};
+
+/** What the person may write next, for as long as they have written nothing. */
+const Suggested = ({
+  place,
+  id,
+  followUps,
+}: In & { readonly followUps: ReadonlyArray<FollowUp> }) => {
+  const {
+    draft: { text },
+    write,
+  } = useDraft(place, id);
+  if (text.trim() !== '') return null;
+  return (
+    <FollowUps
+      title={followUpsTitle}
+      labels={followUps.map(({ label }) => label)}
+      onChoose={(index) => {
+        const chosen = followUps[index];
+        if (chosen !== undefined) write(chosen.prompt);
+      }}
+    />
+  );
 };
 
 const personLine = ({ of, delivery }: Extract<ChatPart, { kind: 'person' }>, now: number) => {
@@ -360,4 +524,5 @@ const Gone = ({ notice }: Pick<Shown, 'notice'>) => {
 const styles = StyleSheet.create({
   above: { paddingHorizontal: space[4], paddingVertical: space[2], gap: space[2] },
   start: { textAlign: 'center' },
+  card: { paddingTop: space[2] },
 });

@@ -64,6 +64,11 @@ appId: ${APP_ID}
     centerElement: true
     timeout: 120000
 - scrollUntilVisible:
+    element: "Message items"
+    centerElement: true
+    timeout: 120000
+- takeScreenshot: ${PASS}-5-message-items
+- scrollUntilVisible:
     element: "Message field"
     centerElement: true
     timeout: 120000

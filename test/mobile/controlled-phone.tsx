@@ -43,6 +43,8 @@ export const controlledPhone = (now: Date) => {
     ['/api/squads', () => json(200, [])],
     ['/api/chat/sessions', () => json(200, [])],
     ['/api/issues', () => json(200, { issues: [], total: 0 })],
+    // A server that names no web app.
+    ['/api/config', () => json(200, {})],
   ];
   const answers = new Map(quiet);
   const sent: Array<string> = [];
@@ -81,6 +83,7 @@ export const controlledPhone = (now: Date) => {
       return () => json(200, { supports_queue: true, can_supplement: false });
     if (/^\/api\/chat\/sessions\/[^/]+\/read$/.test(path))
       return () => new Response(null, { status: 204 });
+    if (/^\/api\/tasks\/[^/]+\/messages$/.test(path)) return () => json(200, []);
     // A skill with nothing written in it and no files.
     if (/^\/api\/skills\/[^/]+$/.test(path)) return () => json(200, { content: '', files: [] });
     return undefined;

@@ -1,4 +1,4 @@
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { type ReactNode, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatId } from '../../client/chats';
 import { NoticeCap } from '../../design/connection-notice';
 import { MessageField, type StopControl } from '../../design/message-field';
+import type { OpenReference } from '../../design/reference-address';
 import { space } from '../../design/space';
 import type { PlaceId } from '../../services/workspace-list';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
@@ -32,6 +33,7 @@ export const AtBottom = ({
   label,
   text,
   onChangeText,
+  onPressReference,
   onSend,
   canSend,
   stop,
@@ -44,6 +46,7 @@ export const AtBottom = ({
   readonly label: string;
   readonly text: string;
   readonly onChangeText: (text: string) => void;
+  readonly onPressReference?: ((reference: OpenReference) => void) | undefined;
   readonly onSend: () => void;
   readonly canSend: boolean;
   /** Stops the agent, while the field is empty. */
@@ -56,6 +59,7 @@ export const AtBottom = ({
   readonly children: ReactNode;
 }) => {
   const navigation = useNavigation();
+  const isInFront = useIsFocused();
   const host = useNoticeHost(() => navigation.navigate('Connection'));
   const { left, right } = useSafeAreaInsets();
   const covered = useCoveredHeight();
@@ -87,6 +91,7 @@ export const AtBottom = ({
             label={label}
             value={text}
             onChangeText={onChangeText}
+            onPressReference={onPressReference}
             onSend={onSend}
             canSend={canSend && problem === undefined && !isEmpty}
             stop={stopping && { ...stopping, isOn: stopping.isOn && problem === undefined }}
@@ -96,6 +101,7 @@ export const AtBottom = ({
             mostLines={windowHeight < lowWindow ? 2 : 6}
             disabled={disabled}
             autoFocus={autoFocus}
+            covered={!isInFront}
           />
         </View>
       </NoticeRoom>
@@ -111,6 +117,7 @@ export const WithMessageField = ({
   canSend,
   stop,
   notStopped,
+  onPressReference,
   children,
 }: {
   readonly place: PlaceId;
@@ -120,6 +127,7 @@ export const WithMessageField = ({
   readonly stop: StopControl | undefined;
   /** Why the reply was not stopped, or may not have been. */
   readonly notStopped: string | undefined;
+  readonly onPressReference: (reference: OpenReference) => void;
   readonly children: ReactNode;
 }) => {
   const { draft, write, send } = useDraft(place, id);
@@ -128,6 +136,7 @@ export const WithMessageField = ({
       label={messageLabel}
       text={draft.text}
       onChangeText={write}
+      onPressReference={onPressReference}
       onSend={send}
       canSend={canSend}
       stop={stop}

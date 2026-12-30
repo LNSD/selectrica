@@ -309,7 +309,7 @@ export const layer = Layer.effect(
                     sending: Option.some({
                       id: submission,
                       from: 'person',
-                      isWakeup: false,
+                      form: 'message',
                       failure: undefined,
                       stopped: undefined,
                       text: now.draft.text,

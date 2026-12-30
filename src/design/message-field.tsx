@@ -4,6 +4,7 @@ import { Icon } from './icon';
 import { SendButton, StopButton } from './icon-button';
 import { OctagonX } from './icons';
 import { LineBox } from './line-box';
+import type { OpenReference } from './reference-address';
 import { ReferenceField } from './reference-field';
 import { space } from './space';
 import { Text } from './text';
@@ -24,6 +25,7 @@ export const MessageField = ({
   label,
   value,
   onChangeText,
+  onPressReference,
   onSend,
   canSend,
   stop,
@@ -33,11 +35,14 @@ export const MessageField = ({
   mostLines = 6,
   disabled = false,
   autoFocus = false,
+  covered = false,
 }: {
   /** The field's name for a screen reader, and what it shows while empty. */
   readonly label: string;
   readonly value: string;
   readonly onChangeText: (text: string) => void;
+  /** Called on a tap on the chip of an issue or a pull request. */
+  readonly onPressReference?: ((reference: OpenReference) => void) | undefined;
   readonly onSend: () => void;
   readonly canSend: boolean;
   /** Stops the agent, in the place of Send; none while the button is Send. */
@@ -53,6 +58,8 @@ export const MessageField = ({
   readonly disabled?: boolean;
   /** Opens the keyboard with the field. */
   readonly autoFocus?: boolean;
+  /** Another screen stands over it, for which it closes its keyboard. */
+  readonly covered?: boolean;
 }) => (
   <ReferenceField
     label={label}
@@ -60,9 +67,11 @@ export const MessageField = ({
     placeholder={label}
     value={value}
     onChangeText={onChangeText}
+    {...(onPressReference && { onPressReference })}
     mostLines={mostLines}
     disabled={disabled}
     autoFocus={autoFocus}
+    covered={covered}
     cap={cap}
     bar={
       <View>

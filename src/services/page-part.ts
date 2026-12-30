@@ -1,4 +1,4 @@
-import { Effect, Option, Queue, type Stream, SubscriptionRef } from 'effect';
+import { Effect, Option, Queue, Stream, SubscriptionRef } from 'effect';
 import type { ClientFailure } from '../client/failure';
 import { keepLoaded, type PageLoad, pageOpens } from './page-load';
 import type { ListView } from './workspace-list';
@@ -17,7 +17,7 @@ interface PartSource<A, R> {
   readonly read: Effect.Effect<A, ClientFailure, R>;
   /** The live events after which the part may differ. */
   readonly events: Stream.Stream<unknown>;
-  /** Whether what was read once is kept for as long as the page is open, for what hardly ever changes. */
+  /** Whether what was read once is kept for as long as the page is open. */
   readonly readsOnce?: boolean;
 }
 
@@ -50,3 +50,9 @@ export const openPart = <A, R>({ place, list, read, events, readsOnce }: PartSou
       },
     };
   });
+
+/** A part that is read once for as long as the page is open, for what hardly ever changes. */
+export const openOnce = <A, R>(source: Pick<PartSource<A, R>, 'place' | 'list' | 'read'>) =>
+  Effect.map(openPart({ ...source, events: Stream.empty, readsOnce: true }), ({ state }) =>
+    SubscriptionRef.changes(state),
+  );

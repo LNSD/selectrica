@@ -14,11 +14,11 @@ import {
   openDetail,
   openIssue,
   openProject,
-  openWebApp,
 } from '../../services/autopilot-page';
 import type { PartState } from '../../services/page-part';
 import type { Place, PlaceId } from '../../services/workspace-list';
 import { isRefused } from '../request-state/refusal';
+import { useWebApp } from '../web-app';
 import type { IssueName } from './page-messages';
 
 /** Where something is read, and which: equal by value, so a re-render and another screen read the same one. */
@@ -56,10 +56,6 @@ const issues = Atom.family((key: Of<IssueId>) =>
 );
 const projects = Atom.family((key: Of<ProjectId>) =>
   appRuntime.atom(Stream.unwrap(openProject(placeOf(key), key.id))),
-);
-/** The web app is the server's own, so it has no ID: every key of it holds `''`. */
-const webApps = Atom.family((key: Of<''>) =>
-  appRuntime.atom(Stream.unwrap(openWebApp(placeOf(key)))),
 );
 /** Read in place of one there is nothing to ask for. */
 const nothing = appRuntime.atom(Effect.succeed(undefined));
@@ -99,11 +95,7 @@ export const useIssue = (
       >
     >(issue === undefined ? nothing : issues(of(place, issue))),
   );
-  const web = shown(
-    useAtomValue<AsyncResult.AsyncResult<PartState<Option.Option<string>> | undefined, unknown>>(
-      issue === undefined ? nothing : webApps(of(place, '')),
-    ),
-  );
+  const webApp = useWebApp(issue === undefined ? undefined : place);
   const read = Option.getOrUndefined(part?.value ?? Option.none());
   if (read === undefined) {
     const failure = part?.failure ?? Option.none();
@@ -114,9 +106,7 @@ export const useIssue = (
   const { identifier, title } = read;
   return {
     name: { key: identifier, title },
-    address: Option.getOrUndefined(
-      issueAddress(Option.flatten(web?.value ?? Option.none()), slug, identifier),
-    ),
+    address: Option.getOrUndefined(issueAddress(webApp, slug, identifier)),
   };
 };
 

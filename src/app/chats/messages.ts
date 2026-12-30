@@ -147,11 +147,82 @@ export const filesText = (count: number) =>
   `${count} ${count === 1 ? 'file' : 'files'}, to open in the browser`;
 export const wokenText = (at: number | undefined, now: number) =>
   messageLine('A wakeup set the agent to work', at, now);
-/** That a reply failed, and why where the server's reason tells a person something. */
+/** That a reply failed. */
+export const failedTitle = (agent: string) => `${agent} could not finish`;
+/** Why, where the server's reason tells a person something. */
 export const failedText = (reason: string) => {
   const why = whyFailed(reason);
-  return `The agent could not finish this reply.${why === undefined ? '' : ` ${why}.`}`;
+  return why === undefined ? 'The server did not say why.' : `${why}.`;
 };
+/** Puts the message the reply was to back in the field. The server can only be asked again by another message. */
+export const writeAgainLabel = 'Edit and send again';
+export const noReplyTitle = 'No reply';
+export const noReplyText = (agent: string) => `${agent} finished without writing an answer.`;
+/** Under a message of a kind that came with a later server. */
+export const unknownKindText =
+  'This is a kind of message this version of the app does not know. Open Multica in your browser to see all of it.';
+/** Who wrote a message that is neither the person's nor the agent's. */
+export const systemText = 'System';
+
+export const followUpsTitle = 'Suggested next';
+
+/** Time that still runs, as a clock: "0:42", "12:05" or "1:02:05". */
+export const runningTime = (milliseconds: number) => {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  const rest = String(seconds % 60).padStart(2, '0');
+  return hours === 0
+    ? `${minutes}:${rest}`
+    : `${hours}:${String(minutes).padStart(2, '0')}:${rest}`;
+};
+/** Time that is over, to the second: "38s", "1m 12s" or "1h 2m". */
+export const spentTime = (milliseconds: number) => {
+  const seconds = Math.max(0, Math.round(milliseconds / 1000));
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+};
+export const workedLabel = 'Worked';
+export const stoppedLabel = (hasTime: boolean) => (hasTime ? 'Stopped after' : 'Stopped');
+/** What the line over the steps is called, without its time. */
+export const stepsName = (label: string, isOpen: boolean) =>
+  `${label}, ${isOpen ? 'hide' : 'show'} steps`;
+export const earlierStepsLabel = (count: number) =>
+  `${count} earlier ${count === 1 ? 'step' : 'steps'}`;
+export const stepsNoteText = {
+  done: 'Done',
+  private: 'This agent keeps the details of some actions private.',
+  loading: 'Loading steps',
+  none: 'This reply took no steps.',
+} as const;
+export const stepsFailedText = 'The steps did not load.';
+export const loadStepsLabel = 'Load steps';
+/** What a step ran and gave back, by the kind of step. */
+export const stepDetail = {
+  ran: 'Ran',
+  text: 'Text',
+  output: 'Output',
+  copyRan: 'Copy what it ran',
+  copyOutput: 'Copy output',
+  copied: 'Copied',
+  cut: 'First 8 KB of the output.',
+  waiting: 'Nothing has come back yet.',
+  nothing: 'Nothing came back.',
+} as const;
+
+/** What a link leads to, on the sheet before it opens. */
+export const leavingAbout = {
+  issue: (workspace: string) => `Issue in ${workspace}`,
+  project: (workspace: string) => `Project in ${workspace}`,
+  doc: (workspace: string) => `Doc in ${workspace}`,
+  pull: 'Pull request on GitHub',
+  web: 'Web page',
+} as const;
+export const leavingText = 'This does not open in the app. It opens in your browser.';
+export const openInBrowserLabel = 'Open in browser';
+export const copyLinkLabel = 'Copy link';
+export const linkCopiedText = 'Link copied';
+export const notOpenedText = 'No app on this phone could open the link.';
 export const noTextText = 'This message has no text to show.';
 export const unreadableText = 'Some messages could not be shown.';
 

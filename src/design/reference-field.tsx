@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet, View } from 'react-native';
 import { EnrichedTextInput, type EnrichedTextInputInstance } from 'react-native-enriched-html';
+import type { OpenReference } from './reference-address';
 import {
   chipIndicator,
   htmlOf,
   linkOf,
   markdownOf,
-  type OpenReference,
   piecesIn,
   piecesOf,
   referenceAt,
@@ -30,6 +30,7 @@ export const ReferenceField = ({
   placeholder,
   disabled = false,
   autoFocus = false,
+  covered = false,
   mostLines,
   cap,
   bar,
@@ -49,6 +50,8 @@ export const ReferenceField = ({
   readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly autoFocus?: boolean;
+  /** Another screen stands over it, for which it closes its keyboard. React Native's own `Keyboard` cannot. */
+  readonly covered?: boolean;
   /** How many lines it grows to before it scrolls; it grows with all of them when absent. */
   readonly mostLines?: number;
   /** Inside the outline: over the text, and under it. */
@@ -82,6 +85,10 @@ export const ReferenceField = ({
     held.current = value;
     input.current?.setValue(htmlOf(pieces));
   }, [value]);
+
+  useEffect(() => {
+    if (covered) input.current?.blur();
+  }, [covered]);
 
   const piecesHeld = (html: string) => piecesIn(html, links.current);
 
