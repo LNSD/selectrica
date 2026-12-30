@@ -1,4 +1,14 @@
-import { Clock, Context, Effect, Exit, Layer, Option, Stream, SubscriptionRef } from 'effect';
+import {
+  Clock,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 import { type ChatId, sendChatMessage } from '../client/chats';
 import { type Failure, failureOf, mayHaveHappened } from '../client/failure';
 import type { ClientServices } from '../client/services';
@@ -14,6 +24,15 @@ export interface NotSent {
   /** Whether the server may have taken it all the same. */
   readonly mayBeSent: boolean;
 }
+
+/**
+ * How one send ended. `nothing` is that none was started: the field was blank, a message was on its way or the account had
+ * left.
+ */
+export type SendEnd =
+  | { readonly status: 'nothing' }
+  | { readonly status: 'taken' }
+  | { readonly status: 'not-sent'; readonly notSent: NotSent };
 
 /** What the person has written in one conversation and the server's history does not show yet. */
 export interface Outgoing {
@@ -59,10 +78,10 @@ export class ChatDrafts extends Context.Service<
     readonly write: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<void>;
     /**
      * Sends what the field holds, once, and empties it. It does nothing while a message is on its way or with nothing
-     * written. The send goes on when the caller leaves. A message that was not taken, or may not have been, goes back into
-     * the field, before what was typed since, and is never sent again but by the person.
+     * written. The send goes on when the caller leaves, and the result is how it ended. A message that was not taken, or
+     * may not have been, goes back into the field, before what was typed since, and is never sent again but by the person.
      */
-    readonly send: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    readonly send: (place: PlaceId, id: ChatId) => Effect.Effect<SendEnd>;
     /** The history read since has what became of these delivered messages, by ID. */
     readonly settle: (
       place: PlaceId,
@@ -110,13 +129,15 @@ export const layer = Layer.effect(
         Stream.changesWith((a, b) => a === b),
       );
 
-    /** Sends the one message and tells how it ended, unless its account left meanwhile. */
+    /** Sends the one message and gives how it ended, which its conversation shows unless its account left meanwhile. */
     const attempt = (place: PlaceId, id: ChatId, message: KeptMessage) =>
-      Effect.gen(function* () {
+      Effect.gen(function* (): Effect.fn.Return<SendEnd, never, ClientServices> {
         // An end that is no reply, as when the server is changed, is one that does not say.
         const end = yield* Effect.exit(
           sendChatMessage(place.workspace, id, { content: message.text, submission: message.id }),
         );
+        const failure = Exit.isSuccess(end) ? undefined : failureOf(end.cause);
+        const notSent = failure && { failure, mayBeSent: mayHaveHappened(failure) };
         yield* change(place, id, (now) => {
           // The account may have left and come back.
           if (!Option.exists(now.outgoing.sending, (its) => its.id === message.id)) return now;
@@ -127,16 +148,16 @@ export const layer = Layer.effect(
             const taken = { ...message, id: message_id, at };
             return { ...now, outgoing: { ...outgoing, delivered: [...outgoing.delivered, taken] } };
           }
-          const failure = failureOf(end.cause);
           const { text } = now.draft;
           return {
             outgoing,
             draft: {
               text: isBlank(text) ? message.text : `${message.text}\n${text}`,
-              notSent: Option.some({ failure, mayBeSent: mayHaveHappened(failure) }),
+              notSent: Option.fromUndefinedOr(notSent),
             },
           };
         });
+        return notSent === undefined ? { status: 'taken' } : { status: 'not-sent', notSent };
       }).pipe(Effect.provide(client));
 
     return ChatDrafts.of({
@@ -180,9 +201,17 @@ export const layer = Layer.effect(
                 },
           );
           const message = Option.flatMap(started, ({ outgoing }) => outgoing.sending);
-          if (Option.isSome(message))
-            yield* Effect.forkIn(Effect.interruptible(attempt(place, id, message.value)), scope);
-        }).pipe(Effect.uninterruptible),
+          return Option.isSome(message)
+            ? yield* Effect.forkIn(Effect.interruptible(attempt(place, id, message.value)), scope)
+            : undefined;
+        }).pipe(
+          Effect.uninterruptible,
+          Effect.flatMap((sending) =>
+            sending === undefined
+              ? Effect.succeed<SendEnd>({ status: 'nothing' })
+              : Fiber.join(sending),
+          ),
+        ),
       settle: (place, id, messages) =>
         messages.length === 0
           ? Effect.void

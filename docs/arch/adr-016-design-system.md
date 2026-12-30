@@ -235,8 +235,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       is dropped when the app goes to the background, so none comes back after its time.
 
 20. **Connection notice.** One notice says that the connection is down, why, and holds the one action. It caps
-    whatever owns the bottom edge, the bar of the places or the message field of a conversation, and where nothing does
-    it stands alone there as a pill. It never replaces or covers the bar. It is a display element of decision 8b, and beside the Connection
+    whatever owns the bottom edge, the bar of the places or the message field of a conversation
+    or of New chat, and where nothing does it stands alone there as a pill. It never replaces or covers the bar. It is a display element of decision 8b, and beside the Connection
     screen the only place that announces a lost connection and offers to try again: a screen that shows it adds
     neither a message about the problem nor an action of its own. A standing label of the connection, the full menu's
     Settings line and the Connection row on Settings, still names the current state. It uses the notice's words, reads

@@ -25,6 +25,7 @@ import * as LiveEvents from '../services/live-events';
 import * as LiveWorkspace from '../services/live-workspace';
 import type * as WorkspaceLogos from '../services/logos';
 import * as MemberList from '../services/members';
+import * as NewChat from '../services/new-chat';
 import * as Person from '../services/person';
 import type * as PersonPicture from '../services/person-picture';
 import type * as Pictures from '../services/pictures';
@@ -70,6 +71,7 @@ export type AppServices =
   | ChatList.ChatList
   | ChatTranscripts.ChatTranscripts
   | ChatDrafts.ChatDrafts
+  | NewChat.NewChat
   | LastShown.LastShown
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
@@ -91,7 +93,7 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
  * their pictures, tasks, week and owners, its squads, its computers, its skills with the texts of those opened, its
  * autopilots with their allowance and triggers and when they were last shown, the person's conversations with the messages
- * loaded, what all of them say of the connection, and what runs again once it may be back.
+ * loaded and the one about to be started, what all of them say of the connection, and what runs again once it may be back.
  */
 export const appServices = (
   client: Layer.Layer<AppClient>,
@@ -111,6 +113,7 @@ export const appServices = (
           ConnectionStatus.layer,
           SkillTexts.layer,
           LastShown.layer,
+          NewChat.layer,
         ),
       ),
       Layer.provideMerge(

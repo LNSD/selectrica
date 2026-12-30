@@ -209,11 +209,11 @@ describe('the Autopilots list, a place', () => {
     expect(line(/^(Updated|Saved) /)).toBeUndefined();
   });
 
-  test('has no control that changes an autopilot: each row only opens its page', async () => {
+  test('has no control that changes an autopilot: each row only opens its page, beside New chat', async () => {
     await open();
     const names = (role: 'button' | 'radio') =>
       screen.getAllByRole(role).map(({ props }) => plain(props.accessibilityLabel));
-    expect(names('button')).toEqual(rows());
+    expect(names('button')).toEqual([...rows(), 'New chat']);
     expect(names('radio')).toEqual(['All 4', 'Active 2', 'Paused 2']);
   });
 

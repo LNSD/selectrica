@@ -56,7 +56,14 @@ const Chosen = ({ now }: { readonly now: number }) => {
 
 /** The screens the menu opens in its own place. */
 type Opened =
-  'Agents' | 'Squads' | 'Skills' | 'Runtimes' | 'Settings' | 'Connection' | 'SwitchWorkspace';
+  | 'Agents'
+  | 'Squads'
+  | 'Skills'
+  | 'Runtimes'
+  | 'Settings'
+  | 'Connection'
+  | 'SwitchWorkspace'
+  | 'NewChat';
 
 const Shown = ({
   workspace,
@@ -96,6 +103,7 @@ const Shown = ({
       workspace={workspace.id}
       onConnection={onConnection}
       onPlace={onPlace}
+      onNewChat={() => open('NewChat')}
       close={close}
     />
   );
@@ -109,12 +117,14 @@ const Card = ({
   workspace,
   onConnection,
   onPlace,
+  onNewChat,
   close,
 }: {
   readonly content: Content;
   readonly workspace: WorkspaceId;
   readonly onConnection: () => void;
   readonly onPlace: (place: PlaceName) => void;
+  readonly onNewChat: () => void;
   readonly close: () => void;
 }) => {
   const { height } = useWindowDimensions();
@@ -139,6 +149,7 @@ const Card = ({
           current="More"
           onPlace={onPlace}
           onMore={close}
+          onNewChat={onNewChat}
         />
       </View>
     </NoticeRoom>

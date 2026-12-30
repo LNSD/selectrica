@@ -13,6 +13,8 @@ import {
 import { readCapabilities } from '../../src/client/capabilities';
 import {
   ChatId,
+  createChat,
+  deleteChat,
   markChatRead,
   readChatMessages,
   readChats,
@@ -161,6 +163,11 @@ export const calls: RouteCalls = {
     readChatWork(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
   'chat-send': ({ inputs, request }) =>
     sendChatMessage(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request), recordedMessage),
+  // The agent goes in the body, which is not stored with an exchange.
+  'chat-start': ({ inputs }) =>
+    createChat(WorkspaceId.make(inputs.workspace ?? ''), AgentId.make('an-agent')),
+  'chat-delete': ({ inputs, request }) =>
+    deleteChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

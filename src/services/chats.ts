@@ -3,6 +3,7 @@ import type { AgentId } from '../client/agents';
 import { type Chat, type ChatId, markChatRead, readChats } from '../client/chats';
 import type { ClientServices } from '../client/services';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
+import type { WorkspaceId } from '../client/workspaces';
 import { timeOf } from './autopilots';
 import { makeWorkspaceList, type PlaceId, placeKey, type WorkspaceList } from './workspace-list';
 
@@ -33,6 +34,10 @@ const keep = (chat: Chat): KeptChat => ({
   unread: Math.max(0, chat.unread_count ?? 0),
 });
 
+/** The last active first. */
+const inOrder = (chats: ReadonlyArray<KeptChat>) =>
+  [...chats].sort((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
+
 /** The conversations of a successful reply that are not archived, each once, and how many could not be read. */
 export const toCopy = (
   entries: ReadonlyArray<Chat | UnreadableItem>,
@@ -43,7 +48,7 @@ export const toCopy = (
     readable.filter(({ status }) => status !== 'archived').map((chat) => [chat.id, keep(chat)]),
   );
   return {
-    chats: [...chats.values()].sort((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0)),
+    chats: inOrder([...chats.values()]),
     unreadable: entries.length - readable.length,
     loadedAt,
   };
@@ -57,6 +62,8 @@ export class ChatList extends Context.Service<
      * caller leaves.
      */
     readonly markRead: (place: PlaceId, id: ChatId) => Effect.Effect<boolean>;
+    /** Puts a conversation just made in the list at once, and loads the list again for what the server adds to it. */
+    readonly add: (place: PlaceId, chat: Chat) => Effect.Effect<void>;
   }
 >()('chats/ChatList') {}
 
@@ -94,19 +101,31 @@ export const layer = Layer.effect(
     const scope = yield* Effect.scope;
     // How often each conversation was marked read, so a list asked for before that does not bring its mark back.
     const marked = yield* Ref.make<ReadonlyMap<ChatId, number>>(new Map());
+    // Those made here, so a list asked for before one was made does not leave it out.
+    const made = yield* Ref.make<
+      ReadonlyArray<{ readonly workspace: WorkspaceId; readonly chat: Chat }>
+    >([]);
     const list = yield* makeWorkspaceList({
       name: 'chat',
       remembers: true,
       read: (workspace) =>
         Effect.gen(function* () {
           const before = yield* Ref.get(marked);
+          const madeBefore = (yield* Ref.get(made)).length;
           const entries = yield* readChats(workspace);
           const after = yield* Ref.get(marked);
-          return entries.map((entry) =>
-            isUnreadable(entry) || before.get(entry.id) === after.get(entry.id)
-              ? entry
-              : { ...entry, unread_count: 0 },
-          );
+          const madeSince = (yield* Ref.get(made))
+            .slice(madeBefore)
+            .flatMap(({ workspace: its, chat }) => (its === workspace ? [chat] : []));
+          return [
+            // First, as the last entry of an ID is the one kept, and the server's says more.
+            ...madeSince,
+            ...entries.map((entry) =>
+              isUnreadable(entry) || before.get(entry.id) === after.get(entry.id)
+                ? entry
+                : { ...entry, unread_count: 0 },
+            ),
+          ];
         }),
       toCopy,
       reloadKinds: chatKinds,
@@ -129,6 +148,16 @@ export const layer = Layer.effect(
       view: list.view,
       refresh: list.refresh,
       markRead: (place, id) => Effect.flatMap(Effect.forkIn(mark(place, id), scope), Fiber.join),
+      add: (place, chat) =>
+        Effect.gen(function* () {
+          yield* Ref.update(made, (all) => [...all, { workspace: place.workspace, chat }]);
+          yield* list.amend(placeKey(place), (copy) =>
+            copy.chats.some(({ id }) => id === chat.id)
+              ? copy
+              : { ...copy, chats: inOrder([keep(chat), ...copy.chats]) },
+          );
+          yield* Effect.forkIn(list.refresh, scope);
+        }),
     });
   }),
 );

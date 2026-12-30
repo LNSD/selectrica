@@ -38,7 +38,8 @@ import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
 import Conversation from './chats/conversation';
-import { chatsTitle } from './chats/messages';
+import { chatsTitle, newChatTitle } from './chats/messages';
+import NewChat from './chats/new-chat';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
@@ -128,6 +129,17 @@ const screens = {
     screen: FullMenu,
     options: {
       title: moreTitle,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
+  // Over the place it was opened from, in sight at its top. No link opens it.
+  NewChat: {
+    screen: NewChat,
+    options: {
+      title: newChatTitle,
       headerShown: false,
       presentation: 'transparentModal' as const,
       animation: 'fade' as const,

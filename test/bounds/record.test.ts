@@ -19,6 +19,8 @@ import {
 import {
   type ChatCursor,
   ChatId,
+  createChat,
+  deleteChat,
   markChatRead,
   readChatMessages,
   readChats,
@@ -171,6 +173,7 @@ const makeAgent = async (
   workspace: string,
   ownerToken: string,
   name = 'Recording agent',
+  visibility: 'workspace' | 'private' = 'workspace',
 ) => {
   const registered = await post(
     server.url,
@@ -188,7 +191,7 @@ const makeAgent = async (
   const agent = await post(
     server.url,
     '/api/agents',
-    { name, runtime_id: runtime.id, visibility: 'workspace' },
+    { name, runtime_id: runtime.id, visibility },
     ownerToken,
     { 'x-workspace-id': workspace },
   );
@@ -1560,6 +1563,44 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+          const ownAgent = await makeAgent(server, first, signIn, 'Private agent', 'private');
+          const startWith = (id: string) => createChat(first, AgentId.make(id));
+          let started = '';
+          const deleteStarted = () =>
+            sendCall(server.url, deleteChat(first, ChatId.make(started)), signIn);
+          for (const [outcome, send, holds, action] of [
+            [
+              'OUT-108',
+              () => sendCall(server.url, startWith(talker), signIn),
+              (reply: Captured) => {
+                if (reply.decoded) started = String(bodyOf(reply).id);
+                return reply.response.status === 201 && reply.decoded;
+              },
+              'the agent of OUT-090',
+            ],
+            [
+              'OUT-109',
+              () => sendCall(server.url, startWith(ownAgent), outsider),
+              refusedGuest,
+              'the member of OUT-038, with an agent private to its owner',
+            ],
+            [
+              'OUT-110',
+              () => sendCall(server.url, startWith(long), signIn),
+              isMissing,
+              'an ID that is no agent',
+            ],
+            [
+              'OUT-111',
+              deleteStarted,
+              (reply: Captured) => reply.response.status === 204,
+              'the conversation of OUT-108',
+            ],
+            ['OUT-112', deleteStarted, isMissing, 'the request of OUT-111 again'],
+          ] as const) {
+            const reply = await send();
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
           await post(server.url, `/api/agents/${talker}/archive`, {}, signIn, {
             'x-workspace-id': first,
           });
@@ -1569,6 +1610,15 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             turnedAway,
             'sign-in token',
             isConflict(turnedAway),
+            'after the agent was archived',
+            first,
+          );
+          const notStarted = await sendCall(server.url, startWith(talker), signIn);
+          await record(
+            'OUT-113',
+            notStarted,
+            'sign-in token',
+            notStarted.response.status === 400 && !('code' in bodyOf(notStarted)),
             'after the agent was archived',
             first,
           );
@@ -1640,6 +1690,12 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-105',
             'OUT-106',
             'OUT-107',
+            'OUT-108',
+            'OUT-109',
+            'OUT-110',
+            'OUT-111',
+            'OUT-112',
+            'OUT-113',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

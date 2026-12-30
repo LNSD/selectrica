@@ -45,6 +45,7 @@ const belongs: Readonly<
   SignInToReplacementCode: beforeAccount,
   SignInAgain: app,
   Conversation: chats,
+  NewChat: chats,
   Agents: listOfTeam,
   Agent: team,
   Runtimes: listOfTeam,

@@ -29,6 +29,7 @@ export const ReferenceField = ({
   onPressReference,
   placeholder,
   disabled = false,
+  autoFocus = false,
   mostLines,
   cap,
   bar,
@@ -47,6 +48,7 @@ export const ReferenceField = ({
   readonly onPressReference?: (reference: OpenReference) => void;
   readonly placeholder?: string;
   readonly disabled?: boolean;
+  readonly autoFocus?: boolean;
   /** How many lines it grows to before it scrolls; it grows with all of them when absent. */
   readonly mostLines?: number;
   /** Inside the outline: over the text, and under it. */
@@ -139,6 +141,7 @@ export const ReferenceField = ({
           ref={input}
           accessibilityLabel={label}
           editable={!disabled}
+          autoFocus={autoFocus}
           accessibilityState={{ disabled }}
           defaultValue={firstHtml}
           onChangeHtml={(event) => takeHtml(event.nativeEvent.value)}

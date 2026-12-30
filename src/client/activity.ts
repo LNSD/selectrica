@@ -51,7 +51,9 @@ export type RequestName =
   | 'load chat messages'
   | 'load chat work'
   | 'mark chat read'
-  | 'send chat message';
+  | 'send chat message'
+  | 'start chat'
+  | 'delete chat';
 
 // Sent to an address the person is trying, so an answer says nothing about the current server.
 const setupRequests: ReadonlySet<RequestName> = new Set([

@@ -1,6 +1,8 @@
 import type { Failure } from '../../client/failure';
+import type { Kept } from '../../services/agents';
 import type { NotSent } from '../../services/chat-drafts';
 import { whyFailed } from '../agents/run-messages';
+import { cannotRun } from '../agents/word';
 import { failureMessage, timeOfDay } from '../request-state/messages';
 import { timeOrDate, timeOrDayAndTime } from '../when';
 
@@ -20,7 +22,7 @@ export const notLoadedText =
 
 export const noChats = {
   title: 'No conversations yet',
-  body: 'A conversation you start with an agent in the browser shows here.',
+  body: 'A conversation you start with an agent shows here.',
 } as const;
 
 /** Someone whom the server tells nothing of the conversations in a workspace. */
@@ -62,7 +64,7 @@ const refusalText = (failure: Failure) => {
     case 'not-accepted':
       return 'The server did not accept it. The conversation or its agent may be archived, or the agent has no computer to run on.';
     case 'not-found':
-      return 'This conversation is no longer available to you.';
+      return chatGoneText;
     case 'too-many-requests':
       return failure.retryAt._tag === 'Some'
         ? `Too many requests. You can send it at ${timeOfDay(failure.retryAt.value)}.`
@@ -76,6 +78,42 @@ export const notSentText = ({ failure, mayBeSent }: NotSent) =>
   mayBeSent
     ? 'This message may not have been sent. Check the conversation before you send it again.'
     : `Not sent. ${refusalText(failure)}`;
+
+export const newChatTitle = 'New chat';
+export const chatWithLabel = 'Chat with';
+export const messageToLabel = (agent: string) => `Message ${agent}`;
+export const startingText = 'Starting the chat';
+export const openChatsLabel = 'Open Chats';
+export const chooseAgentText = 'Choose who to chat with. Earlier chats are under Chats.';
+/** Whether the agent can answer, as far as the phone knows. */
+export const agentStandingText = (agent: Kept) => {
+  const { name, availability } = agent;
+  if (cannotRun(agent)) return `${name} has no computer to run on, so it cannot take a message.`;
+  if (availability === 'offline' || availability === 'unstable')
+    return `${name} is offline. It answers once its computer is back.`;
+  const earlier = 'Earlier chats are under Chats.';
+  return availability === 'online' ? `${name} is online. ${earlier}` : earlier;
+};
+/** As `refusalText`, where the agent is what the person can change. */
+const refusedStartText = (failure: Failure) => {
+  switch (failure.kind) {
+    case 'not-allowed':
+      return failure.reason === 'role'
+        ? `${refusalText(failure)} Choose another agent.`
+        : refusalText(failure);
+    case 'not-accepted':
+      return 'The agent may be archived or have no computer to run on. Choose another agent.';
+    case 'not-found':
+      return 'This agent is no longer available to you. Choose another agent.';
+    default:
+      return refusalText(failure);
+  }
+};
+/** Why no conversation was started, and what to do before trying again. */
+export const notStartedText = ({ failure, mayBeSent }: NotSent) =>
+  mayBeSent
+    ? 'The chat may have been started. Check Chats before you send this again.'
+    : `Not sent. ${refusedStartText(failure)}`;
 
 export const filesText = (count: number) =>
   `${count} ${count === 1 ? 'file' : 'files'}, to open in the browser`;

@@ -55,13 +55,18 @@ const start = (answer: Answer) =>
       });
     });
     const services = yield* Layer.build(layer.pipe(Layer.provide(Layer.merge(choice, client))));
-    const drafts = yield* Effect.provide(ChatDrafts, services);
+    const service = yield* Effect.provide(ChatDrafts, services);
+    // As a tap does, which waits for no end.
+    const send = (...of: Parameters<typeof service.send>) =>
+      Effect.andThen(Effect.forkChild(service.send(...of)), settled);
+    const drafts = { ...service, send };
     yield* settled;
     const first = <A>(stream: Stream.Stream<A>) =>
       Effect.map(Stream.runHead(stream), Option.getOrThrow);
     return {
       sent,
       drafts,
+      end: (id: ChatId) => service.send(place, id),
       draft: (id: ChatId) => first(drafts.draft(place, id)),
       outgoing: (id: ChatId) => first(drafts.outgoing(place, id)),
       open: Effect.andThen(Deferred.succeed(gate, undefined), settled),
@@ -209,6 +214,32 @@ describe('a message that was not confirmed', () => {
         yield* drafts.write(place, one, '');
         expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none() });
       }).pipe(Effect.scoped),
+  );
+});
+
+describe('the end of a send', () => {
+  it.effect.each([
+    ['taken', taken, { status: 'taken' }],
+    ['refused', () => json(409, {}), { status: 'not-sent', notSent: { mayBeSent: false } }],
+    ['lost', transportFailure, { status: 'not-sent', notSent: { mayBeSent: true } }],
+  ] as const)('that was %s is given to who asked for it', ([, answer, expected]) =>
+    Effect.gen(function* () {
+      const { drafts, end, open } = yield* start(answer);
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      expect(yield* end(one)).toMatchObject(expected);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('is that nothing was sent when the account left before it', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, end, open, show } = yield* start(taken);
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* show('other');
+      expect(yield* end(one)).toEqual({ status: 'nothing' });
+      expect(sent).toEqual([]);
+    }).pipe(Effect.scoped),
   );
 });
 

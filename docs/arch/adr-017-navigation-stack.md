@@ -67,7 +67,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    navigator nested in it: the places, a tab navigator that has no title bar of its own. No other navigator is nested,
    and another needs a new record.
    - **A place** is a screen with the bar under it: Chats, where the app opens, Team and Autopilots. The bar is the app's
-     own component and also holds More, which opens the full menu. Exactly one place is current. The opening place is one
+     own component and also holds More, which opens the full menu. New chat is a control of its own beside it, not a
+     place. Exactly one place is current. The opening place is one
      named setting in the module that says which place each screen belongs to.
    - **The bar has two styles**, Floating, the default, and Material, chosen on the Appearance page. Both hold the same
      places in the same order and open the same menu. The style is only how the one component draws the navigator's state:
@@ -104,7 +105,7 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Email or token, after Multica Cloud | Welcome |
    | Email or token, after a self-hosted server | The server page, with its passed check still shown |
    | Code | Email, with the address kept |
-   | A sheet: the full menu, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
+   | A sheet: the full menu, New chat, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
    | A conversation, an agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
    | A skill's file, the runs of an autopilot | The screen that opened it |
    | The lists of agents, runtimes, squads and skills | Team, then the opening place |
@@ -113,7 +114,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | A detail opened by a cold link | Its own place, then as above |
    | A place opened by a cold link | The opening place, though the person has not visited it |
 
-   The full menu closes as a screen opens over it, so Back never returns to it.
+   The full menu closes as a screen opens over it, so Back never returns to it. A conversation started from New chat takes
+   that sheet's place, so Back from it leads to the screen New chat was opened on.
 
    Signed in, `/` is the opening place. `/workspace/chats`, `/workspace/team` and `/workspace/autopilots` open a place. The
    rest open a screen over its own place: `/workspace/chats/<id>` one conversation, over Chats,
@@ -157,8 +159,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
 ## How the places work
 
-The drawings show the design as accepted. They have New chat beside the bar, which is not built yet. Until then the bar
-holds Chats, Team, Autopilots and More.
+The drawings show the design as accepted. The bar holds Chats, Team, Autopilots and More, with New chat beside a Floating
+bar and above a Material one.
 
 ![Navigation map. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
 

@@ -182,6 +182,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
      it: a message the person sends again after an unknown outcome is a new action with a new ID, and the server can then
      hold both. The check-first warning stands in the field until then, in the same words for every unknown outcome, a
      time limit included. This ends once the app recovers such a send by its ID.
+   - **Starting a chat has nothing to recognise a repeat by.** Each `POST /api/chat/sessions` makes another conversation, at
+     once and empty, before any message, and lists it (Observed, both bounds; OUT-108). So the app asks for one only when
+     the person sends the first message, never repeats it, and after an unknown outcome says to check Chats. When the
+     server made the conversation and refused its first message, the app deletes the conversation again.
+   - **The phone's network layer repeats nothing with a body.** OkHttp by itself sends a request again when a connection it
+     had kept breaks before the reply. The app marks every body as one to write once, which stops that.
    - When the wait limit expires, the failure is told as "the server took too long" with the "may not have been
      saved" message.
 10. **A running action cannot be started twice**. The action's state shows it running at once, and a

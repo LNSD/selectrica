@@ -100,13 +100,30 @@ describe('the catalogue', () => {
   test('offers Send in a message field while it can be sent, over why it cannot', async () => {
     await renderCatalogue();
     const sends = screen.getAllByRole('button', { name: 'Send' });
-    expect(sends).toHaveLength(4);
-    const [empty, answered, refused, offline] = sends;
+    expect(sends).toHaveLength(5);
+    const [empty, answered, starting, refused, offline] = sends;
     expect(answered).toBeDisabled();
     expect(refused).toBeEnabled();
     expect(offline).toBeDisabled();
     expect(empty).toBeDisabled();
+    expect(starting).toBeDisabled();
     expect(screen.getByLabelText('Empty message field')).toBeEnabled();
+    expect(screen.getByLabelText('Message starting a chat')).toBeDisabled();
+  });
+
+  test('checks the one agent chosen for a new chat, and moves the check with a tap', async () => {
+    //* Given
+    await renderCatalogue();
+    const agent = (name: string) => screen.getByRole('radio', { name });
+    expect(agent('Atlas')).toBeChecked();
+    expect(agent('Vega')).toBeDisabled();
+
+    //* When
+    await userEvent.press(agent('Juno'));
+
+    //* Then
+    expect(agent('Juno')).toBeChecked();
+    expect(agent('Atlas')).not.toBeChecked();
   });
 
   test('marks the side of a two-way choice that is shown, and moves the mark with a tap', async () => {

@@ -1,0 +1,47 @@
+{
+  "outcome": "OUT-108",
+  "release": {
+    "tag": "v0.17.0",
+    "sha": "1d0a81802feb37dd60091fd7c365a6035c1ed99e"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-30T09:28:54.237Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the agent of OUT-090",
+    "workspace": "6e896487-2448-4b16-af84-08350746c961"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chat/sessions",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "6e896487-2448-4b16-af84-08350746c961"
+    }
+  },
+  "response": {
+    "status": 201,
+    "contentType": "application/json",
+    "body": {
+      "id": "01a2c647-f4dc-7138-887e-6b52dc9faf1e",
+      "workspace_id": "6e896487-2448-4b16-af84-08350746c961",
+      "agent_id": "937f067c-8576-4e14-b686-f09ccb4f4ae8",
+      "creator_id": "8549bce6-9e52-4ac2-b457-c4356c9d2b10",
+      "project_id": null,
+      "title": "",
+      "status": "active",
+      "has_unread": false,
+      "unread_count": 0,
+      "last_message": null,
+      "pinned": false,
+      "created_at": "2026-12-30T09:28:54Z",
+      "updated_at": "2026-12-30T09:28:54Z"
+    }
+  }
+}
