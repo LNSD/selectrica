@@ -199,3 +199,33 @@ export const sendChatMessage = (
     ).pipe(inWorkspace(workspaceId)),
     SentChatMessage,
   );
+
+/**
+ * Makes a conversation with an agent, once, and yields it as the list would give it. The server makes it at this request,
+ * empty, and lists it from then on, message or none. It does not recognise a repeat: each request makes another. It
+ * checks that the person may give the agent work, and not whether the agent has a computer to run on, which it says only
+ * as the first message is sent. That message gives the conversation its title.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const createChat = (workspaceId: WorkspaceId, agent: AgentId) =>
+  sendSignedIn(
+    'start chat',
+    HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post('/api/chat/sessions'), {
+      agent_id: agent,
+    }).pipe(inWorkspace(workspaceId)),
+    Chat,
+  );
+
+/**
+ * Deletes a conversation with all that is in it. One that is gone already is not found.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const deleteChat = (workspaceId: WorkspaceId, id: ChatId) =>
+  sendIgnoringBodySignedIn(
+    'delete chat',
+    HttpClientRequest.delete(`/api/chat/sessions/${encodeURIComponent(id)}`).pipe(
+      inWorkspace(workspaceId),
+    ),
+  );

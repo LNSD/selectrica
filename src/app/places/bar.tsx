@@ -5,12 +5,12 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
 import { NoticeCap, NoticePill } from '../../design/connection-notice';
-import { barHeight, PlacesBar } from '../../design/places-bar';
+import { barHeight, newChatRoom, PlacesBar } from '../../design/places-bar';
 import { space } from '../../design/space';
 import { useAppearance } from '../appearance/state';
 import { autopilotsTitle } from '../autopilots/messages';
 import { useAutopilotsAttention } from '../autopilots/state';
-import { chatsTitle, unreadText } from '../chats/messages';
+import { chatsTitle, newChatTitle, unreadText } from '../chats/messages';
 import { useUnreadReplies } from '../chats/state';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
 import { useFloatingEdge, useSystemInsets } from '../covered-height';
@@ -37,7 +37,11 @@ export const useBar = (onConnection: () => void) => {
   // Where the items end, and the pill in their place: a Material bar fills what is beneath, a floating one leaves it free.
   const edgeToEdge = look === 'material' && !away;
   const edge = edgeToEdge ? system.bottom : floating.edge;
-  const top = away ? (host.height === 0 ? 0 : edge + host.height) : edge + height + host.height;
+  const top = away
+    ? host.height === 0
+      ? 0
+      : edge + host.height
+    : edge + height + host.height + newChatRoom[look];
   return { look, host, edgeToEdge, edge, away, top, setHeight };
 };
 
@@ -46,19 +50,22 @@ type Bar = ReturnType<typeof useBar>;
 const counted = (number: number, words: (count: number) => string) =>
   number === 0 ? undefined : { number, words: words(number) };
 
-/** Draws the bar over the bottom of the screen that holds it. The keyboard takes its place, and the notice stays above. */
+/** Draws the bar over the bottom of the screen that holds it. New chat is a control of its own beside it. The keyboard takes
+ * their place, and the notice stays above. */
 export const BottomBar = ({
   bar: { look, host, edgeToEdge, edge, away, setHeight },
   workspace,
   current,
   onPlace,
   onMore,
+  onNewChat,
 }: {
   readonly bar: Bar;
   readonly workspace: WorkspaceId;
   readonly current: PlaceName | 'More';
   readonly onPlace: (place: PlaceName) => void;
   readonly onMore: () => void;
+  readonly onNewChat: () => void;
 }) => {
   const { left, right } = useSafeAreaInsets();
   const unread = useUnreadReplies(workspace);
@@ -82,6 +89,7 @@ export const BottomBar = ({
           edges={{ bottom: edge, left, right }}
           cap={<NoticeCap {...host.shown} />}
           onHeight={setHeight}
+          newChat={{ name: newChatTitle, onPress: onNewChat }}
           items={[
             {
               symbol: 'Chats',
@@ -150,6 +158,7 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
       current={route.name}
       onPlace={onPlace}
       onMore={() => root.navigate('Menu')}
+      onNewChat={() => root.navigate('NewChat')}
     />
   );
 };

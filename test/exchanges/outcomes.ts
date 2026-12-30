@@ -38,6 +38,8 @@ export type RouteId =
   | 'chat-read'
   | 'chat-work'
   | 'chat-send'
+  | 'chat-start'
+  | 'chat-delete'
   | 'avatar'
   | 'agent-picture';
 
@@ -75,6 +77,8 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'chat-read': { method: 'POST', path: '/api/chat/sessions/{id}/read' },
     'chat-work': { method: 'GET', path: '/api/chat/sessions/{id}/pending-task' },
     'chat-send': { method: 'POST', path: '/api/chat/sessions/{id}/messages' },
+    'chat-start': { method: 'POST', path: '/api/chat/sessions' },
+    'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -523,6 +527,50 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // Starting a conversation. OUT-108: made, with no message. OUT-109: the member of OUT-038 is refused an agent private to its owner. OUT-110: an agent
+  // that is not there. OUT-111: the one of OUT-108 is deleted. OUT-112: the same again. OUT-113: the agent was archived.
+  {
+    id: 'OUT-108',
+    route: 'chat-start',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-109',
+    route: 'chat-start',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-110',
+    route: 'chat-start',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-111',
+    route: 'chat-delete',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-112',
+    route: 'chat-delete',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-113',
+    route: 'chat-start',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -572,6 +620,8 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chat-read',
       'chat-work',
       'chat-send',
+      'chat-start',
+      'chat-delete',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

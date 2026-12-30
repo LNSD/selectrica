@@ -4,6 +4,9 @@ import type { Kept } from '../../services/agents';
 /** Whether the entry tells nothing of the agent's state, as a guest's reduced one, whose status is blank. */
 export const tellsNoState = ({ status }: Kept) => status === '';
 
+/** Whether the agent is known to have no computer to run on, so the server takes no message for it. */
+export const cannotRun = (agent: Kept) => !agent.bound && !tellsNoState(agent);
+
 /**
  * The agent's own word, before its tasks and its runtime are considered: what a screen shows or counts is `statusOf`,
  * which starts from it. By adr-004 decision 31's table and LNSD's answers to its open points, recorded on the

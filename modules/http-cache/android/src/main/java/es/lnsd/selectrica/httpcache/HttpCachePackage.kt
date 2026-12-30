@@ -16,6 +16,8 @@ import java.io.File
  * the directory itself says whether there is something left to remove: a removal that was cut short goes on at the next
  * start, and later starts find nothing.
  *
+ * The same client sends every change once (`SendOnce`).
+ *
  * Expo's autolinking finds this class by its file name, which must end in `Package.kt`.
  */
 class HttpCachePackage : Package {
@@ -24,7 +26,9 @@ class HttpCachePackage : Package {
       object : ApplicationLifecycleListener {
         // Runs before any JavaScript, so before the first request could open the cache.
         override fun onCreate(application: Application) {
-          OkHttpClientProvider.setOkHttpClientFactory { OkHttpClientProvider.createClientBuilder().build() }
+          OkHttpClientProvider.setOkHttpClientFactory {
+            OkHttpClientProvider.createClientBuilder().addInterceptor(SendOnce).build()
+          }
           if (!File(application.cacheDir, "http-cache").deleteRecursively()) {
             Log.w("HttpCache", "the HTTP cache of an earlier build could not be removed; the next start tries again")
           }

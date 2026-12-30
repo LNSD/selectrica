@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Auto, Chat, Menu, Team } from './icons';
+import { Auto, Chat, Menu, SquarePen, Team } from './icons';
 import { radius, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -20,6 +20,15 @@ const symbols = { Chats: Chat, Team, Autopilots: Auto, More: Menu } as const sat
 
 /** The height of the bar's items, at the default text size. */
 export const barHeight = 64;
+
+/** New chat over a Material bar: its size, and the gap under it. */
+const overBar = { size: 56, gap: space[3] } as const;
+
+/** How high New chat reaches over the bar in each style, with the gap between them; a floating bar has it beside it. */
+export const newChatRoom = {
+  floating: 0,
+  material: overBar.size + overBar.gap,
+} as const satisfies Record<BarStyle, number>;
 
 export interface BarItem {
   readonly symbol: keyof typeof symbols;
@@ -88,15 +97,51 @@ interface Edges {
 }
 const noEdges: Edges = { bottom: 0, left: 0, right: 0 };
 
+/** New chat, a primary button drawn as one symbol: round beside a floating bar, a square with round corners over a Material one. */
+const NewChatButton = ({
+  name,
+  onPress,
+  material,
+  edge,
+}: {
+  readonly name: string;
+  readonly onPress: () => void;
+  readonly material: boolean;
+  /** How far the phone's own bars and camera reach over its side. */
+  readonly edge: number;
+}) => {
+  const { colors } = useTheme();
+  const corners = material ? radius.sheet : barHeight / 2;
+  return (
+    <Control
+      role="button"
+      name={name}
+      onPress={onPress}
+      pressedFill="primaryPressed"
+      pressedOutline="primaryLabel"
+      radius={corners}
+      style={[
+        styles.newChat,
+        useFloating(),
+        { backgroundColor: colors.primaryFill },
+        material ? [styles.over, { marginRight: edge + space[4] }] : styles.beside,
+      ]}
+    >
+      <Icon icon={SquarePen} size={24} color="primaryLabel" />
+    </Control>
+  );
+};
+
 /**
- * The bar, with `cap` on it. It grows upwards, so its items stay where they are. Both styles draw the same views, so a
- * change of style builds nothing again, and a notice in the cap stays as it is.
+ * The bar, with `cap` on it, and New chat, a control of its own. The bar grows upwards, so its items stay where they are.
+ * Both styles draw the same views, so a change of style builds nothing again, and a notice in the cap stays as it is.
  */
 export const PlacesBar = ({
   look,
   items,
   cap,
   edges = noEdges,
+  newChat,
   onHeight,
 }: {
   readonly look: BarStyle;
@@ -104,6 +149,8 @@ export const PlacesBar = ({
   readonly cap?: ReactNode;
   /** What a Material bar fills beneath and beside its items. A floating one keeps clear of it by where it is placed. */
   readonly edges?: Edges;
+  /** Starts a conversation, whatever place is current. */
+  readonly newChat: { readonly name: string; readonly onPress: () => void };
   /** The height of the items, without the cap and the edges. */
   readonly onHeight?: (height: number) => void;
 }) => {
@@ -122,30 +169,43 @@ export const PlacesBar = ({
     paddingRight: edges.right,
   };
   return (
-    <View
-      testID="places-bar"
-      pointerEvents="box-none"
-      style={material ? undefined : [styles.bar, floating]}
-    >
-      <View style={material ? tab : undefined}>{cap}</View>
-      <View style={material ? surface : undefined}>
-        <View
-          role="tablist"
-          style={styles.items}
-          onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
-        >
-          {items.map((item) => (
-            <Item key={item.symbol} {...item} material={material} />
-          ))}
+    <View pointerEvents="box-none" style={material ? styles.stacked : styles.row}>
+      <View
+        testID="places-bar"
+        pointerEvents="box-none"
+        style={material ? undefined : [styles.bar, floating]}
+      >
+        <View style={material ? tab : undefined}>{cap}</View>
+        <View style={material ? surface : undefined}>
+          <View
+            role="tablist"
+            style={styles.items}
+            onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
+          >
+            {items.map((item) => (
+              <Item key={item.symbol} {...item} material={material} />
+            ))}
+          </View>
         </View>
       </View>
+      <NewChatButton {...newChat} material={material} edge={edges.right} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   // Clips the cap to its corners.
-  bar: { borderRadius: radius.bar, overflow: 'hidden' },
+  bar: { flex: 1, borderRadius: radius.bar, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
+  stacked: { flexDirection: 'column-reverse' },
+  newChat: { alignItems: 'center' },
+  beside: { width: barHeight, height: barHeight },
+  over: {
+    width: overBar.size,
+    height: overBar.size,
+    alignSelf: 'flex-end',
+    marginBottom: overBar.gap,
+  },
   tab: {
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

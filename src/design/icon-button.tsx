@@ -40,6 +40,11 @@ export const DismissButton = ({ onPress }: { readonly onPress: () => void }) => 
   <IconButton icon={X} name="Dismiss" onPress={onPress} />
 );
 
+/** "Close", at the start of a sheet. */
+export const CloseButton = ({ onPress }: { readonly onPress: () => void }) => (
+  <IconButton icon={X} name="Close" onPress={onPress} />
+);
+
 /** "Back": `chevron-left` on iOS, `arrow-left` on Android. */
 export const BackButton = ({ onPress }: { readonly onPress: () => void }) => (
   <IconButton

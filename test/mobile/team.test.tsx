@@ -204,7 +204,7 @@ describe('the summary', () => {
     const buttons = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(buttons.slice(-7)).toEqual([
+    expect(buttons.slice(-8)).toEqual([
       builderRow,
       criticRow,
       expect.stringMatching(/^attic, offline, Last seen \d\d:12.*, 1 agent cannot start$/),
@@ -212,6 +212,7 @@ describe('the summary', () => {
       'Squads, No squads',
       'Skills, No skills',
       'Runtimes, 1 offline · 2 computers',
+      'New chat',
     ]);
     // What a row draws, not only its label.
     const row = within(screen.getByTestId('summary row Builder'));

@@ -11,7 +11,7 @@ import { Text } from './text';
 /**
  * Where a message is written and sent: a reference field with Send in a bar under its text. It grows with its lines up to
  * `mostLines`, then scrolls. What keeps the last message from being sent stands over the bar, and why nothing can be
- * sent now stands in it. The text can always be changed.
+ * sent now stands in it. The text can be changed unless it is `disabled`.
  */
 export const MessageField = ({
   label,
@@ -23,6 +23,8 @@ export const MessageField = ({
   error,
   cap,
   mostLines = 6,
+  disabled = false,
+  autoFocus = false,
 }: {
   /** The field's name for a screen reader, and what it shows while empty. */
   readonly label: string;
@@ -37,6 +39,10 @@ export const MessageField = ({
   /** On top of the field, inside its corners, as the connection notice is. */
   readonly cap?: ReactNode;
   readonly mostLines?: number;
+  /** While the message is on its way and its text must stay as it is. */
+  readonly disabled?: boolean;
+  /** Opens the keyboard with the field. */
+  readonly autoFocus?: boolean;
 }) => (
   <ReferenceField
     label={label}
@@ -45,6 +51,8 @@ export const MessageField = ({
     value={value}
     onChangeText={onChangeText}
     mostLines={mostLines}
+    disabled={disabled}
+    autoFocus={autoFocus}
     cap={cap}
     bar={
       <View>

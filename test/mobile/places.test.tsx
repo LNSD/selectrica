@@ -9,7 +9,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { connectedTime } from '../../src/design/connection-notice';
-import { barHeight } from '../../src/design/places-bar';
+import { barHeight, newChatRoom } from '../../src/design/places-bar';
 import { offlineDelay } from '../../src/services/connection-status';
 import { controlledPhone } from './controlled-phone';
 import {
@@ -104,9 +104,10 @@ const link = (path: string) => act(async () => openUrl(path));
 /** A place with another key is built again, and loses its scroll and its filter. */
 const keysOfPlaces = () =>
   navigation.getRootState()?.routes[0]?.state?.routes.map(({ key }) => key);
+/** Where the bar in sight is on its screen. It shares that with New chat. */
+const barPlace = () => StyleSheet.flatten(bars().slice(-1)[0].parent?.parent?.props.style);
 /** The style a person would say the bar in sight has: a Material one runs to the edges of the screen. */
-const barStyle = () =>
-  StyleSheet.flatten(bars().slice(-1)[0].parent?.props.style).left === 0 ? 'material' : 'floating';
+const barStyle = () => (barPlace().left === 0 ? 'material' : 'floating');
 const chooseBar = (name: 'Floating' | 'Material') =>
   userEvent.press(screen.getByRole('radio', { name }));
 /** The chosen style, as a start finds it on the phone. */
@@ -141,6 +142,11 @@ describe('the places', () => {
     'open Settings from the menu': () => pick(/^Settings/),
     'open Team from the menu': () => pick(/^Team/),
     'open the switcher from the menu': () => pick(/^Workspace: /),
+    'open New chat': async () => {
+      // Over a place, and beside the menu over a floating bar.
+      const button = screen.queryAllByRole('button', { name: 'New chat' }).at(-1);
+      if (button !== undefined && bars().length > 0) await userEvent.press(button);
+    },
     'open an agent': async () => {
       const row = screen.queryByTestId('agent Critic');
       if (row !== null) await userEvent.press(row);
@@ -844,7 +850,7 @@ describe('the connection notice', () => {
         const list = scrollerOf(screen.getByRole('button', { name: row }));
         return StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom;
       };
-      const { bottom } = StyleSheet.flatten(bars()[0].parent?.props.style);
+      const { bottom } = barPlace();
       const before = room();
 
       //* Then
@@ -852,7 +858,7 @@ describe('the connection notice', () => {
       // A floating bar keeps clear of the system bar. A Material one fills it, and holds its places above it.
       if (style === 'floating') expect(bottom).toBeGreaterThan(48);
       else expect(bottom).toBe(0);
-      expect(before).toBeGreaterThanOrEqual(Math.max(bottom, 48) + barHeight);
+      expect(before).toBeGreaterThanOrEqual(Math.max(bottom, 48) + barHeight + newChatRoom[style]);
 
       //* When
       await notices['server problem']?.tell();

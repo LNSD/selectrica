@@ -115,11 +115,12 @@ describe('Runtimes, opened from Team', () => {
     const names = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(names.slice(-4)).toEqual([
+    expect(names.slice(-5)).toEqual([
       expect.stringMatching(/^Agents, /),
       expect.stringMatching(/^Squads, /),
       expect.stringMatching(/^Skills, /),
       expect.stringMatching(/^Runtimes, /),
+      'New chat',
     ]);
 
     await press(/^Runtimes/);

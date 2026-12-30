@@ -6,14 +6,21 @@ import { createServer, request } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
+import { autopilotsTitle } from '../../src/app/autopilots/messages';
 import {
   chatsTitle,
   messageLabel,
+  messageToLabel,
+  newChatTitle,
+  notStartedText,
   offlineText,
+  openChatsLabel,
   sendingLine,
   startText,
   workingText,
 } from '../../src/app/chats/messages';
+import { squadsTitle } from '../../src/app/squads/messages';
+import { teamTitle } from '../../src/app/team/messages';
 import { get, post } from '../bounds/server';
 import {
   adb,
@@ -21,6 +28,7 @@ import {
   boundsOf,
   keep,
   launch,
+  openLink,
   placeOf,
   readTree,
   shell,
@@ -96,6 +104,14 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
       });
       expect(reply.status).toBe(204);
     },
+    /** The titles of the conversations with this agent. */
+    titles: async () => {
+      const chats = (await get(server.url, '/api/chat/sessions', signIn, inside)) as Array<{
+        agent_id: string;
+        title: string;
+      }>;
+      return chats.filter(({ agent_id }) => agent_id === agent.id).map(({ title }) => title);
+    },
     unread: async (chat: string) => {
       const chats = (await get(server.url, '/api/chat/sessions', signIn, inside)) as Array<{
         id: string;
@@ -107,21 +123,26 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
 };
 
 /**
- * Stands between the phone and the server, to see each message sent and to keep its reply back. `hold` keeps the reply until
- * the function it returns is called; `lose` breaks the connection in place of a reply, once the server has the message.
+ * Stands between the phone and the server, to see each message sent and each conversation asked for, and to keep the reply
+ * back. `hold` keeps the reply to a message until the function it returns is called; `lose` breaks the connection in place
+ * of a reply to either, once the server has it.
  */
 const between = async (url: string) => {
   const target = new URL(url);
   const sends: Array<{ content: string; submission_id: string }> = [];
+  /** The agent of each conversation asked for. */
+  const starts: Array<string> = [];
   let mode: 'pass' | 'lose' = 'pass';
   let held: Promise<void> = Promise.resolve();
   const proxy = createServer((incoming, outgoing) => {
     const isSend = incoming.method === 'POST' && /\/messages$/.test(incoming.url ?? '');
+    const isStart = incoming.method === 'POST' && incoming.url === '/api/chat/sessions';
     const parts: Array<Buffer> = [];
     incoming.on('data', (part: Buffer) => parts.push(part));
     incoming.on('end', () => {
       const body = Buffer.concat(parts);
       if (isSend) sends.push(JSON.parse(body.toString()));
+      if (isStart) starts.push(JSON.parse(body.toString()).agent_id);
       const forwarded = request(
         {
           host: target.hostname,
@@ -132,7 +153,7 @@ const between = async (url: string) => {
         },
         async (reply) => {
           if (isSend) await held;
-          if (isSend && mode === 'lose') {
+          if ((isSend || isStart) && mode === 'lose') {
             reply.resume();
             incoming.socket.destroy();
             return;
@@ -162,6 +183,7 @@ const between = async (url: string) => {
   reach((proxy.address() as AddressInfo).port);
   return {
     sends,
+    starts,
     lose: (isLost: boolean) => {
       mode = isLost ? 'lose' : 'pass';
     },
@@ -183,6 +205,19 @@ const between = async (url: string) => {
 const back = () => shell('input keyevent KEYCODE_BACK');
 /** How often the screen draws `text`. */
 const timesShown = async (text: string) => (await readTree()).split(`text="${text}"`).length - 1;
+const waitForPart = (part: string) =>
+  expect.poll(readTree, { timeout: 60_000, interval: 500 }).toContain(part);
+/** Two taps as quick as the shell makes them, with the keyboard still up. */
+const tapSendTwice = async () => {
+  const { x, y } = await placeOf('Send');
+  shell(`input tap ${x} ${y} & input tap ${x} ${y}; wait`);
+};
+const isKeyboardUp = () => shell('dumpsys input_method').includes('mInputShown=true');
+/** Taps a control where it is, as `tap` would hide the keyboard first and scroll what is beside the bar. */
+const tapHere = async (name: string) => {
+  const { x, y } = await placeOf(name);
+  shell(`input tap ${x} ${y}`);
+};
 /** What the bar says of Chats, its name and what is unread. */
 const onBar = async () => /content-desc="(Chats[^"]*)"/.exec(await readTree())?.[1];
 
@@ -335,14 +370,6 @@ describe('the conversations', { tags: 'functional' }, () => {
       await talk(chat, 'Are you there?', 'Ready.');
       const wire = await between(server.url);
       const contents = () => wire.sends.map(({ content }) => content);
-      const waitForPart = (part: string) =>
-        expect.poll(readTree, { timeout: 60_000, interval: 500 }).toContain(part);
-      /** Two taps as quick as the shell makes them, with the keyboard still up. */
-      const tapSendTwice = async () => {
-        const { x, y } = await placeOf('Send');
-        shell(`input tap ${x} ${y} & input tap ${x} ${y}; wait`);
-      };
-      const isKeyboardUp = () => shell('dumpsys input_method').includes('mInputShown=true');
       try {
         shell('cmd uimode night no; settings put system user_rotation 0');
         launch();
@@ -392,8 +419,8 @@ describe('the conversations', { tags: 'functional' }, () => {
         await waitForPart('may not have been sent');
         keep('send-unconfirmed');
         wire.lose(false);
-        const ids = () => new Set(wire.sends.slice(2).map(({ submission_id }) => submission_id));
-        expect(ids().size).toBe(1);
+        // Sent once by the phone's network layer too, which kept the connection it then lost.
+        expect(contents().slice(2)).toEqual(['Then send them']);
         const attempts = wire.sends.length;
         await whilePaused(async () => {
           shell('cmd connectivity airplane-mode enable');
@@ -437,6 +464,130 @@ describe('the conversations', { tags: 'functional' }, () => {
         keep('field-long-dark');
         shell('cmd uimode night no');
       } finally {
+        shell('cmd connectivity airplane-mode disable');
+        wire.close();
+      }
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'chats-new: starts one conversation from the bar, returns where it was opened, and keeps what could not be sent',
+    step({ needs: 'workspace' }, async ({ server, signIn, whilePaused }) => {
+      const agent = 'Nia';
+      const field = messageToLabel(agent);
+      const { titles } = await talker({ server, signIn }, agent);
+      const wire = await between(server.url);
+      const openSheet = async () => {
+        await tapHere(newChatTitle);
+        await placeOf('Send');
+        await expect.poll(isKeyboardUp, { timeout: 30_000 }).toBe(true);
+      };
+      const isOn = async (place: string) =>
+        new RegExp(`content-desc="${place}[^"]*"[^>]*selected="true"`).test(await readTree());
+      const waitForPlace = (place: string) =>
+        expect.poll(() => isOn(place), { timeout: 60_000, interval: 500 }).toBe(true);
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await waitForText(chatsTitle);
+        await tapTile(teamTitle);
+        await waitForText(squadsTitle);
+        keep('new-chat-entry-team');
+
+        // From Team, with a double tap over the keyboard that opened with the sheet.
+        await openSheet();
+        keep('new-chat-open');
+        await tapHere(agent);
+        await placeOf(field);
+        shell("input text 'Plan%sthe%ssprint'");
+        await waitForText('Plan the sprint');
+        expect(isKeyboardUp()).toBe(true);
+        keep('new-chat-written');
+        await tapSendTwice();
+        await waitForPart(' · Delivered"');
+        await waitForText(workingText(agent));
+        keep('new-chat-started');
+        expect(wire.starts).toHaveLength(1);
+        expect(wire.sends.map(({ content }) => content)).toEqual(['Plan the sprint']);
+        expect(await titles()).toEqual(['Plan the sprint']);
+        await expect.poll(isKeyboardUp).toBe(false);
+        back();
+        await waitForPlace(teamTitle);
+        keep('new-chat-back-on-team');
+        await tapTile(chatsTitle);
+        await waitForText('Plan the sprint');
+        keep('new-chat-listed');
+
+        // From Autopilots and closed with Back, which leaves nothing on the server and keeps the text.
+        await tapTile(autopilotsTitle);
+        await waitForPlace(autopilotsTitle);
+        keep('new-chat-entry-autopilots');
+        await openSheet();
+        await tapHere(agent);
+        shell("input text 'Then%swrite%sit%sdown'");
+        await waitForText('Then write it down');
+        back();
+        await expect.poll(isKeyboardUp).toBe(false);
+        back();
+        await waitForPlace(autopilotsTitle);
+        expect(wire.starts).toHaveLength(1);
+        expect(await titles()).toEqual(['Plan the sprint']);
+
+        // Offline.
+        await openSheet();
+        await waitForText('Then write it down');
+        await whilePaused(async () => {
+          shell('cmd connectivity airplane-mode enable');
+          await waitForText(offlineText);
+          expect(await readTree()).toContain('Then write it down');
+          keep('new-chat-offline');
+          await tapSendTwice();
+          expect(wire.starts).toHaveLength(1);
+        });
+        shell('cmd connectivity airplane-mode disable');
+        await waitForNoText(offlineText);
+
+        // The server makes it and its answer is lost, on a connection the phone had kept.
+        wire.lose(true);
+        await tapSendTwice();
+        const lost = { failure: { kind: 'unreachable' }, mayBeSent: true };
+        await waitForText(notStartedText(lost as Parameters<typeof notStartedText>[0]));
+        keep('new-chat-unconfirmed');
+        await sleep(15_000);
+        expect(wire.starts).toHaveLength(2);
+        expect(await titles()).toHaveLength(2);
+        wire.lose(false);
+        await tapHere(openChatsLabel);
+        await waitForPlace(chatsTitle);
+        keep('new-chat-check-chats');
+        expect(wire.starts).toHaveLength(2);
+
+        // On its side and in the dark.
+        await openSheet();
+        await waitForText('Then write it down');
+        shell('cmd uimode night yes');
+        await sleep(3000);
+        keep('new-chat-dark');
+        shell('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
+        await sleep(3000);
+        if (isKeyboardUp()) back();
+        await placeOf('Send');
+        keep('new-chat-turned');
+
+        // Over the bar that runs from edge to edge.
+        shell('settings put system user_rotation 0; cmd uimode night no');
+        openLink('multica://settings/appearance');
+        await tap('Material');
+        launch();
+        await waitForText('Plan the sprint');
+        keep('new-chat-entry-material');
+        await openSheet();
+        keep('new-chat-open-material');
+        openLink('multica://settings/appearance');
+        await tap('Floating');
+      } finally {
+        shell('settings put system user_rotation 0; cmd uimode night no');
         shell('cmd connectivity airplane-mode disable');
         wire.close();
       }

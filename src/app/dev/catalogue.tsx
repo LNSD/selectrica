@@ -13,6 +13,7 @@ import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-
 import { ChatRow } from '../../design/chat-row';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
+import { ChoiceChip, ChoiceChips } from '../../design/choice-chips';
 import { CodeField } from '../../design/code-field';
 import { ComputerCard, StateLabel } from '../../design/computer-card';
 import { ComputerStatus } from '../../design/computer-status';
@@ -53,6 +54,7 @@ import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
+import { Sheet } from '../../design/sheet';
 import { SizeStepper } from '../../design/size-stepper';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillFileHeading, SkillHeading } from '../../design/skill-heading';
@@ -740,6 +742,14 @@ const MessageFields = () => {
         />
         <MessageField
           {...still}
+          label="Message starting a chat"
+          value="Why does sign-in time out?"
+          canSend={false}
+          hint="Starting the chat"
+          disabled
+        />
+        <MessageField
+          {...still}
           label="Message not sent"
           value="And the slowest one?"
           canSend
@@ -761,6 +771,32 @@ const MessageFields = () => {
             />
           }
         />
+      </View>
+    </Section>
+  );
+};
+
+// Who a new conversation is with, and the sheet that asks. The names are of different lengths, so they take several lines.
+const ChatChoice = () => {
+  const [agent, setAgent] = useState('Atlas');
+  return (
+    <Section title="New chat">
+      <View style={{ height: 320 }}>
+        <Sheet title="New chat" edges={{ left: 0, right: 0 }} onClose={() => {}}>
+          <View style={{ padding: space[4] }}>
+            <ChoiceChips label="Chat with">
+              {['Atlas', 'Juno', 'Release notes writer', 'Vega'].map((name) => (
+                <ChoiceChip
+                  key={name}
+                  label={name}
+                  chosen={name === agent}
+                  disabled={name === 'Vega'}
+                  onChoose={() => setAgent(name)}
+                />
+              ))}
+            </ChoiceChips>
+          </View>
+        </Sheet>
       </View>
     </Section>
   );
@@ -1098,6 +1134,8 @@ const barItems = (current: 'Team' | 'Autopilots'): ReadonlyArray<BarItem> => [
   { symbol: 'More', title: 'More', current: false, onPress: () => {} },
 ];
 
+const sampleNewChat = { name: 'New chat', onPress: () => {} };
+
 // Each form of the connection notice (adr-016 decision 20) drawn still, as the pill a screen with no bar has, then as the
 // cap on the bar, then the full menu.
 const Navigation = () => {
@@ -1147,10 +1185,11 @@ const Navigation = () => {
       </PillShape>
       {(['floating', 'material'] as const).map((look) => (
         <Fragment key={look}>
-          <PlacesBar look={look} items={barItems('Team')} />
+          <PlacesBar look={look} items={barItems('Team')} newChat={sampleNewChat} />
           <PlacesBar
             look={look}
             items={barItems('Autopilots')}
+            newChat={sampleNewChat}
             cap={
               <NoticeLine
                 notice={{
@@ -1741,6 +1780,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
         </View>
       </Section>
       <MessageFields />
+      <ChatChoice />
 
       <Section title="Autopilots">
         <Group title="Needs you · 1">
