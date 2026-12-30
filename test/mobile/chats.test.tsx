@@ -933,4 +933,159 @@ describe('the message field of a conversation', () => {
     //* Then
     expect(numbers()).toEqual(upTo(1, 6));
   });
+
+  /** Sends `instruction` in conversation `one`, which the server takes and the agent starts on. */
+  const giveWork = async () => {
+    phone.answer(messagesOf('one'), () => {
+      conversation('one', messages('one', 1, 5));
+      works('one', true);
+      return reply('one-5');
+    });
+    await type(instruction);
+    await press('Send');
+    await phone.pass('3 seconds');
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+  };
+  /** The agent has answered, whether or not the phone hears of it. */
+  const isAnswered = () => {
+    conversation('one', messages('one', 1, 6));
+    works('one', false);
+  };
+
+  test('shows a reply once after a time away without a connection, also one that lands during the refresh', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    await giveWork();
+
+    //* When the app is put away and the connection goes
+    await phone.app('background');
+    await phone.pass('10 seconds');
+    await phone.disconnect();
+    await phone.network('none');
+    await phone.pass('1 minute');
+    await phone.app('active');
+    await phone.pass('30 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(/^Saved \d\d:\d\d/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+
+    //* When the reply lands after the server read the history it is about to send
+    const held = phone.hold(pageOf('one'));
+    phone.reconnect();
+    await phone.network('wifi');
+    await phone.pass('2 seconds');
+    await act(() => held.asked);
+    isAnswered();
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await held.release(pageReply(messages('one', 1, 5)));
+    await phone.pass('30 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved \d\d:\d\d/)).not.toBeOnTheScreen();
+    expect(count(messagesOf('one'))).toBe(1);
+    await back();
+    await openChat('two');
+    expect(shownMessages()).toEqual(['two message 2', 'two message 1']);
+  });
+
+  test('shows a reply on a quick return when it did not load in the background', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    await giveWork();
+    await phone.app('background');
+    phone.answer(pageOf('one'), transportFailure);
+    phone.answer(workOf('one'), transportFailure);
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await phone.pass('10 seconds');
+    isAnswered();
+    expect(numbers()).toEqual(upTo(1, 5));
+
+    //* When the live connection held all along, so nothing is told again
+    await phone.app('active');
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(newerTexts.notLoaded)).not.toBeOnTheScreen();
+    expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test('shows the reply to a message whose first refresh failed while live updates do not run', async () => {
+    //* Given
+    await openWithoutLive();
+    phone.answer(messagesOf('one'), () => {
+      phone.answer(pageOf('one'), transportFailure);
+      phone.answer(workOf('one'), transportFailure);
+      return reply('one-5');
+    });
+    await type(instruction);
+    await press('Send');
+    await phone.pass('5 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
+
+    //* When
+    isAnswered();
+    await phone.pass('15 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test.each([
+    { refresh: 'loads', isLost: false },
+    { refresh: 'fails too', isLost: true },
+  ])(
+    'shows a message sent with no answer from the history while live updates do not run, when the first refresh $refresh, and sends it no more',
+    async ({ isLost }) => {
+      //* Given
+      await openWithoutLive();
+      const taken = () => {
+        conversation('one', messages('one', 1, 5));
+        works('one', true);
+      };
+      phone.answer(messagesOf('one'), (request) => {
+        if (isLost) {
+          phone.answer(pageOf('one'), transportFailure);
+          phone.answer(workOf('one'), transportFailure);
+        } else taken();
+        return transportFailure(request);
+      });
+
+      //* When
+      await type(instruction);
+      await press('Send');
+      await phone.pass('5 seconds');
+      taken();
+      await phone.pass('15 seconds');
+
+      //* Then the conversation can be checked, as the warning asks
+      expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+      expect(numbers()).toEqual(upTo(1, 5));
+      expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+      expect(count(messagesOf('one'))).toBe(1);
+    },
+  );
+
+  test('says that the agent works when only the start of its work is told, as for a second try of a reply', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+
+    //* When
+    works('one', true);
+    await phone.event('task:queued', { chat_session_id: 'one' });
+    await phone.pass('3 seconds');
+
+    //* Then
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+  });
 });

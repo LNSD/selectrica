@@ -12,7 +12,7 @@ import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import type { Kept } from '../../services/agents';
-import type { OpenChat } from '../../services/chat-page';
+import { hasWork, type OpenChat } from '../../services/chat-page';
 import type { ChatCopy } from '../../services/chats';
 import type { PageLoad } from '../../services/page-load';
 import type { ReadyList } from '../../services/workspace-list';
@@ -145,8 +145,7 @@ const Page = ({
   const agentName = agent?.name ?? unnamedAgent;
   const transcript = Option.getOrUndefined(chat?.transcript ?? Option.none());
   const outgoing = useOutgoing(list, id);
-  // One the server took is work it has not been asked about yet.
-  const isWorking = chat?.isWorking === true || outgoing.delivered.length > 0;
+  const isWorking = hasWork({ isWorking: chat?.isWorking === true }, outgoing);
   const [rowsOf] = useState(makeChatRows);
   const rows = useMemo(
     () => (transcript === undefined ? [] : rowsOf(transcript, outgoing, isWorking)),

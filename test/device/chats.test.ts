@@ -4,6 +4,7 @@
 // network, a return to the app and where a list opens are Android's own, which the screen tests do not have.
 import { createServer, request } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
 import { autopilotsTitle } from '../../src/app/autopilots/messages';
@@ -45,6 +46,7 @@ import { selfHosted, setupTimeout } from './self-hosted';
 const longTitle = 'Release notes';
 const shortTitle = 'Flaky tests';
 const sendingTitle = 'Notes to send';
+const returningTitle = 'Away for a while';
 /** More than a screen holds and more than one part, so the oldest is neither in sight nor loaded at first. */
 const turns = 30;
 const newest = 'The notes are ready to read.';
@@ -70,6 +72,8 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
   });
   /** The agent takes the message that waits and answers it with `output`. */
   const answer = async (output: string) => {
+    // The server gives a computer it has not heard from for a while no work, and a journey can outlast that.
+    await send('/api/daemon/heartbeat', { runtime_id: runtime });
     const { task } = await send(`/api/daemon/runtimes/${runtime}/tasks/claim`);
     const { id } = task as { id: string };
     await send(`/api/daemon/tasks/${id}/start`);
@@ -125,7 +129,8 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
 /**
  * Stands between the phone and the server, to see each message sent and each conversation asked for, and to keep the reply
  * back. `hold` keeps the reply to a message until the function it returns is called; `lose` breaks the connection in place
- * of a reply to either, once the server has it.
+ * of a reply to either, once the server has it. `cut` keeps the phone from the server, live updates included, while the
+ * server and its agents go on.
  */
 const between = async (url: string) => {
   const target = new URL(url);
@@ -134,7 +139,10 @@ const between = async (url: string) => {
   const starts: Array<string> = [];
   let mode: 'pass' | 'lose' = 'pass';
   let held: Promise<void> = Promise.resolve();
+  let isCut = false;
+  const live = new Set<Duplex>();
   const proxy = createServer((incoming, outgoing) => {
+    if (isCut) return void incoming.socket.destroy();
     const isSend = incoming.method === 'POST' && /\/messages$/.test(incoming.url ?? '');
     const isStart = incoming.method === 'POST' && incoming.url === '/api/chat/sessions';
     const parts: Array<Buffer> = [];
@@ -166,7 +174,13 @@ const between = async (url: string) => {
       forwarded.end(body);
     });
   });
+  // As long as the server keeps an idle connection. Node closes it after a few seconds, and a
+  // send on it can then be lost.
+  proxy.keepAliveTimeout = 120_000;
   proxy.on('upgrade', (incoming, socket, head) => {
+    if (isCut) return void socket.destroy();
+    live.add(socket);
+    socket.on('close', () => live.delete(socket));
     const upstream = connect(Number(target.port), target.hostname, () => {
       const headers = incoming.rawHeaders.flatMap((name, at, all) =>
         at % 2 === 0 ? [`${name}: ${all[at + 1]}`] : [],
@@ -177,6 +191,7 @@ const between = async (url: string) => {
     });
     upstream.on('error', () => socket.destroy());
     socket.on('error', () => upstream.destroy());
+    socket.on('close', () => upstream.destroy());
   });
   await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
   const reach = (port: string | number) => adb('reverse', `tcp:${target.port}`, `tcp:${port}`);
@@ -186,6 +201,15 @@ const between = async (url: string) => {
     starts,
     lose: (isLost: boolean) => {
       mode = isLost ? 'lose' : 'pass';
+    },
+    dropLive: () => {
+      for (const socket of live) socket.destroy();
+    },
+    cut: (isGone: boolean) => {
+      isCut = isGone;
+      if (!isGone) return;
+      for (const socket of live) socket.destroy();
+      proxy.closeAllConnections();
     },
     hold: () => {
       let release = () => {};
@@ -463,6 +487,96 @@ describe('the conversations', { tags: 'functional' }, () => {
         await sleep(3000);
         keep('field-long-dark');
         shell('cmd uimode night no');
+      } finally {
+        shell('cmd connectivity airplane-mode disable');
+        wire.close();
+      }
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'chats-return: shows each reply once after the background, a network change and a dropped live connection',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
+      const { make, talk, answer, history } = await talker({ server, signIn }, 'Porter');
+      const chat = await make(returningTitle);
+      await talk(chat, 'Are you in?', 'Yes, all day.');
+      const wire = await between(server.url);
+      const said = ['Are you in?', 'Yes, all day.'];
+      const given: Array<string> = [];
+      /** Sends `text` and waits until the agent works on it. */
+      const give = async (text: string) => {
+        await tap(messageLabel);
+        await typeText(text);
+        await tapHere('Send');
+        await waitForText(workingText('Porter'));
+        said.push(text);
+        given.push(text);
+      };
+      /** The reply shows by itself, and everything said is there once, here and on the server, each message sent once. */
+      const comesBack = async (reply: string) => {
+        await waitForText(reply);
+        await waitForNoText(workingText('Porter'));
+        said.push(reply);
+        // Any reload still due would bring a second one.
+        await sleep(5000);
+        for (const text of said.slice(-2)) expect(await timesShown(text)).toBe(1);
+        expect(await history(chat)).toEqual(said);
+        expect(wire.sends.map(({ content }) => content)).toEqual(given);
+      };
+      const goAway = () => shell('input keyevent KEYCODE_HOME');
+      const comeBack = () => shell(`monkey -p ${appId} -c android.intent.category.LAUNCHER 1`);
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await tapTile(returningTitle);
+        await waitForText('Yes, all day.');
+
+        // Longer than the live connection is kept in the background.
+        await give('Sort the parcels');
+        goAway();
+        await sleep(35_000);
+        await answer('The parcels are sorted.');
+        comeBack();
+        await comesBack('The parcels are sorted.');
+        keep('return-background');
+
+        // The network goes with the app in front, and the agent answers meanwhile.
+        await give('Weigh the parcels');
+        shell('cmd connectivity airplane-mode enable');
+        wire.cut(true);
+        await waitForDate(true);
+        await placeOf('Try again');
+        expect(await timesShown('The parcels are sorted.')).toBe(1);
+        expect(await timesShown('Weigh the parcels')).toBe(1);
+        keep('return-offline');
+        await answer('The parcels are weighed.');
+        wire.cut(false);
+        shell('cmd connectivity airplane-mode disable');
+        await comesBack('The parcels are weighed.');
+        await waitForDate(false);
+        keep('return-online');
+
+        // The network goes and comes back while the app is in the background.
+        await give('Label the parcels');
+        goAway();
+        await sleep(2000);
+        shell('cmd connectivity airplane-mode enable');
+        wire.cut(true);
+        await answer('The parcels are labelled.');
+        await sleep(10_000);
+        wire.cut(false);
+        shell('cmd connectivity airplane-mode disable');
+        comeBack();
+        await comesBack('The parcels are labelled.');
+        keep('return-background-network');
+
+        // Only the live connection drops, just before the reply.
+        await give('Ship the parcels');
+        wire.dropLive();
+        await answer('The parcels are shipped.');
+        await comesBack('The parcels are shipped.');
+        keep('return-live-dropped');
       } finally {
         shell('cmd connectivity airplane-mode disable');
         wire.close();
