@@ -1,0 +1,75 @@
+{
+  "outcome": "OUT-115",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-30T15:02:33.622Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the request of OUT-114 again",
+    "workspace": "b79ad0d9-590b-4db0-8aae-4b7421144926"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/01a2c779-6d85-7036-89c3-56d86cb3c223/cancel",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "b79ad0d9-590b-4db0-8aae-4b7421144926"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "cancelled_by": {
+        "type": "member",
+        "id": "1900e2a0-34e5-489d-9f94-0b086d5b67c5",
+        "name": "recorder-27c2c8c4"
+      },
+      "id": "01a2c779-6d85-7036-89c3-56d86cb3c223",
+      "agent_id": "0388244b-c772-441c-8bec-b7939d69ee38",
+      "runtime_id": "615f2b8b-e98d-4c82-8021-4342335c220e",
+      "issue_id": "",
+      "workspace_id": "b79ad0d9-590b-4db0-8aae-4b7421144926",
+      "status": "cancelled",
+      "priority": 2,
+      "dispatched_at": null,
+      "started_at": null,
+      "completed_at": "2026-12-30T15:02:33Z",
+      "result": null,
+      "error": null,
+      "attempt": 1,
+      "max_attempts": 2,
+      "created_at": "2026-12-30T15:02:33Z",
+      "delivered_comment_ids": [],
+      "chat_session_id": "01a2c779-6d81-710f-a507-af6ce539705f",
+      "kind": "chat",
+      "attribution": {
+        "source": "direct_human",
+        "precise": true,
+        "initiator": {
+          "id": "1900e2a0-34e5-489d-9f94-0b086d5b67c5",
+          "name": "recorder-27c2c8c4",
+          "email": "account at the test server"
+        },
+        "originator": {
+          "id": "1900e2a0-34e5-489d-9f94-0b086d5b67c5",
+          "name": "recorder-27c2c8c4",
+          "email": "account at the test server"
+        },
+        "evidence": {
+          "kind": "chat",
+          "ref_id": "01a2c779-6d81-710f-a507-af6ce539705f"
+        }
+      }
+    }
+  }
+}

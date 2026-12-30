@@ -112,7 +112,54 @@ export const SendButton = ({
   );
 };
 
+/** "Stop", in the place of Send: a square on an outlined round. Busy, its indicator replaces the square. */
+export const StopButton = ({
+  onPress,
+  disabled = false,
+  busy = false,
+}: {
+  readonly onPress: () => void;
+  readonly disabled?: boolean;
+  readonly busy?: boolean;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <Control
+      role="button"
+      name="Stop"
+      onPress={onPress}
+      disabled={disabled}
+      busy={busy}
+      radius={minimumTarget / 2}
+      style={styles.send}
+    >
+      <View
+        style={[
+          styles.disc,
+          {
+            borderColor: colors.controlOutline,
+            borderStyle: disabled ? 'dashed' : 'solid',
+            borderWidth: 1,
+          },
+        ]}
+      >
+        {busy ? (
+          <BusyIndicator size={20} color="textPrimary" />
+        ) : (
+          <View
+            style={[
+              styles.square,
+              { backgroundColor: disabled ? colors.textDisabled : colors.textPrimary },
+            ]}
+          />
+        )}
+      </View>
+    </Control>
+  );
+};
+
 const styles = StyleSheet.create({
+  square: { width: space[3], height: space[3], borderRadius: 2 },
   send: { padding: space[1] },
   disc: {
     width: minimumTarget - 2 * space[1],

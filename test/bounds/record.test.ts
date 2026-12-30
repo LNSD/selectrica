@@ -25,7 +25,9 @@ import {
   readChatMessages,
   readChats,
   readChatWork,
+  readWrittenText,
   sendChatMessage,
+  stopChatWork,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { type ImageClient, overFetch } from '../../src/client/image';
@@ -37,7 +39,7 @@ import type { ClientServices } from '../../src/client/services';
 import { verifyCode } from '../../src/client/sign-in';
 import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
-import { readTasks } from '../../src/client/tasks';
+import { readTasks, TaskId } from '../../src/client/tasks';
 import {
   clientServices,
   credentialFrom,
@@ -563,7 +565,7 @@ const makeChats = async (server: BoundServer, workspace: string, ownerToken: str
   });
   if (!changed.ok)
     throw new Error(`archive a conversation: ${changed.status} ${await changed.text()}`);
-  return { long, empty, talker: agent };
+  return { long, empty, talker: agent, talkerRuntime: runtime };
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -1416,7 +1418,12 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           }
 
           // The owner's conversations with agents, which no other member can read.
-          const { long, empty: unused, talker } = await makeChats(server, first, signIn);
+          const {
+            long,
+            empty: unused,
+            talker,
+            talkerRuntime,
+          } = await makeChats(server, first, signIn);
           type Page = { messages: Array<Entry>; has_more: boolean; next_cursor?: ChatCursor };
           const pageIn = ({ body }: Captured) => JSON.parse(body) as Page;
           const listsWith = (isUnread: (count: number) => boolean) => (captured: Captured) => {
@@ -1563,6 +1570,96 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+          // Stopped while the message waits, and once the agent has begun, as its computer would tell.
+          const inFirst = { 'x-workspace-id': first };
+          const { id: stopped } = await post(
+            server.url,
+            '/api/chat/sessions',
+            { agent_id: talker, title: 'Stopped recording' },
+            signIn,
+            inFirst,
+          );
+          const ask = async (content: string) => {
+            const path = `/api/chat/sessions/${stopped}/messages`;
+            return String((await post(server.url, path, { content }, signIn, inFirst)).task_id);
+          };
+          const early = await ask('Stopped early');
+          let late = '';
+          const begin = async () => {
+            late = await ask('Stopped late');
+            // The message of OUT-100 waits for the same computer, so it can be handed out first.
+            const claim = `/api/daemon/runtimes/${talkerRuntime}/tasks/claim`;
+            for (let taken = ''; taken !== late; ) {
+              const { task } = await post(server.url, claim, {}, signIn);
+              if (!task) throw new Error('the message to stop was never handed out');
+              taken = String((task as Entry).id);
+            }
+            await post(server.url, `/api/daemon/tasks/${late}/start`, {}, signIn);
+            const said = [
+              { seq: 1, type: 'text', content: 'The first ' },
+              { seq: 2, type: 'tool_use', tool: 'Bash', input: { command: 'ls' } },
+              { seq: 3, type: 'text', content: 'half' },
+            ];
+            const path = `/api/daemon/tasks/${late}/messages`;
+            await post(server.url, path, { messages: said }, signIn);
+          };
+          const stopAs = (task: () => string, who: typeof signIn) => () =>
+            sendCall(server.url, stopChatWork(first, TaskId.make(task())), who);
+          const stoppedHistory = () => sendCall(server.url, messagesOf(String(stopped)), signIn);
+          const handedBack = (reply: Captured) =>
+            (bodyOf(reply).cancelled_chat_message as Entry | null | undefined)?.content;
+          const says = (lines: string) => (reply: Captured) =>
+            reply.decoded &&
+            pageIn(reply)
+              .messages.map(({ role, content }) => `${role}: ${content}`)
+              .join() === lines;
+          for (const [outcome, send, holds, action] of [
+            [
+              'OUT-114',
+              stopAs(() => early, signIn),
+              (reply: Captured) => reply.decoded && handedBack(reply) === 'Stopped early',
+              'a message the agent of OUT-090 has not begun',
+            ],
+            [
+              'OUT-115',
+              stopAs(() => early, signIn),
+              (reply: Captured) => reply.decoded && handedBack(reply) === undefined,
+              'the request of OUT-114 again',
+            ],
+            ['OUT-116', stoppedHistory, says(''), 'after OUT-114'],
+            [
+              'OUT-120',
+              async () => {
+                await begin();
+                return stopAs(() => late, outsider)();
+              },
+              refusedGuest,
+              'the member of OUT-038',
+            ],
+            [
+              'OUT-117',
+              stopAs(() => late, signIn),
+              (reply: Captured) => reply.decoded && handedBack(reply) === undefined,
+              'after the agent wrote some text',
+            ],
+            [
+              'OUT-118',
+              stoppedHistory,
+              says('user: Stopped late,assistant: Stopped.'),
+              'after OUT-117',
+            ],
+            [
+              'OUT-119',
+              () => sendCall(server.url, readWrittenText(first, TaskId.make(late)), signIn),
+              (reply: Captured) => reply.decoded && reply.body.includes('The first '),
+              'the work of OUT-117',
+            ],
+            ['OUT-121', stopAs(() => String(stopped), signIn), isMissing, 'an ID that is no work'],
+          ] as const) {
+            const reply = await send();
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
+
           const ownAgent = await makeAgent(server, first, signIn, 'Private agent', 'private');
           const startWith = (id: string) => createChat(first, AgentId.make(id));
           let started = '';
@@ -1696,6 +1793,14 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-111',
             'OUT-112',
             'OUT-113',
+            'OUT-114',
+            'OUT-115',
+            'OUT-116',
+            'OUT-117',
+            'OUT-118',
+            'OUT-119',
+            'OUT-120',
+            'OUT-121',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

@@ -19,18 +19,30 @@ export type ChatPart =
       readonly delivery: Delivery;
     }
   | { readonly key: 'working'; readonly kind: 'working' }
+  /** That a message is back in the field, as its reply was stopped before it began. */
+  | { readonly key: 'returned'; readonly kind: 'returned' }
+  | { readonly key: string; readonly kind: 'stopped'; readonly isTextKnown: boolean }
   | { readonly key: string; readonly kind: 'block'; readonly block: Block }
   | { readonly key: string; readonly kind: 'files'; readonly count: number }
   | { readonly key: string; readonly kind: 'failed'; readonly reason: string }
   | { readonly key: string; readonly kind: 'no-text' };
 
 const partsOf = (message: KeptMessage, delivery: Delivery): ReadonlyArray<ChatPart> => {
-  const { id, from, text, files, failure } = message;
+  const { id, from, text, files, failure, stopped } = message;
   const ends: ReadonlyArray<ChatPart> = [
     ...(files > 0 ? [{ key: `${id} files`, kind: 'files' as const, count: files }] : []),
     ...(failure === undefined
       ? []
       : [{ key: `${id} failed`, kind: 'failed' as const, reason: failure }]),
+    ...(stopped === undefined
+      ? []
+      : [
+          {
+            key: `${id} stopped`,
+            kind: 'stopped' as const,
+            isTextKnown: stopped === 'known',
+          },
+        ]),
   ];
   if (message.isWakeup) return [{ key: id, kind: 'wakeup', of: message }];
   const nothing: ReadonlyArray<ChatPart> =
@@ -55,8 +67,8 @@ export const makeChatRows = () => {
   let known = new Map<string, { readonly of: string; readonly parts: ReadonlyArray<ChatPart> }>();
   return (
     { messages }: Pick<Transcript, 'messages'>,
-    { delivered, sending }: Pick<Outgoing, 'delivered' | 'sending'>,
-    isWorking: boolean,
+    { delivered, sending, returned }: Pick<Outgoing, 'delivered' | 'sending' | 'returned'>,
+    { isWorking, isReturned }: { readonly isWorking: boolean; readonly isReturned: boolean },
   ): ReadonlyArray<ChatPart> => {
     const next: typeof known = new Map();
     const add = (message: KeptMessage, delivery: Delivery) => {
@@ -66,11 +78,16 @@ export const makeChatRows = () => {
     };
     // The history can have a delivered message already.
     const held = new Set(messages.map(({ id }) => id));
-    const all = [...messages, ...delivered.filter(({ id }) => !held.has(id))];
+    const all = [...messages, ...delivered.filter(({ id }) => !held.has(id))].filter(
+      ({ id }) => !returned.has(id),
+    );
     for (const message of all) add(message, message === all.at(-1) ? 'delivered' : undefined);
     if (Option.isSome(sending)) add(sending.value, 'sending');
     known = next;
-    const working: ReadonlyArray<ChatPart> = isWorking ? [{ key: 'working', kind: 'working' }] : [];
-    return [...[...next.values()].flatMap(({ parts }) => parts), ...working].reverse();
+    const last: ReadonlyArray<ChatPart> = [
+      ...(isReturned ? [{ key: 'returned', kind: 'returned' } as const] : []),
+      ...(isWorking ? [{ key: 'working', kind: 'working' } as const] : []),
+    ];
+    return [...[...next.values()].flatMap(({ parts }) => parts), ...last].reverse();
   };
 };

@@ -6,9 +6,11 @@ import { TestClock } from 'effect/testing';
 import { AccountId } from '../client/account';
 import { ChatId } from '../client/chats';
 import { parameters } from '../client/parameters';
+import { TaskId } from '../client/tasks';
 import { type Answer, clientLayer, json, transportFailure } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
-import { ChatDrafts, layer } from './chat-drafts';
+import { ChatDrafts, layer, type Standing } from './chat-drafts';
+import type { KeptMessage } from './chat-transcripts';
 import type { EnvironmentKey } from './environment/record';
 import { WorkspaceChoice, type WorkspaceView } from './workspace';
 import type { PlaceId } from './workspace-list';
@@ -36,6 +38,24 @@ const taken = () =>
   json(201, { message_id: 'm1', task_id: 't1', message_created_at: '2026-12-30T09:00:00Z' });
 const bodyOf = ({ body }: HttpClientRequest.HttpClientRequest) =>
   body._tag === 'Uint8Array' ? JSON.parse(new TextDecoder().decode(body.body)) : undefined;
+const answered = (id: string, text: string): KeptMessage => ({
+  id,
+  from: 'person',
+  isWakeup: false,
+  failure: undefined,
+  stopped: undefined,
+  text,
+  at: 0,
+  files: 0,
+});
+/** The server stopped the work before the agent had written anything. */
+const handsBack = (id: string, content: string) => () =>
+  json(200, {
+    status: 'cancelled',
+    cancelled_chat_message: { message_id: id, content, restore_to_input: true },
+  });
+/** What the history says after the work ended, of every message alike. */
+const endedWith = (standing: Standing = 'gone') => ({ task: undefined, standing: () => standing });
 const settled = Effect.repeat(Effect.yieldNow, { times: 50 });
 
 /** The service over a server that answers each send with `answer`, which a test holds until it opens `gate`. */
@@ -87,7 +107,11 @@ describe('a message sent', () => {
         yield* settled;
 
         expect((yield* outgoing(one)).sending).toMatchObject({ value: { text: ' Run it\n' } });
-        expect(yield* draft(one)).toEqual({ text: 'Next', notSent: Option.none() });
+        expect(yield* draft(one)).toEqual({
+          text: 'Next',
+          notSent: Option.none(),
+          isReturned: false,
+        });
 
         yield* open;
         expect(sent).toEqual([
@@ -119,7 +143,7 @@ describe('a message sent', () => {
       yield* settled;
       yield* TestClock.adjust(Duration.subtract(parameters.waitLimit, Duration.seconds(1)));
       yield* open;
-      expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none() });
+      expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none(), isReturned: false });
       expect((yield* outgoing(one)).delivered).toMatchObject([{ id: 'm1', text: 'Run it' }]);
       expect(sent).toHaveLength(1);
     }).pipe(Effect.scoped),
@@ -212,7 +236,7 @@ describe('a message that was not confirmed', () => {
         yield* drafts.write(place, one, 'First\nSecond!');
         expect(Option.isSome((yield* draft(one)).notSent)).toBe(true);
         yield* drafts.write(place, one, '');
-        expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none() });
+        expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none(), isReturned: false });
       }).pipe(Effect.scoped),
   );
 });
@@ -252,7 +276,11 @@ describe('what is written', () => {
       yield* drafts.send(place, one);
       yield* open;
       expect(yield* draft(one)).toMatchObject({ text: 'For one' });
-      expect(yield* draft(two)).toEqual({ text: 'For two', notSent: Option.none() });
+      expect(yield* draft(two)).toEqual({
+        text: 'For two',
+        notSent: Option.none(),
+        isReturned: false,
+      });
       expect((yield* outgoing(two)).sends).toBe(0);
     }).pipe(Effect.scoped),
   );
@@ -270,6 +298,149 @@ describe('what is written', () => {
       expect((yield* draft(one)).text).toBe('');
       expect((yield* draft(two)).text).toBe('');
       expect((yield* outgoing(one)).sending).toEqual(Option.none());
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe('a reply stopped', () => {
+  const run = { task: TaskId.make('t1'), answers: [answered('m1', 'Run it')] };
+
+  it.effect.each([
+    ['an empty field', '', 'Run it'],
+    ['a field before what was typed since', 'And then?', 'Run it\nAnd then?'],
+  ] as const)('before it began puts the message back once in %s', ([, typed, expected]) =>
+    Effect.gen(function* () {
+      //* Given
+      const { sent, drafts, draft, outgoing, open } = yield* start(handsBack('m1', 'Run it'));
+      yield* drafts.stop(place, one, run);
+      yield* drafts.write(place, one, typed);
+
+      //* When
+      yield* open;
+      yield* drafts.endStop(place, one, endedWith());
+
+      //* Then
+      expect(yield* draft(one)).toMatchObject({ text: expected, isReturned: true });
+      expect((yield* outgoing(one)).stop).toEqual(Option.none());
+      expect(sent.map(({ path }) => path)).toEqual(['/api/tasks/t1/cancel']);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('is asked for once, however often Stop is tapped until the history was read', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, outgoing, open } = yield* start(() => json(200, {}));
+      yield* Effect.all([drafts.stop(place, one, run), drafts.stop(place, one, run)], {
+        concurrency: 2,
+      });
+      yield* settled;
+      expect((yield* outgoing(one)).stop).toMatchObject({ value: { state: { status: 'asked' } } });
+      yield* open;
+      yield* drafts.stop(place, one, run);
+      yield* settled;
+      expect((yield* outgoing(one)).stop).toMatchObject({ value: { state: { status: 'taken' } } });
+      expect(sent).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('during its text leaves the field and the message as they are', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start(() => json(200, { status: 'cancelled' }));
+      yield* drafts.stop(place, one, run);
+      yield* open;
+      yield* drafts.endStop(place, one, endedWith('answered'));
+      expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    'puts back a message the server deleted when the reply that hands it back is lost',
+    () =>
+      Effect.gen(function* () {
+        //* Given
+        const { drafts, draft, outgoing, open } = yield* start(transportFailure);
+        yield* drafts.stop(place, one, run);
+        yield* open;
+        expect((yield* outgoing(one)).stop).toMatchObject({
+          value: { state: { status: 'failed', failure: { kind: 'unreachable' } } },
+        });
+
+        //* When the work still runs, then has ended
+        yield* drafts.endStop(place, one, { ...endedWith(), task: TaskId.make('t1') });
+        expect((yield* draft(one)).text).toBe('');
+        yield* drafts.endStop(place, one, endedWith());
+
+        //* Then
+        expect(yield* draft(one)).toMatchObject({ text: 'Run it', isReturned: true });
+        expect((yield* outgoing(one)).stop).toEqual(Option.none());
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    'puts a message back once when the history tells of the end before the reply does',
+    () =>
+      Effect.gen(function* () {
+        const { drafts, draft, outgoing, open } = yield* start(handsBack('m1', 'Run it'));
+        yield* drafts.stop(place, one, run);
+        yield* drafts.endStop(place, one, endedWith());
+        expect((yield* draft(one)).text).toBe('Run it');
+        yield* open;
+        expect((yield* draft(one)).text).toBe('Run it');
+        expect((yield* outgoing(one)).stop).toEqual(Option.none());
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect('puts a message back that the server still had without a reply as the work ended', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start(transportFailure);
+      yield* drafts.stop(place, one, run);
+      yield* drafts.endStop(place, one, endedWith('open'));
+      expect((yield* draft(one)).text).toBe('');
+      yield* open;
+      yield* drafts.write(place, one, 'And then?');
+      yield* drafts.endStop(place, one, endedWith());
+      yield* drafts.endStop(place, one, endedWith());
+      expect(yield* draft(one)).toMatchObject({ text: 'Run it\nAnd then?', isReturned: true });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('leaves a message alone for good once it has a reply', () =>
+    Effect.gen(function* () {
+      const { drafts, draft } = yield* start(transportFailure);
+      yield* drafts.stop(place, one, run);
+      yield* drafts.endStop(place, one, endedWith('open'));
+      yield* drafts.endStop(place, one, endedWith('answered'));
+      yield* drafts.endStop(place, one, endedWith());
+      expect((yield* draft(one)).text).toBe('');
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('that the server refused can be stopped again', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, outgoing, open } = yield* start(() => json(403, {}));
+      yield* open;
+      yield* drafts.stop(place, one, run);
+      yield* settled;
+      expect((yield* outgoing(one)).stop).toMatchObject({
+        value: { state: { status: 'failed', failure: { kind: 'not-allowed' } } },
+      });
+      expect((yield* draft(one)).text).toBe('');
+      yield* drafts.stop(place, one, run);
+      yield* settled;
+      expect(sent).toHaveLength(2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('no longer says that a message came back once it is sent again', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start((request) =>
+        request.url.endsWith('/cancel') ? handsBack('m1', 'Run it')() : taken(),
+      );
+      yield* open;
+      yield* drafts.stop(place, one, run);
+      yield* settled;
+      expect((yield* draft(one)).isReturned).toBe(true);
+      yield* drafts.send(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false });
     }).pipe(Effect.scoped),
   );
 });

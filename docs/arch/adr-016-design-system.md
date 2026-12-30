@@ -108,7 +108,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    A conversation has its message field at the bottom: a reference field with the Send button in a bar under the text,
    inside the same box. The field grows with the text to a limit, less on a low screen, and then scrolls inside. Send is
    off while there is nothing to send or the conversation takes no message, and the bar gives the reason when the field
-   does not show it. An error between the text and the bar says why a message came back.
+   does not show it. An error between the text and the bar says why a message came back. While the agent works and the
+   field is empty, Stop is in the place of Send, outlined where Send is filled, and off once the stop is on its way.
 
    The code field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
    first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.

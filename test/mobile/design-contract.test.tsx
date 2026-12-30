@@ -111,6 +111,13 @@ describe('the catalogue', () => {
     expect(screen.getByLabelText('Message starting a chat')).toBeDisabled();
   });
 
+  test('offers Stop in the place of Send while an agent works, until it is on its way', async () => {
+    await renderCatalogue();
+    const [working, stopping] = screen.getAllByRole('button', { name: 'Stop' });
+    expect(working).toBeEnabled();
+    expect(stopping).toBeDisabled();
+  });
+
   test('checks the one agent chosen for a new chat, and moves the check with a tap', async () => {
     //* Given
     await renderCatalogue();

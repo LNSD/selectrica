@@ -186,6 +186,20 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
      once and empty, before any message, and lists it (Observed, both bounds; OUT-108). So the app asks for one only when
      the person sends the first message, never repeats it, and after an unknown outcome says to check Chats. When the
      server made the conversation and refused its first message, the app deletes the conversation again.
+   - **Stopping a reply can be asked for twice, and only the first answer can hold a message.** `POST /api/tasks/{id}/cancel`
+     stops that one piece of work and none that waits after it. When the agent had written nothing, the server takes the
+     person's message out of the conversation and hands its text back in that answer alone: asked again, it answers without
+     the text (Observed, both bounds; OUT-114 to OUT-116). So the app remembers the messages the work answers before it
+     asks. When the answer is lost, it reads the conversation, and puts back each of them that is no longer there.
+     The server ends the work before it takes the message out, so one that is still there with no reply is looked for again
+     at each later read, until it has a reply or is gone. It tells of `task:cancelled` after both steps, which asks for
+     such a read (Reported, `CancelTaskWithResult` in `server/internal/service/task.go`, at both bounds).
+   - **The app does not declare `chat-draft-restore-v1`.** Without that capability the text comes back in the answer to the
+     stop. With it, the server keeps the text for a later read, but only for work that had begun, and the app keeps no
+     unsent text beyond its own life yet (adr-014 decision 15). Declaring it is open again once the app does.
+   - **A stopped reply is told by its text.** Once the agent wrote something, the server ends the reply with a message that
+     says `Stopped.` and has no field for it. What the agent wrote is in `GET /api/tasks/{id}/messages` (Observed, both
+     bounds; OUT-117 to OUT-119).
    - **The phone's network layer repeats nothing with a body.** OkHttp by itself sends a request again when a connection it
      had kept breaks before the reply. The app marks every body as one to write once, which stops that.
    - When the wait limit expires, the failure is told as "the server took too long" with the "may not have been

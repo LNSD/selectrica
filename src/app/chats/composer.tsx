@@ -5,12 +5,20 @@ import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatId } from '../../client/chats';
 import { NoticeCap } from '../../design/connection-notice';
-import { MessageField } from '../../design/message-field';
+import { MessageField, type StopControl } from '../../design/message-field';
 import { space } from '../../design/space';
 import type { PlaceId } from '../../services/workspace-list';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
 import { useCoveredHeight } from '../covered-height';
-import { afterReplyText, messageLabel, notSentText, offlineText, signedOutText } from './messages';
+import {
+  messageLabel,
+  notSentText,
+  offlineStopText,
+  offlineText,
+  signedOutStopText,
+  signedOutText,
+  stoppingText,
+} from './messages';
 import { useDraft } from './view';
 
 /** Under this height, a phone on its side, the keyboard leaves room for few lines. */
@@ -26,6 +34,7 @@ export const AtBottom = ({
   onChangeText,
   onSend,
   canSend,
+  stop,
   hint,
   error,
   disabled,
@@ -37,6 +46,8 @@ export const AtBottom = ({
   readonly onChangeText: (text: string) => void;
   readonly onSend: () => void;
   readonly canSend: boolean;
+  /** Stops the agent, while the field is empty. */
+  readonly stop?: StopControl | undefined;
   /** Why Send is off, unless the connection is what keeps it off. */
   readonly hint?: string | undefined;
   readonly error?: string | undefined;
@@ -51,8 +62,14 @@ export const AtBottom = ({
   const [height, setHeight] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
   const { problem } = host;
+  const isEmpty = text.trim() === '';
+  const stopping = isEmpty ? stop : undefined;
+  const [signedOut, offline] =
+    stopping === undefined ? [signedOutText, offlineText] : [signedOutStopText, offlineStopText];
+  // Stop needs no reason of its own while it can be tapped.
+  const whyOff = stop?.isBusy ? stoppingText : stopping === undefined ? hint : undefined;
   const cannotSend =
-    problem === 'signed-out' ? signedOutText : problem === undefined ? undefined : offlineText;
+    problem === 'signed-out' ? signedOut : problem === undefined ? undefined : offline;
   return (
     <View style={{ flex: 1, paddingBottom: covered }}>
       <NoticeRoom host={host} top={covered + height} isInPlace>
@@ -71,8 +88,9 @@ export const AtBottom = ({
             value={text}
             onChangeText={onChangeText}
             onSend={onSend}
-            canSend={canSend && problem === undefined && text.trim() !== ''}
-            hint={cannotSend ?? hint}
+            canSend={canSend && problem === undefined && !isEmpty}
+            stop={stopping && { ...stopping, isOn: stopping.isOn && problem === undefined }}
+            hint={cannotSend ?? whyOff}
             error={error}
             cap={<NoticeCap {...host.shown} />}
             mostLines={windowHeight < lowWindow ? 2 : 6}
@@ -89,14 +107,19 @@ export const AtBottom = ({
 export const WithMessageField = ({
   place,
   id,
-  isWorking,
+  whySendIsOff,
   canSend,
+  stop,
+  notStopped,
   children,
 }: {
   readonly place: PlaceId;
   readonly id: ChatId;
-  readonly isWorking: boolean;
+  readonly whySendIsOff: string | undefined;
   readonly canSend: boolean;
+  readonly stop: StopControl | undefined;
+  /** Why the reply was not stopped, or may not have been. */
+  readonly notStopped: string | undefined;
   readonly children: ReactNode;
 }) => {
   const { draft, write, send } = useDraft(place, id);
@@ -107,8 +130,9 @@ export const WithMessageField = ({
       onChangeText={write}
       onSend={send}
       canSend={canSend}
-      hint={isWorking ? afterReplyText : undefined}
-      error={Option.getOrUndefined(Option.map(draft.notSent, notSentText))}
+      stop={stop}
+      hint={whySendIsOff}
+      error={notStopped ?? Option.getOrUndefined(Option.map(draft.notSent, notSentText))}
     >
       {children}
     </AtBottom>
