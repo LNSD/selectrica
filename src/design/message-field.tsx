@@ -1,17 +1,24 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
-import { SendButton } from './icon-button';
+import { SendButton, StopButton } from './icon-button';
 import { OctagonX } from './icons';
 import { LineBox } from './line-box';
 import { ReferenceField } from './reference-field';
 import { space } from './space';
 import { Text } from './text';
 
+export interface StopControl {
+  readonly onPress: () => void;
+  readonly isOn: boolean;
+  /** While a stop is on its way. */
+  readonly isBusy: boolean;
+}
+
 /**
  * Where a message is written and sent: a reference field with Send in a bar under its text. It grows with its lines up to
  * `mostLines`, then scrolls. What keeps the last message from being sent stands over the bar, and why nothing can be
- * sent now stands in it. The text can be changed unless it is `disabled`.
+ * sent now stands in it. The text can be changed unless it is `disabled`. While an agent works, Stop can take Send's place.
  */
 export const MessageField = ({
   label,
@@ -19,6 +26,7 @@ export const MessageField = ({
   onChangeText,
   onSend,
   canSend,
+  stop,
   hint,
   error,
   cap,
@@ -32,7 +40,9 @@ export const MessageField = ({
   readonly onChangeText: (text: string) => void;
   readonly onSend: () => void;
   readonly canSend: boolean;
-  /** Why Send is off, when the text alone does not tell. */
+  /** Stops the agent, in the place of Send; none while the button is Send. */
+  readonly stop?: StopControl | undefined;
+  /** Why the button is off, when the text alone does not tell. */
   readonly hint?: string | undefined;
   /** What went wrong with the message in the field. */
   readonly error?: string | undefined;
@@ -74,7 +84,11 @@ export const MessageField = ({
               </Text>
             )}
           </View>
-          <SendButton onPress={onSend} disabled={!canSend} />
+          {stop === undefined ? (
+            <SendButton onPress={onSend} disabled={!canSend} />
+          ) : (
+            <StopButton onPress={stop.onPress} disabled={!stop.isOn} busy={stop.isBusy} />
+          )}
         </View>
       </View>
     }

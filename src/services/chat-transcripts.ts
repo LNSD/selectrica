@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Option, Ref, Stream } from 'effect';
-import type { ChatCursor, ChatId, ChatMessage } from '../client/chats';
+import { type ChatCursor, type ChatId, type ChatMessage, stoppedContent } from '../client/chats';
 import type { Part } from '../client/paging';
+import type { TaskId } from '../client/tasks';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import { timeOf } from './autopilots';
 import type { AccountOwner } from './environment/environments';
@@ -16,7 +17,12 @@ export interface KeptMessage {
   readonly isWakeup: boolean;
   /** Why the reply it stands for failed, one word of the server's; undefined when none did. */
   readonly failure: string | undefined;
-  /** Empty when nothing was written, and for a reply that failed, whose text is the raw one of an error. */
+  /** That it stands for a stopped reply, and whether what the agent had written by then is known. */
+  readonly stopped: 'known' | 'unknown' | undefined;
+  /**
+   * Empty when nothing was written, and for a reply that failed, whose text is the raw one of an error. Of a stopped reply,
+   * what the agent had written.
+   */
   readonly text: string;
   readonly at: number | undefined;
   /** How many files came with it. */
@@ -37,8 +43,29 @@ export interface Transcript {
 /** One part of a conversation as the server sent it. */
 export type SentPart = Part<ChatMessage | UnreadableItem, ChatCursor>;
 
-const keep = (message: ChatMessage): KeptMessage => {
+/** What agents had written in the replies that may have been stopped, by the ID of their work. */
+export type Written = ReadonlyMap<TaskId, string>;
+
+/** The work whose text tells what a message is, for one that reads as the server's mark of a stopped reply. */
+export const workToRead = (message: ChatMessage) =>
+  message.role === 'assistant' &&
+  message.content?.trim() === stoppedContent &&
+  !message.failure_reason
+    ? (message.task_id ?? undefined)
+    : undefined;
+
+const stopOf = (message: ChatMessage, written: Written) => {
+  const work = workToRead(message);
+  if (work === undefined) return undefined;
+  const text = written.get(work);
+  if (text === undefined) return { stopped: 'unknown', text: '' } as const;
+  // An agent can end a reply of its own with that word.
+  return text.endsWith(stoppedContent) ? undefined : ({ stopped: 'known', text } as const);
+};
+
+const keep = (message: ChatMessage, written: Written): KeptMessage => {
   const isWakeup = message.message_kind === 'wakeup';
+  const stop = stopOf(message, written);
   return {
     id: message.id,
     from:
@@ -49,17 +76,18 @@ const keep = (message: ChatMessage): KeptMessage => {
           : 'agent',
     isWakeup,
     failure: message.failure_reason || undefined,
-    text: message.failure_reason ? '' : (message.content?.trim() ?? ''),
+    stopped: stop?.stopped,
+    text: stop?.text ?? (message.failure_reason ? '' : (message.content?.trim() ?? '')),
     at: timeOf(message.created_at),
     files: message.attachments?.length ?? 0,
   };
 };
 
 /** The messages of a part, each once, but those `held` already has. */
-const readable = ({ items }: SentPart, held: ReadonlyArray<KeptMessage> = []) => {
+const readable = ({ items }: SentPart, written: Written, held: ReadonlyArray<KeptMessage> = []) => {
   const known = new Set(held.map(({ id }) => id));
   const messages = new Map(
-    items.flatMap((item) => (isUnreadable(item) ? [] : [[item.id, keep(item)] as const])),
+    items.flatMap((item) => (isUnreadable(item) ? [] : [[item.id, keep(item, written)] as const])),
   );
   return [...messages.values()].filter(({ id }) => !known.has(id));
 };
@@ -72,8 +100,9 @@ export const withNewest = (
   held: Option.Option<Transcript>,
   part: SentPart,
   loadedAt: number,
+  written: Written = new Map(),
 ): Transcript => {
-  const messages = readable(part);
+  const messages = readable(part, written);
   const newest: Transcript = {
     messages,
     hasUnreadable: part.items.some(isUnreadable),
@@ -98,11 +127,16 @@ export const withNewest = (
 };
 
 /** What is held once the part before `from` loaded; nothing changes when the held messages no longer start there. */
-export const withEarlier = (held: Transcript, from: ChatCursor, part: SentPart): Transcript =>
+export const withEarlier = (
+  held: Transcript,
+  from: ChatCursor,
+  part: SentPart,
+  written: Written = new Map(),
+): Transcript =>
   Option.exists(held.earlier, ({ id }) => id === from.id)
     ? {
         ...held,
-        messages: [...readable(part, held.messages), ...held.messages],
+        messages: [...readable(part, written, held.messages), ...held.messages],
         hasUnreadable: held.hasUnreadable || part.items.some(isUnreadable),
         earlier: part.next,
       }

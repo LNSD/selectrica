@@ -750,6 +750,21 @@ const MessageFields = () => {
         />
         <MessageField
           {...still}
+          label="Field while the agent works"
+          value=""
+          canSend={false}
+          stop={{ onPress: () => {}, isOn: true, isBusy: false }}
+        />
+        <MessageField
+          {...still}
+          label="Field while the reply stops"
+          value=""
+          canSend={false}
+          stop={{ onPress: () => {}, isOn: false, isBusy: true }}
+          hint="Stopping the reply"
+        />
+        <MessageField
+          {...still}
           label="Message not sent"
           value="And the slowest one?"
           canSend
@@ -1775,6 +1790,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           />
           <MessageNote text="1 file, to open in the browser" />
           <MessageNote text="The agent could not finish this reply." status="failed" />
+          <MessageNote text="This reply was stopped." />
           <PersonMessage line="You · Sending" text="And the slowest one?" />
           <MessageNote text="Builder is working" status="working" />
         </View>

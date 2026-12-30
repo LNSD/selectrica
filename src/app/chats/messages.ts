@@ -1,4 +1,4 @@
-import type { Failure } from '../../client/failure';
+import { type Failure, mayHaveHappened } from '../../client/failure';
 import type { Kept } from '../../services/agents';
 import type { NotSent } from '../../services/chat-drafts';
 import { whyFailed } from '../agents/run-messages';
@@ -53,6 +53,9 @@ export const messageLabel = 'Message';
 /** Why Send is off. */
 export const offlineText = 'Sending needs a connection.';
 export const signedOutText = 'Sign in again to send.';
+export const offlineStopText = 'Stopping needs a connection.';
+export const signedOutStopText = 'Sign in again to stop the reply.';
+export const stoppingText = 'Stopping the reply';
 export const afterReplyText = 'You can send again after the reply.';
 
 const refusalText = (failure: Failure) => {
@@ -78,6 +81,31 @@ export const notSentText = ({ failure, mayBeSent }: NotSent) =>
   mayBeSent
     ? 'This message may not have been sent. Check the conversation before you send it again.'
     : `Not sent. ${refusalText(failure)}`;
+
+/** Why the agent goes on, or may, after a stop. */
+export const notStoppedText = (failure: Failure) => {
+  if (mayHaveHappened(failure))
+    return 'The reply may not have been stopped. If the agent is still working, stop it again.';
+  switch (failure.kind) {
+    case 'too-many-requests':
+      return failure.retryAt._tag === 'Some'
+        ? `Not stopped. Too many requests. You can stop it at ${timeOfDay(failure.retryAt.value)}.`
+        : 'Not stopped. Too many requests. Wait a moment, then stop it again.';
+    case 'not-allowed':
+      return failure.reason === 'role'
+        ? 'Not stopped. You are not allowed to stop this agent.'
+        : `Not stopped. ${failureMessage(failure).what}`;
+    default:
+      return `Not stopped. ${failureMessage(failure).what}`;
+  }
+};
+/** In place of a message whose reply was stopped before it began. */
+export const returnedText = (agent: string) =>
+  `Stopped before ${agent} wrote anything. Your message is back in the field.`;
+/** Under what the agent had written. */
+export const stoppedText = 'This reply was stopped.';
+export const stoppedUnknownText =
+  'This reply was stopped. What the agent had written did not load.';
 
 export const newChatTitle = 'New chat';
 export const chatWithLabel = 'Chat with';

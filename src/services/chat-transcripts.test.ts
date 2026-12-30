@@ -3,6 +3,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect, Layer, Option, SubscriptionRef } from 'effect';
 import { AccountId } from '../client/account';
 import { type ChatCursor, ChatId, type ChatMessage } from '../client/chats';
+import { TaskId } from '../client/tasks';
 import { WorkspaceId } from '../client/workspaces';
 import {
   ChatTranscripts,
@@ -88,6 +89,29 @@ it.each([
   const items = [message(1, over)];
   const { messages } = withNewest(Option.none(), { items, next: Option.none() }, 0);
   expect(messages.map((its) => its.from)).toEqual([from]);
+});
+
+describe('a reply the server marks as stopped', () => {
+  const load = (over: Partial<ChatMessage>, written: ReadonlyMap<TaskId, string>) => {
+    const items = [message(2, { content: 'Stopped.', task_id: TaskId.make('t1'), ...over })];
+    return withNewest(Option.none(), { items, next: Option.none() }, 0, written).messages[0];
+  };
+
+  it.each([
+    ['holds what the agent had written', {}, [[TaskId.make('t1'), 'Half a']], 'known', 'Half a'],
+    ['is empty when the agent had only worked', {}, [[TaskId.make('t1'), '']], 'known', ''],
+    ['says so when what was written did not load', {}, [], 'unknown', ''],
+    [
+      'is the agent’s own when it ends in that word',
+      {},
+      [[TaskId.make('t1'), 'Done. Stopped.']],
+      undefined,
+      'Stopped.',
+    ],
+    ['is none when a person wrote it', { role: 'user' }, [], undefined, 'Stopped.'],
+  ] as const)('%s', (_, over, written, stopped, text) => {
+    expect(load(over, new Map<TaskId, string>(written))).toMatchObject({ stopped, text });
+  });
 });
 
 describe('the conversations held', () => {

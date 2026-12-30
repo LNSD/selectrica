@@ -9,12 +9,15 @@ const message = (id: string, from: KeptMessage['from'], text = `text of ${id}`):
   from,
   isWakeup: false,
   failure: undefined,
+  stopped: undefined,
   text,
   at: 0,
   files: 0,
 });
 const history = { messages: [message('m1', 'person'), message('m2', 'agent')] };
-const none = { delivered: [], sending: Option.none() };
+const none = { delivered: [], sending: Option.none(), returned: new Set<string>() };
+const idle = { isWorking: false, isReturned: false };
+const working = { isWorking: true, isReturned: false };
 /** Each row from the first to the last, with how the person's messages stand. */
 const told = (rows: ReadonlyArray<ChatPart>) =>
   [...rows]
@@ -27,7 +30,7 @@ const before = ['m1 earlier', 'm2 head', 'm2 0 block'];
 describe('the rows of a conversation', () => {
   it('end with a message on its way, which is not yet work', () => {
     const sending = Option.some(message('attempt', 'person'));
-    expect(told(makeChatRows()(history, { ...none, sending }, false))).toEqual([
+    expect(told(makeChatRows()(history, { ...none, sending }, idle))).toEqual([
       ...before,
       'attempt sending',
     ]);
@@ -38,15 +41,42 @@ describe('the rows of a conversation', () => {
     const sent = message('m3', 'person');
     const outgoing = { ...none, delivered: [sent] };
     const once = [...before, 'm3 delivered', 'working working'];
-    expect(told(rowsOf(history, outgoing, true))).toEqual(once);
+    expect(told(rowsOf(history, outgoing, working))).toEqual(once);
     const grown = { messages: [...history.messages, sent] };
-    expect(told(rowsOf(grown, outgoing, true))).toEqual(once);
-    expect(told(rowsOf(grown, none, true))).toEqual(once);
+    expect(told(rowsOf(grown, outgoing, working))).toEqual(once);
+    expect(told(rowsOf(grown, none, working))).toEqual(once);
+  });
+
+  it('say under what the agent had written that its reply was stopped, or that this is not known', () => {
+    const stopped = (id: string, text: string, how: KeptMessage['stopped']) => ({
+      ...message(id, 'agent', text),
+      stopped: how,
+    });
+    const messages = [stopped('m1', 'Half a', 'known'), stopped('m2', '', 'unknown')];
+    expect(told(makeChatRows()({ messages }, none, idle))).toEqual([
+      'm1 head',
+      'm1 0 block',
+      'm1 stopped stopped',
+      'm2 head',
+      'm2 stopped stopped',
+    ]);
+  });
+
+  it('leave out a message that is back in the field, though the history was not read since', () => {
+    const outgoing = {
+      ...none,
+      delivered: [message('m4', 'person')],
+      returned: new Set(['m3', 'm4']),
+    };
+    const messages = [...history.messages, message('m3', 'person')];
+    expect(
+      told(makeChatRows()({ messages }, outgoing, { isWorking: false, isReturned: true })),
+    ).toEqual([...before, 'returned returned']);
   });
 
   it('no longer say that a message was delivered once its reply is there', () => {
     const messages = [...history.messages, message('m3', 'person'), message('m4', 'agent')];
-    expect(told(makeChatRows()({ messages }, none, false))).toEqual([
+    expect(told(makeChatRows()({ messages }, none, idle))).toEqual([
       ...before,
       'm3 earlier',
       'm4 head',

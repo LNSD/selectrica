@@ -4,7 +4,8 @@ import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { AgentId } from './agents';
 import { readSignedIn, sendIgnoringBodySignedIn, sendSignedIn } from './call';
 import type { Part } from './paging';
-import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
+import { TaskId } from './tasks';
+import { isUnreadable, tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
@@ -68,6 +69,8 @@ export const ChatMessage = Schema.Struct({
   created_at: tolerantOptional(Schema.String),
   /** Why the agent failed, on the message that stands for its reply; null on any other. */
   failure_reason: tolerantOptional(Schema.String),
+  /** The work a reply came from. */
+  task_id: tolerantOptional(TaskId),
   /** What it is beside a plain message, one word of an open set. */
   message_kind: tolerantOptional(Schema.String),
   attachments: tolerantOptional(Schema.Array(Schema.Unknown)),
@@ -148,7 +151,7 @@ export const markChatRead = (workspaceId: WorkspaceId, id: ChatId) =>
  */
 export const ChatWork = Schema.Struct({
   /** Absent when the agent has nothing to do here. */
-  task_id: tolerantOptional(Schema.String),
+  task_id: tolerantOptional(TaskId),
   queued_tasks: tolerantOptional(
     Schema.Array(Schema.Struct({ message_id: tolerantOptional(Schema.String) })),
   ),
@@ -198,6 +201,76 @@ export const sendChatMessage = (
       { content, submission_id: submission },
     ).pipe(inWorkspace(workspaceId)),
     SentChatMessage,
+  );
+
+/**
+ * What the server says of a stop. It hands a message back only when it stopped the work before the agent had written
+ * anything: the message is then gone from the conversation, and no later reply has its text. Nothing is handed back for
+ * work that had ended or was stopped already.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const StoppedReply = Schema.Struct({
+  cancelled_chat_message: tolerantOptional(
+    Schema.Struct({
+      message_id: Schema.String,
+      content: Schema.String,
+      restore_to_input: Schema.Boolean,
+    }),
+  ),
+});
+
+/**
+ * Stops the work of an agent in a conversation, once, and none that waits after it. The server can also hand a message back
+ * in a later reply, to a client that declares `chat-draft-restore-v1`; this one does not, so what comes back is all in this
+ * reply (`server/internal/service/task.go`, at both bounds).
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const stopChatWork = (workspaceId: WorkspaceId, task: TaskId) =>
+  sendSignedIn(
+    'stop chat reply',
+    HttpClientRequest.post(`/api/tasks/${encodeURIComponent(task)}/cancel`).pipe(
+      inWorkspace(workspaceId),
+    ),
+    StoppedReply,
+  );
+
+/** What the server writes in place of a reply that was stopped once the agent had begun; no field says that it was. */
+export const stoppedContent = 'Stopped.';
+
+/**
+ * One entry of what an agent did in a piece of work. Its text comes in pieces, to be put together as they are.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const WorkEntry = Schema.Struct({
+  /** `text`, `tool_use`, `tool_result` or `error`, one word of an open set. */
+  type: tolerantOptional(Schema.String),
+  content: tolerantOptional(Schema.String),
+});
+
+/**
+ * What the agent had written in a piece of work, without its steps; empty when it had written nothing.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readWrittenText = (workspaceId: WorkspaceId, task: TaskId) =>
+  readSignedIn(
+    'load stopped reply',
+    HttpClientRequest.get(`/api/tasks/${encodeURIComponent(task)}/messages`).pipe(
+      inWorkspace(workspaceId),
+    ),
+    tolerantArray(WorkEntry),
+  ).pipe(
+    Effect.map((entries) =>
+      entries
+        .flatMap((entry) =>
+          isUnreadable(entry) || entry.type !== 'text' ? [] : [entry.content ?? ''],
+        )
+        .join('')
+        .trim(),
+    ),
   );
 
 /**

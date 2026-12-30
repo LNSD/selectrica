@@ -9,13 +9,30 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { type ChatId, readChatMessages, readChatWork } from '../client/chats';
+import {
+  type ChatId,
+  type ChatMessage,
+  readChatMessages,
+  readChatWork,
+  readWrittenText,
+} from '../client/chats';
 import type { ClientFailure, Failure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain, heldAt } from '../client/retry';
 import { DeviceSignals, returnsAfter } from '../client/signals';
-import { ChatDrafts, type Outgoing } from './chat-drafts';
-import { ChatTranscripts, type Transcript, withEarlier, withNewest } from './chat-transcripts';
+import type { TaskId } from '../client/tasks';
+import { isUnreadable } from '../client/tolerant';
+import { timeOf } from './autopilots';
+import { ChatDrafts, type Outgoing, type Standing } from './chat-drafts';
+import {
+  ChatTranscripts,
+  type KeptMessage,
+  type SentPart,
+  type Transcript,
+  withEarlier,
+  withNewest,
+  workToRead,
+} from './chat-transcripts';
 import { ChatList, chatKinds, quietChatTypes } from './chats';
 import { type LiveEvent, LiveEvents } from './live-events';
 import { loadPolicy } from './load-policy';
@@ -47,6 +64,34 @@ export const isAbout =
     });
   };
 
+/** When the first message of a part was written. */
+const oldestOf = ({ items }: SentPart) => {
+  const first = items.find((item): item is ChatMessage => !isUnreadable(item));
+  return timeOf(first?.created_at);
+};
+
+/** The person's messages the agent answers now: those after its last reply. */
+export const answeredNow = (messages: ReadonlyArray<KeptMessage>) =>
+  messages
+    .slice(messages.findLastIndex(({ from }) => from === 'agent') + 1)
+    .filter(({ from }) => from === 'person');
+
+/**
+ * Tells how a message stands on the server, from the newest part of the history and the IDs of those that wait. One
+ * written before that part says nothing by not being in it, and what follows it there stands for its reply.
+ */
+export const standingIn = (part: SentPart, waiting: ReadonlySet<string>) => {
+  const sent = part.items.filter((item): item is ChatMessage => !isUnreadable(item));
+  const lastReply = sent.findLastIndex(({ role }) => role === 'assistant');
+  const oldest = Option.flatMap(part.next, () => Option.fromUndefinedOr(oldestOf(part)));
+  return ({ id, at }: Pick<KeptMessage, 'id' | 'at'>): Standing => {
+    const place = sent.findIndex((item) => item.id === id);
+    if (place !== -1) return place < lastReply ? 'answered' : 'open';
+    if (waiting.has(id)) return 'open';
+    return Option.exists(oldest, (from) => at === undefined || at < from) ? 'answered' : 'gone';
+  };
+};
+
 /** Whether a failure says that the conversation is not this person's to read any more. */
 const isGoneBy = ({ kind }: Failure) => kind === 'not-allowed' || kind === 'not-found';
 
@@ -58,8 +103,8 @@ interface Held extends PageLoad {
   readonly transcript: Option.Option<Transcript>;
   /** Whether the newest messages loaded since the page opened, so they are not only what was held before. */
   readonly isCurrent: boolean;
-  /** Whether the agent had something to do here when they loaded. */
-  readonly isWorking: boolean;
+  /** The work the agent had here when they loaded, by its ID. */
+  readonly task: TaskId | undefined;
   readonly earlier: Earlier;
 }
 
@@ -67,10 +112,8 @@ interface Held extends PageLoad {
  * Whether the agent has something to do in a conversation. A message the server took is work too: the load after it may not
  * have ended, or have failed, and so not have told of the work.
  */
-export const hasWork = (
-  { isWorking }: Pick<Held, 'isWorking'>,
-  { delivered }: Pick<Outgoing, 'delivered'>,
-) => isWorking || delivered.length > 0;
+export const hasWork = ({ task }: Pick<Held, 'task'>, { delivered }: Pick<Outgoing, 'delivered'>) =>
+  task !== undefined || delivered.length > 0;
 
 /** An open conversation. */
 export interface OpenChat extends Held {
@@ -81,6 +124,8 @@ export interface OpenChat extends Held {
   readonly showEarlier: () => void;
   /** The newest messages are before the person, so the conversation is read. */
   readonly seen: () => void;
+  /** Stops the work the agent has now, once, and none that waits after it. */
+  readonly stop: () => void;
 }
 
 /**
@@ -100,7 +145,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       ...pageOpens,
       transcript: yield* transcripts.held(place, id),
       isCurrent: false,
-      isWorking: false,
+      task: undefined,
       earlier: noEarlier,
     });
 
@@ -120,7 +165,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         ? change(() => ({
             transcript: Option.none(),
             isCurrent: false,
-            isWorking: false,
+            task: undefined,
             earlier: noEarlier,
           }))
         : Effect.void;
@@ -148,12 +193,38 @@ export const openChat = (place: PlaceId, id: ChatId) =>
           return { part, work, delivered: before.value.delivered };
       }
     });
-    /** A send that ended, however it did: the history then says what the server has. */
+    /** A send or a stop that ended, however it did: the history then says what the server has. */
     const sendsEnded = drafts.outgoing(place, id).pipe(
       Stream.filter(({ sending, sends }) => sends > 0 && Option.isNone(sending)),
       Stream.map(({ sends }) => sends),
       Stream.changes,
     );
+    const stopsEnded = drafts.outgoing(place, id).pipe(
+      Stream.map(({ stopsEnded }) => stopsEnded),
+      Stream.filter((ended) => ended > 0),
+      Stream.changes,
+    );
+
+    const written = new Map<TaskId, string>();
+    /** What the agent had written in the stopped replies of a part. One that does not load in time is left out. */
+    const readWritten = ({ items }: SentPart) => {
+      const works = items.flatMap((item): ReadonlyArray<TaskId> => {
+        const work = isUnreadable(item) ? undefined : workToRead(item);
+        // The end of the last one can still be on its way from the agent's computer.
+        const isKnown = work !== undefined && written.has(work) && item !== items.at(-1);
+        return work === undefined || isKnown ? [] : [work];
+      });
+      return Effect.forEach(
+        works,
+        (work) =>
+          readWrittenText(place.workspace, work).pipe(
+            Effect.timeoutOption(loadPolicy.stoppedLimit),
+            Effect.map(Option.map((text) => written.set(work, text))),
+            Effect.ignore,
+          ),
+        { concurrency: 4, discard: true },
+      ).pipe(Effect.as(written));
+    };
     /**
      * While live updates do not run and what is held is known to fall short: the agent works, whose reply nothing would tell
      * of, or the last load failed. The person may have been asked to check here whether a message was sent.
@@ -182,6 +253,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         [
           Stream.map(Stream.filter(live.events(...chatKinds), isAbout(id)), () => undefined),
           Stream.map(sendsEnded, () => undefined),
+          Stream.map(stopsEnded, () => undefined),
           unheardChanges,
           // However short the time away was: a load that ran then may have failed, as Android can keep an app in the
           // background from the network, and a live connection that held tells of nothing again.
@@ -193,23 +265,30 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         const { part, work, delivered } = yield* readBetweenSends.pipe(
           Effect.tapError(loseIfRefused),
         );
+        const texts = yield* readWritten(part);
         const loadedAt = yield* Clock.currentTimeMillis;
         // In one step with what is held then: earlier messages may have come while this was read.
         yield* change(({ transcript, earlier }) => ({
-          transcript: Option.some(withNewest(transcript, part, loadedAt)),
+          transcript: Option.some(withNewest(transcript, part, loadedAt, texts)),
           isCurrent: true,
-          isWorking: work.task_id !== undefined,
+          task: work.task_id ?? undefined,
           // What kept them from loading may be over.
           earlier: { ...earlier, failure: Option.none(), heldUntil: Option.none() },
         }));
         // The history now stands for them, but for one that waits its turn, which the server leaves out until then.
-        const waiting = new Set((work.queued_tasks ?? []).map(({ message_id }) => message_id));
+        const waiting = new Set(
+          (work.queued_tasks ?? []).flatMap(({ message_id }) => message_id ?? []),
+        );
         const settled = delivered.filter((message) => !waiting.has(message.id));
         yield* drafts.settle(
           place,
           id,
           settled.map((message) => message.id),
         );
+        yield* drafts.endStop(place, id, {
+          task: work.task_id ?? undefined,
+          standing: standingIn(part, waiting),
+        });
         return {};
       }),
     });
@@ -229,8 +308,11 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         // The newest part then says whether the conversation is lost.
         return yield* isGoneBy(read.failure.failure) ? askNow : Effect.void;
       }
+      const texts = yield* readWritten(read.success);
       yield* change((now) => ({
-        transcript: Option.map(now.transcript, (its) => withEarlier(its, from.value, read.success)),
+        transcript: Option.map(now.transcript, (its) =>
+          withEarlier(its, from.value, read.success, texts),
+        ),
         earlier: noEarlier,
       }));
     });
@@ -242,6 +324,17 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       const newest = Option.getOrUndefined(transcript)?.messages.at(-1)?.id;
       if (!isCurrent || newest === undefined || newest === told) return;
       if (yield* list.markRead(place, id)) told = newest;
+    });
+
+    const stopWork = Effect.gen(function* () {
+      const { task, transcript } = yield* SubscriptionRef.get(state);
+      if (task === undefined) return;
+      const outgoing = yield* Stream.runHead(drafts.outgoing(place, id));
+      const messages = [
+        ...Option.match(transcript, { onNone: () => [], onSome: (its) => its.messages }),
+        ...Option.match(outgoing, { onNone: () => [], onSome: (its) => its.delivered }),
+      ];
+      yield* drafts.stop(place, id, { task, answers: answeredNow(messages) });
     });
 
     // Each holds one waiting tap at most, and what one starts runs apart from the other's.
@@ -256,6 +349,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     const tryAgain = yield* starter(askNow);
     const seen = yield* starter(tellRead);
     const showEarlier = yield* starter(loadEarlier);
+    const stop = yield* starter(stopWork);
     return Stream.map(
       SubscriptionRef.changes(state),
       (held): OpenChat => ({
@@ -264,6 +358,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         tryAgain,
         showEarlier,
         seen,
+        stop,
       }),
     );
   });

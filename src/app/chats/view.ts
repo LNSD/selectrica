@@ -106,7 +106,7 @@ const sendDraft = appRuntime.fn(
   { concurrent: true },
 );
 
-const noDraft: Draft = { text: '', notSent: Option.none() };
+const noDraft: Draft = { text: '', notSent: Option.none(), isReturned: false };
 /** What is written in the message field of a conversation, and how to change and send it. */
 export const useDraft = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(drafts(keyOf(place, id)));
@@ -119,7 +119,14 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
   };
 };
 
-const noneOutgoing: Outgoing = { sending: Option.none(), delivered: [], sends: 0 };
+const noneOutgoing: Outgoing = {
+  sending: Option.none(),
+  delivered: [],
+  sends: 0,
+  stop: Option.none(),
+  stopsEnded: 0,
+  returned: new Set(),
+};
 /** The messages of a conversation that the server's history does not show yet. */
 export const useOutgoing = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(outgoing(keyOf(place, id)));

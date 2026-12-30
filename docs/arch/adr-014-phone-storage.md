@@ -229,7 +229,9 @@ The implementation and server evidence remain open.
 
     **What is written in a message field is not kept either.** The text that was not sent yet is held in memory for each
     conversation, so it is there on return to it, and goes with the conversations. Text whose sending failed goes back to the
-    field with the reason, and is never sent again by the app itself.
+    field with the reason, and is never sent again by the app itself. A message the server hands back, as its reply was
+    stopped before it began, goes to the field in front of what is written there. If the app ends while such a stop is on
+    its way, that message is lost.
 
     Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
     beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot. Another

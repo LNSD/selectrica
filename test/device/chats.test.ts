@@ -16,8 +16,11 @@ import {
   notStartedText,
   offlineText,
   openChatsLabel,
+  returnedText,
   sendingLine,
   startText,
+  stoppedText,
+  stoppingText,
   workingText,
 } from '../../src/app/chats/messages';
 import { squadsTitle } from '../../src/app/squads/messages';
@@ -47,6 +50,7 @@ const longTitle = 'Release notes';
 const shortTitle = 'Flaky tests';
 const sendingTitle = 'Notes to send';
 const returningTitle = 'Away for a while';
+const stoppingTitle = 'Notes to stop';
 /** More than a screen holds and more than one part, so the oldest is neither in sight nor loaded at first. */
 const turns = 30;
 const newest = 'The notes are ready to read.';
@@ -70,19 +74,28 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
     runtime_id: runtime,
     visibility: 'workspace',
   });
-  /** The agent takes the message that waits and answers it with `output`. */
-  const answer = async (output: string) => {
+  /** The agent takes the message that waits. */
+  const begin = async () => {
     // The server gives a computer it has not heard from for a while no work, and a journey can outlast that.
     await send('/api/daemon/heartbeat', { runtime_id: runtime });
     const { task } = await send(`/api/daemon/runtimes/${runtime}/tasks/claim`);
     const { id } = task as { id: string };
     await send(`/api/daemon/tasks/${id}/start`);
-    await send(`/api/daemon/tasks/${id}/complete`, { output });
+    return id;
+  };
+  /** The agent takes the message that waits and answers it with `output`. */
+  const answer = async (output: string) => {
+    await send(`/api/daemon/tasks/${await begin()}/complete`, { output });
   };
   return {
     make: async (title: string) =>
       String((await send('/api/chat/sessions', { agent_id: agent.id, title })).id),
     answer,
+    /** The agent takes the message that waits and has written `content` so far. */
+    write: async (content: string) => {
+      const messages = [{ seq: 1, type: 'text', content }];
+      await send(`/api/daemon/tasks/${await begin()}/messages`, { messages });
+    },
     /** Says `content` in a conversation, which the agent answers with `output`. */
     talk: async (chat: string, content: string, output: string) => {
       await send(`/api/chat/sessions/${chat}/messages`, { content });
@@ -127,16 +140,18 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
 };
 
 /**
- * Stands between the phone and the server, to see each message sent and each conversation asked for, and to keep the reply
- * back. `hold` keeps the reply to a message until the function it returns is called; `lose` breaks the connection in place
- * of a reply to either, once the server has it. `cut` keeps the phone from the server, live updates included, while the
- * server and its agents go on.
+ * Stands between the phone and the server, to see each message sent, each conversation asked for and each stop, and to keep
+ * the reply back. `hold` keeps the reply to a message, or a stop before the server has it, until the function it returns is
+ * called; `lose` breaks the connection in place of a reply to any of them, once the server has it. `cut` keeps
+ * the phone from the server, live updates included, while the server and its agents go on.
  */
 const between = async (url: string) => {
   const target = new URL(url);
   const sends: Array<{ content: string; submission_id: string }> = [];
   /** The agent of each conversation asked for. */
   const starts: Array<string> = [];
+  /** The path of each stop. */
+  const stops: Array<string> = [];
   let mode: 'pass' | 'lose' = 'pass';
   let held: Promise<void> = Promise.resolve();
   let isCut = false;
@@ -145,12 +160,18 @@ const between = async (url: string) => {
     if (isCut) return void incoming.socket.destroy();
     const isSend = incoming.method === 'POST' && /\/messages$/.test(incoming.url ?? '');
     const isStart = incoming.method === 'POST' && incoming.url === '/api/chat/sessions';
+    const isStop =
+      incoming.method === 'POST' && /^\/api\/tasks\/.+\/cancel$/.test(incoming.url ?? '');
     const parts: Array<Buffer> = [];
     incoming.on('data', (part: Buffer) => parts.push(part));
-    incoming.on('end', () => {
+    incoming.on('end', async () => {
       const body = Buffer.concat(parts);
       if (isSend) sends.push(JSON.parse(body.toString()));
       if (isStart) starts.push(JSON.parse(body.toString()).agent_id);
+      if (isStop) {
+        stops.push(incoming.url ?? '');
+        await held;
+      }
       const forwarded = request(
         {
           host: target.hostname,
@@ -161,7 +182,7 @@ const between = async (url: string) => {
         },
         async (reply) => {
           if (isSend) await held;
-          if ((isSend || isStart) && mode === 'lose') {
+          if ((isSend || isStart || isStop) && mode === 'lose') {
             reply.resume();
             incoming.socket.destroy();
             return;
@@ -199,6 +220,7 @@ const between = async (url: string) => {
   return {
     sends,
     starts,
+    stops,
     lose: (isLost: boolean) => {
       mode = isLost ? 'lose' : 'pass';
     },
@@ -232,8 +254,8 @@ const timesShown = async (text: string) => (await readTree()).split(`text="${tex
 const waitForPart = (part: string) =>
   expect.poll(readTree, { timeout: 60_000, interval: 500 }).toContain(part);
 /** Two taps as quick as the shell makes them, with the keyboard still up. */
-const tapSendTwice = async () => {
-  const { x, y } = await placeOf('Send');
+const tapTwice = async (name: string) => {
+  const { x, y } = await placeOf(name);
   shell(`input tap ${x} ${y} & input tap ${x} ${y}; wait`);
 };
 const isKeyboardUp = () => shell('dumpsys input_method').includes('mInputShown=true');
@@ -407,7 +429,7 @@ describe('the conversations', { tags: 'functional' }, () => {
         await expect.poll(isKeyboardUp).toBe(true);
         keep('field-written');
         const release = wire.hold();
-        await tapSendTwice();
+        await tapTwice('Send');
         await waitForText(sendingLine);
         expect(isKeyboardUp()).toBe(true);
         keep('send-pending');
@@ -428,7 +450,7 @@ describe('the conversations', { tags: 'functional' }, () => {
         // Refused by the server, as its agent was put away meanwhile.
         await typeText('Now print them');
         await setAway(true);
-        await tapSendTwice();
+        await tapTwice('Send');
         await waitForPart('Not sent.');
         keep('send-refused');
         expect(await readTree()).toContain('Now print them');
@@ -439,7 +461,7 @@ describe('the conversations', { tags: 'functional' }, () => {
         // The server has the message and its answer is lost.
         await typeText('Then send them');
         wire.lose(true);
-        await tapSendTwice();
+        await tapTwice('Send');
         await waitForPart('may not have been sent');
         keep('send-unconfirmed');
         wire.lose(false);
@@ -586,6 +608,99 @@ describe('the conversations', { tags: 'functional' }, () => {
   );
 
   it(
+    'chats-stop: stops a reply once and keeps what was written, and puts a message back that was stopped before its reply',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
+      const agent = 'Vesta';
+      const { make, talk, write, history } = await talker({ server, signIn }, agent);
+      const chat = await make(stoppingTitle);
+      await talk(chat, 'Are you there?', 'Ready to write.');
+      const wire = await between(server.url);
+      const leaveAndReturn = async () => {
+        shell('input keyevent KEYCODE_HOME');
+        await sleep(2000);
+        shell(`monkey -p ${appId} -c android.intent.category.LAUNCHER 1`);
+      };
+      const writeInField = async (text: string) => {
+        await tap(messageLabel);
+        await typeText(text);
+      };
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await tapTile(stoppingTitle);
+        await waitForText('Ready to write.');
+
+        // During a reply, with a double tap, and the app left and opened again while the stop is on its way.
+        await writeInField('Write the report');
+        await tapHere('Send');
+        await waitForText(workingText(agent));
+        await write('The report has two parts. The first');
+        await placeOf('Stop');
+        keep('stop-offered');
+        const release = wire.hold();
+        await tapTwice('Stop');
+        await waitForText(stoppingText);
+        keep('stop-pending');
+        await leaveAndReturn();
+        release();
+        await waitForText(stoppedText);
+        await waitForText('The report has two parts. The first');
+        await waitForNoText(workingText(agent));
+        keep('stop-during-reply');
+        expect(wire.stops).toHaveLength(1);
+        const first = ['Are you there?', 'Ready to write.', 'Write the report', 'Stopped.'];
+        expect(await history(chat)).toEqual(first);
+
+        // Before the first word, and the app left and opened again after it.
+        await writeInField('Send it to the team');
+        await tapHere('Send');
+        await waitForText(workingText(agent));
+        await tapHere('Stop');
+        await waitForText(returnedText(agent));
+        expect(await timesShown('Send it to the team')).toBe(1);
+        expect(await history(chat)).toEqual(first);
+        keep('stop-before-first-word');
+        await leaveAndReturn();
+        await waitForText('Send it to the team');
+        await waitForText(returnedText(agent));
+        keep('stop-before-first-word-reopened');
+
+        // Again, with something else written before the server answers the stop.
+        await tapHere('Send');
+        await waitForText(workingText(agent));
+        const releaseSecond = wire.hold();
+        await tapHere('Stop');
+        await waitForText(stoppingText);
+        await writeInField('Not before noon');
+        await waitForText('Not before noon');
+        expect(await history(chat)).toEqual([...first, 'Send it to the team']);
+        releaseSecond();
+        await waitForText(returnedText(agent));
+        const both = await readTree();
+        expect(both).toContain('Send it to the team');
+        expect(both).toContain('Not before noon');
+        expect(await history(chat)).toEqual(first);
+        keep('stop-with-text-in-field');
+
+        // The server stops it and its answer is lost, with the only copy of the text.
+        await writeInField('Keep a copy');
+        await tapHere('Send');
+        await waitForText(workingText(agent));
+        wire.lose(true);
+        await tapHere('Stop');
+        await waitForText(returnedText(agent));
+        wire.lose(false);
+        await waitForText('Keep a copy');
+        expect(await history(chat)).toEqual(first);
+        keep('stop-answer-lost');
+      } finally {
+        wire.close();
+      }
+    }),
+    setupTimeout,
+  );
+
+  it(
     'chats-new: starts one conversation from the bar, returns where it was opened, and keeps what could not be sent',
     step({ needs: 'workspace' }, async ({ server, signIn, whilePaused }) => {
       const agent = 'Nia';
@@ -618,7 +733,7 @@ describe('the conversations', { tags: 'functional' }, () => {
         await waitForText('Plan the sprint');
         expect(isKeyboardUp()).toBe(true);
         keep('new-chat-written');
-        await tapSendTwice();
+        await tapTwice('Send');
         await waitForPart(' · Delivered"');
         await waitForText(workingText(agent));
         keep('new-chat-started');
@@ -656,7 +771,7 @@ describe('the conversations', { tags: 'functional' }, () => {
           await waitForText(offlineText);
           expect(await readTree()).toContain('Then write it down');
           keep('new-chat-offline');
-          await tapSendTwice();
+          await tapTwice('Send');
           expect(wire.starts).toHaveLength(1);
         });
         shell('cmd connectivity airplane-mode disable');
@@ -664,7 +779,7 @@ describe('the conversations', { tags: 'functional' }, () => {
 
         // The server makes it and its answer is lost, on a connection the phone had kept.
         wire.lose(true);
-        await tapSendTwice();
+        await tapTwice('Send');
         const lost = { failure: { kind: 'unreachable' }, mayBeSent: true };
         await waitForText(notStartedText(lost as Parameters<typeof notStartedText>[0]));
         keep('new-chat-unconfirmed');

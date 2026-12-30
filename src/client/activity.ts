@@ -52,6 +52,8 @@ export type RequestName =
   | 'load chat work'
   | 'mark chat read'
   | 'send chat message'
+  | 'stop chat reply'
+  | 'load stopped reply'
   | 'start chat'
   | 'delete chat';
 

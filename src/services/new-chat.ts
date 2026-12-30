@@ -10,7 +10,7 @@ import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
 
 /** A conversation the person is about to start in one workspace. */
-export interface Unstarted extends Draft {
+export interface Unstarted extends Pick<Draft, 'text' | 'notSent'> {
   /** The agent they chose; undefined until they do. */
   readonly agent: AgentId | undefined;
   /** Whether the conversation is being made, or its first message sent. */

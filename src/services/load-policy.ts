@@ -18,6 +18,8 @@ export const loadPolicy = {
    * How often an open conversation loads while live updates do not run and its agent works or its last load failed.
    */
   unheardSpacing: Duration.seconds(10),
+  /** How long a conversation waits for what the agent had written in a stopped reply before it shows without. */
+  stoppedLimit: Duration.seconds(3),
   /**
    * How long after a failed reload the next one is sent while live updates run, doubling up to a cap, so a server in
    * trouble is not flooded. Nothing else may ask on a quiet workspace, and the list would stay out of date for good.

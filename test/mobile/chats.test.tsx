@@ -15,10 +15,16 @@ import {
   noChats,
   noMessages,
   notAvailable,
+  notStoppedText,
+  offlineStopText,
   offlineText,
+  returnedText,
   sendingLine,
   showEarlierLabel,
   startText,
+  stoppedText,
+  stoppedUnknownText,
+  stoppingText,
   workingText,
 } from '../../src/app/chats/messages';
 import { nothingSaved } from '../../src/app/connection/messages';
@@ -1087,5 +1093,280 @@ describe('the message field of a conversation', () => {
 
     //* Then
     expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+  });
+
+  test('drops a delivered message that is cancelled while it waits, with the work, and can send again', async () => {
+    //* Given a delivered message that waits, which the history leaves out
+    await start();
+    await openChat('one');
+    phone.answer(messagesOf('one'), () => {
+      const waiting = [{ task_id: 'waiting', message_id: 'one-5' }];
+      phone.answer(workOf('one'), () =>
+        json(200, { task_id: 'before', status: 'running', queued_tasks: waiting }),
+      );
+      return reply('one-5');
+    });
+    await type(instruction);
+    await press('Send');
+    await phone.pass('5 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(/^You · .* · Delivered$/)).toBeOnTheScreen();
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+    await type('Next');
+    expect(sendButton()).toBeDisabled();
+
+    //* When it is cancelled elsewhere, and is then in neither the history nor the waiting list
+    works('one', false);
+    await phone.event('task:cancelled', { chat_session_id: 'one' });
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 4));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(sendButton()).toBeEnabled();
+  });
+});
+
+const stopPath = '/api/tasks/t1/cancel';
+const writtenPath = '/api/tasks/t1/messages';
+const stopButton = () => screen.getByRole('button', { name: 'Stop' });
+/** Conversation `one` open, with the agent at work for its fifth message. */
+const openAtWork = async () => {
+  conversation('one', messages('one', 1, 5));
+  works('one', true);
+  await start();
+  await openChat('one');
+};
+/** What the server holds once the reply to the fifth message was stopped after the agent had begun. */
+const stoppedMidway = () => {
+  conversation('one', [
+    ...messages('one', 1, 5),
+    message('one', 6, { content: 'Stopped.', task_id: 't1' }),
+  ]);
+  works('one', false);
+};
+const wrote = (content: string) => () => json(200, [{ type: 'text', content }]);
+const handedBack = () => {
+  conversation('one', messages('one', 1, 4));
+  works('one', false);
+  return json(200, {
+    status: 'cancelled',
+    cancelled_chat_message: { message_id: 'one-5', content: instruction, restore_to_input: true },
+  });
+};
+
+describe('Stop in a conversation', () => {
+  test('takes the place of Send while the agent works and the field is empty', async () => {
+    await openAtWork();
+    expect(stopButton()).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    await type('Next');
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(sendButton()).toBeDisabled();
+    await type('');
+    expect(stopButton()).toBeEnabled();
+  });
+
+  test('stops a reply once on a double tap, and keeps what the agent had written', async () => {
+    //* Given
+    await openAtWork();
+    phone.answer(writtenPath, () =>
+      json(200, [
+        { task_id: 't1', seq: 1, type: 'text', content: 'The first ' },
+        { task_id: 't1', seq: 2, type: 'tool_use', tool: 'Bash', input: { command: 'ls' } },
+        { task_id: 't1', seq: 3, type: 'text', content: 'half' },
+      ]),
+    );
+    const held = phone.hold(stopPath);
+
+    //* When
+    const stop = stopButton();
+    await act(async () => {
+      fireEvent.press(stop);
+      fireEvent.press(stop);
+    });
+    await act(() => held.asked);
+    expect(stopButton()).toBeDisabled();
+    expect(screen.getByText(stoppingText)).toBeOnTheScreen();
+    fireEvent.press(stopButton());
+    stoppedMidway();
+    await held.release(() => json(200, { status: 'cancelled' }));
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(count(stopPath)).toBe(1);
+    expect(screen.getByText('The first half')).toBeOnTheScreen();
+    expect(screen.getByText(stoppedText)).toBeOnTheScreen();
+    expect(screen.queryByText('Stopped.')).not.toBeOnTheScreen();
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
+  });
+
+  test('says so when what the agent had written does not load, with the rest of the messages', async () => {
+    phone.answer(writtenPath, () => json(503, {}));
+    stoppedMidway();
+    await start();
+    await openChat('one');
+    await phone.pass('10 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(stoppedUnknownText)).toBeOnTheScreen();
+  });
+
+  test('before the first word puts the message back in the field, to send again', async () => {
+    await openAtWork();
+    phone.answer(stopPath, handedBack);
+    await press('Stop');
+    await phone.pass('5 seconds');
+    expect(numbers()).toEqual(upTo(1, 4));
+    expect(screen.getByText(returnedText('Scribe'))).toBeOnTheScreen();
+    const again: Array<unknown> = [];
+    phone.answer(messagesOf('one'), ({ body }) => {
+      if (body._tag === 'Uint8Array') again.push(JSON.parse(new TextDecoder().decode(body.body)));
+      return reply('one-9');
+    });
+    await press('Send');
+    await phone.pass('100 millis');
+    expect(again).toMatchObject([{ content: instruction }]);
+    expect(screen.queryByText(returnedText('Scribe'))).not.toBeOnTheScreen();
+  });
+
+  test('shows a message that is back in the field nowhere else, before the history is read again', async () => {
+    await openAtWork();
+    let release = async () => {};
+    phone.answer(stopPath, () => {
+      const answer = handedBack();
+      const held = phone.hold(workOf('one'));
+      release = () => held.release(() => json(200, {}));
+      return answer;
+    });
+    await press('Stop');
+    await phone.pass('1 second');
+    expect(screen.getByText(returnedText('Scribe'))).toBeOnTheScreen();
+    expect(numbers()).toEqual(upTo(1, 4));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
+    await release();
+    await phone.pass('1 second');
+    expect(numbers()).toEqual(upTo(1, 4));
+    expect(sendButton()).toBeEnabled();
+  });
+
+  test('puts the message back when the answer to an early stop is lost', async () => {
+    //* Given
+    await openAtWork();
+    const held = phone.hold(stopPath);
+    await press('Stop');
+    await act(() => held.asked);
+
+    //* When
+    await phone.disconnect();
+    handedBack();
+    await held.release(transportFailure);
+    await phone.pass('3 seconds');
+    const unknown = { kind: 'unreachable', nextStep: 'try-again' } as const;
+    expect(screen.getByText(notStoppedText(unknown))).toBeOnTheScreen();
+    expect(stopButton()).toBeDisabled();
+    expect(screen.getByText(offlineStopText)).toBeOnTheScreen();
+    phone.reconnect();
+    await phone.network('none');
+    await phone.network('wifi');
+    await phone.pass('1 minute');
+
+    //* Then
+    expect(count(stopPath)).toBe(1);
+    expect(numbers()).toEqual(upTo(1, 4));
+    expect(screen.getByText(returnedText('Scribe'))).toBeOnTheScreen();
+    expect(screen.queryByText(notStoppedText(unknown))).not.toBeOnTheScreen();
+    expect(sendButton()).toBeEnabled();
+  });
+
+  test('puts the message back when the history was read before the server deleted it, and the answer is lost', async () => {
+    //* Given a read once the work has ended, with the message still there
+    await openAtWork();
+    const held = phone.hold(stopPath);
+    await press('Stop');
+    await act(() => held.asked);
+    works('one', false);
+    await phone.event('task:cancelled', { chat_session_id: 'one' });
+    await phone.pass('3 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
+    await type('And then?');
+
+    //* When
+    handedBack();
+    await held.release(transportFailure);
+    await phone.pass('1 minute');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 4));
+    expect(screen.getByText(returnedText('Scribe'))).toBeOnTheScreen();
+    const sent: Array<unknown> = [];
+    phone.answer(messagesOf('one'), ({ body }) => {
+      if (body._tag === 'Uint8Array') sent.push(JSON.parse(new TextDecoder().decode(body.body)));
+      return reply('one-9');
+    });
+    await press('Send');
+    await phone.pass('100 millis');
+    expect(sent).toMatchObject([{ content: `${instruction}\nAnd then?` }]);
+  });
+
+  test('shows what was written in a stopped reply among the earlier messages', async () => {
+    const stopped = message('one', 2, { content: 'Stopped.', task_id: 't1' });
+    const all = [message('one', 1), stopped, ...messages('one', 3, 6)];
+    phone.answer(pageOf('one'), pageReply(all, 3));
+    phone.answer(writtenPath, wrote('Half a reply'));
+    await start();
+    await openChat('one');
+    expect(screen.queryByText(stoppedText)).not.toBeOnTheScreen();
+    await press(showEarlierLabel);
+    await phone.pass('5 seconds');
+    expect(screen.getByText('Half a reply')).toBeOnTheScreen();
+    expect(screen.getByText(stoppedText)).toBeOnTheScreen();
+    expect(screen.queryByText(stoppedUnknownText)).not.toBeOnTheScreen();
+  });
+
+  test('shows the end of what was written that arrives after the reply was stopped', async () => {
+    stoppedMidway();
+    phone.answer(writtenPath, wrote('The first'));
+    await start();
+    await openChat('one');
+    expect(screen.getByText('The first')).toBeOnTheScreen();
+    phone.answer(writtenPath, wrote('The first half'));
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await phone.pass('10 seconds');
+    expect(screen.getByText('The first half')).toBeOnTheScreen();
+  });
+
+  test('ends the reply that runs and leaves the one that waits to start', async () => {
+    await openAtWork();
+    phone.answer(stopPath, () => {
+      conversation('one', [
+        ...messages('one', 1, 5),
+        message('one', 6, { content: 'Stopped.', task_id: 't1' }),
+        message('one', 7),
+      ]);
+      phone.answer(workOf('one'), () => json(200, { task_id: 't2', status: 'queued' }));
+      return json(200, { status: 'cancelled' });
+    });
+    phone.answer(writtenPath, () => json(200, []));
+    await press('Stop');
+    await phone.pass('5 seconds');
+    expect(numbers()).toEqual([...upTo(1, 5), 7]);
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+    expect(stopButton()).toBeEnabled();
+    expect(count('/api/tasks/t2/cancel')).toBe(0);
+  });
+
+  test('that the server refuses says why and can be tapped again', async () => {
+    await openAtWork();
+    phone.answer(stopPath, () => json(403, { error: 'not your task' }));
+    await press('Stop');
+    await phone.pass('3 seconds');
+    expect(screen.getByText(/^Not stopped\. You are not allowed/)).toBeOnTheScreen();
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+    await press('Stop');
+    await phone.pass('3 seconds');
+    expect(count(stopPath)).toBe(2);
   });
 });

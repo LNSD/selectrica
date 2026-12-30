@@ -19,7 +19,9 @@ import {
   readChatMessages,
   readChats,
   readChatWork,
+  readWrittenText,
   sendChatMessage,
+  stopChatWork,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
@@ -33,7 +35,7 @@ import { readReadiness } from '../../src/client/server-check';
 import { sendCode, verifyCode } from '../../src/client/sign-in';
 import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
-import { readTasks } from '../../src/client/tasks';
+import { readTasks, TaskId } from '../../src/client/tasks';
 import { onServerHere } from '../../src/client/test-transport';
 import { deleteToken, listTokens, TokenId } from '../../src/client/tokens';
 import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
@@ -168,6 +170,13 @@ export const calls: RouteCalls = {
     createChat(WorkspaceId.make(inputs.workspace ?? ''), AgentId.make('an-agent')),
   'chat-delete': ({ inputs, request }) =>
     deleteChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
+  'chat-stop': (exchange) =>
+    stopChatWork(WorkspaceId.make(exchange.inputs.workspace ?? ''), TaskId.make(named(exchange))),
+  'chat-written': (exchange) =>
+    readWrittenText(
+      WorkspaceId.make(exchange.inputs.workspace ?? ''),
+      TaskId.make(named(exchange)),
+    ),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

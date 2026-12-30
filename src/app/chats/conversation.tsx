@@ -12,6 +12,7 @@ import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import type { Kept } from '../../services/agents';
+import { isUnderWay } from '../../services/chat-drafts';
 import { hasWork, type OpenChat } from '../../services/chat-page';
 import type { ChatCopy } from '../../services/chats';
 import type { PageLoad } from '../../services/page-load';
@@ -31,6 +32,7 @@ import { tryWorkspacesAgain } from '../workspace/view';
 import { ChatAvatar } from './avatar';
 import { WithMessageField } from './composer';
 import {
+  afterReplyText,
   backToChatsLabel,
   chatGoneText,
   deliveredText,
@@ -44,9 +46,13 @@ import {
   noMessages,
   noTextText,
   notLoadedText,
+  notStoppedText,
+  returnedText,
   sendingLine,
   showEarlierLabel,
   startText,
+  stoppedText,
+  stoppedUnknownText,
   unnamedAgent,
   unreadableText,
   untitled,
@@ -58,6 +64,7 @@ import { type ChatPart, makeChatRows } from './rows';
 import {
   useAgentOf,
   useChatsOf,
+  useDraft,
   useIsBeforePerson,
   useOpenChat,
   useOutgoing,
@@ -145,11 +152,19 @@ const Page = ({
   const agentName = agent?.name ?? unnamedAgent;
   const transcript = Option.getOrUndefined(chat?.transcript ?? Option.none());
   const outgoing = useOutgoing(list, id);
-  const isWorking = hasWork({ isWorking: chat?.isWorking === true }, outgoing);
+  const isWorking = hasWork({ task: chat?.task }, outgoing);
+  const { isReturned } = useDraft(list, id).draft;
+  const stopState = Option.getOrUndefined(outgoing.stop)?.state;
+  const isStopping = Option.exists(outgoing.stop, isUnderWay);
+  // Once the stop is taken that work is over, and the next history says whether more waits.
+  const showsWork = isWorking && stopState?.status !== 'taken';
   const [rowsOf] = useState(makeChatRows);
   const rows = useMemo(
-    () => (transcript === undefined ? [] : rowsOf(transcript, outgoing, isWorking)),
-    [transcript, outgoing, isWorking, rowsOf],
+    () =>
+      transcript === undefined
+        ? []
+        : rowsOf(transcript, outgoing, { isWorking: showsWork, isReturned }),
+    [transcript, outgoing, showsWork, isReturned, rowsOf],
   );
   const part = usePart(chat, chat?.tryAgain);
 
@@ -186,8 +201,14 @@ const Page = ({
     <WithMessageField
       place={list}
       id={id}
-      isWorking={isWorking}
+      whySendIsOff={isWorking ? afterReplyText : undefined}
       canSend={chat?.isCurrent === true && !isWorking && Option.isNone(outgoing.sending)}
+      stop={
+        chat?.task === undefined || Option.isSome(outgoing.sending)
+          ? undefined
+          : { onPress: chat.stop, isOn: chat.isCurrent && !isStopping, isBusy: isStopping }
+      }
+      notStopped={stopState?.status === 'failed' ? notStoppedText(stopState.failure) : undefined}
     >
       <ScreenTail
         above={
@@ -294,6 +315,10 @@ const Row = ({
       return <MessageNote text={failedText(row.reason)} status="failed" />;
     case 'working':
       return <MessageNote text={workingText(agentName)} status="working" />;
+    case 'returned':
+      return <MessageNote text={returnedText(agentName)} />;
+    case 'stopped':
+      return <MessageNote text={row.isTextKnown ? stoppedText : stoppedUnknownText} />;
     case 'no-text':
       return <MessageNote text={noTextText} />;
     case 'wakeup':

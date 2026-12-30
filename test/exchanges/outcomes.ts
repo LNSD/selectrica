@@ -40,6 +40,8 @@ export type RouteId =
   | 'chat-send'
   | 'chat-start'
   | 'chat-delete'
+  | 'chat-stop'
+  | 'chat-written'
   | 'avatar'
   | 'agent-picture';
 
@@ -79,6 +81,8 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'chat-send': { method: 'POST', path: '/api/chat/sessions/{id}/messages' },
     'chat-start': { method: 'POST', path: '/api/chat/sessions' },
     'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
+    'chat-stop': { method: 'POST', path: '/api/tasks/{id}/cancel' },
+    'chat-written': { method: 'GET', path: '/api/tasks/{id}/messages' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -571,6 +575,62 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  {
+    id: 'OUT-114',
+    route: 'chat-stop',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-115',
+    route: 'chat-stop',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-116',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-117',
+    route: 'chat-stop',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-118',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-119',
+    route: 'chat-written',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-120',
+    route: 'chat-stop',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-121',
+    route: 'chat-stop',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -622,6 +682,8 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chat-send',
       'chat-start',
       'chat-delete',
+      'chat-stop',
+      'chat-written',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

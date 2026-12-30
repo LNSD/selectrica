@@ -9,9 +9,10 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { type ChatId, sendChatMessage } from '../client/chats';
+import { type ChatId, sendChatMessage, stopChatWork } from '../client/chats';
 import { type Failure, failureOf, mayHaveHappened } from '../client/failure';
 import type { ClientServices } from '../client/services';
+import type { TaskId } from '../client/tasks';
 import { randomUuid } from '../client/transport';
 import { timeOf } from './autopilots';
 import { accountKey, type KeptMessage } from './chat-transcripts';
@@ -34,6 +35,35 @@ export type SendEnd =
   | { readonly status: 'taken' }
   | { readonly status: 'not-sent'; readonly notSent: NotSent };
 
+/** The stop the person asked for of the work that answers now, until the history has been read after that work ended. */
+export interface Stop {
+  /** The work it stops. */
+  readonly task: TaskId;
+  /** `asked` while the request is on its way, `taken` once the server took it, `failed` when the work may still go on. */
+  readonly state:
+    | { readonly status: 'asked' }
+    | { readonly status: 'taken' }
+    | { readonly status: 'failed'; readonly failure: Failure };
+  /** The person's messages the work answers. */
+  readonly answers: ReadonlyArray<KeptMessage>;
+}
+
+/** Whether a stop is under way, so that none can be asked for beside it. */
+export const isUnderWay = ({ state: { status } }: Stop) => status === 'asked' || status === 'taken';
+
+/**
+ * How a message stands on the server: `answered` once it has a reply or later messages stand for one, `open` while it is
+ * there with none, and `gone` when the server has it no more.
+ */
+export type Standing = 'answered' | 'open' | 'gone';
+
+/** What the history says of a stop, read after what the agent does. */
+export interface AfterStop {
+  /** The work the agent has now. */
+  readonly task: TaskId | undefined;
+  readonly standing: (message: KeptMessage) => Standing;
+}
+
 /** What the person has written in one conversation and the server's history does not show yet. */
 export interface Outgoing {
   /** The one message on its way. */
@@ -42,22 +72,42 @@ export interface Outgoing {
   readonly delivered: ReadonlyArray<KeptMessage>;
   /** How many sends were started, which tells a history read across one from one that was not. */
   readonly sends: number;
+  readonly stop: Option.Option<Stop>;
+  /** How many requests to stop have ended, however they did. */
+  readonly stopsEnded: number;
+  /** The messages a stop has put back in the field, by ID: none is put there twice, nor shown in the conversation too. */
+  readonly returned: ReadonlySet<string>;
 }
 
 /** The message field of one conversation. */
 export interface Draft {
   readonly text: string;
   readonly notSent: Option.Option<NotSent>;
+  /** Whether it holds a message that came back as its reply was stopped. */
+  readonly isReturned: boolean;
 }
 
 interface Written {
   readonly draft: Draft;
   readonly outgoing: Outgoing;
+  /**
+   * The messages of stops whose work has ended that had no reply then. The server ends the work before it deletes the
+   * message, so a history read in between still has it.
+   */
+  readonly unanswered: ReadonlyArray<KeptMessage>;
 }
 
 const nothing: Written = {
-  draft: { text: '', notSent: Option.none() },
-  outgoing: { sending: Option.none(), delivered: [], sends: 0 },
+  draft: { text: '', notSent: Option.none(), isReturned: false },
+  outgoing: {
+    sending: Option.none(),
+    delivered: [],
+    sends: 0,
+    stop: Option.none(),
+    stopsEnded: 0,
+    returned: new Set(),
+  },
+  unanswered: [],
 };
 
 interface Held {
@@ -67,8 +117,8 @@ interface Held {
 }
 
 /**
- * What the person writes to agents, by conversation, in memory alone: it goes with the app, and when another account or
- * none is shown.
+ * What the person writes to agents and the replies they stop, by conversation, in memory alone: it goes with the app, and
+ * when another account or none is shown.
  */
 export class ChatDrafts extends Context.Service<
   ChatDrafts,
@@ -88,10 +138,47 @@ export class ChatDrafts extends Context.Service<
       id: ChatId,
       messages: ReadonlyArray<string>,
     ) => Effect.Effect<void>;
+    /**
+     * Asks the server once to stop `task`. It does nothing while a stop is on its way, and goes on when the caller leaves.
+     * A message the server hands back goes into the field, before what is written there.
+     */
+    readonly stop: (
+      place: PlaceId,
+      id: ChatId,
+      stop: Pick<Stop, 'task' | 'answers'>,
+    ) => Effect.Effect<void>;
+    /**
+     * Ends a stop once its work has ended. A message it was to answer that the server has no more goes back into the field:
+     * the server deletes it as it hands it back, and says so in one reply, which can be lost. One that is there without a
+     * reply can still be deleted, so later calls look for it again.
+     */
+    readonly endStop: (place: PlaceId, id: ChatId, after: AfterStop) => Effect.Effect<void>;
   }
 >()('chats/ChatDrafts') {}
 
 const isBlank = (text: string) => text.trim() === '';
+/** Puts texts in a field before what is written there. */
+const inFront = (texts: ReadonlyArray<string>, text: string) =>
+  [...texts, ...(isBlank(text) ? [] : [text])].join('\n');
+
+/** Puts messages back in the field, but those that are blank or were put there already. */
+const giveBack = (
+  now: Written,
+  messages: ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>,
+): Written => {
+  const { returned } = now.outgoing;
+  const back = messages.filter(({ id, text }) => !returned.has(id) && !isBlank(text));
+  if (back.length === 0) return now;
+  const texts = back.map(({ text }) => text);
+  return {
+    ...now,
+    draft: { ...now.draft, text: inFront(texts, now.draft.text), isReturned: true },
+    outgoing: {
+      ...now.outgoing,
+      returned: new Set([...returned, ...back.map(({ id }) => id)]),
+    },
+  };
+};
 
 export const layer = Layer.effect(
   ChatDrafts,
@@ -148,16 +235,43 @@ export const layer = Layer.effect(
             const taken = { ...message, id: message_id, at };
             return { ...now, outgoing: { ...outgoing, delivered: [...outgoing.delivered, taken] } };
           }
-          const { text } = now.draft;
           return {
+            ...now,
             outgoing,
             draft: {
-              text: isBlank(text) ? message.text : `${message.text}\n${text}`,
+              ...now.draft,
+              text: inFront([message.text], now.draft.text),
               notSent: Option.fromUndefinedOr(notSent),
             },
           };
         });
         return notSent === undefined ? { status: 'taken' } : { status: 'not-sent', notSent };
+      }).pipe(Effect.provide(client));
+
+    const attemptStop = (place: PlaceId, id: ChatId, task: TaskId) =>
+      Effect.gen(function* () {
+        const end = yield* Effect.exit(stopChatWork(place.workspace, task));
+        const handed = Exit.isSuccess(end) ? end.value.cancelled_chat_message : undefined;
+        yield* change(place, id, (now) => {
+          const { outgoing } = now;
+          const state: Stop['state'] = Exit.isSuccess(end)
+            ? { status: 'taken' }
+            : { status: 'failed', failure: failureOf(end.cause) };
+          const ended: Written = {
+            ...now,
+            outgoing: {
+              ...outgoing,
+              // The history can have told of its end before.
+              stop: Option.map(outgoing.stop, (its) =>
+                its.task === task ? { ...its, state } : its,
+              ),
+              stopsEnded: outgoing.stopsEnded + 1,
+            },
+          };
+          return handed?.restore_to_input
+            ? giveBack(ended, [{ id: handed.message_id, text: handed.content }])
+            : ended;
+        });
       }).pipe(Effect.provide(client));
 
     return ChatDrafts.of({
@@ -171,7 +285,11 @@ export const layer = Layer.effect(
               : {
                   ...now,
                   // What the warning is about is gone once the field is emptied.
-                  draft: { text, notSent: text === '' ? Option.none() : now.draft.notSent },
+                  draft: {
+                    text,
+                    notSent: text === '' ? Option.none() : now.draft.notSent,
+                    isReturned: text !== '' && now.draft.isReturned,
+                  },
                 },
           ),
         ),
@@ -184,6 +302,7 @@ export const layer = Layer.effect(
             isBlank(now.draft.text) || Option.isSome(now.outgoing.sending)
               ? now
               : {
+                  ...now,
                   draft: nothing.draft,
                   outgoing: {
                     ...now.outgoing,
@@ -192,6 +311,7 @@ export const layer = Layer.effect(
                       from: 'person',
                       isWakeup: false,
                       failure: undefined,
+                      stopped: undefined,
                       text: now.draft.text,
                       at,
                       files: 0,
@@ -224,6 +344,41 @@ export const layer = Layer.effect(
                 },
               })),
             ),
+      stop: (place, id, { task, answers }) =>
+        Effect.gen(function* () {
+          // In one step, so that a second tap finds the first one's request on its way.
+          const started = yield* change(place, id, (now) =>
+            Option.exists(now.outgoing.stop, isUnderWay)
+              ? now
+              : {
+                  ...now,
+                  outgoing: {
+                    ...now.outgoing,
+                    stop: Option.some({ task, answers, state: { status: 'asked' } }),
+                  },
+                },
+          );
+          if (Option.isSome(started))
+            yield* Effect.forkIn(Effect.interruptible(attemptStop(place, id, task)), scope);
+        }).pipe(Effect.uninterruptible),
+      endStop: (place, id, { task, standing }) =>
+        Effect.asVoid(
+          change(place, id, (now) => {
+            const stop = Option.getOrUndefined(now.outgoing.stop);
+            const hasEnded = stop !== undefined && stop.task !== task;
+            if (!hasEnded && now.unanswered.length === 0) return now;
+            const messages = [...now.unanswered, ...(hasEnded ? stop.answers : [])];
+            const ended = {
+              ...now,
+              outgoing: { ...now.outgoing, stop: hasEnded ? Option.none() : now.outgoing.stop },
+              unanswered: messages.filter((message) => standing(message) === 'open'),
+            };
+            return giveBack(
+              ended,
+              messages.filter((message) => standing(message) === 'gone'),
+            );
+          }),
+        ),
     });
   }),
 );
