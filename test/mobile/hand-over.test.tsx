@@ -4,7 +4,7 @@ import { act, screen, userEvent } from '@testing-library/react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { unreadableNotice } from '../../src/app/sign-in/messages';
 import { json, testServerUrl } from '../../src/client/test-transport';
-import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
+import workspacesReply from '../exchanges/fixtures/v0.19.1/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
 import { goTo, inBar, openAccount, press, record, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';

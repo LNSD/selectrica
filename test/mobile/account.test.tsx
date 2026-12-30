@@ -2,7 +2,7 @@
 import { screen, userEvent } from '@testing-library/react-native';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { json } from '../../src/client/test-transport';
-import workspacesReply from '../exchanges/fixtures/v0.17.0/OUT-002.json' with { type: 'json' };
+import workspacesReply from '../exchanges/fixtures/v0.19.1/OUT-002.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
 import { press, routes, signInAgainOnAccount, textsInFront } from './helpers';
 import { navigation } from './render-app';
