@@ -1,9 +1,20 @@
-import { Clock, DateTime, Effect, Option, Queue, Schema, Stream, SubscriptionRef } from 'effect';
+import {
+  Clock,
+  DateTime,
+  Duration,
+  Effect,
+  Option,
+  Queue,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 import { type ChatId, readChatMessages, readChatWork } from '../client/chats';
 import type { ClientFailure, Failure } from '../client/failure';
 import { LiveConnection } from '../client/live';
-import { heldAt } from '../client/retry';
-import { ChatDrafts } from './chat-drafts';
+import { canTryAgain, heldAt } from '../client/retry';
+import { DeviceSignals, returnsAfter } from '../client/signals';
+import { ChatDrafts, type Outgoing } from './chat-drafts';
 import { ChatTranscripts, type Transcript, withEarlier, withNewest } from './chat-transcripts';
 import { ChatList, chatKinds, quietChatTypes } from './chats';
 import { type LiveEvent, LiveEvents } from './live-events';
@@ -52,6 +63,15 @@ interface Held extends PageLoad {
   readonly earlier: Earlier;
 }
 
+/**
+ * Whether the agent has something to do in a conversation. A message the server took is work too: the load after it may not
+ * have ended, or have failed, and so not have told of the work.
+ */
+export const hasWork = (
+  { isWorking }: Pick<Held, 'isWorking'>,
+  { delivered }: Pick<Outgoing, 'delivered'>,
+) => isWorking || delivered.length > 0;
+
 /** An open conversation. */
 export interface OpenChat extends Held {
   /** The server no longer has the conversation, or no longer lets this person read it, so nothing of it is held. */
@@ -65,7 +85,8 @@ export interface OpenChat extends Held {
 
 /**
  * The messages of one conversation, for as long as its page is open. What was loaded before shows at once, then the newest
- * part loads again: as the page opens, after an event of this conversation, and whenever `keepLoaded` says so.
+ * part loads again: as the page opens, after an event of this conversation, on every return to the app, and whenever
+ * `keepLoaded` says so.
  */
 export const openChat = (place: PlaceId, id: ChatId) =>
   Effect.gen(function* () {
@@ -74,6 +95,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     const drafts = yield* ChatDrafts;
     const live = yield* LiveEvents;
     const connection = yield* LiveConnection;
+    const signals = yield* DeviceSignals;
     const state = yield* SubscriptionRef.make<Held>({
       ...pageOpens,
       transcript: yield* transcripts.held(place, id),
@@ -132,15 +154,22 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       Stream.map(({ sends }) => sends),
       Stream.changes,
     );
-    /** While the agent works and nothing would tell of its reply. */
-    const unheardWork = Stream.zipLatestWith(
-      SubscriptionRef.changes(state),
+    /**
+     * While live updates do not run and what is held is known to fall short: the agent works, whose reply nothing would tell
+     * of, or the last load failed. The person may have been asked to check here whether a message was sent.
+     */
+    const unheardChanges = Stream.zipLatestWith(
+      Stream.zipLatestWith(
+        SubscriptionRef.changes(state),
+        drafts.outgoing(place, id),
+        (held, outgoing) => hasWork(held, outgoing) || Option.exists(held.failure, canTryAgain),
+      ),
       connection.changes,
-      ({ isWorking }, now) => isWorking && !Option.exists(now, ({ state }) => state === 'running'),
+      (isBehind, now) => isBehind && !Option.exists(now, ({ state }) => state === 'running'),
     ).pipe(
       Stream.changes,
       Stream.switchMap((holds) =>
-        holds ? Stream.drop(Stream.tick(loadPolicy.workSpacing), 1) : Stream.empty,
+        holds ? Stream.drop(Stream.tick(loadPolicy.unheardSpacing), 1) : Stream.empty,
       ),
     );
 
@@ -153,7 +182,10 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         [
           Stream.map(Stream.filter(live.events(...chatKinds), isAbout(id)), () => undefined),
           Stream.map(sendsEnded, () => undefined),
-          unheardWork,
+          unheardChanges,
+          // However short the time away was: a load that ran then may have failed, as Android can keep an app in the
+          // background from the network, and a live connection that held tells of nothing again.
+          returnsAfter(signals.appPhases, Duration.zero),
         ],
         { concurrency: 'unbounded' },
       ),

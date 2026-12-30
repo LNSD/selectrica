@@ -15,9 +15,9 @@ export const loadPolicy = {
    */
   settleDelay: Duration.millis(400),
   /**
-   * How often an open conversation loads while its agent works and live updates do not run, which would tell of the reply.
+   * How often an open conversation loads while live updates do not run and its agent works or its last load failed.
    */
-  workSpacing: Duration.seconds(10),
+  unheardSpacing: Duration.seconds(10),
   /**
    * How long after a failed reload the next one is sent while live updates run, doubling up to a cap, so a server in
    * trouble is not flooded. Nothing else may ask on a quiet workspace, and the list would stay out of date for good.
