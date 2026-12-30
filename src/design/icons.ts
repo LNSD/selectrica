@@ -1,6 +1,7 @@
 import type { LucideIcon, LucideProps } from 'lucide-react-native';
 import ActivityModule from 'lucide-react-native/icons/activity';
 import ArrowLeftModule from 'lucide-react-native/icons/arrow-left';
+import ArrowUpModule from 'lucide-react-native/icons/arrow-up';
 import BookOpenModule from 'lucide-react-native/icons/book-open';
 import BotModule from 'lucide-react-native/icons/bot';
 import CheckModule from 'lucide-react-native/icons/check';
@@ -64,6 +65,7 @@ const icon = (loaded: LucideIcon): LucideIcon =>
 
 export const Activity = icon(ActivityModule);
 export const ArrowLeft = icon(ArrowLeftModule);
+export const ArrowUp = icon(ArrowUpModule);
 export const BookOpen = icon(BookOpenModule);
 export const Bot = icon(BotModule);
 export const Chat = icon(MessageCircleModule);

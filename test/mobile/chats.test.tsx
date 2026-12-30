@@ -1,24 +1,29 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, userEvent, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { UrlParams } from 'effect/http';
 import { AppState } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
+  afterReplyText,
   backToChatsLabel,
   chatGoneText,
   earlierTexts,
+  messageLabel,
   messagesTexts,
   newerTexts,
   noChats,
   noMessages,
   notAvailable,
+  offlineText,
+  sendingLine,
   showEarlierLabel,
   startText,
+  workingText,
 } from '../../src/app/chats/messages';
 import { nothingSaved } from '../../src/app/connection/messages';
 import { dateDelay } from '../../src/app/request-state/list-view';
-import { type Answer, json } from '../../src/client/test-transport';
+import { type Answer, json, transportFailure } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
 import { goTo, heading, inPlaces, menuLine, openSwitcher, press, routes, signOut } from './helpers';
 import { navigation, openUrl } from './render-app';
@@ -643,5 +648,289 @@ describe('a conversation', () => {
     await openChat('one');
     await back();
     expect(routes()).toEqual(['Places:Chats']);
+  });
+});
+
+const messagesOf = (chat: string) => `${sessionsPath}/${chat}/messages`;
+const workOf = (chat: string) => `${sessionsPath}/${chat}/pending-task`;
+/** The agent answers in a conversation, or has nothing to do there. */
+const works = (chat: string, isWorking: boolean) =>
+  phone.answer(workOf(chat), () =>
+    json(200, { supports_queue: true, ...(isWorking ? { task_id: 't1', status: 'queued' } : {}) }),
+  );
+const field = () => screen.getByLabelText(messageLabel);
+/** Types in the field, as its native input tells of it. */
+const type = (text: string) =>
+  fireEvent(field(), 'changeHtml', { nativeEvent: { value: `<html>\n<p>${text}</p>\n</html>` } });
+const sendButton = () => screen.getByRole('button', { name: 'Send' });
+const instruction = 'one message 5';
+const reply = (id: string) => json(201, { message_id: id, message_created_at: minutesAgo(0) });
+const mayNotBeSent = /^This message may not have been sent\. Check the conversation/;
+
+describe('the message field of a conversation', () => {
+  test('sends once on a double tap, and shows the message, the work and one reply, each once', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    expect(sendButton()).toBeDisabled();
+    const held = phone.hold(messagesOf('one'));
+    await type(instruction);
+
+    //* When
+    const send = sendButton();
+    await act(async () => {
+      fireEvent.press(send);
+      fireEvent.press(send);
+    });
+    await act(() => held.asked);
+
+    //* Then
+    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
+
+    //* When the server has it, and tells of it before it answers the send
+    conversation('one', messages('one', 1, 5));
+    works('one', true);
+    await phone.event('task:queued', { chat_session_id: 'one' });
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+
+    //* When
+    await held.release(() => reply('one-5'));
+    await phone.pass('100 millis');
+
+    //* Then
+    expect(screen.queryByText(sendingLine)).not.toBeOnTheScreen();
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(/^You · .* · Delivered$/)).toBeOnTheScreen();
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+    await phone.pass('5 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
+    await type('Next');
+    expect(sendButton()).toBeDisabled();
+    expect(screen.getByText(afterReplyText)).toBeOnTheScreen();
+
+    //* When
+    conversation('one', messages('one', 1, 6));
+    works('one', false);
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(sendButton()).toBeEnabled();
+    expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test('keeps a message whose acknowledgement is lost, warns, and sends nothing on reconnect', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    const held = phone.hold(messagesOf('one'));
+    await type(instruction);
+    await press('Send');
+    await act(() => held.asked);
+
+    //* When
+    await phone.disconnect();
+    await held.release(transportFailure);
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+    expect(screen.queryByText(sendingLine)).not.toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
+    expect(screen.getByText(offlineText)).toBeOnTheScreen();
+
+    //* When
+    conversation('one', messages('one', 1, 6));
+    phone.reconnect();
+    await phone.network('none');
+    await phone.network('wifi');
+    await phone.pass('2 minutes');
+
+    //* Then
+    expect(count(messagesOf('one'))).toBe(1);
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+    expect(sendButton()).toBeEnabled();
+  });
+
+  test('says why the server refused a message, which can then be changed and sent', async () => {
+    phone.answer(messagesOf('one'), () =>
+      json(409, { error: 'the target needs a runtime', reason_code: 'agent_runtime_required' }),
+    );
+    await start();
+    await openChat('one');
+    await type('Run it');
+    await press('Send');
+    await phone.pass('3 seconds');
+    expect(screen.getByText(/^Not sent\. The server did not accept it\./)).toBeOnTheScreen();
+    expect(screen.queryByText(/runtime_required|the target/)).not.toBeOnTheScreen();
+    phone.answer(messagesOf('one'), () => reply('one-5'));
+    await press('Send');
+    await phone.pass('100 millis');
+    expect(screen.queryByText(/^Not sent/)).not.toBeOnTheScreen();
+    expect(count(messagesOf('one'))).toBe(2);
+  });
+
+  test('keeps the text of each conversation while the app runs, and stores none of it', async () => {
+    await start();
+    await openChat('one');
+    await type('Words for one');
+    await back();
+    await openChat('two');
+    expect(sendButton()).toBeDisabled();
+    await type('Words for two');
+    await back();
+    await openChat('one');
+    expect(sendButton()).toBeEnabled();
+    const sent = phone.hold(messagesOf('one'));
+    await press('Send');
+    await act(() => sent.asked);
+    expect(screen.getByText('Words for one')).toBeOnTheScreen();
+    expect(screen.queryByText('Words for two')).not.toBeOnTheScreen();
+    await sent.release(() => reply('one-5'));
+    const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
+    expect(JSON.stringify(stored)).not.toMatch(/Words for/);
+  });
+
+  test('holds the connection notice in place of the pill while offline, with Send off', async () => {
+    await start();
+    await openChat('one');
+    await type('Unsent');
+    expect(sendButton()).toBeEnabled();
+    await phone.disconnect();
+    await phone.network('none');
+    await phone.pass('1 minute');
+    expect(screen.getAllByTestId('connection-bar')).toHaveLength(1);
+    expect(sendButton()).toBeDisabled();
+    expect(screen.getByText(offlineText)).toBeOnTheScreen();
+    phone.reconnect();
+    await phone.network('wifi');
+    await phone.pass('1 minute');
+    expect(sendButton()).toBeEnabled();
+    expect(count(messagesOf('one'))).toBe(0);
+  });
+
+  test('shows a reply by itself also while live updates do not run', async () => {
+    await start();
+    await openChat('one');
+    phone.reconnect({ live: false });
+    works('one', true);
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('2 seconds');
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+    await phone.dropLive();
+    await phone.pass('2 seconds');
+    conversation('one', messages('one', 1, 6));
+    works('one', false);
+    await phone.pass('15 seconds');
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    const asked = count(pageOf('one'));
+    await phone.pass('25 seconds');
+    expect(count(pageOf('one'))).toBe(asked);
+  });
+
+  test('shows a reply that is saved while it checks on the work, with no live updates', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    phone.reconnect({ live: false });
+    works('one', true);
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('2 seconds');
+    await phone.dropLive();
+    await phone.pass('2 seconds');
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+
+    //* When the reply lands and ends the work just before the server tells of the work
+    phone.answer(workOf('one'), () => {
+      conversation('one', messages('one', 1, 6));
+      return json(200, { supports_queue: true });
+    });
+    await phone.pass('15 seconds');
+
+    //* Then
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+    expect(numbers()).toEqual(upTo(1, 6));
+  });
+
+  /** Conversation `one` open and at rest, with requests answered and no live updates. */
+  const openWithoutLive = async () => {
+    await start();
+    await openChat('one');
+    phone.reconnect({ live: false });
+    await phone.dropLive();
+    await phone.pass('5 seconds');
+  };
+
+  test('shows the reply to a message sent while live updates do not run', async () => {
+    //* Given
+    await openWithoutLive();
+    phone.answer(messagesOf('one'), () => {
+      conversation('one', messages('one', 1, 5));
+      works('one', true);
+      return reply('one-5');
+    });
+
+    //* When
+    await type(instruction);
+    await press('Send');
+    await phone.pass('3 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
+
+    //* When
+    conversation('one', messages('one', 1, 6));
+    works('one', false);
+    await phone.pass('15 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+  });
+
+  test('keeps a delivered message that waits its turn, which the history leaves out until then', async () => {
+    //* Given an agent already at work for a message sent from the browser
+    await openWithoutLive();
+    phone.answer(messagesOf('one'), () => {
+      phone.answer(workOf('one'), () =>
+        json(200, {
+          task_id: 'before',
+          status: 'running',
+          queued_tasks: [{ task_id: 'waiting', message_id: 'one-5' }],
+        }),
+      );
+      return reply('one-5');
+    });
+    const read = count(pageOf('one'));
+
+    //* When
+    await type(instruction);
+    await press('Send');
+    await phone.pass('25 seconds');
+
+    //* Then
+    expect(count(pageOf('one'))).toBeGreaterThan(read);
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(/^You · .* · Delivered$/)).toBeOnTheScreen();
+
+    //* When its turn has come and it is answered
+    conversation('one', messages('one', 1, 6));
+    works('one', false);
+    await phone.pass('15 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
   });
 });

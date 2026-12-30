@@ -103,8 +103,9 @@ export const ScreenList = <Row,>({
 
 /**
  * A screen's content when it is read from its end, as a conversation is: `rows` from the last one to the first, under an
- * `above` that stays. It opens at the last row and stays there as rows are added, unless the person has scrolled away from
- * it; then what they read stays where it is. A row brings the space over it.
+ * `above` that stays. It ends where its place does, which something under it bounds. It opens at the last row and stays
+ * there as rows are added, unless the person has scrolled away from it; then what they read stays where it is. A row
+ * brings the space over it.
  */
 export const ScreenTail = <Row,>({
   above,
@@ -124,7 +125,7 @@ export const ScreenTail = <Row,>({
   /** The first row is near; undefined when there is nothing to do there. */
   readonly onStart: (() => void) | undefined;
 }) => {
-  const { bottom, left, right } = useSafeAreaInsets();
+  const { left, right } = useSafeAreaInsets();
   // On what the list holds, which is drawn the right way round: Android swaps the sides of the list itself.
   const sides = { paddingLeft: left + space[4], paddingRight: right + space[4] };
   return (
@@ -143,10 +144,11 @@ export const ScreenTail = <Row,>({
           minIndexForVisible: 0,
           autoscrollToTopThreshold: space[12],
         }}
+        keyboardShouldPersistTaps="handled"
         initialNumToRender={20}
         windowSize={9}
         // The list is drawn upside down, so its top is the bottom of the screen.
-        contentContainerStyle={{ paddingTop: space[4] + bottom, paddingBottom: space[4] }}
+        contentContainerStyle={{ paddingVertical: space[4] }}
       />
     </View>
   );

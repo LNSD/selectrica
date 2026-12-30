@@ -92,8 +92,9 @@ const decodedPart =
 /**
  * Runs a request and yields what `readReply` makes of its successful reply (adr-004 decisions 6 to 8 and 11).
  *
- * The wait limit bounds the whole call. Each attempt has the attempt limit, and a failed attempt of a repeat-safe
- * request is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure`, and the call adds
+ * The wait limit bounds the whole call, and alone bounds a request that is not repeat-safe: one given up on early may
+ * still be carried out, and the user would send it again. Each attempt of a repeat-safe request has the attempt limit,
+ * and a failed one is repeated as PAR-003 sets. Every failure leaves as a `ClientFailure`, and the call adds
  * one entry under `name` to its `CallRecord`. The call runs in the scope of `session`, not of the server current by
  * then: when the server changes, it is interrupted and yields no result.
  */
@@ -109,21 +110,19 @@ const run = <A, E>(
     const http = yield* HttpClient.HttpClient;
     const context: RequestContext = { userEntered: options.userEntered };
     const clientWith = (noteTries: NoteTries) => {
-      const once = http.pipe(
-        HttpClient.filterStatusOk,
-        HttpClient.timeout(parameters.attemptLimit),
-        noteTries,
-      );
+      const checked = http.pipe(HttpClient.filterStatusOk);
       return (
         options.repeat
-          ? once.pipe(
+          ? checked.pipe(
+              HttpClient.timeout(parameters.attemptLimit),
+              noteTries,
               HttpClient.retry({
                 schedule: repeatSchedule,
                 times: parameters.repeats.times,
                 while: isRepeatable,
               }),
             )
-          : once
+          : noteTries(checked)
       ).pipe(HttpClient.withScope);
     };
 
@@ -274,6 +273,13 @@ export const readSignedIn = <A>(
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
 ) => runSignedIn(name, request, decoded(schema), { repeat: true });
+
+/** `send` under the current credential, with what `runSignedIn` says of a refused one. */
+export const sendSignedIn = <A>(
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A>,
+) => runSignedIn(name, request, decoded(schema), { repeat: false });
 
 /** `sendIgnoringBody` under the current credential, with what `runSignedIn` says of a refused one. */
 export const sendIgnoringBodySignedIn = (

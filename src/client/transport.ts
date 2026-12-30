@@ -44,6 +44,14 @@ export const randomHex = Effect.map(
   (parts) => parts.map((part) => part.toString(16).padStart(8, '0')).join(''),
 );
 
+/** A random UUID, for a route that takes the ID of what it is sent in that form. */
+export const randomUuid = Effect.map(randomHex, (hex) =>
+  hex.replace(
+    /^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/,
+    (_, a, b, c, d, e) => `${a}-${b}-4${c}-8${d}-${e}`,
+  ),
+);
+
 /**
  * The reply forms the client can process, sent as `X-Client-Capabilities` (adr-004 decision 4). A feature that
  * processes a newer form adds its token here when it lands, with the Multica release that honours it in a

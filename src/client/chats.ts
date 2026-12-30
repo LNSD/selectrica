@@ -2,7 +2,7 @@ import { Option, Schema } from 'effect';
 import * as Effect from 'effect/Effect';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { AgentId } from './agents';
-import { readSignedIn, sendIgnoringBodySignedIn } from './call';
+import { readSignedIn, sendIgnoringBodySignedIn, sendSignedIn } from './call';
 import type { Part } from './paging';
 import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
 import { inWorkspace } from './workspace';
@@ -10,7 +10,8 @@ import type { WorkspaceId } from './workspaces';
 
 // Every shape here was read in `server/internal/handler/chat.go` and `server/pkg/db/queries/chat.sql` at Multica v0.15.0
 // (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). None of these
-// routes answers that a feature is turned off: their refusals are a 403 and a 404, both without a code.
+// routes answers that a feature is turned off. Their refusals are a 400, 403, 404 and 409, none with a `code`; a send that
+// may not start the agent's work names why in `reason_code`, which is not one.
 
 /**
  * The server-issued ID of a conversation. Only a decoder and a link make one.
@@ -137,4 +138,64 @@ export const markChatRead = (workspaceId: WorkspaceId, id: ChatId) =>
     HttpClientRequest.post(`/api/chat/sessions/${encodeURIComponent(id)}/read`).pipe(
       inWorkspace(workspaceId),
     ),
+  );
+
+/**
+ * The work an agent has in a conversation: the task that answers now, and the messages that wait for their turn after it,
+ * which the server leaves out of the conversation until then.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const ChatWork = Schema.Struct({
+  /** Absent when the agent has nothing to do here. */
+  task_id: tolerantOptional(Schema.String),
+  queued_tasks: tolerantOptional(
+    Schema.Array(Schema.Struct({ message_id: tolerantOptional(Schema.String) })),
+  ),
+});
+export type ChatWork = typeof ChatWork.Type;
+
+/**
+ * What the agent is doing in a conversation.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readChatWork = (workspaceId: WorkspaceId, id: ChatId) =>
+  readSignedIn(
+    'load chat work',
+    HttpClientRequest.get(`/api/chat/sessions/${encodeURIComponent(id)}/pending-task`).pipe(
+      inWorkspace(workspaceId),
+    ),
+    ChatWork,
+  );
+
+/**
+ * What the server says of a message it took.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const SentChatMessage = Schema.Struct({
+  message_id: Schema.String,
+  message_created_at: tolerantOptional(Schema.String),
+});
+
+/**
+ * Sends a message to the agent of a conversation, once. `submission` is a UUID for this one attempt: Android's HTTP client
+ * can send a request again by itself when a connection it kept turns out to be closed, and the server answers a second
+ * request with the same ID as it did the first, with no second message.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const sendChatMessage = (
+  workspaceId: WorkspaceId,
+  id: ChatId,
+  { content, submission }: { readonly content: string; readonly submission: string },
+) =>
+  sendSignedIn(
+    'send chat message',
+    HttpClientRequest.bodyJsonUnsafe(
+      HttpClientRequest.post(`/api/chat/sessions/${encodeURIComponent(id)}/messages`),
+      { content, submission_id: submission },
+    ).pipe(inWorkspace(workspaceId)),
+    SentChatMessage,
   );

@@ -1,10 +1,13 @@
 import { Clock, DateTime, Effect, Option, Queue, Schema, Stream, SubscriptionRef } from 'effect';
-import { type ChatId, readChatMessages } from '../client/chats';
+import { type ChatId, readChatMessages, readChatWork } from '../client/chats';
 import type { ClientFailure, Failure } from '../client/failure';
+import { LiveConnection } from '../client/live';
 import { heldAt } from '../client/retry';
+import { ChatDrafts } from './chat-drafts';
 import { ChatTranscripts, type Transcript, withEarlier, withNewest } from './chat-transcripts';
 import { ChatList, chatKinds, quietChatTypes } from './chats';
 import { type LiveEvent, LiveEvents } from './live-events';
+import { loadPolicy } from './load-policy';
 import { keepLoaded, type PageLoad, pageOpens } from './page-load';
 import { type PlaceId, placeKey } from './workspace-list';
 
@@ -24,7 +27,9 @@ const listOnly: ReadonlyArray<string> = ['chat:session_read', 'chat:session_upda
 export const isAbout =
   (id: ChatId) =>
   ({ type, frame }: LiveEvent) => {
-    if (quietChatTypes.includes(type) || listOnly.includes(type)) return false;
+    // Work that starts with no message to tell of it, as a second try of a reply that failed does.
+    const startsWork = type === 'task:queued';
+    if ((quietChatTypes.includes(type) && !startsWork) || listOnly.includes(type)) return false;
     return Option.match(decodeEvent(frame), {
       onNone: () => type.startsWith('chat:'),
       onSome: ({ payload }) => payload.chat_session_id === id,
@@ -42,6 +47,8 @@ interface Held extends PageLoad {
   readonly transcript: Option.Option<Transcript>;
   /** Whether the newest messages loaded since the page opened, so they are not only what was held before. */
   readonly isCurrent: boolean;
+  /** Whether the agent had something to do here when they loaded. */
+  readonly isWorking: boolean;
   readonly earlier: Earlier;
 }
 
@@ -64,11 +71,14 @@ export const openChat = (place: PlaceId, id: ChatId) =>
   Effect.gen(function* () {
     const list = yield* ChatList;
     const transcripts = yield* ChatTranscripts;
+    const drafts = yield* ChatDrafts;
     const live = yield* LiveEvents;
+    const connection = yield* LiveConnection;
     const state = yield* SubscriptionRef.make<Held>({
       ...pageOpens,
       transcript: yield* transcripts.held(place, id),
       isCurrent: false,
+      isWorking: false,
       earlier: noEarlier,
     });
 
@@ -85,17 +95,70 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     /** Nothing loaded of a conversation stays once the server refuses it. */
     const loseIfRefused = ({ failure }: ClientFailure) =>
       isGoneBy(failure)
-        ? change(() => ({ transcript: Option.none(), isCurrent: false, earlier: noEarlier }))
+        ? change(() => ({
+            transcript: Option.none(),
+            isCurrent: false,
+            isWorking: false,
+            earlier: noEarlier,
+          }))
         : Effect.void;
+
+    /**
+     * The newest messages and what the agent does, read while no message is on its way. The server can hold a message it has
+     * not yet answered for, which would then stand beside itself as one being sent.
+     */
+    const readBetweenSends = Effect.gen(function* () {
+      const outgoing = drafts.outgoing(place, id);
+      while (true) {
+        const before = yield* Stream.runHead(
+          Stream.filter(outgoing, ({ sending }) => Option.isNone(sending)),
+        );
+        // The work first: the server saves a reply and ends its work in one step, so the messages read after work that
+        // ended have its reply. Read together, they could miss it, and nothing would ask again.
+        const work = yield* readChatWork(place.workspace, id);
+        const part = yield* readChatMessages(place.workspace, id, Option.none());
+        const after = yield* Stream.runHead(outgoing);
+        if (
+          Option.isSome(before) &&
+          Option.isSome(after) &&
+          before.value.sends === after.value.sends
+        )
+          return { part, work, delivered: before.value.delivered };
+      }
+    });
+    /** A send that ended, however it did: the history then says what the server has. */
+    const sendsEnded = drafts.outgoing(place, id).pipe(
+      Stream.filter(({ sending, sends }) => sends > 0 && Option.isNone(sending)),
+      Stream.map(({ sends }) => sends),
+      Stream.changes,
+    );
+    /** While the agent works and nothing would tell of its reply. */
+    const unheardWork = Stream.zipLatestWith(
+      SubscriptionRef.changes(state),
+      connection.changes,
+      ({ isWorking }, now) => isWorking && !Option.exists(now, ({ state }) => state === 'running'),
+    ).pipe(
+      Stream.changes,
+      Stream.switchMap((holds) =>
+        holds ? Stream.drop(Stream.tick(loadPolicy.workSpacing), 1) : Stream.empty,
+      ),
+    );
 
     const askNow = yield* keepLoaded({
       place: placeKey(place),
       list: list.view,
       held: state,
       isMissing: ({ isCurrent }) => !isCurrent,
-      events: Stream.filter(live.events(...chatKinds), isAbout(id)),
+      events: Stream.mergeAll(
+        [
+          Stream.map(Stream.filter(live.events(...chatKinds), isAbout(id)), () => undefined),
+          Stream.map(sendsEnded, () => undefined),
+          unheardWork,
+        ],
+        { concurrency: 'unbounded' },
+      ),
       read: Effect.gen(function* () {
-        const part = yield* readChatMessages(place.workspace, id, Option.none()).pipe(
+        const { part, work, delivered } = yield* readBetweenSends.pipe(
           Effect.tapError(loseIfRefused),
         );
         const loadedAt = yield* Clock.currentTimeMillis;
@@ -103,9 +166,18 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         yield* change(({ transcript, earlier }) => ({
           transcript: Option.some(withNewest(transcript, part, loadedAt)),
           isCurrent: true,
+          isWorking: work.task_id !== undefined,
           // What kept them from loading may be over.
           earlier: { ...earlier, failure: Option.none(), heldUntil: Option.none() },
         }));
+        // The history now stands for them, but for one that waits its turn, which the server leaves out until then.
+        const waiting = new Set((work.queued_tasks ?? []).map(({ message_id }) => message_id));
+        const settled = delivered.filter((message) => !waiting.has(message.id));
+        yield* drafts.settle(
+          place,
+          id,
+          settled.map((message) => message.id),
+        );
         return {};
       }),
     });

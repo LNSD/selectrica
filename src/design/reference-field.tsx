@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet, View } from 'react-native';
 import { EnrichedTextInput, type EnrichedTextInputInstance } from 'react-native-enriched-html';
 import {
@@ -29,6 +29,9 @@ export const ReferenceField = ({
   onPressReference,
   placeholder,
   disabled = false,
+  mostLines,
+  cap,
+  bar,
 }: {
   /** The field's name, above it and for a screen reader. */
   readonly label: string;
@@ -44,6 +47,11 @@ export const ReferenceField = ({
   readonly onPressReference?: (reference: OpenReference) => void;
   readonly placeholder?: string;
   readonly disabled?: boolean;
+  /** How many lines it grows to before it scrolls; it grows with all of them when absent. */
+  readonly mostLines?: number;
+  /** Inside the outline: over the text, and under it. */
+  readonly cap?: ReactNode;
+  readonly bar?: ReactNode;
 }) => {
   const { colors } = useTheme();
   const { body } = useTextStyles();
@@ -126,6 +134,7 @@ export const ReferenceField = ({
           },
         ]}
       >
+        {cap}
         <EnrichedTextInput
           ref={input}
           accessibilityLabel={label}
@@ -140,7 +149,7 @@ export const ReferenceField = ({
           onBlur={() => setEditing(false)}
           placeholder={placeholder}
           placeholderTextColor={colors.textSecondary}
-          scrollEnabled={false}
+          scrollEnabled={mostLines !== undefined}
           mentionIndicators={indicators}
           // What is typed or pasted stays the text it is: no lists, no links and no formatting from another app.
           textShortcuts={noShortcuts}
@@ -159,10 +168,15 @@ export const ReferenceField = ({
             ...body,
             color: colors[ink],
             minHeight: minimumTarget - 2 * outline,
+            maxHeight:
+              mostLines === undefined
+                ? undefined
+                : mostLines * body.lineHeight + 2 * (space[3] - outline),
             // A thicker outline takes its width from the padding, so the text does not move.
             padding: space[3] - outline,
           }}
         />
+        {bar}
       </View>
     </View>
   );
@@ -175,5 +189,6 @@ const noShortcuts: [] = [];
 
 const styles = StyleSheet.create({
   field: { gap: space[1] },
-  box: { borderRadius: radius.control },
+  // Clips the cap to its corners.
+  box: { borderRadius: radius.control, overflow: 'hidden' },
 });

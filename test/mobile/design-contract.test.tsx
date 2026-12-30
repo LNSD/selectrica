@@ -97,6 +97,18 @@ describe('the catalogue', () => {
     expect(screen.getByLabelText('Disabled message')).toBeDisabled();
   });
 
+  test('offers Send in a message field while it can be sent, over why it cannot', async () => {
+    await renderCatalogue();
+    const sends = screen.getAllByRole('button', { name: 'Send' });
+    expect(sends).toHaveLength(4);
+    const [empty, answered, refused, offline] = sends;
+    expect(answered).toBeDisabled();
+    expect(refused).toBeEnabled();
+    expect(offline).toBeDisabled();
+    expect(empty).toBeDisabled();
+    expect(screen.getByLabelText('Empty message field')).toBeEnabled();
+  });
+
   test('marks the side of a two-way choice that is shown, and moves the mark with a tap', async () => {
     //* Given
     const side = (name: string) => screen.getByRole('radio', { name });

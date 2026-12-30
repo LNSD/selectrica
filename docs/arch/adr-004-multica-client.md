@@ -177,6 +177,11 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
      is treated as not recognising a repeat.
    - Where the route does not recognise a repeat, the try again of an unknown outcome first tells the user to
      check whether it was saved.
+   - **A chat message is an exception for now.** Its route recognises a repeat by the `submission_id` in the body, for the
+     same text in the same conversation (Observed, both bounds; OUT-101). The app makes one for each send and does not keep
+     it: a message the person sends again after an unknown outcome is a new action with a new ID, and the server can then
+     hold both. The check-first warning stands in the field until then, in the same words for every unknown outcome, a
+     time limit included. This ends once the app recovers such a send by its ID.
    - When the wait limit expires, the failure is told as "the server took too long" with the "may not have been
      saved" message.
 10. **A running action cannot be started twice**. The action's state shows it running at once, and a
