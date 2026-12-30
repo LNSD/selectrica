@@ -122,7 +122,8 @@ export class ChatTranscripts extends Context.Service<
   }
 >()('chats/ChatTranscripts') {}
 
-const accountKey = ({ environment, account }: AccountOwner) => `${environment}/${account}`;
+/** Whose a conversation is, to drop what is held of it when another account is shown. */
+export const accountKey = ({ environment, account }: AccountOwner) => `${environment}/${account}`;
 const keyOf = (place: PlaceId, id: ChatId) => `${placeKey(place)}/${id}`;
 
 interface Held {

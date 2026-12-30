@@ -94,17 +94,20 @@ const useReportNotice = ({ shown: { notice }, problem }: NoticeHost, height: num
 export const NoticeRoom = ({
   host,
   top,
+  isInPlace = false,
   children,
 }: {
   readonly host: NoticeHost;
   readonly top: number;
+  /** The host takes its own place under what scrolls and floats over nothing, so the bottom inset stays the phone's. */
+  readonly isInPlace?: boolean;
   readonly children: ReactNode;
 }) => {
   const insets = useSafeAreaInsets();
   useReportNotice(host, top);
   return (
     <SafeAreaInsetsContext.Provider
-      value={top === 0 ? insets : { ...insets, bottom: top + space[2] }}
+      value={top === 0 || isInPlace ? insets : { ...insets, bottom: top + space[2] }}
     >
       <ToldProblemContext.Provider value={host.problem}>{children}</ToldProblemContext.Provider>
     </SafeAreaInsetsContext.Provider>

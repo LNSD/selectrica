@@ -36,6 +36,8 @@ export type RouteId =
   | 'chats'
   | 'chat-messages'
   | 'chat-read'
+  | 'chat-work'
+  | 'chat-send'
   | 'avatar'
   | 'agent-picture';
 
@@ -71,6 +73,8 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     chats: { method: 'GET', path: '/api/chat/sessions' },
     'chat-messages': { method: 'GET', path: '/api/chat/sessions/{id}/messages/page' },
     'chat-read': { method: 'POST', path: '/api/chat/sessions/{id}/read' },
+    'chat-work': { method: 'GET', path: '/api/chat/sessions/{id}/pending-task' },
+    'chat-send': { method: 'POST', path: '/api/chat/sessions/{id}/messages' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
   };
@@ -452,6 +456,73 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // A message sent in the conversation with none, routes listed here for the same reason. OUT-099: the agent has nothing to
+  // do there. OUT-100: the message is taken. OUT-101: the same request again, which the server answers with the same
+  // message. OUT-102: the agent has work. OUT-103: the conversation holds that message once. OUT-104 and OUT-105: the
+  // member of OUT-038 is refused. OUT-106: a conversation that is not there. OUT-107: the agent was archived.
+  {
+    id: 'OUT-099',
+    route: 'chat-work',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-100',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-101',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-102',
+    route: 'chat-work',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-103',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-104',
+    route: 'chat-send',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-105',
+    route: 'chat-work',
+    expected: { kind: 'not-allowed' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-106',
+    route: 'chat-send',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-107',
+    route: 'chat-send',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -499,6 +570,8 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chats',
       'chat-messages',
       'chat-read',
+      'chat-work',
+      'chat-send',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

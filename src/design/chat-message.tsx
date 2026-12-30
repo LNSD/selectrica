@@ -46,18 +46,19 @@ export const AgentMessageHead = ({
   </View>
 );
 
-/** A line about a message or between two: what cannot be shown here, or that a reply failed. */
+/** A line about a message or between two: what cannot be shown here, that a reply failed, or that one is on its way. */
 export const MessageNote = ({
   text,
-  hasFailed = false,
+  status,
 }: {
   readonly text: string;
-  readonly hasFailed?: boolean;
+  /** Its symbol, for a reply that failed or is being written. */
+  readonly status?: 'failed' | 'working';
 }) => {
-  const { icon, color } = agentStatus.failed;
+  const mark = status === undefined ? undefined : agentStatus[status];
   return (
     <View style={styles.note}>
-      {hasFailed ? <Icon icon={icon} size={16} color={color} /> : null}
+      {mark === undefined ? null : <Icon icon={mark.icon} size={16} color={mark.color} />}
       <Text variant="footnote" color="textSecondary" style={styles.words}>
         {text}
       </Text>

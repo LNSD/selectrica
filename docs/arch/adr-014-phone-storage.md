@@ -227,6 +227,10 @@ The implementation and server evidence remain open.
     the last 20 conversations opened are held in memory, each with when it loaded, so they can be read without a connection
     while the app runs. They go when it ends, and when another account or none is shown.
 
+    **What is written in a message field is not kept either.** The text that was not sent yet is held in memory for each
+    conversation, so it is there on return to it, and goes with the conversations. Text whose sending failed goes back to the
+    field with the reason, and is never sent again by the app itself.
+
     Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
     beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot. Another
     record holds the time the list of autopilots was last shown, as the owner settled on 2026-12-27 (Multica comment
@@ -250,7 +254,8 @@ The implementation and server evidence remain open.
       time that arrives after that is saved (decision 14). The formats are version 1, and a build without these records
       ignores them.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
-    server until sign-in succeeds. Keep drafts through failures and restarts. Never persist a code.
+    server until sign-in succeeds. Keep drafts through failures and restarts, except the text of a message field, which
+    decision 15 keeps through failures only. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.
     Going back to the email clears that time and keeps the email.
 17. Version stored records. Read all earlier formats and migrate each atomically on first read.

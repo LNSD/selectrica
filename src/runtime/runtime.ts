@@ -10,6 +10,7 @@ import type { AppClient, ClientServices } from '../client/services';
 import * as AgentList from '../services/agents';
 import * as AutopilotTriggers from '../services/autopilot-triggers';
 import * as AutopilotList from '../services/autopilots';
+import * as ChatDrafts from '../services/chat-drafts';
 import * as ChatTranscripts from '../services/chat-transcripts';
 import * as ChatList from '../services/chats';
 import * as ComputerList from '../services/computers';
@@ -68,6 +69,7 @@ export type AppServices =
   | SquadList.SquadList
   | ChatList.ChatList
   | ChatTranscripts.ChatTranscripts
+  | ChatDrafts.ChatDrafts
   | LastShown.LastShown
   | ConnectionStatus.ConnectionStatus
   | Recovery.Recovery;
@@ -125,6 +127,7 @@ export const appServices = (
           SquadList.layer,
           ChatList.layer,
           ChatTranscripts.layer,
+          ChatDrafts.layer,
         ),
       ),
       Layer.provideMerge(WorkspaceChoice.layer),

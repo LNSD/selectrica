@@ -103,7 +103,14 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    Text is entered through three input elements: the text field, the reference field for a message, and the code field
    for a sign-in code. The reference field shows each agent, issue and pull request that its caller links in the message
    as a flat chip. It turns nothing that is typed into a chip, and a chip whose text was changed is sent as text, so a
-   message never carries a link that differs from the text shown. The code field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
+   message never carries a link that differs from the text shown.
+
+   A conversation has its message field at the bottom: a reference field with the Send button in a bar under the text,
+   inside the same box. The field grows with the text to a limit, less on a low screen, and then scrolls inside. Send is
+   off while there is nothing to send or the conversation takes no message, and the bar gives the reason when the field
+   does not show it. An error between the text and the bar says why a message came back.
+
+   The code field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
    first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.
    It reports what was entered, and its caller checks a code once, with no further tap, as soon as the last digit is
    in, whether typed, pasted or suggested. Digits completed while a new code is being asked for are checked when that
@@ -228,8 +235,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       is dropped when the app goes to the background, so none comes back after its time.
 
 20. **Connection notice.** One notice says that the connection is down, why, and holds the one action. It caps
-    whatever owns the bottom edge, the bar of the places being the first, and where nothing does it stands alone there
-    as a pill. It never replaces or covers the bar. It is a display element of decision 8b, and beside the Connection
+    whatever owns the bottom edge, the bar of the places or the message field of a conversation, and where nothing does
+    it stands alone there as a pill. It never replaces or covers the bar. It is a display element of decision 8b, and beside the Connection
     screen the only place that announces a lost connection and offers to try again: a screen that shows it adds
     neither a message about the problem nor an action of its own. A standing label of the connection, the full menu's
     Settings line and the Connection row on Settings, still names the current state. It uses the notice's words, reads
@@ -246,7 +253,8 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       name a screen reader speaks and on the Connection screen, and is not drawn.
     - **Its own space.** It floats with its host, clear of the bottom inset and the sides. The page keeps room for it under
       its last row. With the full menu open the cap stays on the bar, undimmed, and the menu rises from its top. While
-      the keyboard is up the bar gives way, and the notice is the pill above the keyboard.
+      the keyboard is up the bar gives way, and the notice is the pill above the keyboard. A message field rises with the
+      keyboard and keeps its cap.
     - **On a Material bar.** That bar runs from edge to edge and fills the bottom inset, so the cap is a tab on its top
       edge, clear of the sides. The full menu is then a sheet that covers the bar, and the notice is a pill at the end of
       the sheet, in sight while the rest scrolls. A change of the bar's style keeps the notice as it is.

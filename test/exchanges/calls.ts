@@ -11,7 +11,14 @@ import {
   readAutopilots,
 } from '../../src/client/autopilots';
 import { readCapabilities } from '../../src/client/capabilities';
-import { ChatId, markChatRead, readChatMessages, readChats } from '../../src/client/chats';
+import {
+  ChatId,
+  markChatRead,
+  readChatMessages,
+  readChats,
+  readChatWork,
+  sendChatMessage,
+} from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
 import { type ImageFailed, type ImageLoad, logoLoad, pictureLoad } from '../../src/client/image';
@@ -31,6 +38,11 @@ import { readWorkspaces, WorkspaceId } from '../../src/client/workspaces';
 import type { RouteCalls } from './check';
 import type { Exchange } from './exchange';
 
+/** The message the send calls are built with; the stored exchange keeps none. */
+export const recordedMessage = {
+  content: 'A recorded message',
+  submission: '5b0f7a52-3c1d-4e7a-8f6b-2d9c41e0a713',
+};
 /** The email and code the sign-in calls are built with; the stored exchange keeps neither. */
 export const recordedEmail = 'account@example.test';
 export const recordedCode = '000000';
@@ -145,6 +157,10 @@ export const calls: RouteCalls = {
   },
   'chat-read': ({ inputs, request }) =>
     markChatRead(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
+  'chat-work': ({ inputs, request }) =>
+    readChatWork(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
+  'chat-send': ({ inputs, request }) =>
+    sendChatMessage(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request), recordedMessage),
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),
 };

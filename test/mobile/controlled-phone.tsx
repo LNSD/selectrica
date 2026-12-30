@@ -76,6 +76,9 @@ export const controlledPhone = (now: Date) => {
       return () => json(200, []);
     if (/^\/api\/chat\/sessions\/[^/]+\/messages\/page$/.test(path))
       return () => json(200, { messages: [], limit: 50, has_more: false });
+    // The agent has nothing to do there.
+    if (/^\/api\/chat\/sessions\/[^/]+\/pending-task$/.test(path))
+      return () => json(200, { supports_queue: true, can_supplement: false });
     if (/^\/api\/chat\/sessions\/[^/]+\/read$/.test(path))
       return () => new Response(null, { status: 204 });
     // A skill with nothing written in it and no files.
@@ -161,6 +164,8 @@ export const controlledPhone = (now: Date) => {
         connected = false;
         sockets.at(-1)?.drop();
       }),
+    /** The live connection alone drops. */
+    dropLive: () => act(async () => sockets.at(-1)?.drop()),
     /**
      * Later requests reach the server again, and dials too unless `live` is false; the app finds out when it next
      * tries.

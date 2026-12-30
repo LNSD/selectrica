@@ -1,9 +1,9 @@
-import { useAtomValue } from '@effect/atom-react';
+import { useAtomSet, useAtomValue } from '@effect/atom-react';
 import { useIsFocused } from '@react-navigation/native';
 import { Data, Effect, Option, Stream } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Atom from 'effect/reactivity/Atom';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 import type { AccountId } from '../../client/account';
 import type { AgentId } from '../../client/agents';
@@ -12,6 +12,7 @@ import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
 import type { Links } from '../../design/markdown';
 import { appRuntime } from '../../runtime/runtime';
+import { ChatDrafts, type Draft, type Outgoing } from '../../services/chat-drafts';
 import { openChat } from '../../services/chat-page';
 import { ChatList } from '../../services/chats';
 import type { Place, PlaceId } from '../../services/workspace-list';
@@ -62,18 +63,67 @@ class Of extends Data.Class<{
   readonly id: ChatId;
 }> {}
 
+const keyOf = ({ owner: { environment, account }, workspace, generation }: PlaceId, id: ChatId) =>
+  new Of({ environment, account, workspace, generation, id });
+const placeOf = ({ environment, account, workspace, generation }: Of): PlaceId => ({
+  owner: { environment, account },
+  workspace,
+  generation,
+});
+
 // Read while a screen shows it. Leaving it unread stops its requests, so no late reply has a page to reach.
-const opened = Atom.family(({ environment, account, workspace, generation, id }: Of) =>
-  appRuntime.atom(
-    Stream.unwrap(openChat({ owner: { environment, account }, workspace, generation }, id)),
-  ),
+const opened = Atom.family((of: Of) =>
+  appRuntime.atom(Stream.unwrap(openChat(placeOf(of), of.id))),
 );
 
 /** The messages of a conversation, undefined until the phone was asked for those it holds. */
-export const useOpenChat = ({ owner, workspace, generation }: PlaceId, id: ChatId) => {
-  const { environment, account } = owner;
-  const result = useAtomValue(opened(new Of({ environment, account, workspace, generation, id })));
+export const useOpenChat = (place: PlaceId, id: ChatId) => {
+  const result = useAtomValue(opened(keyOf(place, id)));
   return AsyncResult.isSuccess(result) ? result.value : undefined;
+};
+
+const drafts = Atom.family((of: Of) =>
+  appRuntime.atom(Stream.unwrap(Effect.map(ChatDrafts, ({ draft }) => draft(placeOf(of), of.id)))),
+);
+const outgoing = Atom.family((of: Of) =>
+  appRuntime.atom(
+    Stream.unwrap(Effect.map(ChatDrafts, (service) => service.outgoing(placeOf(of), of.id))),
+  ),
+);
+interface In {
+  readonly place: PlaceId;
+  readonly id: ChatId;
+}
+// Concurrent, as another call would otherwise stop the one that runs. Each changes the draft before it returns, so what is
+// sent is what was written last.
+const writeDraft = appRuntime.fn(
+  ({ place, id, text }: In & { readonly text: string }) =>
+    Effect.flatMap(ChatDrafts, ({ write }) => write(place, id, text)),
+  { concurrent: true },
+);
+const sendDraft = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ send }) => send(place, id)),
+  { concurrent: true },
+);
+
+const noDraft: Draft = { text: '', notSent: Option.none() };
+/** What is written in the message field of a conversation, and how to change and send it. */
+export const useDraft = (place: PlaceId, id: ChatId) => {
+  const result = useAtomValue(drafts(keyOf(place, id)));
+  const write = useAtomSet(writeDraft);
+  const send = useAtomSet(sendDraft);
+  return {
+    draft: AsyncResult.isSuccess(result) ? result.value : noDraft,
+    write: useCallback((text: string) => write({ place, id, text }), [write, place, id]),
+    send: useCallback(() => send({ place, id }), [send, place, id]),
+  };
+};
+
+const noneOutgoing: Outgoing = { sending: Option.none(), delivered: [], sends: 0 };
+/** The messages of a conversation that the server's history does not show yet. */
+export const useOutgoing = (place: PlaceId, id: ChatId) => {
+  const result = useAtomValue(outgoing(keyOf(place, id)));
+  return AsyncResult.isSuccess(result) ? result.value : noneOutgoing;
 };
 
 /** Whether the person has this screen before them: nothing over it, and the app in front. */

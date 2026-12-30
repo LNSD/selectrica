@@ -157,8 +157,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
 ## How the places work
 
-The drawings show the design as accepted. They have New chat beside the bar, which is not built yet, nor is the message
-field of a conversation. Until then the bar holds Chats, Team, Autopilots and More.
+The drawings show the design as accepted. They have New chat beside the bar, which is not built yet. Until then the bar
+holds Chats, Team, Autopilots and More.
 
 ![Navigation map. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
 

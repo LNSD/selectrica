@@ -1,4 +1,7 @@
+import type { Failure } from '../../client/failure';
+import type { NotSent } from '../../services/chat-drafts';
 import { whyFailed } from '../agents/run-messages';
+import { failureMessage, timeOfDay } from '../request-state/messages';
 import { timeOrDate, timeOrDayAndTime } from '../when';
 
 // Every text of the conversations, in one place so a later change can revise the wording at once.
@@ -39,6 +42,40 @@ export const activeText = (at: number, now: number) => timeOrDate(at, now);
 export const messageLine = (who: string, at: number | undefined, now: number) =>
   at === undefined ? who : `${who} · ${timeOrDayAndTime(at, now)}`;
 export const youText = 'You';
+/** The person's last message, until something follows it. */
+export const deliveredText = 'Delivered';
+export const sendingLine = `${youText} · Sending`;
+export const workingText = (agent: string) => `${agent} is working`;
+
+export const messageLabel = 'Message';
+/** Why Send is off. */
+export const offlineText = 'Sending needs a connection.';
+export const signedOutText = 'Sign in again to send.';
+export const afterReplyText = 'You can send again after the reply.';
+
+const refusalText = (failure: Failure) => {
+  switch (failure.kind) {
+    case 'not-allowed':
+      return failure.reason === 'role'
+        ? 'You are not allowed to give this agent work.'
+        : failureMessage(failure).what;
+    case 'not-accepted':
+      return 'The server did not accept it. The conversation or its agent may be archived, or the agent has no computer to run on.';
+    case 'not-found':
+      return 'This conversation is no longer available to you.';
+    case 'too-many-requests':
+      return failure.retryAt._tag === 'Some'
+        ? `Too many requests. You can send it at ${timeOfDay(failure.retryAt.value)}.`
+        : 'Too many requests. Wait a moment, then send it again.';
+    default:
+      return failureMessage(failure).what;
+  }
+};
+/** Why the message is back in the field, and what to do before sending it again. */
+export const notSentText = ({ failure, mayBeSent }: NotSent) =>
+  mayBeSent
+    ? 'This message may not have been sent. Check the conversation before you send it again.'
+    : `Not sent. ${refusalText(failure)}`;
 
 export const filesText = (count: number) =>
   `${count} ${count === 1 ? 'file' : 'files'}, to open in the browser`;

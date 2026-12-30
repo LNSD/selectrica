@@ -17,6 +17,7 @@ import type { ChatCopy } from '../../services/chats';
 import type { PageLoad } from '../../services/page-load';
 import type { ReadyList } from '../../services/workspace-list';
 import { useClock } from '../clock';
+import { WithPill } from '../connection/layout';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { PartNotLoaded, PartNotUpdated } from '../request-state/part-not-loaded';
@@ -28,9 +29,11 @@ import { savedText } from '../workspace/messages';
 import { useChosen } from '../workspace/page';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { ChatAvatar } from './avatar';
+import { WithMessageField } from './composer';
 import {
   backToChatsLabel,
   chatGoneText,
+  deliveredText,
   earlierTexts,
   failedText,
   filesText,
@@ -41,18 +44,27 @@ import {
   noMessages,
   noTextText,
   notLoadedText,
+  sendingLine,
   showEarlierLabel,
   startText,
   unnamedAgent,
   unreadableText,
   untitled,
   wokenText,
+  workingText,
   youText,
 } from './messages';
 import { type ChatPart, makeChatRows } from './rows';
-import { useAgentOf, useChatsOf, useIsBeforePerson, useOpenChat, webLinks } from './view';
+import {
+  useAgentOf,
+  useChatsOf,
+  useIsBeforePerson,
+  useOpenChat,
+  useOutgoing,
+  webLinks,
+} from './view';
 
-/** One conversation with an agent, to read only: it opens at its newest message, and is read once that shows. */
+/** One conversation with an agent: it opens at its newest message, is read once that shows, and takes the next one. */
 export default function Conversation({
   route,
 }: StaticScreenProps<{ readonly conversation: string }>) {
@@ -73,15 +85,17 @@ const Chosen = ({ id, notice }: Shown) => {
   if (view === undefined) return <NothingYet />;
   if (Option.isNone(view.snapshot))
     return (
-      <ScreenScroll>
-        {notice}
-        <ListNotLoaded
-          of={view}
-          tryAgain={tryWorkspacesAgain}
-          loadingText={loadingChatsText}
-          notLoadedText={notLoadedText}
-        />
-      </ScreenScroll>
+      <WithPill>
+        <ScreenScroll>
+          {notice}
+          <ListNotLoaded
+            of={view}
+            tryAgain={tryWorkspacesAgain}
+            loadingText={loadingChatsText}
+            notLoadedText={notLoadedText}
+          />
+        </ScreenScroll>
+      </WithPill>
     );
   // The account has no workspace any more.
   if (chosen === undefined) return <Gone notice={notice} />;
@@ -130,10 +144,13 @@ const Page = ({
   const agent = useAgentOf(list.workspace)(listed?.agent);
   const agentName = agent?.name ?? unnamedAgent;
   const transcript = Option.getOrUndefined(chat?.transcript ?? Option.none());
+  const outgoing = useOutgoing(list, id);
+  // One the server took is work it has not been asked about yet.
+  const isWorking = chat?.isWorking === true || outgoing.delivered.length > 0;
   const [rowsOf] = useState(makeChatRows);
   const rows = useMemo(
-    () => (transcript === undefined ? [] : rowsOf(transcript)),
-    [transcript, rowsOf],
+    () => (transcript === undefined ? [] : rowsOf(transcript, outgoing, isWorking)),
+    [transcript, outgoing, isWorking, rowsOf],
   );
   const part = usePart(chat, chat?.tryAgain);
 
@@ -164,40 +181,48 @@ const Page = ({
       </View>
     </>
   );
-  if (chat === undefined || transcript === undefined)
-    return (
-      <ScreenScroll>
-        {top}
-        <PartNotLoaded
-          {...part}
-          texts={messagesTexts}
-          placeholder={<Waiting mode="area" text={messagesTexts.loading} />}
-        />
-      </ScreenScroll>
-    );
+  const isLoaded = chat !== undefined && transcript !== undefined;
+  // One list whether or not the messages have loaded, so the field under it keeps the keyboard as they come.
   return (
-    <ScreenTail
-      above={
-        <View style={styles.above}>
-          {top}
-          <SavedDate
-            stale={isListStale || !chat.isCurrent || Option.isSome(part.failure)}
-            loadTime={savedText(transcript.loadedAt, now)}
-            refreshing={part.loading}
-          />
-          <PartNotUpdated {...part} texts={newerTexts} />
-        </View>
-      }
-      rows={rows}
-      keyOf={keyOf}
-      drawRow={drawRow}
-      start={<Start chat={chat} isEmpty={rows.length === 0} />}
-      onStart={
-        Option.isSome(transcript.earlier) && Option.isNone(chat.earlier.failure)
-          ? chat.showEarlier
-          : undefined
-      }
-    />
+    <WithMessageField
+      place={list}
+      id={id}
+      isWorking={isWorking}
+      canSend={chat?.isCurrent === true && !isWorking && Option.isNone(outgoing.sending)}
+    >
+      <ScreenTail
+        above={
+          <View style={styles.above}>
+            {top}
+            {isLoaded ? (
+              <>
+                <SavedDate
+                  stale={isListStale || !chat.isCurrent || Option.isSome(part.failure)}
+                  loadTime={savedText(transcript.loadedAt, now)}
+                  refreshing={part.loading}
+                />
+                <PartNotUpdated {...part} texts={newerTexts} />
+              </>
+            ) : (
+              <PartNotLoaded
+                {...part}
+                texts={messagesTexts}
+                placeholder={<Waiting mode="area" text={messagesTexts.loading} />}
+              />
+            )}
+          </View>
+        }
+        rows={rows}
+        keyOf={keyOf}
+        drawRow={drawRow}
+        start={isLoaded ? <Start chat={chat} isEmpty={rows.length === 0} /> : null}
+        onStart={
+          isLoaded && Option.isSome(transcript.earlier) && Option.isNone(chat.earlier.failure)
+            ? chat.showEarlier
+            : undefined
+        }
+      />
+    </WithMessageField>
   );
 };
 
@@ -251,7 +276,7 @@ const Row = ({
     case 'person':
       return (
         <PersonMessage
-          line={messageLine(youText, row.of.at, now)}
+          line={personLine(row, now)}
           text={row.of.text === '' ? undefined : row.of.text}
         />
       );
@@ -267,7 +292,9 @@ const Row = ({
     case 'files':
       return <MessageNote text={filesText(row.count)} />;
     case 'failed':
-      return <MessageNote text={failedText(row.reason)} hasFailed />;
+      return <MessageNote text={failedText(row.reason)} status="failed" />;
+    case 'working':
+      return <MessageNote text={workingText(agentName)} status="working" />;
     case 'no-text':
       return <MessageNote text={noTextText} />;
     case 'wakeup':
@@ -275,26 +302,34 @@ const Row = ({
   }
 };
 
+const personLine = ({ of, delivery }: Extract<ChatPart, { kind: 'person' }>, now: number) => {
+  if (delivery === 'sending') return sendingLine;
+  const line = messageLine(youText, of.at, now);
+  return delivery === 'delivered' ? `${line} · ${deliveredText}` : line;
+};
+
 /** In place of a conversation the person can no longer read. They go back when they choose. */
 const Gone = ({ notice }: Pick<Shown, 'notice'>) => {
   const navigation = useNavigation();
   return (
-    <ScreenScroll>
-      {notice}
-      <View role="alert">
-        <Message
-          kind="notice"
-          title={chatGoneText}
-          actions={
-            <Button
-              kind="secondary"
-              label={backToChatsLabel}
-              onPress={() => navigation.navigate('Places', { screen: 'Chats' }, { pop: true })}
-            />
-          }
-        />
-      </View>
-    </ScreenScroll>
+    <WithPill>
+      <ScreenScroll>
+        {notice}
+        <View role="alert">
+          <Message
+            kind="notice"
+            title={chatGoneText}
+            actions={
+              <Button
+                kind="secondary"
+                label={backToChatsLabel}
+                onPress={() => navigation.navigate('Places', { screen: 'Chats' }, { pop: true })}
+              />
+            }
+          />
+        </View>
+      </ScreenScroll>
+    </WithPill>
   );
 };
 

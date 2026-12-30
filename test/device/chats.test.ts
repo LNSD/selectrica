@@ -2,19 +2,32 @@
 // The conversations on the emulator against a disposable server: the app opens on them, a conversation opens at its
 // newest message and is read, and what was loaded survives a lost connection and a time in the background. Back, the
 // network, a return to the app and where a list opens are Android's own, which the screen tests do not have.
+import { createServer, request } from 'node:http';
+import { type AddressInfo, connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { chatsTitle, startText } from '../../src/app/chats/messages';
+import {
+  chatsTitle,
+  messageLabel,
+  offlineText,
+  sendingLine,
+  startText,
+  workingText,
+} from '../../src/app/chats/messages';
 import { get, post } from '../bounds/server';
 import {
+  adb,
   appId,
   boundsOf,
   keep,
   launch,
+  placeOf,
   readTree,
   shell,
   showsDate,
+  tap,
   tapTile,
+  typeText,
   waitForDate,
   waitForNoText,
   waitForText,
@@ -23,6 +36,7 @@ import { selfHosted, setupTimeout } from './self-hosted';
 
 const longTitle = 'Release notes';
 const shortTitle = 'Flaky tests';
+const sendingTitle = 'Notes to send';
 /** More than a screen holds and more than one part, so the oldest is neither in sight nor loaded at first. */
 const turns = 30;
 const newest = 'The notes are ready to read.';
@@ -30,32 +44,49 @@ const newest = 'The notes are ready to read.';
 type Of = { readonly server: { readonly url: string }; readonly signIn: string };
 
 /** Talks with an agent on the server, as the person does in the browser and the agent on its computer. */
-const talker = async ({ server, signIn }: Of) => {
+const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
   const [workspace] = (await get(server.url, '/api/workspaces', signIn)) as Array<{ id: string }>;
   const inside = { 'x-workspace-id': workspace?.id ?? '' };
   const send = (path: string, body: object = {}) => post(server.url, path, body, signIn, inside);
   const { runtimes } = await send('/api/daemon/register', {
     workspace_id: workspace?.id,
-    daemon_id: 'talking',
+    daemon_id: `talking-${name}`,
     device_name: 'talking',
     runtimes: [{ name: 'Claude (talking)', type: 'claude', status: 'online' }],
   });
   const runtime = (runtimes as Array<{ id: string }>)[0]?.id;
   const agent = await send('/api/agents', {
-    name: 'Scribe',
+    name,
     runtime_id: runtime,
     visibility: 'workspace',
   });
+  /** The agent takes the message that waits and answers it with `output`. */
+  const answer = async (output: string) => {
+    const { task } = await send(`/api/daemon/runtimes/${runtime}/tasks/claim`);
+    const { id } = task as { id: string };
+    await send(`/api/daemon/tasks/${id}/start`);
+    await send(`/api/daemon/tasks/${id}/complete`, { output });
+  };
   return {
     make: async (title: string) =>
       String((await send('/api/chat/sessions', { agent_id: agent.id, title })).id),
+    answer,
     /** Says `content` in a conversation, which the agent answers with `output`. */
     talk: async (chat: string, content: string, output: string) => {
       await send(`/api/chat/sessions/${chat}/messages`, { content });
-      const { task } = await send(`/api/daemon/runtimes/${runtime}/tasks/claim`);
-      const { id } = task as { id: string };
-      await send(`/api/daemon/tasks/${id}/start`);
-      await send(`/api/daemon/tasks/${id}/complete`, { output });
+      await answer(output);
+    },
+    /** Puts the agent away, after which it takes no message, or brings it back. */
+    setAway: (isAway: boolean) => send(`/api/agents/${agent.id}/${isAway ? 'archive' : 'restore'}`),
+    /** What the server holds of a conversation, from the oldest. */
+    history: async (chat: string) => {
+      const page = (await get(
+        server.url,
+        `/api/chat/sessions/${chat}/messages/page?limit=50`,
+        signIn,
+        inside,
+      )) as { messages: Array<{ content: string }> };
+      return page.messages.map(({ content }) => content);
     },
     /** Reads a conversation, as opening it in the browser does. It answers with no body. */
     read: async (chat: string) => {
@@ -71,6 +102,80 @@ const talker = async ({ server, signIn }: Of) => {
         unread_count: number;
       }>;
       return chats.find(({ id }) => id === chat)?.unread_count;
+    },
+  };
+};
+
+/**
+ * Stands between the phone and the server, to see each message sent and to keep its reply back. `hold` keeps the reply until
+ * the function it returns is called; `lose` breaks the connection in place of a reply, once the server has the message.
+ */
+const between = async (url: string) => {
+  const target = new URL(url);
+  const sends: Array<{ content: string; submission_id: string }> = [];
+  let mode: 'pass' | 'lose' = 'pass';
+  let held: Promise<void> = Promise.resolve();
+  const proxy = createServer((incoming, outgoing) => {
+    const isSend = incoming.method === 'POST' && /\/messages$/.test(incoming.url ?? '');
+    const parts: Array<Buffer> = [];
+    incoming.on('data', (part: Buffer) => parts.push(part));
+    incoming.on('end', () => {
+      const body = Buffer.concat(parts);
+      if (isSend) sends.push(JSON.parse(body.toString()));
+      const forwarded = request(
+        {
+          host: target.hostname,
+          port: target.port,
+          method: incoming.method,
+          path: incoming.url,
+          headers: incoming.headers,
+        },
+        async (reply) => {
+          if (isSend) await held;
+          if (isSend && mode === 'lose') {
+            reply.resume();
+            incoming.socket.destroy();
+            return;
+          }
+          outgoing.writeHead(reply.statusCode ?? 502, reply.headers);
+          reply.pipe(outgoing);
+        },
+      );
+      forwarded.on('error', () => incoming.socket.destroy());
+      forwarded.end(body);
+    });
+  });
+  proxy.on('upgrade', (incoming, socket, head) => {
+    const upstream = connect(Number(target.port), target.hostname, () => {
+      const headers = incoming.rawHeaders.flatMap((name, at, all) =>
+        at % 2 === 0 ? [`${name}: ${all[at + 1]}`] : [],
+      );
+      upstream.write(`GET ${incoming.url} HTTP/1.1\r\n${headers.join('\r\n')}\r\n\r\n`);
+      upstream.write(head);
+      upstream.pipe(socket).pipe(upstream);
+    });
+    upstream.on('error', () => socket.destroy());
+    socket.on('error', () => upstream.destroy());
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const reach = (port: string | number) => adb('reverse', `tcp:${target.port}`, `tcp:${port}`);
+  reach((proxy.address() as AddressInfo).port);
+  return {
+    sends,
+    lose: (isLost: boolean) => {
+      mode = isLost ? 'lose' : 'pass';
+    },
+    hold: () => {
+      let release = () => {};
+      held = new Promise((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+    close: () => {
+      reach(target.port);
+      proxy.closeAllConnections();
+      proxy.close();
     },
   };
 };
@@ -217,6 +322,123 @@ describe('the conversations', { tags: 'functional' }, () => {
         } finally {
           keep(`conversation-camera-${cameraIs}`);
         }
+      }
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'chats-send: sends a message once and shows its reply, and keeps the text of one refused or unconfirmed',
+    step({ needs: 'workspace' }, async ({ server, signIn, whilePaused }) => {
+      const { make, talk, answer, setAway, history } = await talker({ server, signIn }, 'Clerk');
+      const chat = await make(sendingTitle);
+      await talk(chat, 'Are you there?', 'Ready.');
+      const wire = await between(server.url);
+      const contents = () => wire.sends.map(({ content }) => content);
+      const waitForPart = (part: string) =>
+        expect.poll(readTree, { timeout: 60_000, interval: 500 }).toContain(part);
+      /** Two taps as quick as the shell makes them, with the keyboard still up. */
+      const tapSendTwice = async () => {
+        const { x, y } = await placeOf('Send');
+        shell(`input tap ${x} ${y} & input tap ${x} ${y}; wait`);
+      };
+      const isKeyboardUp = () => shell('dumpsys input_method').includes('mInputShown=true');
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await tapTile(sendingTitle);
+        await waitForText('Ready.');
+        keep('field-empty');
+
+        // Sent with a double tap over the open keyboard.
+        await tap(messageLabel);
+        await typeText('Write the notes');
+        await expect.poll(isKeyboardUp).toBe(true);
+        keep('field-written');
+        const release = wire.hold();
+        await tapSendTwice();
+        await waitForText(sendingLine);
+        expect(isKeyboardUp()).toBe(true);
+        keep('send-pending');
+        release();
+        await waitForPart(' · Delivered"');
+        await waitForText(workingText('Clerk'));
+        keep('send-delivered');
+        await answer('The notes are written.');
+        await waitForText('The notes are written.');
+        await waitForNoText(workingText('Clerk'));
+        keep('send-replied');
+        expect(await timesShown('Write the notes')).toBe(1);
+        expect(await timesShown('The notes are written.')).toBe(1);
+        expect(contents()).toEqual(['Write the notes']);
+        const first = ['Are you there?', 'Ready.', 'Write the notes', 'The notes are written.'];
+        expect(await history(chat)).toEqual(first);
+
+        // Refused by the server, as its agent was put away meanwhile.
+        await typeText('Now print them');
+        await setAway(true);
+        await tapSendTwice();
+        await waitForPart('Not sent.');
+        keep('send-refused');
+        expect(await readTree()).toContain('Now print them');
+        expect(contents()).toEqual(['Write the notes', 'Now print them']);
+        expect(await history(chat)).toEqual(first);
+        await setAway(false);
+
+        // The server has the message and its answer is lost.
+        await typeText('Then send them');
+        wire.lose(true);
+        await tapSendTwice();
+        await waitForPart('may not have been sent');
+        keep('send-unconfirmed');
+        wire.lose(false);
+        const ids = () => new Set(wire.sends.slice(2).map(({ submission_id }) => submission_id));
+        expect(ids().size).toBe(1);
+        const attempts = wire.sends.length;
+        await whilePaused(async () => {
+          shell('cmd connectivity airplane-mode enable');
+          await waitForText(offlineText);
+          keep('field-offline-keyboard');
+          expect(isKeyboardUp()).toBe(true);
+          back();
+          await expect.poll(isKeyboardUp).toBe(false);
+          keep('field-offline');
+        });
+        shell('cmd connectivity airplane-mode disable');
+        await waitForNoText(offlineText);
+        await answer('They are sent.');
+        await waitForText('They are sent.');
+        await sleep(15_000);
+        expect(wire.sends).toHaveLength(attempts);
+        expect(await history(chat)).toEqual([...first, 'Then send them', 'They are sent.']);
+        expect(await timesShown('They are sent.')).toBe(1);
+        expect(await readTree()).toContain('may not have been sent');
+        keep('send-unconfirmed-reconnected');
+
+        // More text than the field grows to, with the end in sight, then on its side and in the dark.
+        await tap(messageLabel);
+        const long = `${'A long message goes on and on. '.repeat(14)}The end`;
+        await typeText('');
+        // In pieces, as one call loses the end of a text this long, in the fields of other apps too.
+        for (let at = 0; at < long.length; at += 60)
+          shell(`input text '${long.slice(at, at + 60).replaceAll(' ', '%s')}'`);
+        await waitForText(long);
+        keep('field-long');
+        await expect.poll(isKeyboardUp).toBe(true);
+        shell('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
+        await sleep(3000);
+        // Android puts its own editor over the whole screen here while the keyboard is open.
+        keep('field-long-editor');
+        back();
+        await placeOf('Send');
+        keep('field-long-turned');
+        shell('settings put system user_rotation 0; cmd uimode night yes');
+        await sleep(3000);
+        keep('field-long-dark');
+        shell('cmd uimode night no');
+      } finally {
+        shell('cmd connectivity airplane-mode disable');
+        wire.close();
       }
     }),
     setupTimeout,

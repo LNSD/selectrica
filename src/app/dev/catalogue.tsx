@@ -38,6 +38,7 @@ import { blocksOf } from '../../design/markdown-blocks';
 import { MenuCard, MenuRow, MenuSheet } from '../../design/menu-card';
 import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
+import { MessageField } from '../../design/message-field';
 import { ModeCards } from '../../design/mode-cards';
 import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
@@ -718,6 +719,49 @@ const ReferenceFields = () => {
       />
       <Text variant="footnote">{`Goes out as: ${live}`}</Text>
       <Text variant="footnote">{`Opened: ${opened.join(', ') || 'nothing yet'}`}</Text>
+    </Section>
+  );
+};
+
+// The message field in each state, to look at only: a field whose text can scroll takes every swipe that starts on it, also
+// with little text, and would hold this page still. A conversation has it beside what scrolls.
+const MessageFields = () => {
+  const still = { onChangeText: () => {}, onSend: () => {} };
+  return (
+    <Section title="Message field">
+      <View pointerEvents="none" style={{ gap: space[3] }}>
+        <MessageField {...still} label="Empty message field" value="" canSend={false} />
+        <MessageField
+          {...still}
+          label="Message being answered"
+          value="And the slowest one?"
+          canSend={false}
+          hint="You can send again after the reply."
+        />
+        <MessageField
+          {...still}
+          label="Message not sent"
+          value="And the slowest one?"
+          canSend
+          error="Not sent. The server did not accept this message."
+        />
+        <MessageField
+          {...still}
+          label="Message offline"
+          value="And tag it after QA"
+          canSend={false}
+          hint="Sending needs a connection."
+          cap={
+            <NoticeLine
+              notice={{
+                form: 'phone-offline',
+                detail: 'Saved copies only.',
+                action: { label: 'Try again', onPress: () => {} },
+              }}
+            />
+          }
+        />
+      </View>
     </Section>
   );
 };
@@ -1691,9 +1735,12 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
             links={{ isLink: () => false, onPress: () => {} }}
           />
           <MessageNote text="1 file, to open in the browser" />
-          <MessageNote text="The agent could not finish this reply." hasFailed />
+          <MessageNote text="The agent could not finish this reply." status="failed" />
+          <PersonMessage line="You · Sending" text="And the slowest one?" />
+          <MessageNote text="Builder is working" status="working" />
         </View>
       </Section>
+      <MessageFields />
 
       <Section title="Autopilots">
         <Group title="Needs you · 1">

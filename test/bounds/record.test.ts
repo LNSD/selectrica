@@ -22,6 +22,8 @@ import {
   markChatRead,
   readChatMessages,
   readChats,
+  readChatWork,
+  sendChatMessage,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { type ImageClient, overFetch } from '../../src/client/image';
@@ -41,7 +43,14 @@ import {
   onServerHere,
 } from '../../src/client/test-transport';
 import { deleteToken, TokenId } from '../../src/client/tokens';
-import { calls, logoAt, pictureAt, recordedCode, recordedEmail } from '../exchanges/calls';
+import {
+  calls,
+  logoAt,
+  pictureAt,
+  recordedCode,
+  recordedEmail,
+  recordedMessage,
+} from '../exchanges/calls';
 import { nextPageHeader } from '../exchanges/check';
 import { type CredentialKind, type Exchange, isImage } from '../exchanges/exchange';
 import { comparedHeaders, outcomes, type RouteId } from '../exchanges/outcomes';
@@ -507,7 +516,8 @@ const fillAutopilot = async (
   return String(project.id);
 };
 
-/** The setup of OUT-090: the owner's three conversations with an agent that has no other work. Returns the IDs of two. */
+/** The setup of OUT-090: the owner's three conversations with an agent that has no other work. Returns the IDs of two, and
+ * the agent's. */
 const makeChats = async (server: BoundServer, workspace: string, ownerToken: string) => {
   const inside = { 'x-workspace-id': workspace };
   const agent = await makeAgent(server, workspace, ownerToken, 'Talking agent');
@@ -550,7 +560,7 @@ const makeChats = async (server: BoundServer, workspace: string, ownerToken: str
   });
   if (!changed.ok)
     throw new Error(`archive a conversation: ${changed.status} ${await changed.text()}`);
-  return { long, empty };
+  return { long, empty, talker: agent };
 };
 
 /** The reply's entry for the agent, when the client decoded the reply. */
@@ -1403,7 +1413,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
           }
 
           // The owner's conversations with agents, which no other member can read.
-          const { long, empty: unused } = await makeChats(server, first, signIn);
+          const { long, empty: unused, talker } = await makeChats(server, first, signIn);
           type Page = { messages: Array<Entry>; has_more: boolean; next_cursor?: ChatCursor };
           const pageIn = ({ body }: Captured) => JSON.parse(body) as Page;
           const listsWith = (isUnread: (count: number) => boolean) => (captured: Captured) => {
@@ -1497,6 +1507,71 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, who);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          // A message sent to that agent, which no daemon takes.
+          const workOf = (id: string) => readChatWork(first, ChatId.make(id));
+          const sendIn = (id: string) => sendChatMessage(first, ChatId.make(id), recordedMessage);
+          const bodyOf = ({ body }: Captured) => JSON.parse(body) as Entry;
+          let taken: Entry = {};
+          const isSame = (reply: Captured) =>
+            reply.decoded &&
+            bodyOf(reply).message_id === taken.message_id &&
+            bodyOf(reply).task_id === taken.task_id;
+          const holdsOnce = (reply: Captured) =>
+            reply.decoded &&
+            !pageIn(reply).has_more &&
+            pageIn(reply)
+              .messages.map(({ id, role, content }) => [id, role, content].join())
+              .join(';') === [taken.message_id, 'user', recordedMessage.content].join();
+          const isConflict = (reply: Captured) =>
+            reply.response.status === 409 && !('code' in bodyOf(reply));
+          const asked = 'the conversation with no message of OUT-090';
+          for (const [outcome, call, who, holds, action] of [
+            [
+              'OUT-099',
+              workOf(unused),
+              signIn,
+              (reply: Captured) => reply.decoded && bodyOf(reply).task_id === undefined,
+              asked,
+            ],
+            [
+              'OUT-100',
+              sendIn(unused),
+              signIn,
+              (reply: Captured) => {
+                if (reply.decoded) taken = bodyOf(reply);
+                return reply.response.status === 201 && reply.decoded;
+              },
+              asked,
+            ],
+            ['OUT-101', sendIn(unused), signIn, isSame, 'the request of OUT-100 again'],
+            [
+              'OUT-102',
+              workOf(unused),
+              signIn,
+              (reply: Captured) => reply.decoded && bodyOf(reply).task_id === taken.task_id,
+              'after OUT-101',
+            ],
+            ['OUT-103', messagesOf(unused), signIn, holdsOnce, 'after OUT-101'],
+            ['OUT-104', sendIn(unused), outsider, refusedGuest, 'the member of OUT-038'],
+            ['OUT-105', workOf(unused), outsider, refusedGuest, 'the member of OUT-038'],
+            ['OUT-106', sendIn(agent), signIn, isMissing, 'an ID that is no conversation'],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
+          await post(server.url, `/api/agents/${talker}/archive`, {}, signIn, {
+            'x-workspace-id': first,
+          });
+          const turnedAway = await sendCall(server.url, sendIn(long), signIn);
+          await record(
+            'OUT-107',
+            turnedAway,
+            'sign-in token',
+            isConflict(turnedAway),
+            'after the agent was archived',
+            first,
+          );
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1556,6 +1631,15 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-096',
             'OUT-097',
             'OUT-098',
+            'OUT-099',
+            'OUT-100',
+            'OUT-101',
+            'OUT-102',
+            'OUT-103',
+            'OUT-104',
+            'OUT-105',
+            'OUT-106',
+            'OUT-107',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

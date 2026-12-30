@@ -47,6 +47,29 @@ export const signInUnreadable: Failure = { kind: 'sign-in-unreadable', nextStep:
 /** The app may not send to the server's saved address; nothing was sent (adr-004 decision 1). */
 const addressNotAllowed: Failure = { kind: 'address-not-allowed', nextStep: 'none' };
 
+/**
+ * Whether a change that ended so may have been made all the same (decision 9): no reply came, or none that says. A 408
+ * counts, as the server took too long, and a redirect or a reply that does not decode is unreadable.
+ */
+export const mayHaveHappened = ({ kind }: Failure): boolean => {
+  switch (kind) {
+    case 'unreachable':
+    case 'took-too-long':
+    case 'server-problem':
+    case 'unreadable':
+      return true;
+    case 'sign-in-unreadable':
+    case 'signed-out':
+    case 'not-allowed':
+    case 'feature-turned-off':
+    case 'not-found':
+    case 'address-not-allowed':
+    case 'not-accepted':
+    case 'too-many-requests':
+      return false;
+  }
+};
+
 /** What the request was: whether the user entered something they can change and send again. */
 export interface RequestContext {
   readonly userEntered: boolean;

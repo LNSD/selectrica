@@ -1,10 +1,11 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { BusyIndicator } from './busy';
 import { Control } from './control';
 import { Icon } from './icon';
-import { ArrowLeft, ChevronLeft, Copy, RefreshCw, X } from './icons';
+import { ArrowLeft, ArrowUp, ChevronLeft, Copy, RefreshCw, X } from './icons';
 import { minimumTarget, space } from './space';
+import { useTheme } from './theme';
 
 /** A control drawn as one 24 icon with `space-3` round it, at least 48 square (adr-016 decisions 5, 6). */
 const IconButton = ({
@@ -71,6 +72,49 @@ export const CopyButton = ({
   readonly onPress: () => void;
 }) => <IconButton icon={Copy} name={name} onPress={onPress} />;
 
+/** "Send", a primary button drawn as one symbol on a round fill. Disabled, it loses its fill for a dashed outline. */
+export const SendButton = ({
+  onPress,
+  disabled = false,
+}: {
+  readonly onPress: () => void;
+  readonly disabled?: boolean;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <Control
+      role="button"
+      name="Send"
+      onPress={onPress}
+      disabled={disabled}
+      radius={minimumTarget / 2}
+      style={styles.send}
+    >
+      <View
+        style={[
+          styles.disc,
+          {
+            backgroundColor: disabled ? undefined : colors.primaryFill,
+            borderColor: colors.controlOutline,
+            borderStyle: disabled ? 'dashed' : 'solid',
+            borderWidth: disabled ? 1 : 0,
+          },
+        ]}
+      >
+        <Icon icon={ArrowUp} size={20} color={disabled ? 'textDisabled' : 'primaryLabel'} />
+      </View>
+    </Control>
+  );
+};
+
 const styles = StyleSheet.create({
+  send: { padding: space[1] },
+  disc: {
+    width: minimumTarget - 2 * space[1],
+    height: minimumTarget - 2 * space[1],
+    borderRadius: minimumTarget / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   box: { padding: space[3], alignItems: 'center', alignSelf: 'flex-start' },
 });
