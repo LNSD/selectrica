@@ -91,6 +91,7 @@ export const WorkspacePage = ({
   without,
   heading,
   refreshControl,
+  onScrollBeginDrag,
   children,
 }: {
   readonly notice: ReactNode;
@@ -99,6 +100,8 @@ export const WorkspacePage = ({
   readonly heading?: (workspace: Listed) => ReactNode;
   /** For a page the person can pull down to load again. */
   readonly refreshControl?: ComponentProps<typeof ScreenScroll>['refreshControl'];
+  /** A finger begins to scroll the page. */
+  readonly onScrollBeginDrag?: () => void;
   readonly children: (workspace: Listed) => ReactNode;
 }) => {
   const { view, chosen, lost, name } = useChosen();
@@ -132,6 +135,7 @@ export const WorkspacePage = ({
       ref={scroll}
       innerViewRef={content}
       refreshControl={refreshControl}
+      {...(onScrollBeginDrag && { onScrollBeginDrag })}
       padding={contentPadding}
     >
       {notice}

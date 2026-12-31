@@ -186,7 +186,10 @@ export const openChat = (place: PlaceId, id: ChatId) =>
             Effect.andThen(forget),
             // A refusal of another kind can be of the whole account, whose data stays (adr-014 decision 12).
             Effect.andThen(
-              failure.kind === 'not-found' ? drafts.removeStored(place, id) : Effect.void,
+              failure.kind === 'not-found'
+                ? // The list may not load again, and would go on showing it.
+                  Effect.andThen(drafts.removeStored(place, id), list.drop(place, id))
+                : Effect.void,
             ),
           )
         : Effect.void;

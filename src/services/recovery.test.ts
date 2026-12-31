@@ -95,6 +95,8 @@ const start = Effect.gen(function* () {
             refresh: Effect.as(note('chats'), Option.none()),
             add: () => Effect.void,
             markRead: () => Effect.succeed(true),
+            change: () => Effect.void,
+            drop: () => Effect.void,
           }),
           Layer.succeed(SquadList, {
             view: Stream.never,

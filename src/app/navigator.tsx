@@ -38,11 +38,21 @@ import AllRuns from './autopilots/all-runs';
 import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
+import ArchivedChats from './chats/archived';
+import ChatMenu from './chats/chat-menu';
 import Conversation from './chats/conversation';
 import LeaveApp from './chats/leave-app';
-import { chatsTitle, newChatTitle, openInBrowserLabel, quoteLabel } from './chats/messages';
+import {
+  archivedTitle,
+  chatsTitle,
+  newChatTitle,
+  openInBrowserLabel,
+  quoteLabel,
+  renameTitle,
+} from './chats/messages';
 import NewChat from './chats/new-chat';
 import QuoteSheet from './chats/quote';
+import RenameChat from './chats/rename-chat';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
@@ -149,6 +159,27 @@ const screens = {
       contentStyle: { backgroundColor: 'transparent' },
     },
   },
+  // What can be done to one conversation, and its new title, over the list. No link opens them.
+  ChatMenu: {
+    screen: ChatMenu,
+    options: {
+      title: chatsTitle,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
+  RenameChat: {
+    screen: RenameChat,
+    options: {
+      title: renameTitle,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
   // Over the screen whose link was tapped, before the app is left. No link opens it.
   LeaveApp: {
     screen: LeaveApp,
@@ -224,6 +255,11 @@ const screens = {
     screen: Conversation,
     options: { title: chatsTitle },
     linking: 'workspace/chats/:conversation',
+  },
+  ArchivedChats: {
+    screen: ArchivedChats,
+    options: { title: archivedTitle },
+    linking: 'workspace/chats/archived',
   },
   Skills: { screen: Skills, options: { title: skillsTitle }, linking: 'workspace/skills' },
   Skill: {

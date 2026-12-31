@@ -105,9 +105,9 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Email or token, after Multica Cloud | Welcome |
    | Email or token, after a self-hosted server | The server page, with its passed check still shown |
    | Code | Email, with the address kept |
-   | A sheet: the full menu, New chat, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
+   | A sheet: the full menu, New chat, what can be done to a chat, its new title, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
    | A conversation, an agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
-   | A skill's file, the runs of an autopilot | The screen that opened it |
+   | A skill's file, the runs of an autopilot, the archived chats | The screen that opened it |
    | The lists of agents, runtimes, squads and skills | Team, then the opening place |
    | A place other than the opening one | The opening place |
    | The opening place | Out of the app |
@@ -118,7 +118,8 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    that sheet's place, so Back from it leads to the screen New chat was opened on.
 
    Signed in, `/` is the opening place. `/workspace/chats`, `/workspace/team` and `/workspace/autopilots` open a place. The
-   rest open a screen over its own place: `/workspace/chats/<id>` one conversation, over Chats,
+   rest open a screen over its own place: `/workspace/chats/<id>` one conversation and `/workspace/chats/archived` the
+   archived ones, over Chats,
    `/workspace/autopilots/<id>` one autopilot and `/workspace/autopilots/<id>/runs` its runs, over
    Autopilots, and over Team `/workspace` the agents, `/workspace/squads` the squads, `/workspace/runtimes` the runtimes
    and `/workspace/skills` the skills, and a page of one of them. `/workspace/runtimes/<computer>` names a computer by the

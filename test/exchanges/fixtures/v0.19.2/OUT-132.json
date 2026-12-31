@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-132",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T14:47:19.367Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "an ID that is no conversation",
+    "workspace": "9c9371ab-c3a4-4327-a701-7a3e15016e8c"
+  },
+  "request": {
+    "method": "PATCH",
+    "path": "/api/chat/sessions/4d1f77d1-1a93-4fc7-9a14-e1856ed64e90/pin",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "9c9371ab-c3a4-4327-a701-7a3e15016e8c"
+    }
+  },
+  "response": {
+    "status": 404,
+    "contentType": "application/json",
+    "body": {
+      "error": "chat session not found"
+    }
+  }
+}

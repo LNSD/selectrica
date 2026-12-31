@@ -26,6 +26,66 @@ export const noChats = {
   body: 'A conversation you start with an agent shows here.',
 } as const;
 
+export const pinnedTitle = 'Pinned';
+/** The others, once some are pinned. */
+export const recentTitle = 'Recent';
+export const archivedTitle = 'Archived chats';
+export const noArchived = {
+  title: 'No archived chats',
+  body: 'A chat you archive is kept here, and you can still read it.',
+} as const;
+/** In place of a list whose every conversation is archived. */
+export const allArchived = {
+  title: 'No active chats',
+  body: 'All your chats are archived.',
+} as const;
+
+/** What can be done to a conversation. The name says which, as two rows can hold the same words. */
+export const chatActionLabel = {
+  pin: 'Pin',
+  unpin: 'Unpin',
+  rename: 'Rename',
+  archive: 'Archive',
+  unarchive: 'Unarchive',
+  delete: 'Delete',
+} as const;
+export const actionName = (label: string, title: string) => `${label} ${title}`;
+export const moreName = (title: string) => `More for ${title}`;
+/** While the server has not answered. */
+export const actionRunningText = {
+  pin: 'Pinning',
+  unpin: 'Unpinning',
+  archive: 'Archiving',
+  unarchive: 'Unarchiving',
+  delete: 'Deleting',
+} as const;
+export const archivedText = 'Chat archived';
+export const unarchivedText = 'Chat is back in Chats';
+export const deletedText = 'Chat deleted';
+
+export const deleteTitle = 'Delete this chat?';
+export const deleteText =
+  'Its messages are deleted for good, on the server and on this phone, with anything you have not sent. This cannot be undone.';
+export const deleteChatLabel = 'Delete chat';
+export const keepChatLabel = 'Keep chat';
+
+/** Before a conversation is archived whose agent works there. */
+export const stillWorkingTitle = (agent: string) => `${agent} is still working`;
+export const stillWorkingText =
+  'The chat was not archived. Wait for the reply, or open the chat to stop it.';
+export const openChatLabel = 'Open chat';
+
+export const renameTitle = 'Rename chat';
+export const titleLabel = 'Title';
+export const saveTitleLabel = 'Save';
+export const savingTitleText = 'Saving';
+export const noTitleText = 'Enter a title.';
+export const titleTooLongText = (most: number, now: number) =>
+  `A title has at most ${most} characters. This one has ${now}.`;
+
+/** In place of the message field. */
+export const isArchivedText = 'This chat is archived. Unarchive it to write.';
+
 /** Someone whom the server tells nothing of the conversations in a workspace. */
 export const notAvailable = {
   title: 'Conversations are not available',

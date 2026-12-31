@@ -30,8 +30,8 @@ export interface Unknown {
   /** Whether that was a refusal, so that only an earlier try may have been saved. */
   readonly isLastRefused: boolean;
 }
-/** What becomes of what a person entered once the server has it. */
-export type Past = 'saved' | 'sent' | 'started';
+/** What becomes of what a person entered once the server has it, or of what they asked for with nothing entered. */
+export type Past = 'saved' | 'sent' | 'started' | 'done';
 
 /** How an action ended that was not said to be saved. */
 export type ActionFailure = Refused | Unknown;

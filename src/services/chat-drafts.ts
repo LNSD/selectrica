@@ -208,6 +208,8 @@ export class ChatDrafts extends Context.Service<
     readonly endStop: (place: PlaceId, id: ChatId, after: AfterStop) => Effect.Effect<void>;
     /** The conversation is gone: the phone no longer keeps its text, which can still be read until the app ends. */
     readonly removeStored: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    /** The person deleted the conversation: all they had written there goes, from the field and from the phone. */
+    readonly discard: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
   }
 >()('chats/ChatDrafts') {}
 
@@ -339,8 +341,8 @@ export const layer = Layer.effect(
         Effect.catch(({ failure }) => Effect.succeed(isGoneBy(failure))),
         Effect.provide(client),
       );
-    // Texts whose conversation went while no page showed it. The list alone does not tell: it leaves archived ones out, and
-    // one made a moment ago. As it has just loaded, a refusal is of the conversation and not of the account.
+    // Texts whose conversation went while no page showed it. The list alone does not tell: it can lack one made a moment
+    // ago. As it has just loaded, a refusal is of the conversation and not of the account.
     yield* Effect.forkScoped(
       list.view.pipe(
         Stream.flatMap((view) => {
@@ -586,6 +588,11 @@ export const layer = Layer.effect(
           ];
         }),
       removeStored: (place, id) => sendMessage.removeStored(at(place, id)),
+      discard: (place, id) =>
+        Effect.andThen(
+          editWriting(place, id, () => nothingWritten),
+          sendMessage.removeStored(at(place, id)),
+        ),
     });
   }),
 );

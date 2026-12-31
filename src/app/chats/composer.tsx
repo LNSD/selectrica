@@ -10,6 +10,7 @@ import {
   MessageField,
   type StopControl,
 } from '../../design/message-field';
+import { Panel } from '../../design/panel';
 import { QuoteCard } from '../../design/quote';
 import type { OpenReference } from '../../design/reference-address';
 import { space } from '../../design/space';
@@ -98,6 +99,7 @@ export const AtBottom = ({
   isReady,
   disabled,
   autoFocus,
+  instead,
   children,
 }: {
   readonly label: string;
@@ -119,6 +121,8 @@ export const AtBottom = ({
   readonly isReady: boolean;
   readonly disabled?: boolean;
   readonly autoFocus?: boolean;
+  /** Takes the field's place where nothing can be written. */
+  readonly instead?: ReactNode;
   readonly children: ReactNode;
 }) => {
   const navigation = useNavigation();
@@ -150,32 +154,39 @@ export const AtBottom = ({
             paddingRight: right + space[3],
           }}
         >
-          <MessageField
-            label={label}
-            value={text}
-            onChangeText={onChangeText}
-            onPressReference={onPressReference}
-            onSend={onSend}
-            canSend={isOn}
-            stop={stopping && { ...stopping, isOn: stopping.isOn && problem === undefined }}
-            hint={cannotSend ?? whyOff}
-            note={
-              wrong && {
-                ...wrong,
-                actions: wrong.actions?.map(({ label, onPress, sends, isBusy }) => ({
-                  label,
-                  onPress,
-                  disabled: isBusy === true || (sends === true && !isOn),
-                })),
+          {instead ? (
+            <Panel style={{ gap: space[3] }}>
+              <NoticeCap {...host.shown} />
+              {instead}
+            </Panel>
+          ) : (
+            <MessageField
+              label={label}
+              value={text}
+              onChangeText={onChangeText}
+              onPressReference={onPressReference}
+              onSend={onSend}
+              canSend={isOn}
+              stop={stopping && { ...stopping, isOn: stopping.isOn && problem === undefined }}
+              hint={cannotSend ?? whyOff}
+              note={
+                wrong && {
+                  ...wrong,
+                  actions: wrong.actions?.map(({ label, onPress, sends, isBusy }) => ({
+                    label,
+                    onPress,
+                    disabled: isBusy === true || (sends === true && !isOn),
+                  })),
+                }
               }
-            }
-            cap={<NoticeCap {...host.shown} />}
-            quotes={quotes}
-            mostLines={windowHeight < lowWindow ? 2 : 6}
-            disabled={disabled}
-            autoFocus={autoFocus}
-            covered={!isInFront}
-          />
+              cap={<NoticeCap {...host.shown} />}
+              quotes={quotes}
+              mostLines={windowHeight < lowWindow ? 2 : 6}
+              disabled={disabled}
+              autoFocus={autoFocus}
+              covered={!isInFront}
+            />
+          )}
         </View>
       </NoticeRoom>
     </View>
@@ -235,6 +246,7 @@ export const WithMessageField = ({
   notStopped,
   check,
   onPressReference,
+  instead,
   children,
 }: {
   readonly place: PlaceId;
@@ -247,6 +259,8 @@ export const WithMessageField = ({
   /** Loads the newest messages, for the person to look for one that may have been sent. */
   readonly check: { readonly onPress: () => void; readonly isBusy: boolean };
   readonly onPressReference: (reference: OpenReference) => void;
+  /** Takes the field's place in a conversation that takes no message. What is written in the field is kept. */
+  readonly instead?: ReactNode;
   readonly children: ReactNode;
 }) => {
   const navigation = useNavigation();
@@ -293,6 +307,7 @@ export const WithMessageField = ({
       }
       wrong={wrong}
       disabled={!isAvailable}
+      instead={instead}
     >
       {children}
     </AtBottom>

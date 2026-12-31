@@ -1,4 +1,4 @@
-import { Context, Effect, Fiber, Layer, Ref } from 'effect';
+import { Context, Effect, Fiber, Layer } from 'effect';
 import type { AgentId } from '../client/agents';
 import { type Chat, type ChatId, markChatRead, readChats } from '../client/chats';
 import type { Failure } from '../client/failure';
@@ -18,10 +18,15 @@ export interface KeptChat {
   readonly activeAt: number | undefined;
   /** How many replies the person has not read. */
   readonly unread: number;
+  readonly isPinned: boolean;
+  readonly isArchived: boolean;
+  /** When its title or its place in the archive last changed, which tells an older reply from a newer one. */
+  readonly changedAt: number | undefined;
 }
 
-/** The person's conversations in one workspace, the last active first, and when they loaded. */
+/** The person's conversations in one workspace and when they loaded. */
 export interface ChatCopy {
+  /** Archived ones among them, in the order of the server: the pinned ones, then the last active first. */
   readonly chats: ReadonlyArray<KeptChat>;
   readonly unreadable: number;
   readonly loadedAt: number;
@@ -33,27 +38,66 @@ const keep = (chat: Chat): KeptChat => ({
   agent: chat.agent_id || undefined,
   activeAt: timeOf(chat.last_message?.created_at) ?? timeOf(chat.updated_at),
   unread: Math.max(0, chat.unread_count ?? 0),
+  isPinned: chat.pinned === true,
+  isArchived: chat.status === 'archived',
+  changedAt: timeOf(chat.updated_at),
 });
 
-/** The last active first. */
-const inOrder = (chats: ReadonlyArray<KeptChat>) =>
-  [...chats].sort((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
-
-/** The conversations of a successful reply that are not archived, each once, and how many could not be read. */
+/** The conversations of a successful reply, each once and as ordered there, and how many could not be read. */
 export const toCopy = (
   entries: ReadonlyArray<Chat | UnreadableItem>,
   loadedAt: number,
 ): ChatCopy => {
   const readable = entries.flatMap((entry) => (isUnreadable(entry) ? [] : [entry]));
-  const chats = new Map(
-    readable.filter(({ status }) => status !== 'archived').map((chat) => [chat.id, keep(chat)]),
-  );
   return {
-    chats: inOrder([...chats.values()]),
+    chats: [...new Map(readable.map((chat) => [chat.id, keep(chat)])).values()],
     unreadable: entries.length - readable.length,
     loadedAt,
   };
 };
+
+/** Those the list shows, and those it keeps out of the way. */
+export const activeChats = ({ chats }: ChatCopy) => chats.filter(({ isArchived }) => !isArchived);
+export const archivedChats = ({ chats }: ChatCopy) => chats.filter(({ isArchived }) => isArchived);
+
+/** Puts one that is not pinned where the server would: after the pinned ones, by when it was last active. */
+const byActivity = (chat: KeptChat, others: ReadonlyArray<KeptChat>): ReadonlyArray<KeptChat> => {
+  const at = others.findIndex(
+    ({ isPinned, activeAt }) => !isPinned && (activeAt ?? 0) <= (chat.activeAt ?? 0),
+  );
+  return at === -1 ? [...others, chat] : [...others.slice(0, at), chat, ...others.slice(at)];
+};
+
+/** What the server took of a change to one conversation. */
+export type ChatChange = Partial<Pick<KeptChat, 'title' | 'isPinned' | 'isArchived' | 'unread'>>;
+
+const withChange = (copy: ChatCopy, id: ChatId, change: ChatChange): ChatCopy => {
+  const before = copy.chats.find((chat) => chat.id === id);
+  if (before === undefined) return copy;
+  const after = { ...before, ...change };
+  if (after.isPinned === before.isPinned)
+    return { ...copy, chats: copy.chats.map((chat) => (chat.id === id ? after : chat)) };
+  const others = copy.chats.filter((chat) => chat.id !== id);
+  // The one pinned last is first.
+  return { ...copy, chats: after.isPinned ? [after, ...others] : byActivity(after, others) };
+};
+const withoutChat = (copy: ChatCopy, id: ChatId): ChatCopy =>
+  copy.chats.some((chat) => chat.id === id)
+    ? { ...copy, chats: copy.chats.filter((chat) => chat.id !== id) }
+    : copy;
+
+/** A change made here, which a list asked for before it does not have. */
+interface LocalChange {
+  readonly workspace: WorkspaceId;
+  readonly id: ChatId;
+  /** Applied to a copy that has it already, it changes nothing. */
+  readonly apply: (copy: ChatCopy) => ChatCopy;
+  /**
+   * Whether a list asked for after it lacks it all the same: a server can read its lists from a copy of its data that is
+   * a moment behind.
+   */
+  readonly isMissing: (listed: KeptChat | undefined) => boolean;
+}
 
 export class ChatList extends Context.Service<
   ChatList,
@@ -65,6 +109,10 @@ export class ChatList extends Context.Service<
     readonly markRead: (place: PlaceId, id: ChatId) => Effect.Effect<boolean>;
     /** Puts a conversation just made in the list at once, and loads the list again for what the server adds to it. */
     readonly add: (place: PlaceId, chat: Chat) => Effect.Effect<void>;
+    /** Puts what the server took of a change in the list, where a list asked for before it does not undo it. */
+    readonly change: (place: PlaceId, reply: Chat, change: ChatChange) => Effect.Effect<void>;
+    /** Takes a conversation the server has no more out of the list, whatever a later list says of it. */
+    readonly drop: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
   }
 >()('chats/ChatList') {}
 
@@ -103,49 +151,48 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const client = yield* Effect.context<ClientServices>();
     const scope = yield* Effect.scope;
-    // How often each conversation was marked read, so a list asked for before that does not bring its mark back.
-    const marked = yield* Ref.make<ReadonlyMap<ChatId, number>>(new Map());
-    // Those made here, so a list asked for before one was made does not leave it out.
-    const made = yield* Ref.make<
-      ReadonlyArray<{ readonly workspace: WorkspaceId; readonly chat: Chat }>
-    >([]);
+    // Every change made here, in order: read, new, changed and deleted conversations. Each stays until the app ends, and
+    // none is ever removed, as a load counts how many there were when it began. Read and added to in one step with the
+    // copy they change, so none falls between a list that arrives and the copy it replaces.
+    const localChanges: Array<LocalChange> = [];
     const list = yield* makeWorkspaceList({
       name: 'chat',
       remembers: true,
       read: (workspace) =>
-        Effect.gen(function* () {
-          const before = yield* Ref.get(marked);
-          const madeBefore = (yield* Ref.get(made)).length;
-          const entries = yield* readChats(workspace);
-          const after = yield* Ref.get(marked);
-          const madeSince = (yield* Ref.get(made))
-            .slice(madeBefore)
-            .flatMap(({ workspace: its, chat }) => (its === workspace ? [chat] : []));
-          return [
-            // First, as the last entry of an ID is the one kept, and the server's says more.
-            ...madeSince,
-            ...entries.map((entry) =>
-              isUnreadable(entry) || before.get(entry.id) === after.get(entry.id)
-                ? entry
-                : { ...entry, unread_count: 0 },
-            ),
-          ];
+        Effect.suspend(() => {
+          const before = localChanges.length;
+          return Effect.map(readChats(workspace), (entries) => ({ workspace, before, entries }));
         }),
-      toCopy,
+      toCopy: ({ workspace, before, entries }, loadedAt) => {
+        const listed = toCopy(entries, loadedAt);
+        const byId = new Map(listed.chats.map((chat) => [chat.id, chat]));
+        return localChanges
+          .filter(
+            (its, at) =>
+              its.workspace === workspace && (at >= before || its.isMissing(byId.get(its.id))),
+          )
+          .reduce((copy, { apply }) => apply(copy), listed);
+      },
       reloadKinds: chatKinds,
       quietTypes: quietChatTypes,
       retriesFirstLoad: true,
     });
+    const record = (place: PlaceId, its: Omit<LocalChange, 'workspace'>) =>
+      Effect.suspend(() => {
+        localChanges.push({ workspace: place.workspace, ...its });
+        return list.amend(placeKey(place), its.apply);
+      });
+    const never = () => false;
     const mark = (place: PlaceId, id: ChatId) =>
       Effect.gen(function* () {
         // A request that failed only leaves the mark, and the page sends it again after its next load.
         const sent = yield* Effect.result(markChatRead(place.workspace, id));
         if (sent._tag === 'Failure') return false;
-        yield* Ref.update(marked, (all) => new Map(all).set(id, (all.get(id) ?? 0) + 1));
-        yield* list.amend(placeKey(place), (copy) => ({
-          ...copy,
-          chats: copy.chats.map((chat) => (chat.id === id ? { ...chat, unread: 0 } : chat)),
-        }));
+        yield* record(place, {
+          id,
+          apply: (copy) => withChange(copy, id, { unread: 0 }),
+          isMissing: never,
+        });
         return true;
       }).pipe(Effect.provide(client));
     return ChatList.of({
@@ -154,13 +201,34 @@ export const layer = Layer.effect(
       markRead: (place, id) => Effect.flatMap(Effect.forkIn(mark(place, id), scope), Fiber.join),
       add: (place, chat) =>
         Effect.gen(function* () {
-          yield* Ref.update(made, (all) => [...all, { workspace: place.workspace, chat }]);
-          yield* list.amend(placeKey(place), (copy) =>
-            copy.chats.some(({ id }) => id === chat.id)
-              ? copy
-              : { ...copy, chats: inOrder([keep(chat), ...copy.chats]) },
-          );
+          yield* record(place, {
+            id: chat.id,
+            apply: (copy) =>
+              copy.chats.some(({ id }) => id === chat.id)
+                ? copy
+                : { ...copy, chats: byActivity(keep(chat), copy.chats) },
+            isMissing: never,
+          });
           yield* Effect.forkIn(list.refresh, scope);
+        }),
+      change: (place, { id, updated_at }, change) => {
+        const changedAt = timeOf(updated_at);
+        return record(place, {
+          id,
+          apply: (copy) => withChange(copy, id, change),
+          // A pin does not move the time, so a list that lacks it cannot be told from one after a change elsewhere.
+          isMissing: (listed) =>
+            changedAt !== undefined &&
+            listed?.changedAt !== undefined &&
+            listed.changedAt < changedAt,
+        });
+      },
+      drop: (place, id) =>
+        record(place, {
+          id,
+          apply: (copy) => withoutChat(copy, id),
+          // No ID is given twice.
+          isMissing: (listed) => listed !== undefined,
         }),
     });
   }),

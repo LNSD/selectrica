@@ -49,6 +49,8 @@ interface TimedToast extends ToastLook {
   readonly closeMark?: boolean;
   /** A line along the lower edge that shortens as the time runs. */
   readonly timeLine?: boolean;
+  /** One thing to do about it, as taking it back is, which also ends the toast. */
+  readonly action?: { readonly label: string; readonly onPress: () => void };
 }
 
 /** A toast that stays until it is closed, so it always has its close mark and has no time to draw. */
@@ -58,6 +60,7 @@ interface StayingToast extends ToastLook {
   readonly symbol?: boolean;
   readonly closeMark?: true;
   readonly timeLine?: false;
+  readonly action?: undefined;
 }
 
 /** A warning or an error: it always stays, and always shows its symbol. */
@@ -67,12 +70,13 @@ interface UrgentToast extends ToastLook {
   readonly symbol?: true;
   readonly closeMark?: true;
   readonly timeLine?: false;
+  readonly action?: undefined;
 }
 
 export type ToastOptions = TimedToast | StayingToast | UrgentToast;
 
 /** What a toast is when its options do not say. */
-const toastDefaults: Required<TimedToast> = {
+const toastDefaults: Required<Omit<TimedToast, 'action'>> = {
   kind: 'done',
   tone: 'contrast',
   place: 'bottom',
@@ -170,6 +174,27 @@ export const ToastStrip = ({
         <Text variant={text} color={ink} style={width === 'full' ? styles.fill : styles.words}>
           {words}
         </Text>
+        {options.action === undefined ? null : (
+          <LineBox variant={text}>
+            <Control
+              role="button"
+              name={options.action.label}
+              onPress={() => {
+                options.action?.onPress();
+                onClose();
+              }}
+              radius={radius.tile}
+              pressedFill={contrast ? 'primaryPressed' : 'pressed'}
+              pressedOutline={ink}
+              hitSlop={reach(height)}
+              style={[styles.action, { minHeight: height }]}
+            >
+              <Text variant="label" color={ink} style={styles.actionLabel}>
+                {options.action.label}
+              </Text>
+            </Control>
+          </LineBox>
+        )}
         {closeMark ? (
           <LineBox variant={text} style={[styles.glyph, { width: icon }]}>
             <Control
@@ -426,6 +451,8 @@ const styles = StyleSheet.create({
   words: { flexShrink: 1 },
   fill: { flex: 1 },
   mark: { alignItems: 'center' },
+  action: { paddingHorizontal: space[2], alignItems: 'center' },
+  actionLabel: { textDecorationLine: 'underline' },
   clip: { ...StyleSheet.absoluteFill, borderRadius: radius.control, overflow: 'hidden' },
   timeLine: {
     position: 'absolute',

@@ -11,12 +11,12 @@ import type { ChatId } from '../../client/chats';
 import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
+import { ChatAgents } from '../../services/chat-agents';
 import { ChatDrafts, type Draft, type Outgoing } from '../../services/chat-drafts';
 import { openChat } from '../../services/chat-page';
 import type { Quote } from '../../services/chat-quotes';
 import { ChatList } from '../../services/chats';
 import type { Place, PlaceId } from '../../services/workspace-list';
-import { useAgentsOf } from '../agents/view';
 import { makeListHook } from '../request-state/list-view';
 import { isRefused } from '../request-state/refusal';
 
@@ -36,11 +36,13 @@ export const useChatsOf = (workspace: WorkspaceId | undefined) => {
   };
 };
 
-/** The agent a conversation is with, undefined while the phone does not know it. */
+const chatAgents = appRuntime.atom(Stream.unwrap(Effect.map(ChatAgents, ({ view }) => view)));
+
+/** The agent a conversation is with, archived or not, undefined while the phone does not know it. */
 export const useAgentOf = (workspace: WorkspaceId) => {
-  const { ready } = useAgentsOf(workspace);
-  const agents = Option.getOrUndefined(ready?.copy ?? Option.none())?.agents;
-  return (id: AgentId | undefined) => agents?.find((agent) => agent.id === id);
+  const named = AsyncResult.getOrElse(useAtomValue(chatAgents), () => undefined);
+  const agents = named?.workspace === workspace ? named.agents : [];
+  return (id: AgentId | undefined) => agents.find((agent) => agent.id === id);
 };
 
 /** What the place does by itself as it opens. */

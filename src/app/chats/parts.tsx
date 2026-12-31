@@ -2,15 +2,19 @@ import { useAtomSet } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { ChatId } from '../../client/chats';
 import type { WorkspaceId } from '../../client/workspaces';
 import { Button } from '../../design/button';
 import { ChatRow } from '../../design/chat-row';
 import { Group } from '../../design/group';
 import { Icon } from '../../design/icon';
-import { Chat } from '../../design/icons';
+import { Archive, Chat } from '../../design/icons';
+import { NavigationRow } from '../../design/rows';
 import { space } from '../../design/space';
+import { rowLeaveTime, type SwipeAction, SwipeRow } from '../../design/swipe-row';
 import { Text } from '../../design/text';
-import type { ChatCopy } from '../../services/chats';
+import type { ChatVerb } from '../../services/chat-actions';
+import { archivedChats, type ChatCopy, type KeptChat } from '../../services/chats';
 import type { ReadyList } from '../../services/workspace-list';
 import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
@@ -20,28 +24,74 @@ import { unreadableItemText } from '../request-state/messages';
 import { SavedDate } from '../request-state/saved-data';
 import { savedText } from '../workspace/messages';
 import { ChatAvatar } from './avatar';
+import { useDo } from './do';
 import {
+  actionName,
+  actionRunningText,
   activeText,
+  allArchived,
+  archivedTitle,
+  chatActionLabel,
   loadingChatsText,
+  moreName,
+  noArchived,
   noChats,
   notAvailable,
   notLoadedText,
+  pinnedTitle,
+  recentTitle,
   showMoreChats,
   unnamedAgent,
   unreadText,
   untitled,
 } from './messages';
+import { verbIcon } from './verb-icon';
 import { reloadChats, tryChatsAgain, useAgentOf, useChatsOf } from './view';
 
+/** Which row lies open, one at most, held by who scrolls the list, as a scroll closes it. */
+export interface OpenRow {
+  readonly id: ChatId | undefined;
+  readonly set: (id: ChatId | undefined) => void;
+}
+export const useOpenRow = (): OpenRow => {
+  const [id, set] = useState<ChatId>();
+  return { id, set };
+};
+
+type Which = 'active' | 'archived';
+
 /** The conversations of the chosen workspace. The list held shows at once and loads again as the place opens. */
-export const ChatsSection = ({ workspace }: { readonly workspace: WorkspaceId }) => {
-  const { ready, stale, refused, copy } = useChatsOf(workspace);
+export const ChatsSection = ({
+  workspace,
+  openRow,
+}: {
+  readonly workspace: WorkspaceId;
+  readonly openRow: OpenRow;
+}) => {
   const reload = useAtomSet(reloadChats);
   const isCurrent = useIsCurrentPlace();
   useEffect(() => {
     if (isCurrent) reload();
   }, [isCurrent, reload]);
+  return <Chats which="active" workspace={workspace} openRow={openRow} />;
+};
 
+/** Those of them that are archived. */
+export const ArchivedSection = (props: {
+  readonly workspace: WorkspaceId;
+  readonly openRow: OpenRow;
+}) => <Chats which="archived" {...props} />;
+
+const Chats = ({
+  which,
+  workspace,
+  openRow,
+}: {
+  readonly which: Which;
+  readonly workspace: WorkspaceId;
+  readonly openRow: OpenRow;
+}) => {
+  const { ready, stale, refused, copy } = useChatsOf(workspace);
   if (ready === undefined) return <NothingYet />;
   if (refused) return <Centred title={notAvailable.title} body={notAvailable.body} />;
   if (copy === undefined)
@@ -53,7 +103,16 @@ export const ChatsSection = ({ workspace }: { readonly workspace: WorkspaceId })
         notLoadedText={notLoadedText}
       />
     );
-  return <Loaded key={workspace} ready={ready} copy={copy} stale={stale} />;
+  return (
+    <Loaded
+      key={workspace}
+      which={which}
+      ready={ready}
+      copy={copy}
+      stale={stale}
+      openRow={openRow}
+    />
+  );
 };
 
 /** In place of a list: a title and what it means, with the conversations' own symbol. */
@@ -72,51 +131,89 @@ const Centred = ({ title, body }: { readonly title: string; readonly body: strin
 /** How many rows are drawn at first, and how many more each time: the server lists every conversation at once. */
 const rowsAtOnce = 50;
 
+/**
+ * What is done to the rows of the list, whichever group each is in. `leaving` are those a swipe sent away, which stay
+ * drawn until they are out of sight, whatever the list says meanwhile, and `asked` what was asked of one that stays, until
+ * the server answers.
+ */
+const useRowActions = (place: ReadyList<ChatCopy>, openRow: OpenRow) => {
+  const navigation = useNavigation();
+  const [leaving, setLeaving] = useState<ReadonlySet<ChatId>>(new Set());
+  const run = useDo(place);
+  const [asked, setAsked] = useState<ReadonlyMap<ChatId, string>>(new Map());
+
+  const leave = async (verb: 'archive' | 'unarchive', id: ChatId) => {
+    setLeaving((now) => new Set(now).add(id));
+    const [ended] = await Promise.all([
+      run(verb, id),
+      new Promise((done) => setTimeout(done, rowLeaveTime)),
+    ]);
+    setLeaving((now) => new Set([...now].filter((its) => its !== id)));
+    if (ended === 'working')
+      navigation.navigate('ChatMenu', { conversation: id, opensAt: 'working' });
+  };
+  const change = async (verb: 'pin' | 'unpin', id: ChatId) => {
+    setAsked((now) => new Map(now).set(id, actionRunningText[verb]));
+    await run(verb, id);
+    setAsked((now) => new Map([...now].filter(([its]) => its !== id)));
+  };
+  // By the conversation's ID alone, so a list that changed its order meanwhile changes nothing here.
+  const act = (verb: ChatVerb, id: ChatId) => {
+    openRow.set(undefined);
+    if (leaving.has(id) || asked.has(id)) return;
+    if (verb === 'archive' || verb === 'unarchive') void leave(verb, id);
+    else if (verb === 'delete')
+      navigation.navigate('ChatMenu', { conversation: id, opensAt: 'delete' });
+    else void change(verb, id);
+  };
+  return { leaving, asked, act };
+};
+
 const Loaded = ({
+  which,
   ready,
-  copy: { chats, unreadable, loadedAt },
+  copy,
   stale,
+  openRow,
 }: {
+  readonly which: Which;
   readonly ready: ReadyList<ChatCopy>;
   readonly copy: ChatCopy;
   readonly stale: boolean;
+  readonly openRow: OpenRow;
 }) => {
   const navigation = useNavigation();
   const now = useClock();
-  const agentOf = useAgentOf(ready.workspace);
   const [most, setMost] = useState(rowsAtOnce);
-  const shown = chats.slice(0, most);
-  const dated = (
-    <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={ready.refreshing} />
+  const actions = useRowActions(ready, openRow);
+  const { unreadable, loadedAt } = copy;
+  const isArchive = which === 'archived';
+  const chats = copy.chats.filter(
+    ({ id, isArchived }) => isArchived === isArchive || actions.leaving.has(id),
   );
-  if (chats.length === 0 && unreadable === 0)
-    return (
-      <View style={styles.section}>
-        {dated}
-        <Centred title={noChats.title} body={noChats.body} />
-      </View>
-    );
+  const shown = chats.slice(0, most);
+  // One that left the list lies open no more, so the next tap on a row opens its conversation.
+  const open = shown.some(({ id }) => id === openRow.id) ? openRow : { ...openRow, id: undefined };
+  const pinned = shown.filter(({ isPinned }) => isPinned);
+  const recent = shown.filter(({ isPinned }) => !isPinned);
+  const hasArchived = !isArchive && archivedChats(copy).length > 0;
+  const none = isArchive ? noArchived : hasArchived ? allArchived : noChats;
+  const rows = {
+    which,
+    workspace: ready.workspace,
+    now,
+    openRow: open,
+    actions,
+  };
   return (
     <View style={styles.section}>
-      {dated}
-      {shown.length === 0 ? null : (
-        <Group>
-          {shown.map(({ id, title, agent: agentId, activeAt, unread }, index) => {
-            const agent = agentOf(agentId);
-            return (
-              <ChatRow
-                key={id}
-                avatar={<ChatAvatar agent={agent} size="row" />}
-                title={title || untitled}
-                who={agent?.name ?? unnamedAgent}
-                when={activeAt === undefined ? undefined : activeText(activeAt, now)}
-                unread={unread > 0 ? { number: unread, words: unreadText(unread) } : undefined}
-                last={index === shown.length - 1}
-                onPress={() => navigation.navigate('Conversation', { conversation: id })}
-              />
-            );
-          })}
-        </Group>
+      <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={ready.refreshing} />
+      {chats.length === 0 && (isArchive || unreadable === 0) ? (
+        <Centred title={none.title} body={none.body} />
+      ) : null}
+      {pinned.length === 0 ? null : <Rows {...rows} title={pinnedTitle} chats={pinned} />}
+      {recent.length === 0 ? null : (
+        <Rows {...rows} title={pinned.length === 0 ? undefined : recentTitle} chats={recent} />
       )}
       {shown.length < chats.length ? (
         <Button
@@ -125,11 +222,102 @@ const Loaded = ({
           onPress={() => setMost((count) => count + rowsAtOnce)}
         />
       ) : null}
-      {Array.from({ length: unreadable }, (_, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
-        <Text key={index}>{unreadableItemText}</Text>
-      ))}
+      {isArchive
+        ? null
+        : Array.from({ length: unreadable }, (_, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
+            <Text key={index}>{unreadableItemText}</Text>
+          ))}
+      {hasArchived ? (
+        <Group>
+          <NavigationRow
+            lead={{ icon: Archive }}
+            title={archivedTitle}
+            onPress={() => navigation.navigate('ArchivedChats')}
+          />
+        </Group>
+      ) : null}
     </View>
+  );
+};
+
+/** What a swipe offers in each list, the one a long swipe does last. */
+const swipes = {
+  active: (chat: KeptChat) => [chat.isPinned ? 'unpin' : 'pin', 'archive'] as const,
+  archived: () => ['delete', 'unarchive'] as const,
+};
+const verbTone: { readonly [V in ChatVerb]: SwipeAction['tone'] } = {
+  pin: 'plain',
+  unpin: 'plain',
+  archive: 'main',
+  unarchive: 'main',
+  delete: 'danger',
+};
+
+const Rows = ({
+  which,
+  title: groupTitle,
+  chats,
+  workspace,
+  now,
+  openRow,
+  actions: { leaving, asked, act },
+}: {
+  readonly which: Which;
+  readonly title: string | undefined;
+  readonly chats: ReadonlyArray<KeptChat>;
+  readonly workspace: WorkspaceId;
+  readonly now: number;
+  readonly openRow: OpenRow;
+  readonly actions: ReturnType<typeof useRowActions>;
+}) => {
+  const navigation = useNavigation();
+  const agentOf = useAgentOf(workspace);
+  return (
+    <Group {...(groupTitle !== undefined && { title: groupTitle })}>
+      {chats.map((chat, index) => {
+        const { id, activeAt, unread } = chat;
+        const title = chat.title || untitled;
+        const agent = agentOf(chat.agent);
+        const action = (verb: ChatVerb): SwipeAction => ({
+          icon: verbIcon[verb],
+          tone: verbTone[verb],
+          label: chatActionLabel[verb],
+          name: actionName(chatActionLabel[verb], title),
+          onPress: () => act(verb, id),
+        });
+        const [aside, edge] = swipes[which](chat);
+        /** With a row open, a tap on any only closes it. */
+        const unlessOpen = (then: () => void) => () =>
+          openRow.id === undefined ? then() : openRow.set(undefined);
+        return (
+          <SwipeRow
+            key={id}
+            actions={[action(aside), action(edge)]}
+            isOpen={openRow.id === id}
+            onOpen={() => openRow.set(id)}
+            onClose={() => openRow.set(undefined)}
+            isLeaving={leaving.has(id)}
+          >
+            <ChatRow
+              avatar={<ChatAvatar agent={agent} size="row" />}
+              title={title}
+              who={agent?.name ?? unnamedAgent}
+              when={
+                asked.get(id) ?? (activeAt === undefined ? undefined : activeText(activeAt, now))
+              }
+              unread={unread > 0 ? { number: unread, words: unreadText(unread) } : undefined}
+              last={index === chats.length - 1}
+              onPress={unlessOpen(() => navigation.navigate('Conversation', { conversation: id }))}
+              more={{
+                name: moreName(title),
+                onPress: unlessOpen(() => navigation.navigate('ChatMenu', { conversation: id })),
+              }}
+            />
+          </SwipeRow>
+        );
+      })}
+    </Group>
   );
 };
 

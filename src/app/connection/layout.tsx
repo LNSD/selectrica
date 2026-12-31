@@ -20,6 +20,9 @@ const hasPillByName: Readonly<Record<string, boolean | undefined>> = {
   Conversation: false,
   // Its message field holds it too.
   NewChat: false,
+  // Sheets over a list that shows it.
+  ChatMenu: false,
+  RenameChat: false,
   LeaveApp: false,
   Quote: false,
   Menu: false,

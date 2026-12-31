@@ -11,6 +11,7 @@ import { Sheet } from '../../design/sheet';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import type { Copy as Agents, Kept } from '../../services/agents';
+import { activeChats, type KeptChat } from '../../services/chats';
 import { startName, startTarget, type Unstarted } from '../../services/new-chat';
 import type { ReadyList } from '../../services/workspace-list';
 import { sendAgainLabel } from '../actions/messages';
@@ -217,7 +218,11 @@ const useSuggested = (list: ReadyList<Agents>) => {
   const { copy: chats } = useChatsOf(list.workspace);
   const [suggested] = useState(() => {
     const agents = Option.match(list.copy, { onNone: () => [], onSome: ({ agents }) => agents });
-    const last = chats?.chats[0]?.agent;
+    // A pinned one is first in the list however long ago it was used.
+    const last = (chats === undefined ? [] : activeChats(chats)).reduce<KeptChat | undefined>(
+      (latest, chat) => ((chat.activeAt ?? 0) > (latest?.activeAt ?? -1) ? chat : latest),
+      undefined,
+    )?.agent;
     if (agents.some(({ id }) => id === last)) return last;
     return agents.length === 1 ? agents[0]?.id : undefined;
   });

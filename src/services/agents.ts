@@ -195,8 +195,8 @@ export const withoutInstructions = <
     ? item
     : { ...item, instructions: LeftOut.make({}) };
 
-/** The rows of a successful list, each agent once, and how many entries could not be read. */
-export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt: number): Copy => {
+/** The agents of a successful list that could be read, each once. */
+export const toAgents = (entries: ReadonlyArray<Agent | UnreadableItem>): ReadonlyArray<Kept> => {
   const seen = new Set<AgentId>();
   const agents: Array<Kept> = [];
   for (const entry of entries) {
@@ -204,8 +204,15 @@ export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt:
     seen.add(entry.id);
     agents.push(keep(entry));
   }
-  return { agents, unreadable: entries.filter(isUnreadable).length, loadedAt };
+  return agents;
 };
+
+/** The rows of a successful list, and how many entries could not be read. */
+export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt: number): Copy => ({
+  agents: toAgents(entries),
+  unreadable: entries.filter(isUnreadable).length,
+  loadedAt,
+});
 
 /**
  * The agents of the chosen workspace (prd-007, "Choose a workspace and read its agents"), kept and kept current as every

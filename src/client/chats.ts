@@ -10,7 +10,8 @@ import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
 // Every shape here was read in `server/internal/handler/chat.go` and `server/pkg/db/queries/chat.sql` at Multica v0.15.0
-// (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`). None of these
+// (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), and those of the
+// list, title, pin, archive and deletion at v0.19.2 (`88c2c27dfcafa429ed3a039a801a4921a18b630f`) as well. None of these
 // routes answers that a feature is turned off. Their refusals are a 400, 403, 404 and 409, none with a `code`; a send that
 // may not start the agent's work names why in `reason_code`, which is not one.
 
@@ -38,20 +39,25 @@ export const Chat = Schema.Struct({
   unread_count: tolerantOptional(Schema.Number),
   /** Null when nothing was written yet. */
   last_message: tolerantOptional(Schema.Struct({ created_at: Schema.String })),
+  /** Moves with a change of its title or of whether it is archived, and not with its pin. */
   updated_at: tolerantOptional(Schema.String),
+  pinned: tolerantOptional(Schema.Boolean),
 });
 export type Chat = typeof Chat.Type;
 
 /**
- * The person's own conversations in one workspace, whole, archived ones left out. The pinned ones come first, so the order
- * is not that of their activity.
+ * The person's own conversations in one workspace, whole, the archived ones among them. The pinned ones come first, the one
+ * pinned last before the others, and then those active last. When each was pinned is not sent, so only the server can tell
+ * their order.
  *
  * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
  */
 export const readChats = (workspaceId: WorkspaceId) =>
   readSignedIn(
     'load chats',
-    HttpClientRequest.get('/api/chat/sessions').pipe(inWorkspace(workspaceId)),
+    HttpClientRequest.get('/api/chat/sessions', { urlParams: { status: 'all' } }).pipe(
+      inWorkspace(workspaceId),
+    ),
     tolerantArray(Chat),
   );
 
@@ -279,4 +285,57 @@ export const deleteChat = (workspaceId: WorkspaceId, id: ChatId) =>
     HttpClientRequest.delete(`/api/chat/sessions/${encodeURIComponent(id)}`).pipe(
       inWorkspace(workspaceId),
     ),
+  );
+
+/** How many characters a title may have; the server refuses a longer one, and one of spaces alone. */
+export const longestTitle = 200;
+
+/**
+ * Gives a conversation another title and yields it as it then is. The same title again changes nothing the person sees.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const renameChat = (workspaceId: WorkspaceId, id: ChatId, title: string) =>
+  sendSignedIn(
+    'rename chat',
+    HttpClientRequest.bodyJsonUnsafe(
+      HttpClientRequest.patch(`/api/chat/sessions/${encodeURIComponent(id)}`),
+      { title },
+    ).pipe(inWorkspace(workspaceId)),
+    Chat,
+    { userEntered: true },
+  );
+
+/**
+ * Pins a conversation or takes its pin away, and yields it as it then is. One pinned already keeps its place among them.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const pinChat = (workspaceId: WorkspaceId, id: ChatId, to: { readonly pinned: boolean }) =>
+  sendSignedIn(
+    'pin chat',
+    HttpClientRequest.bodyJsonUnsafe(
+      HttpClientRequest.patch(`/api/chat/sessions/${encodeURIComponent(id)}/pin`),
+      to,
+    ).pipe(inWorkspace(workspaceId)),
+    Chat,
+  );
+
+/**
+ * Archives a conversation or takes it out of the archive, and yields it as it then is. An archived one takes no message.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const archiveChat = (
+  workspaceId: WorkspaceId,
+  id: ChatId,
+  to: { readonly archived: boolean },
+) =>
+  sendSignedIn(
+    'archive chat',
+    HttpClientRequest.bodyJsonUnsafe(
+      HttpClientRequest.patch(`/api/chat/sessions/${encodeURIComponent(id)}/archive`),
+      to,
+    ).pipe(inWorkspace(workspaceId)),
+    Chat,
   );

@@ -66,8 +66,11 @@ export type ActionDefinition<Input> = {
   readonly isSame: (a: Input, b: Input) => boolean;
 } & (
   | {
-      /** The server makes another change each time it is asked. `send` must send once. */
-      readonly repeats: 'make-another';
+      /**
+       * What the server does when it is asked again: it makes another change, or leaves the thing as the first one did, as
+       * for a name. `send` must send once.
+       */
+      readonly repeats: 'make-another' | 'change-nothing';
       readonly send: (
         at: ActionAt,
         input: Input,
@@ -121,7 +124,7 @@ export interface Action<Input> {
    * nothing to send, or before the time a refusal for too many requests stated.
    *
    * After an end that does not say whether the change was made, the same input goes out under the same key where the server
-   * recognises it. Otherwise nothing is sent and the standing says `mustCheck`. A later refusal changes none of this.
+   * recognises it, and any input does where a repeat changes nothing. Otherwise nothing is sent and the standing says `mustCheck`. A later refusal changes none of this.
    * Once one was saved, the others that may have been are forgotten, and what is entered next is a new change.
    */
   readonly start: (at: ActionAt) => Effect.Effect<void>;
@@ -480,7 +483,7 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
       if (phase.is !== 'unknown')
         return { ...kept, phase: { is: 'running', sent: fresh, open: [] } };
       const { open } = phase;
-      const sent = recognised(open, fresh);
+      const sent = definition.repeats === 'change-nothing' ? fresh : recognised(open, fresh);
       return sent === undefined
         ? { ...kept, phase: { ...phase, mustCheck: true } }
         : { ...kept, phase: { is: 'running', sent, open } };

@@ -197,6 +197,12 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
      the person sends the first message, never repeats it, and after an unknown outcome says to check Chats before the
      person may start another. When the
      server made the conversation and refused its first message, the app deletes the conversation again.
+   - **Renaming, pinning, archiving and deleting a chat need no check first.** Each sets a state, so asking twice leaves
+     what asking once does: a pin keeps its place, and a chat that is gone answers 404, which the app takes as deleted
+     (Observed, both bounds; OUT-112, OUT-126 to OUT-128). Each is still sent once. The list changes when the server
+     confirms, and loads again after any other end. A list asked for before a change does not undo it, nor does one
+     whose `updated_at` for that chat is older than the change's reply, as the server may read lists from a replica.
+     A pin does not move that time, so a list from a replica can hide it until the next load.
    - **Stopping a reply can be asked for twice, and only the first answer can hold a message.** `POST /api/tasks/{id}/cancel`
      stops that one piece of work and none that waits after it. When the agent had written nothing, the server takes the
      person's message out of the conversation and hands its text back in that answer alone: asked again, it answers without
@@ -211,8 +217,9 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
    - **A stopped reply is told by its text.** Once the agent wrote something, the server ends the reply with a message that
      says `Stopped.` and has no field for it. What the agent wrote is in `GET /api/tasks/{id}/messages` (Observed, both
      bounds; OUT-117 to OUT-119).
-   - **The phone's network layer repeats nothing with a body.** OkHttp by itself sends a request again when a connection it
-     had kept breaks before the reply. The app marks every body as one to write once, which stops that.
+   - **The phone's network layer repeats no change.** OkHttp by itself sends a request again when a connection it had kept
+     breaks before the reply. The app marks every body as one to write once, which stops that, and gives a deletion an
+     empty body for it.
    - When the wait limit expires, the failure is told as "the server took too long" with the "may not have been
      saved" message.
 10. **A running action cannot be started twice**. The action's state shows it running at once, and a

@@ -13,15 +13,18 @@ import { WorkspacePage } from './page';
 export const WorkspaceScreen = ({
   notice,
   refreshControl,
+  onScrollBeginDrag,
   children,
 }: {
   readonly notice: ReactNode;
   readonly refreshControl?: ComponentProps<typeof WorkspacePage>['refreshControl'];
+  readonly onScrollBeginDrag?: () => void;
   readonly children: (workspace: Listed) => ReactNode;
 }) => (
   <WorkspacePage
     notice={notice}
     refreshControl={refreshControl}
+    {...(onScrollBeginDrag && { onScrollBeginDrag })}
     without={({ snapshot, refreshing }) =>
       Option.isNone(snapshot) && refreshing ? (
         <Waiting mode="area" text={loadingWorkspacesText} />
