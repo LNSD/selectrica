@@ -10,6 +10,13 @@
   "scripts": {
     "start": "expo start"
   },
+  "expo": {
+    "install": {
+      "exclude": [
+        "typescript"
+      ]
+    }
+  },
   "dependencies": {
     "@effect/atom-react": "^4.2.1",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -50,9 +57,10 @@
     "@stryker-mutator/vitest-runner": "^10.2.0",
     "@testing-library/react-native": "^14.1.1",
     "@types/react": "~19.3.0",
+    "@typescript/native": "npm:typescript@7.0.2",
     "test-renderer": "^1.3.3",
     "testcontainers": "^12.2.3",
-    "typescript": "~6.0.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "vitest-native": "0.16.1"
