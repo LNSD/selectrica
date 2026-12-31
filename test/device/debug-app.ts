@@ -1,6 +1,9 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { inject } from 'vitest';
 import { adb, appId, evidence, shell } from './screen';
+
+const { metroPort } = inject('device');
 
 /** Writes one of the app's shared preferences files, through the debug build's `run-as`. */
 const writeAppPreferences = (entries: string) => {
@@ -29,4 +32,7 @@ export const resetApp = () => {
   );
   shell(`pm grant ${appId} android.permission.ACCESS_LOCAL_NETWORK`);
   writeAppPreferences('    <string name="debug_http_host">localhost:8081</string>\n');
+  // The device loses its way to Metro when the host's shared ADB server restarts, as it does when the agent run that
+  // started the server ends. Without it the next launch cannot load the app's JavaScript.
+  adb('reverse', 'tcp:8081', `tcp:${metroPort}`);
 };
