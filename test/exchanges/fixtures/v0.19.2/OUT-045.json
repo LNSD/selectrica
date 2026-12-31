@@ -1,0 +1,112 @@
+{
+  "outcome": "OUT-045",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T11:04:07.819Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "a computer with two tools, one shared with the workspace, beside the runtime of the agent of OUT-035",
+    "workspace": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/runtimes",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "783ac773-1f3e-4784-8f6b-94501f0beaf4",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "daemon_id": "recording-6455153b",
+        "name": "Recording runtime",
+        "custom_name": null,
+        "runtime_mode": "local",
+        "provider": "claude",
+        "launch_header": "claude (stream-json)",
+        "status": "online",
+        "device_info": "recording",
+        "metadata": {
+          "capabilities": null,
+          "cli_version": "",
+          "launched_by": "",
+          "version": ""
+        },
+        "owner_id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+        "visibility": "private",
+        "shared_with": [],
+        "profile_id": null,
+        "max_concurrent_tasks": null,
+        "last_seen_at": "2026-12-31T11:04:07Z",
+        "created_at": "2026-12-31T11:04:07Z",
+        "updated_at": "2026-12-31T11:04:07Z"
+      },
+      {
+        "id": "311f3a7f-d50a-4990-ac80-dc2dd33f2950",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "daemon_id": "recording-116cf034",
+        "name": "Claude (recording-host)",
+        "custom_name": null,
+        "runtime_mode": "local",
+        "provider": "claude",
+        "launch_header": "claude (stream-json)",
+        "status": "online",
+        "device_info": "recording-host · 2.1.340 (Claude Code)",
+        "metadata": {
+          "capabilities": null,
+          "cli_version": "0.17.3",
+          "launched_by": "",
+          "version": "2.1.340 (Claude Code)"
+        },
+        "owner_id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+        "visibility": "public",
+        "shared_with": [],
+        "profile_id": null,
+        "max_concurrent_tasks": null,
+        "last_seen_at": "2026-12-31T11:04:07Z",
+        "created_at": "2026-12-31T11:04:07Z",
+        "updated_at": "2026-12-31T11:04:07Z"
+      },
+      {
+        "id": "952c5410-8db3-4050-8ba9-5477ba525348",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "daemon_id": "recording-116cf034",
+        "name": "Codex (recording-host)",
+        "custom_name": null,
+        "runtime_mode": "local",
+        "provider": "codex",
+        "launch_header": "codex app-server",
+        "status": "online",
+        "device_info": "recording-host · codex-cli 0.180.0",
+        "metadata": {
+          "capabilities": null,
+          "cli_version": "0.17.3",
+          "launched_by": "",
+          "version": "codex-cli 0.180.0"
+        },
+        "owner_id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+        "visibility": "private",
+        "shared_with": [],
+        "profile_id": null,
+        "max_concurrent_tasks": null,
+        "last_seen_at": "2026-12-31T11:04:07Z",
+        "created_at": "2026-12-31T11:04:07Z",
+        "updated_at": "2026-12-31T11:04:07Z"
+      }
+    ]
+  }
+}

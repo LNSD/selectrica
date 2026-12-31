@@ -12,7 +12,7 @@ import {
   json,
   transportFailure,
 } from '../../src/client/test-transport';
-import recorded from '../exchanges/fixtures/v0.19.1/OUT-002.json' with { type: 'json' };
+import recorded from '../exchanges/fixtures/v0.19.2/OUT-002.json' with { type: 'json' };
 import { goTo, inBar, openAccount, openSwitcher, press, routes, signOut } from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';

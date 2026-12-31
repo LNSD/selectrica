@@ -1,0 +1,65 @@
+{
+  "outcome": "OUT-067",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T11:04:08.120Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after OUT-061, a skill the agent of OUT-035 uses and one turned off for it",
+    "workspace": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/skills",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "615dfb81-40a0-4361-91ff-6d9337ef927e",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "name": "recording-review",
+        "description": "Review a change before it merges",
+        "config": {
+          "origin": {
+            "source_url": "https://github.com/example/skills",
+            "type": "github"
+          }
+        },
+        "created_by": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+        "created_at": "2026-12-31T11:04:08Z",
+        "updated_at": "2026-12-31T11:04:08Z",
+        "visibility": "workspace",
+        "visible_to": [],
+        "labels": []
+      },
+      {
+        "id": "5278eeea-8215-450d-84e6-af192dc266ee",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "name": "recording-triage",
+        "description": "",
+        "config": {},
+        "created_by": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+        "created_at": "2026-12-31T11:04:08Z",
+        "updated_at": "2026-12-31T11:04:08Z",
+        "visibility": "workspace",
+        "visible_to": [],
+        "labels": []
+      }
+    ]
+  }
+}

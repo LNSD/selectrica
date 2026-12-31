@@ -46,7 +46,7 @@ export type Skill = typeof Skill.Type;
 /**
  * The skills of one workspace that the caller may see, whole and in name order.
  *
- * @server present by Multica v0.1.8, unconfirmed (upstream `server/cmd/server/router.go` at that tag, and at both bounds, `2e230d5e` and `54933bff`)
+ * @server present by Multica v0.1.8, unconfirmed (upstream `server/cmd/server/router.go` at that tag, and at both bounds, `2e230d5e` and `88c2c27d`)
  */
 export const readSkills = (workspaceId: WorkspaceId) =>
   readSignedIn(
@@ -77,7 +77,7 @@ export type SkillDetail = typeof SkillDetail.Type;
 /**
  * The content and files of one skill. A skill that is gone answers 404 and one the caller may not see 403.
  *
- * @server present by Multica v0.15.0, unconfirmed (upstream `server/cmd/server/router.go` at both bounds, `2e230d5e` and `54933bff`)
+ * @server present by Multica v0.15.0, unconfirmed (upstream `server/cmd/server/router.go` at both bounds, `2e230d5e` and `88c2c27d`)
  */
 export const readSkill = (workspaceId: WorkspaceId, skillId: SkillId) =>
   readSignedIn(
@@ -98,7 +98,7 @@ const SkillVersion = Schema.Struct({ version: Schema.Int });
 /**
  * A skill's history, the newest entry first; empty for a skill that has none.
  *
- * @server present by Multica v0.15.0, unconfirmed (upstream `server/cmd/server/router.go` at both bounds, `2e230d5e` and `54933bff`)
+ * @server present by Multica v0.15.0, unconfirmed (upstream `server/cmd/server/router.go` at both bounds, `2e230d5e` and `88c2c27d`)
  */
 export const readSkillVersions = (workspaceId: WorkspaceId, skillId: SkillId) =>
   readSignedIn(

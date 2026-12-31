@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-040",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T11:04:09.025Z",
+  "inputs": {
+    "os": "android",
+    "credential": "mul_ token",
+    "action": "a mul_ token bound to the account's first workspace names its second",
+    "workspace": "680210d6-1c46-4ff3-8437-1259be358522"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agents",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "680210d6-1c46-4ff3-8437-1259be358522"
+    }
+  },
+  "response": {
+    "status": 403,
+    "contentType": "application/json",
+    "body": {
+      "error": "token is bound to a different workspace"
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "outcome": "OUT-054",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T11:04:08.043Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the runs of OUT-051, two a page",
+    "workspace": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agents/7e288e66-7712-4ea2-a535-b65ff4b0f8e3/tasks",
+    "query": "limit=2",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "next": "2026-12-31T11:04:07.84934Z|01a2cbc5-7fa9-74ed-b199-0f3c8cabc8f4",
+    "body": [
+      {
+        "cancelled_by": {
+          "type": "member",
+          "id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+          "name": "recorder-3f5081f2"
+        },
+        "id": "01a2cbc5-8043-778b-8771-1f12064b5fe9",
+        "agent_id": "7e288e66-7712-4ea2-a535-b65ff4b0f8e3",
+        "runtime_id": "783ac773-1f3e-4784-8f6b-94501f0beaf4",
+        "issue_id": "01a2cbc5-7f63-796b-a5ea-142ea816c476",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "status": "cancelled",
+        "priority": 0,
+        "dispatched_at": null,
+        "started_at": null,
+        "completed_at": "2026-12-31T11:04:08Z",
+        "result": null,
+        "error": null,
+        "attempt": 1,
+        "max_attempts": 2,
+        "created_at": "2026-12-31T11:04:08Z",
+        "trigger_comment_id": "01a2cbc5-8037-7984-b708-9124cf1814d6",
+        "delivered_comment_ids": [],
+        "trigger_summary": "[@Recording agent](mention://agent/7e288e66-7712-4ea2-a535-b65ff4b0f8e3) please look again",
+        "kind": "comment",
+        "attribution": {
+          "source": "direct_human",
+          "precise": true,
+          "initiator": {
+            "id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+            "name": "recorder-3f5081f2",
+            "email": "account at the test server"
+          },
+          "originator": {
+            "id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+            "name": "recorder-3f5081f2",
+            "email": "account at the test server"
+          },
+          "evidence": {
+            "kind": "comment",
+            "ref_id": "01a2cbc5-8037-7984-b708-9124cf1814d6"
+          }
+        }
+      },
+      {
+        "id": "01a2cbc5-7fa9-74ed-b199-0f3c8cabc8f4",
+        "agent_id": "7e288e66-7712-4ea2-a535-b65ff4b0f8e3",
+        "runtime_id": "783ac773-1f3e-4784-8f6b-94501f0beaf4",
+        "issue_id": "01a2cbc5-7fa0-7493-b259-507bde75fac5",
+        "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+        "status": "completed",
+        "priority": 0,
+        "dispatched_at": "2026-12-31T11:04:07Z",
+        "started_at": "2026-12-31T11:04:07Z",
+        "completed_at": "2026-12-31T11:04:07Z",
+        "result": null,
+        "error": null,
+        "attempt": 1,
+        "max_attempts": 2,
+        "created_at": "2026-12-31T11:04:07Z",
+        "delivered_comment_ids": [],
+        "kind": "direct",
+        "attribution": {
+          "source": "direct_human",
+          "precise": true,
+          "initiator": {
+            "id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+            "name": "recorder-3f5081f2",
+            "email": "account at the test server"
+          },
+          "originator": {
+            "id": "48f486d9-3605-40c8-9852-af1f1f5bacde",
+            "name": "recorder-3f5081f2",
+            "email": "account at the test server"
+          },
+          "evidence": {
+            "kind": "issue_assignment",
+            "ref_id": "01a2cbc5-7fa0-7493-b259-507bde75fac5"
+          }
+        }
+      }
+    ]
+  }
+}

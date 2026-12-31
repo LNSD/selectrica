@@ -200,7 +200,7 @@ const decodeReadiness = Schema.decodeUnknownEffect(ReadinessReply);
  * Whether the server is Multica: `GET /api/config` answers `200` with a reply the client's `ServerConfig` decodes,
  * carrying at least one of the declared `*_supported` flags. Gives those flags, and the version when it reports one.
  *
- * Checked against Multica v0.15.0 and v0.19.1: both send all seven flags on every reply (recorded as OUT-001 at
+ * Checked against Multica v0.15.0 and v0.19.2: both send all seven flags on every reply (recorded as OUT-001 at
  * both). `server_version` is not required, since Multica Cloud and unstamped builds omit it, and `/healthz` or
  * `/readyz` are not used, since they are the readiness handler and many other servers answer them with `ok`.
  */
@@ -233,7 +233,7 @@ export type Readiness = 'ready' | 'not-ready' | 'unknown';
 /**
  * One `GET /readyz` at the root, following no redirect. `200` with `status: "ok"` is ready; `503` with another
  * status is not; anything else, a reply that does not decode or a failure to connect included, is not an explicit
- * answer. Checked against Multica v0.15.0 and v0.19.1, recorded as OUT-024 and OUT-025 at both.
+ * answer. Checked against Multica v0.15.0 and v0.19.2, recorded as OUT-024 and OUT-025 at both.
  */
 export const readReadiness = (
   root: ApiRoot,

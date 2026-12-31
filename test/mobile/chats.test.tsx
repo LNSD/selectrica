@@ -49,7 +49,7 @@ import { nothingSaved } from '../../src/app/connection/messages';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { type Answer, json, transportFailure } from '../../src/client/test-transport';
 import { sendName } from '../../src/services/chat-drafts';
-import failedReply from '../exchanges/fixtures/v0.19.1/OUT-122.json' with { type: 'json' };
+import failedReply from '../exchanges/fixtures/v0.19.2/OUT-122.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
 import {

@@ -272,7 +272,7 @@ export const layer = Layer.effect(
 
     // The server answers a second request with the same ID, text and conversation as it did the first, with no second
     // message, and refuses another text under that ID (upstream `server/internal/service/chat_submission.go`, read at
-    // Multica v0.15.0 `2e230d5e` and v0.19.1).
+    // Multica v0.15.0 `2e230d5e` and v0.19.2).
     const sendMessage = yield* makeAction<string>({
       name: sendName,
       past: 'sent',
@@ -372,7 +372,7 @@ export const layer = Layer.effect(
      *
      * The server had each of them, so one that may have been sent was. It must not go out under its first ID again: the
      * server keeps the ID of a message it has deleted, and would answer as if it had the message, which nobody then gets
-     * (upstream `server/internal/service/chat_submission.go`, read at Multica v0.15.0 `2e230d5e` and v0.19.1).
+     * (upstream `server/internal/service/chat_submission.go`, read at Multica v0.15.0 `2e230d5e` and v0.19.2).
      * For the same reason `undoConfirm` must not bring that ID back: the edit, which always changes the text, ends it.
      */
     const handBack = (
