@@ -1,0 +1,92 @@
+diff --git a/dist/invalidation.js b/dist/invalidation.js
+index 53e9ed87a3c853ad56088faa46a13b5599eb07e2..f4dd0a70261c7b3d5726e17e59d3f4a47021203a 100644
+--- a/dist/invalidation.js
++++ b/dist/invalidation.js
+@@ -95,17 +95,24 @@ export class Invalidator {
+     }
+     async #apply() {
+         const started = performance.now();
+-        const changed = [...this.#changed];
++        const seen = [...this.#changed];
+         const deleted = [...this.#deleted];
+         this.#changed.clear();
+         this.#deleted.clear();
++        // The watcher does not tell a new file from an edited one, and the compiler must be told which it is: it never
++        // finds a new file reported as changed, and keeps the old text of an edited one reported as created.
++        const known = new Set(await this.api.program.getSourceFileNames());
++        const changed = seen.filter((f) => known.has(f));
++        const created = seen.filter((f) => !known.has(f));
+         const result = await this.api.applyChanges({
+             ...(changed.length ? { changed } : {}),
++            ...(created.length ? { created } : {}),
+             ...(deleted.length ? { deleted } : {}),
+         });
+-        for (const f of [...changed, ...deleted])
++        for (const f of [...seen, ...deleted])
+             this.semantic?.invalidate(f);
+         if (this.navigate) {
++            this.navigate.filesChanged({ created, changed, deleted });
+             if (result.deletedFiles.length > 0)
+                 this.navigate.forget(result.deletedFiles);
+             if (result.changedFiles.length > 0) {
+diff --git a/dist/lsp-client.js b/dist/lsp-client.js
+index e65dc06942acede3c9f5a3cf04d091163ba55b26..8fd5f47ffb14a6c223f414a28c874aa04dc05b2e 100644
+--- a/dist/lsp-client.js
++++ b/dist/lsp-client.js
+@@ -272,6 +272,19 @@ export class LspClient {
+             contentChanges: [{ text }],
+         });
+     }
++    /** Pass on edits made on disk. The process trusts its own copy of an open file, so those are sent again or closed. */
++    filesChanged({ created, changed, deleted }) {
++        for (const file of [...created, ...changed])
++            if (this.#opened.has(file) && fs.existsSync(file))
++                this.syncFile(file);
++        for (const file of deleted)
++            if (this.#opened.delete(file))
++                this.#notify("textDocument/didClose", { textDocument: { uri: pathToFileURL(file).href } });
++        const events = (files, type) => files.map((file) => ({ uri: pathToFileURL(file).href, type }));
++        this.#notify("workspace/didChangeWatchedFiles", {
++            changes: [...events(created, 1), ...events(changed, 2), ...events(deleted, 3)],
++        });
++    }
+     get hasOpenProject() {
+         return this.#openedProject;
+     }
+diff --git a/dist/navigate-to.js b/dist/navigate-to.js
+index e30835e4295dd4ddd0f3c7dacec9a32de879142f..43b120190d3bf71866c5300dfdcaaf4b703a891d 100644
+--- a/dist/navigate-to.js
++++ b/dist/navigate-to.js
+@@ -215,6 +215,10 @@ export class NavigateTo {
+         this.#lsp = lsp;
+         return lsp;
+     }
++    /** Hover and code actions come from a second compiler process, which hears of edits only through this. */
++    filesChanged(changes) {
++        this.#lsp?.filesChanged(changes);
++    }
+     /** Shared TSGo LSP client for editor-style tools such as hover and code actions. */
+     async lspClient() {
+         return this.#ensureLsp();
+diff --git a/dist/server.js b/dist/server.js
+index b3e5b5616decf090198d03736770940a8016fbb8..1bff4f945d033253bc63ec64c1b50b7e45aeccbe 100644
+--- a/dist/server.js
++++ b/dist/server.js
+@@ -78,7 +78,8 @@ async function getLspClient() {
+     return nav.lspClient();
+ }
+ async function getGraph() {
+-    if (!graph) {
++    // Built for every question: nothing tells a kept graph about edits.
++    {
+         // excludedPaths keeps this package's own sources out of the graph when it
+         // is installed inside the project being analysed.
+         const result = await buildGraph(projectRoot, tsconfig, config.excludedPaths);
+@@ -628,5 +629,7 @@ async function shutdown() {
+ }
+ process.on("SIGINT", () => void shutdown().finally(() => process.exit(0)));
+ process.on("SIGTERM", () => void shutdown().finally(() => process.exit(0)));
++// A client that dies sends no signal; its end of the pipe closes.
++process.stdin.on("end", () => void shutdown().finally(() => process.exit(0)));
+ const transport = new StdioServerTransport();
+ await mcpServer.connect(transport);

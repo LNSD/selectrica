@@ -95,6 +95,13 @@ check-effect *FILES:
     show('Suggestions', found.filter(({ severity }) => severity === 'message'));
     console.log(`Checked ${checked} files.`);
 
+# The project is named here because the server cannot infer it: pnpm links the package, so it would take node_modules/.pnpm
+# for the root. An agent's MCP entry runs this recipe, and stdout carries only the protocol.
+# Serve TypeScript and Effect inspection of this checkout to an agent over stdio (typegraph-mcp)
+[group: 'check']
+typegraph-mcp:
+    @TYPEGRAPH_PROJECT_ROOT='{{justfile_directory()}}' TYPEGRAPH_TSCONFIG=tsconfig.json pnpm exec typegraph-mcp-server
+
 # Lint the code (biome lint)
 [group: 'check']
 lint *EXTRA_FLAGS:

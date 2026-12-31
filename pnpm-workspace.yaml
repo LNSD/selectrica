@@ -37,3 +37,7 @@ minimumReleaseAgeExclude:
 # tapped and Back pressed at once. Its latest nightly does too. Remove the patch once a release holds the check.
 patchedDependencies:
   react-native-screens@4.31.0: patches/react-native-screens@4.31.0.patch
+# typegraph-mcp 0.9.56 goes stale while an agent edits: it never sees a new file, hover and fixes miss edits to an imported
+# file, and the import graph is built only once. It also outlives an agent that dies. Remove the patch once a release fixes
+# all four.
+  typegraph-mcp@0.9.56: patches/typegraph-mcp@0.9.56.patch
