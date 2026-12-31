@@ -67,6 +67,8 @@ export const ReferenceField = ({
   const held = useRef(value);
   // The messages told to the screen that it has not given back yet, the oldest first.
   const told = useRef<ReadonlyArray<string>>([]);
+  // The messages put into the native input that it has not told of yet, the oldest first.
+  const put = useRef<ReadonlyArray<{ readonly markdown: string }>>([]);
   const links = useRef(new Set<string>());
   const caret = useRef({ start: 0, end: 0 });
   const touch = useRef<{ readonly x: number; readonly y: number }>(undefined);
@@ -83,7 +85,14 @@ export const ReferenceField = ({
     told.current = at === -1 ? [] : told.current.slice(at + 1);
     if (at !== -1) return;
     held.current = value;
+    const message = { markdown: value };
+    put.current = [...put.current, message];
     input.current?.setValue(htmlOf(pieces));
+    // It answers after all it had to tell of this message and those before, some of which it may never tell of.
+    const settle = () => {
+      put.current = put.current.slice(put.current.indexOf(message) + 1);
+    };
+    input.current?.getHTML().then(settle, settle);
   }, [value]);
 
   useEffect(() => {
@@ -94,7 +103,12 @@ export const ReferenceField = ({
 
   const takeHtml = (html: string) => {
     const markdown = markdownOf(piecesHeld(html));
-    if (markdown === held.current) return;
+    // The native input can tell of a message put into it once the next one is there: that is no edit. Neither is a key
+    // pressed before, after which it still tells of them. An erase in the moment before it tells of the last one is missed.
+    const at = put.current.findIndex((message) => message.markdown === markdown);
+    put.current = put.current.slice(at + 1);
+    const isReplaced = at !== -1 && put.current.length > 0;
+    if (markdown === held.current || isReplaced) return;
     held.current = markdown;
     told.current = [...told.current, markdown];
     onChangeText(markdown);
