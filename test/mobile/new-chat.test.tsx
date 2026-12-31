@@ -267,6 +267,24 @@ const lost = {
 } as const;
 
 describe('a new chat that does not start', () => {
+  test('has its field empty and off once the server ends the session', async () => {
+    await start();
+    await openSheet();
+    await choose('Atlas');
+    await typeIn(messageToLabel('Atlas'), 'Run it');
+    expect(field(messageToLabel('Atlas'))).toBeEnabled();
+
+    onCreate(() => json(401, { error: 'invalid token' }));
+    await userEvent.press(send());
+    await phone.pass('1 second');
+    // The prompt to sign in again is over it.
+    await back();
+    expect(routes()).toContain('NewChat');
+    const emptied = screen.getByLabelText(/^Message/);
+    expect(emptied.props.defaultValue).not.toContain('Run it');
+    expect(emptied).toBeDisabled();
+  });
+
   const sendTo = async (name: string) => {
     await start();
     await goTo(/^Team/);

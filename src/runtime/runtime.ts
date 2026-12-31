@@ -119,6 +119,7 @@ export const appServices = (
           NewChat.layer,
         ),
       ),
+      Layer.provideMerge(ChatDrafts.layer),
       Layer.provideMerge(
         Layer.mergeAll(
           AgentList.layer,
@@ -133,7 +134,6 @@ export const appServices = (
           SquadList.layer,
           ChatList.layer,
           ChatTranscripts.layer,
-          ChatDrafts.layer,
         ),
       ),
       Layer.provideMerge(ActionNotices.layer),

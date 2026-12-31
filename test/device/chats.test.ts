@@ -35,9 +35,11 @@ import {
   workingText,
   writeAgainLabel,
 } from '../../src/app/chats/messages';
+import { welcomeQuestion } from '../../src/app/setup/messages';
+import { confirmSignOutTitle, signOutLabel } from '../../src/app/sign-in/messages';
 import { squadsTitle } from '../../src/app/squads/messages';
 import { teamTitle } from '../../src/app/team/messages';
-import { get, post } from '../bounds/server';
+import { get, makeToken, makeWorkspace, post, signInAccount } from '../bounds/server';
 import {
   adb,
   appId,
@@ -56,7 +58,7 @@ import {
   waitForNoText,
   waitForText,
 } from './screen';
-import { selfHosted, setupTimeout } from './self-hosted';
+import { filesHolding, openSignIn, selfHosted, setupTimeout, signInWithToken } from './self-hosted';
 
 const longTitle = 'Release notes';
 const shortTitle = 'Flaky tests';
@@ -294,6 +296,8 @@ const between = async (url: string, change?: (path: string, body: string) => str
 const back = () => shell('input keyevent KEYCODE_BACK');
 /** How often the screen draws `text`. */
 const timesShown = async (text: string) => (await readTree()).split(`text="${text}"`).length - 1;
+const waitForNoPart = (part: string) =>
+  expect.poll(readTree, { timeout: 60_000, interval: 500 }).not.toContain(part);
 const waitForPart = (part: string) =>
   expect.poll(readTree, { timeout: 60_000, interval: 500 }).toContain(part);
 /** Two taps as quick as the shell makes them, with the keyboard still up. */
@@ -1115,6 +1119,114 @@ describe('the conversations', { tags: 'functional' }, () => {
         keep('steps-dark');
       } finally {
         shell('cmd uimode night no');
+        wire.close();
+      }
+    }),
+    setupTimeout,
+  );
+
+  // Last, for it signs out and leaves another account signed in.
+  it(
+    'chats-restart: keeps unsent text over a force-stop, each in its own field, and shows none of it to another account',
+    step({ needs: 'workspace' }, async ({ server, signIn, serverAddress }) => {
+      const agent = 'Vera';
+      const { make, talk, answer, history } = await talker({ server, signIn }, agent);
+      const [first, second] = [await make('Plans'), await make('Bugs')];
+      await talk(first, 'Are you there?', 'Ready to plan.');
+      await talk(second, 'And here?', 'Ready to fix.');
+      const wire = await between(server.url);
+      const open = async (chat: string, reply: string) => {
+        openLink(`multica://workspace/chats/${chat}`);
+        await waitForText(reply);
+      };
+      const writeIn = async (chat: string, reply: string, text: string) => {
+        await open(chat, reply);
+        await tap(messageLabel);
+        await typeText(text);
+        await waitForPart(text);
+      };
+      const openSheet = async () => {
+        await waitForText(chatsTitle);
+        await tapHere(newChatTitle);
+        await placeOf('Send');
+      };
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await openSheet();
+        await tapHere(agent);
+        await placeOf(messageToLabel(agent));
+        shell("input text 'Begin%sanew'");
+        await waitForPart('Begin anew');
+        await writeIn(first, 'Ready to plan.', 'Plan the week');
+        await writeIn(second, 'Ready to fix.', 'Fix the build');
+
+        // `launch` force-stops the app first.
+        launch();
+        await waitForText(chatsTitle);
+        await open(first, 'Ready to plan.');
+        await waitForPart('Plan the week');
+        expect(await readTree()).not.toContain('Fix the build');
+        keep('restart-first');
+        await open(second, 'Ready to fix.');
+        await waitForPart('Fix the build');
+        expect(await readTree()).not.toContain('Plan the week');
+        keep('restart-second');
+        launch();
+        await openSheet();
+        await waitForPart('Begin anew');
+        keep('restart-new-chat');
+
+        // Stopped while the server has the message and its answer is on the way.
+        await open(first, 'Ready to plan.');
+        const release = wire.hold();
+        await tapHere('Send');
+        await waitForText(sendingLine);
+        await expect.poll(() => wire.sends.length, { timeout: 30_000 }).toBe(1);
+        shell(`am force-stop ${appId}`);
+        release();
+        launch();
+        await waitForText(chatsTitle);
+        await open(first, 'Ready to plan.');
+        await waitForPart('This message may not have been sent');
+        keep('restart-uncertain');
+        const said = ['Are you there?', 'Ready to plan.', 'Plan the week'];
+        expect(await history(first)).toEqual(said);
+        // Send is off while the agent has the message, so its answer comes first.
+        await answer('The week is planned.');
+        await waitForText('The week is planned.');
+        await tapHere('Send');
+        await expect.poll(() => wire.sends.length, { timeout: 30_000 }).toBe(2);
+        await waitForNoPart('This message may not have been sent');
+        expect(wire.sends[1]).toEqual(wire.sends[0]);
+        expect(await history(first)).toEqual([...said, 'The week is planned.']);
+
+        // Signs out, and another account signs in on the same server.
+        expect(filesHolding('Fix the build')).not.toEqual([]);
+        expect(filesHolding('Begin anew')).not.toEqual([]);
+        openLink('multica://account');
+        await tap(signOutLabel);
+        await waitForText(confirmSignOutTitle);
+        await tap(signOutLabel);
+        await waitForText(welcomeQuestion);
+        expect(filesHolding('Fix the build')).toEqual([]);
+        expect(filesHolding('Begin anew')).toEqual([]);
+        const other = await signInAccount(server, 'other');
+        await makeWorkspace(server.url, 'Elsewhere', 'elsewhere', other);
+        await talker({ server, signIn: other }, agent);
+        await openSignIn(serverAddress);
+        await tap('Access token');
+        await signInWithToken(await makeToken(server.url, 'other', {}, other));
+        await openSheet();
+        await tapHere(agent);
+        await placeOf(messageToLabel(agent));
+        expect(await readTree()).not.toContain('Begin anew');
+        keep('other-account-new-chat');
+        openLink(`multica://workspace/chats/${second}`);
+        await waitForText(chatGoneText);
+        expect(await readTree()).not.toContain('Fix the build');
+        keep('other-account-chat');
+      } finally {
         wire.close();
       }
     }),

@@ -6,10 +6,12 @@ import {
   Exit,
   Layer,
   Option,
+  Schema,
+  SchemaTransformation,
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { ChatId, sendChatMessage, stopChatWork } from '../client/chats';
+import { ChatId, readChatMessages, sendChatMessage, stopChatWork } from '../client/chats';
 import { type Failure, failureOf } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import type { TaskId } from '../client/tasks';
@@ -17,6 +19,9 @@ import { type Ended, makeAction, type Standing as SendStanding } from './action'
 import type { ActionAt } from './action-notices';
 import { timeOf } from './autopilots';
 import { accountKey, type KeptMessage } from './chat-transcripts';
+import { ChatList, isGoneBy } from './chats';
+import { Environments } from './environment/environments';
+import { unsentOf, unsentStore } from './unsent';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
 
@@ -71,7 +76,21 @@ export interface Draft {
   readonly standing: SendStanding<string>;
   /** Whether it holds a message that came back as its reply was stopped. */
   readonly isReturned: boolean;
+  /** Whether it can be seen and written in, as `ActionView` has it. */
+  readonly isAvailable: boolean;
 }
+
+/** A message as the phone keeps it: an object, so that what else a message comes to hold has a place beside its text. */
+const StoredText = Schema.Struct({ text: Schema.String }).pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transform({
+      decode: ({ text }) => text,
+      encode: (text) => ({ text }),
+    }),
+  ),
+);
+export const StoredMessages = unsentOf(StoredText);
 
 /** What sending a message is called where its failure is told. */
 export const sendName = 'Send a message';
@@ -109,8 +128,9 @@ interface Held {
 }
 
 /**
- * What the person writes to agents and the replies they stop, by conversation, in memory alone: it goes with the app, and
- * when another account or none is shown.
+ * What the person writes to agents and the replies they stop, by conversation. The phone keeps the unsent text (adr-014
+ * decision 15), until it is sent, the account signs out or another signs in, or its conversation is gone. The rest is in
+ * memory alone.
  */
 export class ChatDrafts extends Context.Service<
   ChatDrafts,
@@ -132,7 +152,10 @@ export class ChatDrafts extends Context.Service<
     readonly confirm: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
     /** Takes `confirm` back, until something else is written or handed back. */
     readonly undoConfirm: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
-    /** Sends `text` in a conversation no screen shows yet, and gives how that ended. It posts no notice; `tell` does. */
+    /**
+     * Sends `text` in a conversation no screen shows yet, and gives how that ended. It posts no notice; `tell` does. Once
+     * the server ended the session nothing is sent, and the text waits in the field for the account to sign in again.
+     */
     readonly sendFirst: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<Ended>;
     readonly tell: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
     /** The history read since has what became of these delivered messages, by ID. */
@@ -156,6 +179,8 @@ export class ChatDrafts extends Context.Service<
      * reply can still be deleted, so later calls look for it again.
      */
     readonly endStop: (place: PlaceId, id: ChatId, after: AfterStop) => Effect.Effect<void>;
+    /** The conversation is gone: the phone no longer keeps its text, which can still be read until the app ends. */
+    readonly removeStored: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
   }
 >()('chats/ChatDrafts') {}
 
@@ -204,6 +229,8 @@ export const layer = Layer.effect(
   ChatDrafts,
   Effect.gen(function* () {
     const choice = yield* WorkspaceChoice;
+    const list = yield* ChatList;
+    const environments = yield* Environments;
     const client = yield* Effect.context<ClientServices>();
     const scope = yield* Effect.scope;
     const state = yield* SubscriptionRef.make<Held>({ account: undefined, written: new Map() });
@@ -253,6 +280,7 @@ export const layer = Layer.effect(
       isReady: (text) => !isBlank(text),
       isSame: (a, b) => a === b,
       leavesField: { restore: (sent, now) => inFront([sent], now), without },
+      stored: unsentStore(environments, 'unsent-messages', StoredMessages),
       repeats: 'recognised-by-key',
       send: ({ place, target }, text, submission) =>
         Effect.gen(function* () {
@@ -284,22 +312,51 @@ export const layer = Layer.effect(
     });
     const at = (place: PlaceId, id: ChatId): ActionAt => ({ place, target: id });
 
+    /** Whether the server has the conversation no more, or not for this person. */
+    const isGone = (place: PlaceId, id: ChatId) =>
+      readChatMessages(place.workspace, id, Option.none()).pipe(
+        Effect.as(false),
+        Effect.catch(({ failure }) => Effect.succeed(isGoneBy(failure))),
+        Effect.provide(client),
+      );
+    // Texts whose conversation went while no page showed it. The list alone does not tell: it leaves archived ones out, and
+    // one made a moment ago. As it has just loaded, a refusal is of the conversation and not of the account.
+    yield* Effect.forkScoped(
+      list.view.pipe(
+        Stream.flatMap((view) => {
+          if (view.status !== 'ready' || Option.isNone(view.copy) || view.restored)
+            return Stream.empty;
+          const { owner, workspace, generation, copy } = view;
+          return Stream.succeed({ copy: copy.value, place: { owner, workspace, generation } });
+        }),
+        // Changes to a list held are not another load.
+        Stream.changesWith(
+          (a, b) => placeKey(a.place) === placeKey(b.place) && a.copy.loadedAt === b.copy.loadedAt,
+        ),
+        Stream.runForEach(({ copy, place }) =>
+          Effect.gen(function* () {
+            const listed = new Set<string>(copy.chats.map(({ id }) => id));
+            for (const target of yield* sendMessage.storedIn(place))
+              if (!listed.has(target) && (yield* isGone(place, ChatId.make(target))))
+                yield* sendMessage.removeStored({ place, target });
+          }),
+        ),
+      ),
+    );
+
     /** What `part` makes of one conversation's, again after each change of it. */
     const watch = <A>(
       place: PlaceId,
       id: ChatId,
-      part: (
-        field: { readonly text: string; readonly standing: SendStanding<string> },
-        written: Written,
-      ) => A,
+      part: (field: Pick<Draft, 'text' | 'standing' | 'isAvailable'>, written: Written) => A,
     ) =>
       Stream.merge(sendMessage.view(at(place, id)), SubscriptionRef.changes(state)).pipe(
         Stream.mapEffect(() =>
           Effect.gen(function* () {
             // The send first: what it changes here, it changes before it ends.
-            const { input: text, standing } = yield* sendMessage.now(at(place, id));
+            const { input: text, standing, isAvailable } = yield* sendMessage.now(at(place, id));
             return part(
-              { text, standing },
+              { text, standing, isAvailable },
               writtenIn(yield* SubscriptionRef.get(state), place, id),
             );
           }),
@@ -373,7 +430,10 @@ export const layer = Layer.effect(
         watch(
           place,
           id,
-          ({ text, standing }, { isReturned }): Draft => ({ text, standing, isReturned }),
+          (field, { isReturned }): Draft => ({
+            ...field,
+            isReturned: field.isAvailable && isReturned,
+          }),
         ),
       outgoing: (place, id) =>
         watch(
@@ -403,7 +463,8 @@ export const layer = Layer.effect(
       undoConfirm: (place, id) => sendMessage.undo(at(place, id)),
       sendFirst: (place, id, text) =>
         Effect.andThen(
-          sendMessage.write(at(place, id), text),
+          // Not `write`, which does nothing once the server ended the session.
+          sendMessage.edit(at(place, id), () => text),
           sendMessage.startAndWait(at(place, id)),
         ),
       tell: (place, id) => sendMessage.tell(at(place, id)),
@@ -451,6 +512,7 @@ export const layer = Layer.effect(
             },
           ];
         }),
+      removeStored: (place, id) => sendMessage.removeStored(at(place, id)),
     });
   }),
 );

@@ -52,9 +52,8 @@ export const workingText = (agent: string) => `${agent} is working`;
 
 export const messageLabel = 'Message';
 /** Why Send is off. */
-export const offlineText =
-  'Sending needs a connection. Your text stays here only while the app is open.';
-export const signedOutText = 'Sign in again to send.';
+export const offlineText = 'Sending needs a connection. Your text is kept on this phone.';
+export const signedOutText = 'Sign in again to write. Text you had not sent is kept for you.';
 export const offlineStopText = 'Stopping needs a connection.';
 export const signedOutStopText = 'Sign in again to stop the reply.';
 export const stoppingText = 'Stopping the reply';

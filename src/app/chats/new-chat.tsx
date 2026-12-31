@@ -103,7 +103,7 @@ const OnSheet = ({
   const copy = Option.getOrUndefined(list.copy);
   const suggested = useSuggested(list);
   const agent = copy?.agents.find(({ id }) => id === (unstarted.agent ?? suggested));
-  const { standing, text } = unstarted;
+  const { standing, text, isAvailable } = unstarted;
   const isStarting = standing.is === 'running';
   useAttending(startName, { place: list, target: startTarget });
   const wrong = problemOf(text, standing, notStartedText, {
@@ -136,7 +136,7 @@ const OnSheet = ({
             canSend={agent !== undefined && !cannotRun(agent) && !isStarting}
             hint={isStarting ? startingText : undefined}
             wrong={wrong}
-            disabled={isStarting}
+            disabled={isStarting || !isAvailable}
             autoFocus
           >
             <ScrollView
@@ -148,7 +148,12 @@ const OnSheet = ({
               ]}
             >
               {notice}
-              <ChooseAgent list={list} agent={agent} disabled={isStarting} onChoose={choose} />
+              <ChooseAgent
+                list={list}
+                agent={agent}
+                disabled={isStarting || !isAvailable}
+                onChoose={choose}
+              />
             </ScrollView>
           </AtBottom>
         </Sheet>

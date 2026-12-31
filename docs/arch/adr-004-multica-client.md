@@ -186,8 +186,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
    - **A chat message carries its key in the body.** Its route recognises a repeat by the `submission_id`, for the same
      text in the same conversation (Observed, both bounds; OUT-101). The app keeps that ID with the text after an unknown
      outcome and never sends by itself: when the person sends the same text again, it goes out under the same ID, and the
-     server holds one message. A changed text gets a new ID, after the check-first warning. The IDs live in memory, as the
-     unsent text does.
+     server holds one message. A changed text gets a new ID, after the check-first warning. The ID is stored
+     with the unsent text before the message goes out, so this holds over a restart too (adr-014 decision 15).
    - **A chat message that Stop handed back is the exception: it goes out under a new ID**, also unchanged and with no
      warning, as the server is known to have deleted it. The server keeps the ID of a message it deleted, and would answer a
      repeat under it as if it had the message, which the agent then never gets (Reported, upstream
@@ -206,8 +206,8 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
      at each later read, until it has a reply or is gone. It tells of `task:cancelled` after both steps, which asks for
      such a read (Reported, `CancelTaskWithResult` in `server/internal/service/task.go`, at both bounds).
    - **The app does not declare `chat-draft-restore-v1`.** Without that capability the text comes back in the answer to the
-     stop. With it, the server keeps the text for a later read, but only for work that had begun, and the app keeps no
-     unsent text beyond its own life yet (adr-014 decision 15). Declaring it is open again once the app does.
+     stop. With it, the server keeps the text for a later read, but only for work that had begun. The app now keeps
+     unsent text beyond its own life (adr-014 decision 15), so declaring it is open again.
    - **A stopped reply is told by its text.** Once the agent wrote something, the server ends the reply with a message that
      says `Stopped.` and has no field for it. What the agent wrote is in `GET /api/tasks/{id}/messages` (Observed, both
      bounds; OUT-117 to OUT-119).

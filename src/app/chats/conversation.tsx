@@ -451,7 +451,7 @@ const Failed = ({
   agentName,
 }: In & { readonly part: Extract<ChatPart, { kind: 'failed' }>; readonly agentName: string }) => {
   const {
-    draft: { text },
+    draft: { text, isAvailable },
     write,
   } = useDraft(place, id);
   const writeAgain = (message: string) => {
@@ -466,7 +466,12 @@ const Failed = ({
         body={failedText(reason)}
         actions={
           again === undefined ? undefined : (
-            <Button kind="secondary" label={writeAgainLabel} onPress={() => writeAgain(again)} />
+            <Button
+              kind="secondary"
+              label={writeAgainLabel}
+              onPress={() => writeAgain(again)}
+              disabled={!isAvailable}
+            />
           )
         }
       />
@@ -481,10 +486,10 @@ const Suggested = ({
   followUps,
 }: In & { readonly followUps: ReadonlyArray<FollowUp> }) => {
   const {
-    draft: { text },
+    draft: { text, isAvailable },
     write,
   } = useDraft(place, id);
-  if (text.trim() !== '') return null;
+  if (!isAvailable || text.trim() !== '') return null;
   return (
     <FollowUps
       title={followUpsTitle}
