@@ -32,6 +32,7 @@ import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Archive, Info, Pin, Server, Trash } from '../../design/icons';
+import { imageBox } from '../../design/image-box';
 import { IssueStatusMark } from '../../design/issue-status-mark';
 import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
@@ -41,6 +42,7 @@ import { MenuCard, MenuRow, MenuSheet } from '../../design/menu-card';
 import { MenuTile, MenuTiles } from '../../design/menu-tile';
 import { Message } from '../../design/message';
 import { MessageField } from '../../design/message-field';
+import { MessageFile, MessageImage } from '../../design/message-image';
 import { ModeCards } from '../../design/mode-cards';
 import { NoteLine } from '../../design/note-line';
 import { OutcomeStrip, StripCard } from '../../design/outcome-strip';
@@ -81,6 +83,7 @@ import { type ToastOptions, ToastStrip, useToast } from '../../design/toast';
 import { OutcomeCard, Tries } from '../../design/tries';
 import { WorkCard, WorkCardLoading } from '../../design/work-card';
 import { StepRow, StepsNote, StepText, WorkLine, WorkTime } from '../../design/work-steps';
+import { ZoomableImage } from '../../design/zoomable-image';
 import { usePhoneMode } from '../../runtime/phone-mode';
 import type { KeptIssue, Work } from '../../services/squads';
 import { skillClosedText, skillOffText } from '../agents/messages';
@@ -2017,6 +2020,8 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
             links={{ isLink: () => false, onPress: () => {} }}
           />
           <MessageNote text="1 file, to open in the browser" />
+          <MessageFile name="test-times.csv" />
+          <MessageImages />
           <MessageNote text="The agent could not finish this reply." status="failed" />
           <MessageNote text="This reply was stopped." />
           <PersonMessage
@@ -2421,3 +2426,44 @@ const styles = StyleSheet.create({
   },
   chip: { width: space[6], height: space[6], borderRadius: space[1] },
 });
+
+/** A picture of its own, so that the catalogue needs no server: two colours, one over the other. */
+const catalogueImage = 'data:image/gif;base64,R0lGODlhAQACAPAAAEiQ2PC0PCwAAAAAAQACAAACAkQKADs=';
+const catalogueBox = imageBox({ width: 240, height: 160 }, { width: 240, screenHeight: 800 });
+
+/** An image in each state, all in the same box. */
+const MessageImages = () => (
+  <>
+    {(
+      [
+        { is: 'loading', text: 'Loading image' },
+        { is: 'loaded', uri: catalogueImage },
+        {
+          is: 'failed',
+          text: 'This image is not loaded. It needs a connection.',
+          again: { label: 'Try again', onPress: () => {} },
+        },
+        { is: 'failed', text: 'This image is no longer available to you.', again: undefined },
+      ] as const
+    ).map((shown, index) => (
+      <MessageImage
+        // biome-ignore lint/suspicious/noArrayIndexKey: the states never move
+        key={index}
+        {...catalogueBox}
+        name="slowest-tests.png"
+        openLabel="Open image, slowest-tests.png"
+        shown={shown}
+        onOpen={() => {}}
+        onBroken={() => {}}
+      />
+    ))}
+    <View style={{ height: 280 }}>
+      <ZoomableImage
+        uri={catalogueImage}
+        name="slowest-tests.png"
+        size={{ width: 240, height: 160 }}
+        onBroken={() => {}}
+      />
+    </View>
+  </>
+);

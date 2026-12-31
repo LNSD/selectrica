@@ -1,17 +1,20 @@
-import { Context, Data, Effect, Layer, Option, Result, Stream } from 'effect';
+import { Context, Data, Effect, Layer, Option, type Redacted, Result, Stream } from 'effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import type * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import { type ApiRoot, absoluteFrom, parseUrl, redirectStatuses, rootText } from './api-root';
-import { repeatedStatuses, repeatSchedule } from './call';
+import { authorizationHeader, repeatedStatuses, repeatSchedule } from './call';
+import { Credential, RefusedCredential } from './credential';
+import type { FileId } from './files';
 import { imageSize } from './image-size';
 import { parameters } from './parameters';
+import { runOn } from './server';
 
 /**
- * The client a workspace's logo, an agent's picture or the person's own is loaded on, which adds nothing of the app's: no
- * sign-in, cookie, client identity or `X-Request-ID`, to any host (adr-019 decision 1, adr-020 decision 1). It follows
- * no redirect, so each one is checked before anything is sent to it.
+ * The client every image is loaded on, which adds nothing of the app's by itself: no sign-in, cookie, client identity or
+ * `X-Request-ID`, to any host (adr-019 decision 1, adr-020 decision 1). It follows no redirect, so each one is checked
+ * before anything is sent to it. Only `fileImageLoad` gives a request the sign-in.
  */
 export class ImageClient extends Context.Service<ImageClient, HttpClient.HttpClient>()(
   'client/ImageClient',
@@ -57,12 +60,17 @@ export type ImageProblem =
   | 'redirect refused'
   | 'too many redirects'
   | 'not an image'
-  | 'too large';
+  | 'too large'
+  /** Of a file of a conversation alone, as no other image is asked for with the sign-in. */
+  | 'signed out'
+  | 'not available';
 
 /** An image that did not load. It holds no cause: the client's own errors quote the address. */
 export class ImageFailed extends Data.TaggedError('ImageFailed')<{
   readonly problem: ImageProblem;
   readonly repeatable: boolean;
+  /** The status the server refused with. */
+  readonly status?: number;
 }> {}
 
 const failed = (problem: ImageProblem, repeatable = false) =>
@@ -127,26 +135,34 @@ interface Limits {
   readonly redirects: number;
 }
 
+/** The credential a request carries, for a file of the person's own server alone. */
+type SignIn = Option.Option<Redacted.Redacted<string>>;
+
 /**
  * Asks for the image. `no-store` keeps the reply out of the platform's HTTP cache on disk, which sign-out would not
  * reach (adr-019 decision 7).
  *
  * @server since Multica v0.4.14
  */
-const ask = ({ root, path }: Target) =>
+const ask = ({ root, path }: Target, signIn: SignIn) =>
   Effect.gen(function* () {
     const client = (yield* ImageClient).pipe(HttpClient.withScope);
-    const request = HttpClientRequest.get(`${rootText(root)}${path}`, {
+    const plain = HttpClientRequest.get(`${rootText(root)}${path}`, {
       headers: { 'cache-control': 'no-store' },
+    });
+    const request = Option.match(signIn, {
+      onNone: () => plain,
+      onSome: (secret) => authorizationHeader(plain, secret),
     });
     return yield* Effect.mapError(client.execute(request), () => failed('unreachable', true));
   });
 
-const follow = (server: ApiRoot, first: Target, limits: Limits) =>
+const follow = (server: ApiRoot, first: Target, limits: Limits, signIn: SignIn) =>
   Effect.gen(function* () {
     let target = first;
     for (let hop = 0; hop <= limits.redirects; hop += 1) {
-      const response = yield* ask(target);
+      // The sign-in is for the first address alone: where a redirect leads never gets it.
+      const response = yield* ask(target, hop === 0 ? signIn : Option.none());
       const { location } = response.headers;
       if (!redirectStatuses.has(response.status) || location === undefined) return response;
       const next = nextTarget(server, target.root, location, limits.mayLoadFrom);
@@ -178,16 +194,20 @@ const bytesOf = (response: HttpClientResponse.HttpClientResponse, limits: Limits
     return bytes;
   });
 
-const attempt = (server: ApiRoot, target: Target, limits: Limits) =>
+const attempt = (server: ApiRoot, target: Target, limits: Limits, signIn: SignIn = Option.none()) =>
   Effect.gen(function* () {
-    const response = yield* follow(server, target, limits).pipe(
+    const response = yield* follow(server, target, limits, signIn).pipe(
       Effect.timeoutOrElse({
         duration: parameters.attemptLimit,
         orElse: () => Effect.fail(failed('timed out', true)),
       }),
     );
     if (response.status !== 200)
-      return yield* failed('error status', repeatedStatuses.has(response.status));
+      return yield* new ImageFailed({
+        problem: 'error status',
+        repeatable: repeatedStatuses.has(response.status),
+        status: response.status,
+      });
     const bytes = yield* bytesOf(response, limits);
     const size = imageSize(bytes);
     if (Option.isNone(size)) return yield* failed('not an image');
@@ -195,6 +215,20 @@ const attempt = (server: ApiRoot, target: Target, limits: Limits) =>
       return yield* failed('too large');
     return bytes;
   }).pipe(Effect.scoped);
+
+/** `load` as a read, with a read's repeats and its limit for all of them (adr-004 decision 8). */
+const asRead = <R>(load: Effect.Effect<Uint8Array, ImageFailed, R>) =>
+  load.pipe(
+    Effect.retry({
+      schedule: repeatSchedule,
+      times: parameters.repeats.times,
+      while: ({ repeatable }) => repeatable,
+    }),
+    Effect.timeoutOrElse({
+      duration: parameters.waitLimit,
+      orElse: () => Effect.fail(failed('timed out')),
+    }),
+  );
 
 /** The load of an image at an address a server lists; none when the app may not load from it. */
 export type ImageLoad = (
@@ -215,17 +249,7 @@ const loadWithin =
     Option.gen(function* () {
       const server = (yield* Result.getSuccess(parseUrl(serverUrl))).root;
       const target = yield* firstTarget(server, listed, limits.mayLoadFrom);
-      return attempt(server, target, limits).pipe(
-        Effect.retry({
-          schedule: repeatSchedule,
-          times: parameters.repeats.times,
-          while: ({ repeatable }) => repeatable,
-        }),
-        Effect.timeoutOrElse({
-          duration: parameters.waitLimit,
-          orElse: () => Effect.fail(failed('timed out')),
-        }),
-      );
+      return asRead(attempt(server, target, limits));
     });
 
 /** The load of a workspace's logo. */
@@ -244,3 +268,49 @@ export const personPictureLoad = loadWithin({ ...parameters.logo, mayLoadFrom: s
  * @server since Multica v0.1.8
  */
 export const pictureLoad = loadWithin({ ...parameters.agentPicture, mayLoadFrom: anySecureHost });
+
+/**
+ * Which copy of a file is asked for. The server has the first two for a large image alone: a smaller copy, and the image as
+ * it was sent, which it hands out itself. `download` is there for every file, and can lead to the server's storage.
+ */
+export type FileCopy = 'thumbnail' | 'original' | 'download';
+
+/** No other address than the one the app makes. */
+const nowhereElse: MayLoadFrom = () => false;
+
+/** What a refusal says of a file: the server answers for one the person may not read as for one that is gone. */
+const refusedFile = (failure: ImageFailed) => {
+  if (failure.status === 401) return failed('signed out');
+  return failure.status === 403 || failure.status === 404 ? failed('not available') : failure;
+};
+
+/**
+ * The load of an image a conversation holds, as the signed-in person. Its address is made here, from the server the
+ * credential was issued by and the file's ID, so the credential goes to its issuer alone (adr-014 decision 7). No redirect
+ * is followed, and a refused credential is signalled as any call signals it (adr-004 decision 13).
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const fileImageLoad = (id: FileId, copy: FileCopy) =>
+  Effect.gen(function* () {
+    const credential = yield* (yield* Credential).current.pipe(
+      Effect.catchTag('CredentialUnavailable', () => Effect.fail(failed('signed out'))),
+    );
+    if (Option.isNone(credential)) return yield* failed('signed out');
+    const { secret, server } = credential.value;
+    const parsed = Result.getSuccess(parseUrl(server.url));
+    if (Option.isNone(parsed)) return yield* failed('not available');
+    const { root } = parsed.value;
+    const limits = { ...parameters.chatImage, mayLoadFrom: nowhereElse };
+    const target = { root, path: `/api/attachments/${id}/${copy}` };
+    const refused = yield* RefusedCredential;
+    return yield* runOn(
+      server,
+      asRead(attempt(root, target, limits, Option.some(secret))).pipe(
+        Effect.mapError(refusedFile),
+        Effect.tapError(({ problem }) =>
+          problem === 'signed out' ? refused.signal(credential) : Effect.void,
+        ),
+      ),
+    );
+  });

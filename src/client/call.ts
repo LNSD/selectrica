@@ -236,7 +236,7 @@ export const sendIgnoringBody = (
  *
  * @server since Multica v0.1.8
  */
-const authorizationHeader = (
+export const authorizationHeader = (
   request: HttpClientRequest.HttpClientRequest,
   token: Redacted.Redacted<string>,
 ) => HttpClientRequest.bearerToken(request, token);

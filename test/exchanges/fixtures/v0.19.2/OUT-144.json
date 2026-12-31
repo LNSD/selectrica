@@ -1,0 +1,30 @@
+{
+  "outcome": "OUT-144",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T23:27:07.616Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "an ID that is no file"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/attachments/01a2ce6d-ba49-723e-8d47-eac0755c8e45/download",
+    "query": "",
+    "headers": {}
+  },
+  "response": {
+    "status": 404,
+    "contentType": "application/json",
+    "body": {
+      "error": "attachment not found"
+    }
+  }
+}

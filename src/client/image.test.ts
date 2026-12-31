@@ -1,9 +1,13 @@
 /** @module-tag integration */
 import { describe, expect, it } from '@effect/vitest';
-import { Effect, Fiber, Option, Tracer } from 'effect';
+import { Effect, Fiber, Layer, Option, Ref, Tracer } from 'effect';
 import type { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
+import { Credential } from './credential';
+import { FileId } from './files';
 import {
+  type FileCopy,
+  fileImageLoad,
   type ImageFailed,
   type ImageLoad,
   type ImageProblem,
@@ -15,7 +19,15 @@ import {
 } from './image';
 import { parameters } from './parameters';
 import { imageReply, pngOf, redirectTo } from './test-images';
-import { type Answer, answering, transportFailure } from './test-transport';
+import {
+  type Answer,
+  answering,
+  clientServices,
+  recordedRefusals,
+  testServerUrl,
+  testToken,
+  transportFailure,
+} from './test-transport';
 
 const cloud = 'https://multica.test';
 const home = 'http://192.168.1.20:8080';
@@ -460,3 +472,103 @@ const padded = (size: number) => {
   bytes.set(pngOf(64, 64));
   return bytes;
 };
+
+describe('an image of a conversation', () => {
+  const id = FileId.make('0b9f4a52-7c1e-4d38-9a60-1f2e3d4c5b6a');
+  const path = `${testServerUrl}/api/attachments/${id}`;
+
+  /** Loads it and gives how that ended, each request with the sign-in it carried, and the sign-ins told as refused. */
+  const loadFile = (
+    answer: Answer,
+    { copy = 'download', signedIn = true }: { copy?: FileCopy; signedIn?: boolean } = {},
+  ) =>
+    Effect.gen(function* () {
+      const sent: Array<readonly [string, string | undefined]> = [];
+      const http = answering((request) => {
+        sent.push([request.url, request.headers.authorization]);
+        return answer(request);
+      });
+      const refusals = yield* Ref.make<ReadonlyArray<Option.Option<string>>>([]);
+      const services = Layer.merge(
+        clientServices(http, {
+          refused: recordedRefusals(refusals),
+          ...(!signedIn && {
+            credential: Layer.succeed(Credential, { current: Effect.succeedNone }),
+          }),
+        }),
+        over(http),
+      );
+      const fiber = yield* Effect.forkChild(
+        Effect.result(Effect.provide(fileImageLoad(id, copy), services)),
+      );
+      yield* TestClock.adjust(parameters.waitLimit);
+      const result = yield* Fiber.join(fiber);
+      return {
+        sent,
+        end: result._tag === 'Success' ? 'loaded' : result.failure.problem,
+        refusals: (yield* Ref.get(refusals)).flatMap(Option.toArray),
+      };
+    });
+  const signedInAs = `Bearer ${testToken}`;
+
+  it.effect.each(['thumbnail', 'original', 'download'] as const)(
+    'is asked for as the signed-in person, from their server alone: %s',
+    (copy) =>
+      Effect.gen(function* () {
+        expect(yield* loadFile(() => imageReply(), { copy })).toEqual({
+          sent: [[`${path}/${copy}`, signedInAs]],
+          end: 'loaded',
+          refusals: [],
+        });
+      }),
+  );
+
+  it.effect.each([
+    'https://storage.test/file.png?signature=s',
+    `${testServerUrl}/elsewhere.png`,
+    '/elsewhere.png',
+  ])('is not followed to %s', (location) =>
+    Effect.gen(function* () {
+      const { sent, end } = yield* loadFile(() => redirectTo(location));
+      expect(sent).toEqual([[`${path}/download`, signedInAs]]);
+      expect(end).toBe('redirect refused');
+    }),
+  );
+
+  it.effect('is not asked for without a sign-in', () =>
+    Effect.gen(function* () {
+      const { sent, end } = yield* loadFile(() => imageReply(), { signedIn: false });
+      expect(sent).toEqual([]);
+      expect(end).toBe('signed out');
+    }),
+  );
+
+  it.effect('tells of a refused sign-in as any request does', () =>
+    Effect.gen(function* () {
+      const { end, refusals } = yield* loadFile(() => new Response(null, { status: 401 }));
+      expect(end).toBe('signed out');
+      expect(refusals).toEqual([testToken]);
+    }),
+  );
+
+  it.effect.each([403, 404])(
+    'refused with %i is not available, and not asked for again',
+    (status) =>
+      Effect.gen(function* () {
+        const { sent, end } = yield* loadFile(() => new Response(null, { status }));
+        expect(end).toBe('not available');
+        expect(sent).toHaveLength(1);
+      }),
+  );
+
+  it.effect('is not kept past its limits', () =>
+    Effect.gen(function* () {
+      const { bytes, side } = parameters.chatImage;
+      const heavy = new Uint8Array(bytes + 1);
+      heavy.set(pngOf(8, 8));
+      expect((yield* loadFile(() => imageReply(heavy))).end).toBe('too large');
+      expect((yield* loadFile(() => imageReply(pngOf(side + 1, 8)))).end).toBe('too large');
+      expect((yield* loadFile(() => imageReply(pngOf(side, 8)))).end).toBe('loaded');
+    }),
+  );
+});

@@ -62,6 +62,8 @@ import UsersRoundModule from 'lucide-react-native/icons/users-round';
 import WifiModule from 'lucide-react-native/icons/wifi';
 import WifiOffModule from 'lucide-react-native/icons/wifi-off';
 import XModule from 'lucide-react-native/icons/x';
+import ZoomInModule from 'lucide-react-native/icons/zoom-in';
+import ZoomOutModule from 'lucide-react-native/icons/zoom-out';
 import { createElement } from 'react';
 import Svg, { Path } from 'react-native-svg';
 
@@ -170,3 +172,5 @@ export const UsersRound = icon(UsersRoundModule);
 export const Wifi = icon(WifiModule);
 export const WifiOff = icon(WifiOffModule);
 export const X = icon(XModule);
+export const ZoomIn = icon(ZoomInModule);
+export const ZoomOut = icon(ZoomOutModule);

@@ -1,0 +1,108 @@
+{
+  "outcome": "OUT-140",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T23:26:59.368Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "a message sent with two images and a text",
+    "workspace": "459363d4-cad4-4bdb-a642-1ff4664eb6a1"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chat/sessions/01a2ce6d-9af1-7687-958d-01a0deccac8e/messages/page",
+    "query": "limit=50",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "459363d4-cad4-4bdb-a642-1ff4664eb6a1"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "messages": [
+        {
+          "id": "01a2ce6d-9b21-7b58-ab0a-a065a44e563f",
+          "chat_session_id": "01a2ce6d-9af1-7687-958d-01a0deccac8e",
+          "role": "user",
+          "content": "A message with files",
+          "task_id": "01a2ce6d-9b20-7e7e-98df-3ccd85f58bc5",
+          "created_at": "2026-12-31T23:26:59Z",
+          "failure_reason": null,
+          "elapsed_ms": null,
+          "message_kind": "message",
+          "quick_actions": [],
+          "attachments": [
+            {
+              "id": "01a2ce6d-9b11-7d1d-93b2-c46e42fb720c",
+              "workspace_id": "459363d4-cad4-4bdb-a642-1ff4664eb6a1",
+              "issue_id": null,
+              "comment_id": null,
+              "chat_session_id": "01a2ce6d-9af1-7687-958d-01a0deccac8e",
+              "chat_message_id": "01a2ce6d-9b21-7b58-ab0a-a065a44e563f",
+              "uploader_type": "member",
+              "uploader_id": "ee2e9453-f5ad-469e-8e65-eabc4a6a677a",
+              "filename": "small.png",
+              "url": "/api/attachments/01a2ce6d-9b11-7d1d-93b2-c46e42fb720c/download",
+              "download_url": "/api/attachments/01a2ce6d-9b11-7d1d-93b2-c46e42fb720c/download",
+              "markdown_url": "/api/attachments/01a2ce6d-9b11-7d1d-93b2-c46e42fb720c/download",
+              "content_type": "image/png",
+              "size_bytes": 74,
+              "created_at": "2026-12-31T23:26:59Z",
+              "width": 8,
+              "height": 8
+            },
+            {
+              "id": "01a2ce6d-9b17-7b8b-ab6d-a19d05ebbdbb",
+              "workspace_id": "459363d4-cad4-4bdb-a642-1ff4664eb6a1",
+              "issue_id": null,
+              "comment_id": null,
+              "chat_session_id": "01a2ce6d-9af1-7687-958d-01a0deccac8e",
+              "chat_message_id": "01a2ce6d-9b21-7b58-ab0a-a065a44e563f",
+              "uploader_type": "member",
+              "uploader_id": "ee2e9453-f5ad-469e-8e65-eabc4a6a677a",
+              "filename": "large.png",
+              "url": "/api/attachments/01a2ce6d-9b17-7b8b-ab6d-a19d05ebbdbb/download",
+              "download_url": "/api/attachments/01a2ce6d-9b17-7b8b-ab6d-a19d05ebbdbb/download",
+              "markdown_url": "/api/attachments/01a2ce6d-9b17-7b8b-ab6d-a19d05ebbdbb/download",
+              "content_type": "image/png",
+              "size_bytes": 17544,
+              "created_at": "2026-12-31T23:26:59Z",
+              "width": 2100,
+              "height": 2100,
+              "thumbnail_url": "/api/attachments/01a2ce6d-9b17-7b8b-ab6d-a19d05ebbdbb/thumbnail"
+            },
+            {
+              "id": "01a2ce6d-9b1b-7eea-ab07-926e829cc62b",
+              "workspace_id": "459363d4-cad4-4bdb-a642-1ff4664eb6a1",
+              "issue_id": null,
+              "comment_id": null,
+              "chat_session_id": "01a2ce6d-9af1-7687-958d-01a0deccac8e",
+              "chat_message_id": "01a2ce6d-9b21-7b58-ab0a-a065a44e563f",
+              "uploader_type": "member",
+              "uploader_id": "ee2e9453-f5ad-469e-8e65-eabc4a6a677a",
+              "filename": "times.txt",
+              "url": "/api/attachments/01a2ce6d-9b1b-7eea-ab07-926e829cc62b/download",
+              "download_url": "/api/attachments/01a2ce6d-9b1b-7eea-ab07-926e829cc62b/download",
+              "markdown_url": "/api/attachments/01a2ce6d-9b1b-7eea-ab07-926e829cc62b/download",
+              "content_type": "text/plain; charset=utf-8",
+              "size_bytes": 8,
+              "created_at": "2026-12-31T23:26:59Z"
+            }
+          ]
+        }
+      ],
+      "limit": 50,
+      "has_more": false
+    }
+  }
+}

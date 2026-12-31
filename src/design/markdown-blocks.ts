@@ -349,7 +349,8 @@ const escapes = new RegExp(anEscape.source, 'g');
 export const codeSpan = new RegExp(`^${someCode.source}`);
 /** Each of these in a text, and each run of backticks that opens no code. */
 const literals = new RegExp(`${anEscape.source}|${someCode.source}|\`+`, 'g');
-const linkSpan =
+/** A link with its words and its address, at the start of a text; an image is one after a `!`. */
+export const linkSpan =
   /^\[((?:[^[\]\\]|\\.)*)\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))*))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/;
 const angledAddress = /^<(https?:\/\/[^\s<>]+)>/i;
 const referenceSpan = new RegExp(`^${referenceLink.source}`);

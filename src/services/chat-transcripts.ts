@@ -1,5 +1,7 @@
 import { Context, Effect, Layer, Option, Ref, Stream } from 'effect';
 import { type ChatCursor, type ChatId, type ChatMessage, stoppedContent } from '../client/chats';
+import type { FileId, MessageFile } from '../client/files';
+import type { ImageSize } from '../client/image-size';
 import type { Part } from '../client/paging';
 import type { TaskId } from '../client/tasks';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
@@ -7,6 +9,24 @@ import { timeOf } from './autopilots';
 import type { AccountOwner } from './environment/environments';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
+
+/** An image the app can draw. */
+export interface KeptImage {
+  readonly id: FileId;
+  /** Undefined when the server does not say, as for an older upload. */
+  readonly size: ImageSize | undefined;
+  /** Whether the server has a smaller copy of it, which is what a message shows. */
+  readonly hasSmaller: boolean;
+}
+
+/** A file of a message. */
+export interface KeptFile {
+  readonly id: FileId;
+  /** Empty when the server gave none. */
+  readonly name: string;
+  /** Undefined for a file that is no image the app draws. */
+  readonly image: KeptImage | undefined;
+}
 
 /** A message as a conversation shows it, held in memory alone. */
 export interface KeptMessage {
@@ -29,8 +49,8 @@ export interface KeptMessage {
    */
   readonly text: string;
   readonly at: number | undefined;
-  /** How many files came with it. */
-  readonly files: number;
+  /** The files that came with it, in the server's order. */
+  readonly files: ReadonlyArray<KeptFile | UnreadableItem>;
   /** The work it is the reply of, and how long that took in milliseconds; undefined on any other message. */
   readonly work?: { readonly task: TaskId; readonly took: number | undefined } | undefined;
   /** What the server suggests the person writes next. */
@@ -86,6 +106,28 @@ const formOf = ({ message_kind }: ChatMessage): KeptMessage['form'] => {
   return message_kind && !plainKinds.includes(message_kind) ? 'unknown' : 'message';
 };
 
+/**
+ * The kinds of image the phone draws. An SVG is none: it is a program more than a picture, and the phone has nothing to draw
+ * one with.
+ */
+const drawnTypes = /^image\/(?:png|jpeg|gif|webp)\s*(?:;|$)/i;
+
+const keepFile = (file: typeof MessageFile.Type): KeptFile => {
+  const { id, filename, content_type, width, height, thumbnail_url } = file;
+  const isDrawn = drawnTypes.test(content_type ?? '');
+  return {
+    id,
+    name: filename?.trim() ?? '',
+    image: isDrawn
+      ? {
+          id,
+          size: width && height && width > 0 && height > 0 ? { width, height } : undefined,
+          hasSmaller: Boolean(thumbnail_url),
+        }
+      : undefined,
+  };
+};
+
 const keep = (message: ChatMessage, written: Written): KeptMessage => {
   const form = formOf(message);
   const stop = stopOf(message, written);
@@ -104,7 +146,7 @@ const keep = (message: ChatMessage, written: Written): KeptMessage => {
     stopped: stop?.stopped,
     text: stop?.text ?? (hasNoText ? '' : (message.content?.trim() ?? '')),
     at: timeOf(message.created_at),
-    files: message.attachments?.length ?? 0,
+    files: (message.attachments ?? []).map((file) => (isUnreadable(file) ? file : keepFile(file))),
     work:
       role === 'assistant' && task_id
         ? { task: task_id, took: message.elapsed_ms ?? undefined }

@@ -1,9 +1,10 @@
 /** @module-tag unit */
 import { Option } from 'effect';
 import { describe, expect, it } from 'vitest';
+import { FileId } from '../../client/files';
 import { TaskId } from '../../client/tasks';
 import { addEntries, noWork } from '../../services/chat-steps';
-import type { KeptMessage } from '../../services/chat-transcripts';
+import type { KeptFile, KeptMessage } from '../../services/chat-transcripts';
 import { type ChatPart, type Going, makeChatRows } from './rows';
 
 const message = (id: string, from: KeptMessage['from'], text = `text of ${id}`): KeptMessage => ({
@@ -14,7 +15,7 @@ const message = (id: string, from: KeptMessage['from'], text = `text of ${id}`):
   stopped: undefined,
   text,
   at: 0,
-  files: 0,
+  files: [],
 });
 const history = { messages: [message('m1', 'person'), message('m2', 'agent')] };
 const none = { delivered: [], sending: Option.none(), returned: new Set<string>() };
@@ -31,6 +32,7 @@ const atRest: Going = {
   now: undefined,
   works: new Map(),
   opened: new Map(),
+  serverUrl: 'https://multica.test',
 };
 const atWork: Going = { ...atRest, isWorking: true };
 const before = ['m1 earlier', 'm2 head', 'm2 0 block'];
@@ -144,5 +146,65 @@ describe('the rows of a conversation', () => {
       'm4 head',
       'm4 0 block',
     ]);
+  });
+});
+
+describe('the files of a message', () => {
+  const [one, two] = [
+    FileId.make('0b9f4a52-7c1e-4d38-9a60-1f2e3d4c5b6a'),
+    FileId.make('5d2c8e10-3f4b-4a79-8c21-9e8d7c6b5a40'),
+  ];
+  const at = (id: string) => `/api/attachments/${id}/download`;
+  const picture = (id: FileId): KeptFile => ({
+    id,
+    name: `${id.slice(0, 4)}.png`,
+    image: { id, size: { width: 300, height: 200 }, hasSmaller: false },
+  });
+  const rowsOf = (message: KeptMessage) =>
+    [...makeChatRows()({ messages: [message] }, none, atRest)].reverse();
+  /** What each row but the head shows. */
+  const shown = (message: KeptMessage) =>
+    rowsOf(message).flatMap((row) => {
+      if (row.kind === 'block') return [`words ${'text' in row.block ? row.block.text : ''}`];
+      if (row.kind === 'person') return [`person ${row.of.text}`];
+      if (row.kind === 'image') return [`image ${row.image.id}`];
+      return row.kind === 'file' ? [`file ${row.name}`] : [];
+    });
+
+  it('stand in the text where a reply names them, and once', () => {
+    const reply = {
+      ...message('m', 'agent', `Before ![shot](${at(one)}) after.`),
+      files: [picture(one), picture(two)],
+    };
+    expect(shown(reply)).toEqual(['words Before', `image ${one}`, 'words after.', `image ${two}`]);
+  });
+
+  it('name one that is no image once too, where the reply names it', () => {
+    const reply = {
+      ...message('m', 'agent', `See ![report](${at(one)}) first.`),
+      files: [{ id: one, name: 'report.pdf', image: undefined }],
+    };
+    expect(shown(reply)).toEqual(['words See', 'file report.pdf', 'words first.']);
+  });
+
+  it('are found by the full address of the server too, and are links on any other host', () => {
+    const text = `![a](https://multica.test${at(one)})\n\n![b](https://elsewhere.test${at(two)})`;
+    expect(shown(message('m', 'agent', text))).toEqual([
+      `image ${one}`,
+      `words [b](<https://elsewhere.test${at(two)}>)`,
+    ]);
+  });
+
+  it('leave the key of a block to its first words, so that a quote finds it', () => {
+    const rows = rowsOf(message('m', 'agent', `![shot](${at(one)}) after.\n\nThen.`));
+    expect(rows.map(({ key }) => key)).toEqual(['m', 'm 0 image 0', 'm 0', 'm 1']);
+  });
+
+  it('stand under the words of a person, which no longer name them', () => {
+    const sent = {
+      ...message('m', 'person', `Look at this\n\n![shot](${at(one)})`),
+      files: [picture(one), { id: two, name: 'times.csv', image: undefined }],
+    };
+    expect(shown(sent)).toEqual(['person Look at this', `image ${one}`, 'file times.csv']);
   });
 });

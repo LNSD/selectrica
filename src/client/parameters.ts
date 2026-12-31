@@ -46,7 +46,19 @@ export const parameters = {
    * The limits of an agent's picture (adr-020 decision 8), tighter than a logo's since a workspace has many agents.
    */
   agentPicture: { bytes: 2 * 1024 * 1024, side: 2048, redirects: 5 },
-  /** How many logos and pictures load at once, together, so a long list leaves the connection to what is waited for. */
+  /**
+   * The limits of an image in a conversation. No redirect is followed, as its request carries the sign-in.
+   * - `bytes`: 10 MiB. The camera of a phone makes less, and the server's smaller copies are far under it.
+   * - `side`: 4096 pixels, which decode to 64 MB: Android stops the app when it draws a bitmap over 100 MB.
+   * - `held`: 24 MiB of what is shown stays in memory, as text, so that scrolling back loads nothing again.
+   */
+  chatImage: {
+    bytes: 10 * 1024 * 1024,
+    side: 4096,
+    redirects: 0,
+    held: 24 * 1024 * 1024,
+  },
+  /** How many logos, pictures and images of conversations load at once, together, so a long list leaves the connection to what is waited for. */
   imagesAtOnce: 3,
   /** How long a picture that failed to load is not asked for again (adr-020 decision 5). */
   pictureWait: Duration.minutes(5),

@@ -110,6 +110,8 @@ export const imageFailureText: { readonly [R in ImageFailure]: string } = {
   'too many redirects': 'sent on too many times',
   'not an image': 'not an image the app can show',
   'too large': 'too large',
+  'signed out': 'needs a sign-in',
+  'not available': 'not available to this account',
   'not saved': 'could not be saved on this phone',
 };
 
