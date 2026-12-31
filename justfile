@@ -165,6 +165,7 @@ test *EXTRA_FLAGS:
     # A filter can skip every test and still exit 0; a run that executed no test is not a pass.
     node -e 'const r = require("./.expo/test-results.json"); if (r.numPassedTests + r.numFailedTests === 0) { console.error("test: no test ran"); process.exit(1); }'
 
+# Outside CI it uses 25% of the CPUs, so that two worktrees can run it at once; --maxWorkers or VITEST_MAX_WORKERS overrides.
 # Render the app's real React Navigation stack in the React Native test renderer (vitest, mobile project)
 [group: 'test']
 [script('bash')]
@@ -172,8 +173,14 @@ test *EXTRA_FLAGS:
 test-mobile *EXTRA_FLAGS:
     set -euo pipefail
     just _record-source .expo/test-mobile-results.json
+    # Vitest refuses a repeated --maxWorkers and prefers VITEST_MAX_WORKERS to the flag, so add ours only when neither is set.
+    workers=(--maxWorkers=25%)
+    [[ -z "${CI:-}${VITEST_MAX_WORKERS:-}" ]] || workers=()
+    for arg in "$@"; do
+      case "$arg" in --maxWorkers | --maxWorkers=* | --max-workers | --max-workers=*) workers=() ;; esac
+    done
     status=0
-    pnpm exec vitest run --project mobile --reporter=default --reporter=json \
+    pnpm exec vitest run --project mobile "${workers[@]}" --reporter=default --reporter=json \
       --outputFile.json=.expo/test-mobile-results.json "$@" || status=$?
     echo "$status" >.expo/test-mobile-results.json.exit
     ((status == 0)) || exit "$status"
