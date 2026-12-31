@@ -8,21 +8,21 @@
     "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
     "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
   },
-  "recordedAt": "2026-12-29T21:13:15.721Z",
+  "recordedAt": "2026-12-31T14:47:09.563Z",
   "inputs": {
     "os": "android",
     "credential": "sign-in token",
     "action": "the member of OUT-038, who has none",
-    "workspace": "63e68f7c-cb5b-4b7a-b263-af7ce00e18c1"
+    "workspace": "5a8a5a10-9613-4771-bfbe-c3615589c448"
   },
   "request": {
     "method": "GET",
     "path": "/api/chat/sessions",
-    "query": "",
+    "query": "status=all",
     "headers": {
       "x-client-platform": "mobile",
       "x-client-os": "android",
-      "x-workspace-id": "63e68f7c-cb5b-4b7a-b263-af7ce00e18c1"
+      "x-workspace-id": "5a8a5a10-9613-4771-bfbe-c3615589c448"
     }
   },
   "response": {

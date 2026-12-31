@@ -184,17 +184,17 @@ beforeEach(async () => {
 afterEach(() => phone.reset());
 
 describe('the conversations', () => {
-  test('are listed by their last activity, each with its agent, time and what is unread, archived ones left out', async () => {
+  test('are listed in the order of the server, each with its agent, time and what is unread, archived ones left out', async () => {
     list(
-      session('pinned', 90, { updated_at: minutesAgo(0) }),
+      session('pinned', 90, { pinned: true }),
       session('gone', 1, { status: 'archived', unread_count: 4 }),
       session('one', 5, { unread_count: 2 }),
       session('old', 60 * 24 * 3, { agent_id: 'unknown', title: '' }),
     );
     await start();
     expect(chatRows()).toEqual([
-      expect.stringMatching(/^About one, 2 unread, Scribe, 11:55/),
       expect.stringMatching(/^About pinned, Scribe, 10:30/),
+      expect.stringMatching(/^About one, 2 unread, Scribe, 11:55/),
       expect.stringMatching(/^Conversation, Agent, (18 Dec|Dec 18)$/),
     ]);
     expect(heading()).toEqual(['Acme', 'Chats', '2 unread · 3 conversations']);

@@ -8,21 +8,21 @@
     "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
     "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
   },
-  "recordedAt": "2026-12-29T21:13:15.701Z",
+  "recordedAt": "2026-12-31T14:47:09.543Z",
   "inputs": {
     "os": "android",
     "credential": "sign-in token",
     "action": "after OUT-089, the owner has talked 26 times with an agent",
-    "workspace": "63e68f7c-cb5b-4b7a-b263-af7ce00e18c1"
+    "workspace": "5a8a5a10-9613-4771-bfbe-c3615589c448"
   },
   "request": {
     "method": "GET",
     "path": "/api/chat/sessions",
-    "query": "",
+    "query": "status=all",
     "headers": {
       "x-client-platform": "mobile",
       "x-client-os": "android",
-      "x-workspace-id": "63e68f7c-cb5b-4b7a-b263-af7ce00e18c1"
+      "x-workspace-id": "5a8a5a10-9613-4771-bfbe-c3615589c448"
     }
   },
   "response": {
@@ -30,10 +30,25 @@
     "contentType": "application/json",
     "body": [
       {
-        "id": "01a2c3a6-74a4-710d-81ee-48e2ea11f8d5",
-        "workspace_id": "63e68f7c-cb5b-4b7a-b263-af7ce00e18c1",
-        "agent_id": "b6978c86-4a41-435b-841e-c9ccb4b9345d",
-        "creator_id": "bdca61c7-c339-4a51-a085-f704ec787c7c",
+        "id": "01a2cc91-afd9-74e4-a583-f85b01e36d97",
+        "workspace_id": "5a8a5a10-9613-4771-bfbe-c3615589c448",
+        "agent_id": "33eba842-caba-475e-91ff-22021d54d9a5",
+        "creator_id": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac",
+        "project_id": null,
+        "title": "Archived recording",
+        "status": "archived",
+        "has_unread": false,
+        "unread_count": 0,
+        "last_message": null,
+        "pinned": false,
+        "created_at": "2026-12-31T14:47:09Z",
+        "updated_at": "2026-12-31T14:47:09Z"
+      },
+      {
+        "id": "01a2cc91-afd7-76bf-bce3-5f6c90fd6834",
+        "workspace_id": "5a8a5a10-9613-4771-bfbe-c3615589c448",
+        "agent_id": "33eba842-caba-475e-91ff-22021d54d9a5",
+        "creator_id": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac",
         "project_id": null,
         "title": "Empty recording",
         "status": "active",
@@ -41,14 +56,14 @@
         "unread_count": 0,
         "last_message": null,
         "pinned": false,
-        "created_at": "2026-12-29T21:13:15Z",
-        "updated_at": "2026-12-29T21:13:15Z"
+        "created_at": "2026-12-31T14:47:09Z",
+        "updated_at": "2026-12-31T14:47:09Z"
       },
       {
-        "id": "01a2c3a6-72a8-721d-a674-290fcb06d4e4",
-        "workspace_id": "63e68f7c-cb5b-4b7a-b263-af7ce00e18c1",
-        "agent_id": "b6978c86-4a41-435b-841e-c9ccb4b9345d",
-        "creator_id": "bdca61c7-c339-4a51-a085-f704ec787c7c",
+        "id": "01a2cc91-adba-7a03-ba31-7130afd00d77",
+        "workspace_id": "5a8a5a10-9613-4771-bfbe-c3615589c448",
+        "agent_id": "33eba842-caba-475e-91ff-22021d54d9a5",
+        "creator_id": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac",
         "project_id": null,
         "title": "Long recording",
         "status": "active",
@@ -57,13 +72,13 @@
         "last_message": {
           "content": "the raw text of an error",
           "role": "assistant",
-          "created_at": "2026-12-29T21:13:15Z",
+          "created_at": "2026-12-31T14:47:09Z",
           "failure_reason": "agent_error.provider_quota_limit",
           "message_kind": "message"
         },
         "pinned": false,
-        "created_at": "2026-12-29T21:13:15Z",
-        "updated_at": "2026-12-29T21:13:15Z"
+        "created_at": "2026-12-31T14:47:08Z",
+        "updated_at": "2026-12-31T14:47:09Z"
       }
     ]
   }

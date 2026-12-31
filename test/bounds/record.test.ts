@@ -8,7 +8,7 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readActivity } from '../../src/client/agent-activity';
-import { AgentId, readAgents } from '../../src/client/agents';
+import { AgentId, readAgents, readAgentsWithArchived } from '../../src/client/agents';
 import {
   AutopilotId,
   readAllowance,
@@ -17,14 +17,17 @@ import {
   readAutopilots,
 } from '../../src/client/autopilots';
 import {
+  archiveChat,
   type ChatCursor,
   ChatId,
   createChat,
   deleteChat,
   markChatRead,
+  pinChat,
   readChatMessages,
   readChats,
   readChatWork,
+  renameChat,
   sendChatMessage,
   stopChatWork,
 } from '../../src/client/chats';
@@ -1269,7 +1272,8 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const entries = captured.decoded ? (JSON.parse(captured.body) as Array<Entry>) : [];
             const newest = entries.at(-1);
             return (
-              entries.length === 2 &&
+              entries.length === 3 &&
+              entries.some(({ status }) => status === 'archived') &&
               newest?.id === squad &&
               newest.leader_id === agent &&
               newest.member_count === 2 &&
@@ -1452,7 +1456,8 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
               entries.find((entry) => entry.id === id),
             );
             return (
-              entries.length === 2 &&
+              entries.length === 3 &&
+              entries.some(({ status }) => status === 'archived') &&
               isUnread(Number(talked?.unread_count)) &&
               typeof (talked?.last_message as Entry | null)?.created_at === 'string' &&
               untouched?.unread_count === 0 &&
@@ -1757,6 +1762,81 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'after the agent was archived',
             first,
           );
+
+          // Changes of the owner's conversations.
+          const [read, spare] = [long, unused].map((id) => ChatId.make(id));
+          const noChat = ChatId.make(agent);
+          const newTitle = 'A renamed recording';
+          const holdsEntry = (expected: Entry) => (reply: Captured) =>
+            reply.decoded &&
+            Object.entries(expected).every(([key, value]) => bodyOf(reply)[key] === value);
+          const entriesOf = (reply: Captured) =>
+            reply.decoded ? (JSON.parse(reply.body) as ReadonlyArray<Entry>) : [];
+          for (const [outcome, call, holds, action] of [
+            [
+              'OUT-126',
+              renameChat(first, read, newTitle),
+              holdsEntry({ id: long, title: newTitle }),
+              'the conversation of OUT-091',
+            ],
+            [
+              'OUT-127',
+              pinChat(first, read, { pinned: true }),
+              holdsEntry({ id: long, pinned: true }),
+              'the conversation of OUT-091',
+            ],
+            [
+              'OUT-128',
+              archiveChat(first, spare, { archived: true }),
+              holdsEntry({ id: unused, status: 'archived' }),
+              'the conversation of OUT-100',
+            ],
+            [
+              'OUT-129',
+              readChats(first),
+              (reply: Captured) => {
+                const [pinned] = entriesOf(reply);
+                const other = entriesOf(reply).find(({ id }) => id === unused);
+                return (
+                  pinned?.id === long && pinned.pinned === true && other?.status === 'archived'
+                );
+              },
+              'after OUT-128',
+            ],
+            [
+              'OUT-130',
+              renameChat(first, read, '  '),
+              (reply: Captured) => reply.response.status === 400 && !('code' in bodyOf(reply)),
+              'a title of spaces alone',
+            ],
+            [
+              'OUT-131',
+              renameChat(first, noChat, newTitle),
+              isMissing,
+              'an ID that is no conversation',
+            ],
+            [
+              'OUT-132',
+              pinChat(first, noChat, { pinned: true }),
+              isMissing,
+              'an ID that is no conversation',
+            ],
+            [
+              'OUT-133',
+              archiveChat(first, noChat, { archived: true }),
+              isMissing,
+              'an ID that is no conversation',
+            ],
+            [
+              'OUT-134',
+              readAgentsWithArchived(first),
+              (reply: Captured) => entriesOf(reply).some(({ id }) => id === talker),
+              'after the agent of OUT-090 was archived',
+            ],
+          ] as const) {
+            const reply = await sendCall(server.url, call, signIn);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1843,6 +1923,15 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-123',
             'OUT-124',
             'OUT-125',
+            'OUT-126',
+            'OUT-127',
+            'OUT-128',
+            'OUT-129',
+            'OUT-130',
+            'OUT-131',
+            'OUT-132',
+            'OUT-133',
+            'OUT-134',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

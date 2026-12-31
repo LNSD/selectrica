@@ -42,6 +42,9 @@ export type RouteId =
   | 'chat-delete'
   | 'chat-stop'
   | 'chat-steps'
+  | 'chat-rename'
+  | 'chat-pin'
+  | 'chat-archive'
   | 'avatar'
   | 'agent-picture';
 
@@ -80,6 +83,9 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'chat-work': { method: 'GET', path: '/api/chat/sessions/{id}/pending-task' },
     'chat-send': { method: 'POST', path: '/api/chat/sessions/{id}/messages' },
     'chat-start': { method: 'POST', path: '/api/chat/sessions' },
+    'chat-rename': { method: 'PATCH', path: '/api/chat/sessions/{id}' },
+    'chat-pin': { method: 'PATCH', path: '/api/chat/sessions/{id}/pin' },
+    'chat-archive': { method: 'PATCH', path: '/api/chat/sessions/{id}/archive' },
     'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
     'chat-stop': { method: 'POST', path: '/api/tasks/{id}/cancel' },
     'chat-steps': { method: 'GET', path: '/api/tasks/{id}/messages' },
@@ -397,8 +403,8 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-088', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-089', route: 'squad-issues', expected: { decodes: true }, lower: owed, upper: owed },
   // The person's conversations with agents, routes added after decision 30 and listed here only for the same reason. The
-  // owner has one with 52 messages, whose last reply failed, one with none and an archived one. OUT-090: the list, without
-  // the archived one. OUT-091: the newest messages. OUT-092: those before them. OUT-093: read. OUT-094: the list after
+  // owner has one with 52 messages, whose last reply failed, one with none and an archived one. OUT-090: the list, the
+  // archived one among them. OUT-091: the newest messages. OUT-092: those before them. OUT-093: read. OUT-094: the list after
   // that. OUT-095: the member of OUT-038 has none. OUT-096 and OUT-097: that member is refused the owner's. OUT-098: one
   // that is not there.
   {
@@ -661,6 +667,72 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // Changing a conversation. OUT-126: it has another title. OUT-127: it is pinned. OUT-128: another one is archived. OUT-129:
+  // the list after those, the pinned one first. OUT-130: a title of spaces alone. OUT-131 to OUT-133: one that is not there.
+  // OUT-134: the agents with the archived ones among them.
+  {
+    id: 'OUT-126',
+    route: 'chat-rename',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-127',
+    route: 'chat-pin',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-128',
+    route: 'chat-archive',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-129',
+    route: 'chats',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-130',
+    route: 'chat-rename',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-131',
+    route: 'chat-rename',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-132',
+    route: 'chat-pin',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-133',
+    route: 'chat-archive',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-134',
+    route: 'agents',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -714,6 +786,9 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chat-delete',
       'chat-stop',
       'chat-steps',
+      'chat-rename',
+      'chat-pin',
+      'chat-archive',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },

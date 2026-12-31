@@ -1,7 +1,7 @@
 import { Effect, Option, Result } from 'effect';
 import { readAccountWith } from '../../src/client/account';
 import { readActivity } from '../../src/client/agent-activity';
-import { AgentId, readAgents } from '../../src/client/agents';
+import { AgentId, readAgents, readAgentsWithArchived } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
 import {
   AutopilotId,
@@ -12,13 +12,16 @@ import {
 } from '../../src/client/autopilots';
 import { readCapabilities } from '../../src/client/capabilities';
 import {
+  archiveChat,
   ChatId,
   createChat,
   deleteChat,
   markChatRead,
+  pinChat,
   readChatMessages,
   readChats,
   readChatWork,
+  renameChat,
   sendChatMessage,
   stopChatWork,
 } from '../../src/client/chats';
@@ -93,7 +96,10 @@ export const calls: RouteCalls = {
   tokens: underCredential(listTokens),
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
   // The workspace the exchange was recorded in, as the app names the chosen one.
-  agents: (exchange) => readAgents(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  agents: ({ inputs, request }) => {
+    const workspace = WorkspaceId.make(inputs.workspace ?? '');
+    return request.query === '' ? readAgents(workspace) : readAgentsWithArchived(workspace);
+  },
   runtimes: (exchange) => readRuntimes(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   skills: (exchange) => readSkills(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   skill: ({ inputs, request }) =>
@@ -170,6 +176,13 @@ export const calls: RouteCalls = {
     createChat(WorkspaceId.make(inputs.workspace ?? ''), AgentId.make('an-agent')),
   'chat-delete': ({ inputs, request }) =>
     deleteChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
+  // What changes goes in the body, which is not stored with an exchange.
+  'chat-rename': ({ inputs, request }) =>
+    renameChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request), 'A title'),
+  'chat-pin': ({ inputs, request }) =>
+    pinChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request), { pinned: true }),
+  'chat-archive': ({ inputs, request }) =>
+    archiveChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request), { archived: true }),
   'chat-stop': (exchange) =>
     stopChatWork(WorkspaceId.make(exchange.inputs.workspace ?? ''), TaskId.make(named(exchange))),
   'chat-steps': ({ inputs, request }) => {

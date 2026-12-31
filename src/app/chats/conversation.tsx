@@ -40,9 +40,12 @@ import { useChosen } from '../workspace/page';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { ChatAvatar } from './avatar';
 import { WithMessageField } from './composer';
+import { useDo } from './do';
 import {
+  actionRunningText,
   afterReplyText,
   backToChatsLabel,
+  chatActionLabel,
   chatGoneText,
   copyMessageLabel,
   deliveredText,
@@ -52,6 +55,7 @@ import {
   failedTitle,
   filesText,
   followUpsTitle,
+  isArchivedText,
   loadingChatsText,
   loadStepsLabel,
   messageCopiedText,
@@ -289,6 +293,7 @@ const Page = ({
           : { onPress: chat.stop, isOn: chat.isCurrent && !isStopping, isBusy: isStopping }
       }
       check={{ onPress: part.onTryAgain, isBusy: part.loading }}
+      instead={listed?.isArchived ? <Archived place={list} id={id} /> : undefined}
       notStopped={stopState?.status === 'failed' ? notStoppedText(stopState.failure) : undefined}
     >
       <ScreenTail
@@ -325,6 +330,27 @@ const Page = ({
         }
       />
     </WithMessageField>
+  );
+};
+
+/** In place of the field of an archived conversation, which the server takes no message for. */
+const Archived = ({ place, id }: { readonly place: PlaceId; readonly id: ChatId }) => {
+  const run = useDo(place);
+  const [isBusy, setIsBusy] = useState(false);
+  return (
+    <>
+      <Text variant="subhead">{isArchivedText}</Text>
+      <Button
+        kind="primary"
+        label={chatActionLabel.unarchive}
+        busy={isBusy}
+        taskText={actionRunningText.unarchive}
+        onPress={() => {
+          setIsBusy(true);
+          void run('unarchive', id).finally(() => setIsBusy(false));
+        }}
+      />
+    </>
   );
 };
 

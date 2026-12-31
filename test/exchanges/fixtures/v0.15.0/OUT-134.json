@@ -1,0 +1,159 @@
+{
+  "outcome": "OUT-134",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T14:47:09.800Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "after the agent of OUT-090 was archived",
+    "workspace": "5a8a5a10-9613-4771-bfbe-c3615589c448"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/agents",
+    "query": "include_archived=true",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "5a8a5a10-9613-4771-bfbe-c3615589c448"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "id": "325bec43-6e92-42ae-855b-158efa1cb563",
+        "workspace_id": "5a8a5a10-9613-4771-bfbe-c3615589c448",
+        "runtime_id": "9992da3c-557a-45a8-9830-478cc64972fd",
+        "runtime_bound": true,
+        "name": "Recording agent",
+        "description": "",
+        "instructions": "",
+        "conversation_starters": [],
+        "avatar_url": "emoji:🐵",
+        "runtime_mode": "local",
+        "runtime_config": {},
+        "custom_args": [],
+        "mcp_config": null,
+        "has_custom_env": false,
+        "custom_env_key_count": 0,
+        "mcp_config_redacted": false,
+        "visibility": "workspace",
+        "permission_mode": "public_to",
+        "invocation_targets": [
+          {
+            "target_type": "workspace",
+            "target_id": "5a8a5a10-9613-4771-bfbe-c3615589c448"
+          }
+        ],
+        "status": "idle",
+        "max_concurrent_tasks": 6,
+        "model": "",
+        "thinking_level": "",
+        "service_tier": "",
+        "tool_details_visibility": "everyone",
+        "owner_id": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac",
+        "skills": [
+          {
+            "id": "6cfbc447-ff9e-4f51-ba9c-3899bcc2d45e",
+            "name": "recording-review",
+            "description": "Review a change before it merges",
+            "enabled": true
+          },
+          {
+            "id": "e80a9c6b-dadc-416c-8cd4-f285b8fda93e",
+            "name": "recording-triage",
+            "description": "",
+            "enabled": false
+          }
+        ],
+        "disabled_runtime_skills": [],
+        "created_at": "2026-12-31T14:47:08Z",
+        "updated_at": "2026-12-31T14:47:08Z",
+        "archived_at": null,
+        "archived_by": null
+      },
+      {
+        "id": "33eba842-caba-475e-91ff-22021d54d9a5",
+        "workspace_id": "5a8a5a10-9613-4771-bfbe-c3615589c448",
+        "runtime_id": "a9a1fc93-aa8e-42b3-b84e-51c06f7904d4",
+        "runtime_bound": true,
+        "name": "Talking agent",
+        "description": "",
+        "instructions": "",
+        "conversation_starters": [],
+        "avatar_url": "emoji:🐸",
+        "runtime_mode": "local",
+        "runtime_config": {},
+        "custom_args": [],
+        "mcp_config": null,
+        "has_custom_env": false,
+        "custom_env_key_count": 0,
+        "mcp_config_redacted": false,
+        "visibility": "workspace",
+        "permission_mode": "public_to",
+        "invocation_targets": [
+          {
+            "target_type": "workspace",
+            "target_id": "5a8a5a10-9613-4771-bfbe-c3615589c448"
+          }
+        ],
+        "status": "working",
+        "max_concurrent_tasks": 6,
+        "model": "",
+        "thinking_level": "",
+        "service_tier": "",
+        "tool_details_visibility": "everyone",
+        "owner_id": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac",
+        "skills": [],
+        "disabled_runtime_skills": [],
+        "created_at": "2026-12-31T14:47:08Z",
+        "updated_at": "2026-12-31T14:47:09Z",
+        "archived_at": "2026-12-31T14:47:09Z",
+        "archived_by": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac"
+      },
+      {
+        "id": "1dbf45f4-9236-497c-8934-f1025da3f315",
+        "workspace_id": "5a8a5a10-9613-4771-bfbe-c3615589c448",
+        "runtime_id": "e2a38fe8-8345-4fe1-91a4-b33cdc8a2dbc",
+        "runtime_bound": true,
+        "name": "Private agent",
+        "description": "",
+        "instructions": "",
+        "conversation_starters": [],
+        "avatar_url": "emoji:👾",
+        "runtime_mode": "local",
+        "runtime_config": {},
+        "custom_args": [],
+        "mcp_config": null,
+        "has_custom_env": false,
+        "custom_env_key_count": 0,
+        "mcp_config_redacted": false,
+        "visibility": "private",
+        "permission_mode": "private",
+        "invocation_targets": [],
+        "status": "idle",
+        "max_concurrent_tasks": 6,
+        "model": "",
+        "thinking_level": "",
+        "service_tier": "",
+        "tool_details_visibility": "everyone",
+        "owner_id": "a8f4d1d2-2d63-4df2-a410-c989bb01e5ac",
+        "skills": [],
+        "disabled_runtime_skills": [],
+        "created_at": "2026-12-31T14:47:09Z",
+        "updated_at": "2026-12-31T14:47:09Z",
+        "archived_at": null,
+        "archived_by": null
+      }
+    ]
+  }
+}

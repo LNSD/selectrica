@@ -243,8 +243,9 @@ The implementation and server evidence remain open.
       stays on the phone. The same account finds it on signing in again. Signing in as another account removes it, as does
       signing out.
     - Text of a conversation that was deleted, or that the person may no longer read, is removed, and can be read and copied
-      on the screen until the app ends. A conversation missing from the list is asked for before its text goes, as the list
-      leaves archived ones out.
+      on the screen until the app ends. Deleting a conversation in the app removes its text and messages at once. One
+      missing from the list is asked for before its text goes, as the list can lack one just made. An archived one keeps
+      its text.
     - Whatever removes the agents copy removes both records, one set aside as unreadable included, and nothing is saved after
       that (decision 14). The formats are version 1, and a build without these records ignores them. A message is stored as
       an object with its text, so that what else a message comes to hold can be added to it.

@@ -3,7 +3,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { PlaceHeading, PlacePage } from '../places/page';
 import { usePullControl } from '../pull-control';
 import { chatsTitle } from './messages';
-import { ChatsSection } from './parts';
+import { ChatsSection, useOpenRow } from './parts';
 import { useChatsState } from './state';
 import { pullChats } from './view';
 
@@ -12,9 +12,14 @@ export default function Chats() {
   const pull = useAtomSet(pullChats);
   const { waiting } = useAtomValue(pullChats);
   const refreshControl = usePullControl({ refreshing: waiting, onRefresh: () => pull() });
+  const openRow = useOpenRow();
   return (
-    <PlacePage heading={({ id }) => <Heading workspace={id} />} refreshControl={refreshControl}>
-      {({ id }) => <ChatsSection workspace={id} />}
+    <PlacePage
+      heading={({ id }) => <Heading workspace={id} />}
+      refreshControl={refreshControl}
+      onScrollBeginDrag={() => openRow.set(undefined)}
+    >
+      {({ id }) => <ChatsSection workspace={id} openRow={openRow} />}
     </PlacePage>
   );
 }

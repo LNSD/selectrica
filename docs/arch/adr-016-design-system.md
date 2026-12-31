@@ -220,13 +220,17 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
       | Stays | 4 seconds, 8 seconds, until closed |
       | Close mark | off, on |
       | Time line | off, on |
+      | Action | none, one |
 
     - **Colour comes from the kind and the tone.** The contrast tone is the primary fill with everything on it in the
       primary label, because the status colours miss their target there in dark mode. The surface tone is the raised
       surface, with the symbol in its status colour and a leading bar on a warning or an error. The symbol and the
       words tell the kind in both.
     - **What cannot be written.** The types refuse a warning or an error that leaves by itself or lacks its symbol or
-      close mark, a toast that stays with no close mark or with a time line, and a colour given by the screen.
+      close mark, a toast that stays with no close mark or with a time line, an action on one that stays, and a colour
+      given by the screen.
+    - **An action takes back what the toast confirms**, as Undo does after a chat is archived. The same can always be
+      done elsewhere, as the toast leaves by itself. Such a toast stays 8 seconds and shows its time line.
     - **One host, above the navigator.** It shows at most one timed toast and one that stays. A new one replaces the
       one of its sort, and the timed one sits beyond the one that stays. A toast outlives the screen that raised it.
       The host is told where the title bar ends and how high whatever holds the bottom edge reaches, as one

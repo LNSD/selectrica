@@ -1,5 +1,11 @@
-import { useState } from 'react';
-import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { useRef, useState } from 'react';
+import {
+  StyleSheet,
+  TextInput,
+  type TextInputProps,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Icon } from './icon';
 import { OctagonX } from './icons';
 import { LineBox } from './line-box';
@@ -17,11 +23,16 @@ export type FieldKind = 'text' | 'email' | 'url' | 'token';
  * dashed outline. A sign-in code has a field of its own, `CodeField`. In landscape Android edits in a view of its own over
  * the whole screen: `disableFullscreenUI` keeps the screen in sight instead, for a field on a page that ends above the
  * keyboard.
+ *
+ * With a `value` the screen decides what it holds, and must give back at once what `onChangeText` gave. With an
+ * `initialValue` the field keeps its own text and only tells of it, for a screen whose state follows a moment later: a late
+ * value would be written over a letter typed meanwhile.
  */
 export const TextField = ({
   label,
   labelHidden = false,
   value,
+  initialValue,
   onChangeText,
   helper,
   error,
@@ -34,26 +45,36 @@ export const TextField = ({
   readonly label: string;
   /** Leaves the name to a screen reader, where the page's heading already says what to enter. */
   readonly labelHidden?: boolean;
-  readonly value: string;
   readonly onChangeText: (text: string) => void;
   readonly helper?: string;
   readonly error?: string;
   readonly disabled?: boolean;
   readonly kind?: FieldKind;
-} & Pick<
-  TextInputProps,
-  | 'onSubmitEditing'
-  | 'returnKeyType'
-  | 'multiline'
-  | 'placeholder'
-  | 'autoFocus'
-  | 'disableFullscreenUI'
->) => {
+} & (
+  | { readonly value: string; readonly initialValue?: never }
+  | { readonly value?: never; readonly initialValue: string }
+) &
+  Pick<
+    TextInputProps,
+    | 'onSubmitEditing'
+    | 'returnKeyType'
+    | 'multiline'
+    | 'placeholder'
+    | 'autoFocus'
+    | 'disableFullscreenUI'
+  >) => {
   const { colors } = useTheme();
   const { body } = useTextStyles();
   const [editing, setEditing] = useState(false);
   const failed = error !== undefined;
   const ink = disabled ? 'textDisabled' : 'textPrimary';
+  const { fontScale } = useWindowDimensions();
+  // Android writes `defaultValue` into the field again when it or the look of the text changes. So it follows what the
+  // field holds only when the look changes: with each letter, it would be written over the next one.
+  const held = useRef(initialValue);
+  const look = [colors[ink], fontScale].join();
+  const given = useRef({ look, text: initialValue });
+  if (given.current.look !== look) given.current = { look, text: held.current };
   return (
     <View style={styles.field}>
       {labelHidden ? null : (
@@ -64,8 +85,11 @@ export const TextField = ({
       <TextInput
         accessibilityLabel={label}
         editable={!disabled}
-        value={value}
-        onChangeText={onChangeText}
+        {...(value === undefined ? { defaultValue: given.current.text } : { value })}
+        onChangeText={(text) => {
+          held.current = text;
+          onChangeText(text);
+        }}
         onFocus={() => setEditing(true)}
         onBlur={() => setEditing(false)}
         multiline={multiline}

@@ -103,3 +103,17 @@ export const readAgents = (workspaceId: WorkspaceId) =>
     HttpClientRequest.get('/api/agents').pipe(inWorkspace(workspaceId)),
     tolerantArray(Agent),
   );
+
+/**
+ * The agents of one workspace, whole, the archived ones among them: for the name of one that a conversation is with.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readAgentsWithArchived = (workspaceId: WorkspaceId) =>
+  readSignedIn(
+    'load archived agents',
+    HttpClientRequest.get('/api/agents', { urlParams: { include_archived: 'true' } }).pipe(
+      inWorkspace(workspaceId),
+    ),
+    tolerantArray(Agent),
+  );

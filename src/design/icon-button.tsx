@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { BusyIndicator } from './busy';
 import { Control } from './control';
 import { Icon } from './icon';
-import { ArrowLeft, ArrowUp, ChevronLeft, Copy, RefreshCw, X } from './icons';
+import { ArrowLeft, ArrowUp, ChevronLeft, Copy, Ellipsis, RefreshCw, X } from './icons';
 import { minimumTarget, space } from './space';
 import { useTheme } from './theme';
 
@@ -85,6 +85,15 @@ export const CopyButton = ({
   readonly name: string;
   readonly onPress: () => void;
 }) => <IconButton icon={Copy} name={name} onPress={onPress} />;
+
+/** Opens what can be done to one thing, named after it. */
+export const MoreButton = ({
+  name,
+  onPress,
+}: {
+  readonly name: string;
+  readonly onPress: () => void;
+}) => <IconButton icon={Ellipsis} name={name} onPress={onPress} />;
 
 /** "Send", a primary button drawn as one symbol on a round fill. Disabled, it loses its fill for a dashed outline. */
 export const SendButton = ({

@@ -46,6 +46,10 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'stop chat reply': 'Stop a reply',
   'start chat': 'Start a conversation',
   'delete chat': 'Delete a conversation',
+  'rename chat': 'Rename a conversation',
+  'pin chat': 'Pin or unpin a conversation',
+  'archive chat': 'Archive or unarchive a conversation',
+  'load archived agents': 'Load archived agents',
 };
 
 export const serverCheckTitle = 'Server check';

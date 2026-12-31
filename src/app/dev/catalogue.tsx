@@ -31,7 +31,7 @@ import { FollowUps } from '../../design/follow-ups';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
 import { BackButton, RefreshButton } from '../../design/icon-button';
-import { Info, Server } from '../../design/icons';
+import { Archive, Info, Pin, Server, Trash } from '../../design/icons';
 import { IssueStatusMark } from '../../design/issue-status-mark';
 import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
@@ -57,6 +57,7 @@ import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { Segmented } from '../../design/segmented';
 import { LowSheet, Sheet } from '../../design/sheet';
+import { SheetRow } from '../../design/sheet-row';
 import { SizeStepper } from '../../design/size-stepper';
 import { SkillCard, type SkillCardProps } from '../../design/skill-card';
 import { SkillFileHeading, SkillHeading } from '../../design/skill-heading';
@@ -70,6 +71,7 @@ import { Checks, StatusLabel } from '../../design/status';
 import { StatusCard, type StatusCardProps, spokenState } from '../../design/status-card';
 import { StepLine } from '../../design/step-line';
 import { ComputerMark, SummaryGroup, SummaryNote, SummaryRow } from '../../design/summary';
+import { rowLeaveTime, SwipeRow } from '../../design/swipe-row';
 import { type Font, Text, textStyleNames } from '../../design/text';
 import { TextField } from '../../design/text-field';
 import { type ModePreference, ThemeProvider, useTheme } from '../../design/theme';
@@ -969,9 +971,62 @@ const MessageItems = () => {
         onClose={() => {}}
       >
         <Text variant="subhead">What a low sheet asks, over its answers.</Text>
+        <SheetRow icon={Pin} label="Pin this" onPress={() => {}} />
+        <SheetRow
+          icon={Archive}
+          label="Archive this"
+          busyText="Archiving this"
+          onPress={() => {}}
+        />
+        <SheetRow icon={Trash} label="Delete this" isDanger onPress={() => {}} />
         <Button kind="secondary" label="An answer" onPress={() => {}} />
       </LowSheet>
     </Section>
+  );
+};
+
+// A row that lies open. A swipe closes and opens it, and a long one or a tap on Archive sends it away for a moment.
+const SwipedChat = () => {
+  const [isOpen, setIsOpen] = useState(true);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const leave = () => {
+    setIsOpen(false);
+    setIsLeaving(true);
+    setTimeout(() => setIsLeaving(false), 2 * rowLeaveTime);
+  };
+  return (
+    <SwipeRow
+      actions={[
+        {
+          label: 'Pin',
+          name: 'Pin the swiped chat',
+          icon: Pin,
+          tone: 'plain',
+          onPress: () => setIsOpen(false),
+        },
+        {
+          label: 'Archive',
+          name: 'Archive the swiped chat',
+          icon: Archive,
+          tone: 'main',
+          onPress: leave,
+        },
+      ]}
+      isOpen={isOpen}
+      onOpen={() => setIsOpen(true)}
+      onClose={() => setIsOpen(false)}
+      isLeaving={isLeaving}
+    >
+      <ChatRow
+        avatar={<AgentAvatar size="row" />}
+        title="Swiped aside"
+        who="Builder"
+        when="08:12"
+        unread={undefined}
+        last={false}
+        onPress={() => setIsOpen(false)}
+      />
+    </SwipeRow>
   );
 };
 
@@ -1038,6 +1093,15 @@ const stillToasts: ReadonlyArray<{
   { shows: 'Symbol hidden', toasts: [{ words: 'Signed in', options: { symbol: false } }] },
   { shows: 'Close mark', toasts: [{ words: 'Signed in', options: { closeMark: true } }] },
   { shows: 'Time line', toasts: [{ words: 'Diagnostics copied', options: { timeLine: true } }] },
+  {
+    shows: 'Action',
+    toasts: [
+      {
+        words: 'Chat archived',
+        options: { timeLine: true, action: { label: 'Undo archive', onPress: () => {} } },
+      },
+    ],
+  },
   { shows: 'Full width', toasts: [{ words: 'Signed in', options: { width: 'full' } }] },
 ];
 
@@ -1928,7 +1992,9 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
             unread={{ number: 2, words: '2 unread' }}
             last={false}
             onPress={() => {}}
+            more={{ name: 'More for the release notes', onPress: () => {} }}
           />
+          <SwipedChat />
           <ChatRow
             avatar={<AgentAvatar size="row" />}
             title="Which tests are slow?"

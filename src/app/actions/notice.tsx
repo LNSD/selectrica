@@ -47,7 +47,7 @@ export const ActionNoticeHost = ({
   const { left, right } = useSafeAreaInsets();
   if (first === undefined) return null;
   const kind = actionKinds.get(first.name);
-  const back = first.back ?? kind?.home(first.target);
+  const back = first.back ?? kind?.home?.(first.target);
   const { title, body } = noticeText(first.name, first.past, first.ended);
   return (
     <View

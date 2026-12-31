@@ -15,21 +15,21 @@ const chat = (id: string, over: Partial<Chat> = {}): Chat => ({
 const at = (hour: number) => `2026-12-21T${String(hour).padStart(2, '0')}:00:00Z`;
 
 describe('the conversations of a reply', () => {
-  it('are in the order of their last message, whatever the order sent and whenever they last changed', () => {
+  it('are each kept once in the order sent, with what is pinned and what is archived', () => {
     const { chats } = toCopy(
       [
-        chat('pinned', { last_message: { created_at: at(5) }, updated_at: at(12) }),
-        chat('empty', { updated_at: at(7) }),
+        chat('pinned', { last_message: { created_at: at(5) }, pinned: true }),
         chat('newest', { last_message: { created_at: at(9) } }),
+        chat('newest'),
+        chat('old', { status: 'archived' }),
       ],
       0,
     );
-    expect(chats.map(({ id }) => id)).toEqual(['newest', 'empty', 'pinned']);
-  });
-
-  it('leave out the archived ones and any sent twice', () => {
-    const sent = [chat('a'), chat('a'), chat('old', { status: 'archived', unread_count: 3 })];
-    expect(toCopy(sent, 0).chats.map(({ id }) => id)).toEqual(['a']);
+    expect(chats.map(({ id, isPinned, isArchived }) => [id, isPinned, isArchived])).toEqual([
+      ['pinned', true, false],
+      ['newest', false, false],
+      ['old', false, true],
+    ]);
   });
 });
 

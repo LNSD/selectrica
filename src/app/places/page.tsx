@@ -34,10 +34,12 @@ export const PlaceHeading = ({
 export const PlacePage = ({
   heading,
   refreshControl,
+  onScrollBeginDrag,
   children,
 }: {
   readonly heading: (workspace: Listed, shown: SignedInShown) => ReactNode;
   readonly refreshControl?: ComponentProps<typeof WorkspacePage>['refreshControl'];
+  readonly onScrollBeginDrag?: () => void;
   readonly children: (workspace: Listed, shown: SignedInShown) => ReactNode;
 }) => {
   const { top } = useSafeAreaInsets();
@@ -50,6 +52,7 @@ export const PlacePage = ({
             notice={shown.notice}
             heading={(workspace) => heading(workspace, shown)}
             refreshControl={refreshControl}
+            {...(onScrollBeginDrag && { onScrollBeginDrag })}
             without={() => <NothingYet />}
           >
             {(workspace) => children(workspace, shown)}
