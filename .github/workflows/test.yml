@@ -14,7 +14,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, 'renovate/**']
     # A semver tag is a release, where an unmet compatibility claim fails the claim job (adr-006 decision 13).
     tags:
       - '[0-9]+.[0-9]+.[0-9]+*'
