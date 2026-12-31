@@ -3,8 +3,12 @@ import type { TaskId } from '../../client/tasks';
 import { type Block, blocksOf } from '../../design/markdown-blocks';
 import type { Outgoing } from '../../services/chat-drafts';
 import type { WorkNow } from '../../services/chat-page';
+import type { Source } from '../../services/chat-quotes';
 import { type HeldWork, noWork, type Step, type Works } from '../../services/chat-steps';
 import type { FollowUp, KeptMessage, Transcript } from '../../services/chat-transcripts';
+
+/** The key of the row for a block of a reply. */
+export const rowOf = (message: string, block: number) => `${message} ${block}`;
 
 type Delivery = 'sending' | 'delivered' | undefined;
 
@@ -32,7 +36,15 @@ export type ChatPart =
   | { readonly key: 'returned'; readonly kind: 'returned' }
   | { readonly key: string; readonly kind: 'stopped'; readonly isTextKnown: boolean }
   | WorkPart
-  | { readonly key: string; readonly kind: 'block'; readonly block: Block }
+  | {
+      readonly key: string;
+      readonly kind: 'block';
+      readonly block: Block;
+      /** Whether it is all written. */
+      readonly isWhole: boolean;
+      /** Where a passage of it is from; undefined where none can be quoted, as only finished replies of agents can. */
+      readonly source: Source | undefined;
+    }
   | { readonly key: string; readonly kind: 'files'; readonly count: number }
   | {
       readonly key: string;
@@ -205,7 +217,13 @@ const nowParts = (now: WorkNow | undefined, works: Works, opened: Opened) => {
       ? stepParts({ task, held, phase: 'working', losesWords: false, opened })
       : []),
     ...(answers ? blocksOf(held.answer) : []).map(
-      (block, index): ChatPart => ({ key: `${task} answer ${index}`, kind: 'block', block }),
+      (block, index): ChatPart => ({
+        key: `${task} answer ${index}`,
+        kind: 'block',
+        block,
+        isWhole: false,
+        source: undefined,
+      }),
     ),
   ];
 };
@@ -233,6 +251,9 @@ interface MessageParts {
   readonly said: ReadonlyArray<ChatPart>;
 }
 
+const isQuotable = ({ from, form, failure, stopped }: KeptMessage) =>
+  from === 'agent' && form === 'message' && failure === undefined && stopped === undefined;
+
 const partsOf = (
   message: KeptMessage,
   delivery: Delivery,
@@ -247,7 +268,15 @@ const partsOf = (
     first: [{ key: id, kind: 'head', from, at }],
     said: [
       ...(text === '' ? [] : blocksOf(text)).map(
-        (block, index): ChatPart => ({ key: `${id} ${index}`, kind: 'block', block }),
+        (block, index): ChatPart => ({
+          key: rowOf(id, index),
+          kind: 'block',
+          block,
+          isWhole: true,
+          source: isQuotable(message)
+            ? { message: id, block: index, ...(at !== undefined && { at }) }
+            : undefined,
+        }),
       ),
       ...said,
     ],

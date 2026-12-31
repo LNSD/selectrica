@@ -10,7 +10,7 @@ import { Button } from '../../design/button';
 import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-message';
 import { FollowUps } from '../../design/follow-ups';
 import { TextAction } from '../../design/link';
-import { MarkdownBlock } from '../../design/markdown';
+import { MarkdownBlock, type Passage } from '../../design/markdown';
 import { Message } from '../../design/message';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
@@ -18,6 +18,7 @@ import { StepsNote } from '../../design/work-steps';
 import type { Kept } from '../../services/agents';
 import { isUnderWay, sendName } from '../../services/chat-drafts';
 import { hasWork, type OpenChat } from '../../services/chat-page';
+import { contentOf, quoteOf, type Source, writingOf } from '../../services/chat-quotes';
 import type { Works } from '../../services/chat-steps';
 import type { FollowUp } from '../../services/chat-transcripts';
 import type { ChatCopy } from '../../services/chats';
@@ -63,6 +64,7 @@ import {
   noTextText,
   notLoadedText,
   notStoppedText,
+  quoteLabel,
   returnedText,
   sendingLine,
   showEarlierLabel,
@@ -96,19 +98,25 @@ import { EarlierSteps, Work, WorkStep } from './work';
 /** One conversation with an agent: it opens at its newest message, is read once that shows, and takes the next one. */
 export default function Conversation({
   route,
-}: StaticScreenProps<{ readonly conversation: string }>) {
-  const id = ChatId.make(route.params.conversation);
-  return <SignedIn>{({ notice }) => <Chosen id={id} notice={notice} />}</SignedIn>;
+}: StaticScreenProps<{
+  readonly conversation: string;
+  /** The row to bring into view, again for each object given. */
+  readonly show?: { readonly key: string };
+}>) {
+  const { conversation, show } = route.params;
+  const id = ChatId.make(conversation);
+  return <SignedIn>{({ notice }) => <Chosen id={id} notice={notice} show={show} />}</SignedIn>;
 }
 
 interface Shown {
   readonly id: ChatId;
   /** That the phone cannot read the sign-in; null when it can. */
   readonly notice: ReactNode;
+  readonly show?: { readonly key: string } | undefined;
 }
 
 /** Waits for the phone to say which workspace is chosen, whose conversation this is. */
-const Chosen = ({ id, notice }: Shown) => {
+const Chosen = ({ id, notice, show }: Shown) => {
   const { view, chosen } = useChosen();
   const { ready, stale, copy } = useChatsOf(chosen?.id);
   if (view === undefined) return <NothingYet />;
@@ -135,6 +143,7 @@ const Chosen = ({ id, notice }: Shown) => {
       key={`${chosen.id}/${id}`}
       id={id}
       notice={notice}
+      show={show}
       workspace={chosen}
       list={ready}
       isListStale={stale}
@@ -161,6 +170,7 @@ const usePart = (part: PageLoad | undefined, onTryAgain: (() => void) | undefine
 const Page = ({
   id,
   notice,
+  show,
   workspace,
   list,
   isListStale,
@@ -181,7 +191,8 @@ const Page = ({
   const working = chat?.working ?? Option.none();
   const work = Option.getOrUndefined(working);
   const isWorking = hasWork({ working }, outgoing);
-  const { isReturned, text: unsent } = useDraft(list, id).draft;
+  const { draft, quote } = useDraft(list, id);
+  const { isReturned } = draft;
   useAttending(sendName, { place: list, target: id });
   const stopState = Option.getOrUndefined(outgoing.stop)?.state;
   const isStopping = Option.exists(outgoing.stop, isUnderWay);
@@ -210,6 +221,17 @@ const Page = ({
   const showSteps = chat?.showSteps;
   const { links, openReference } = useReferences(list, workspace);
 
+  const navigation = useNavigation();
+  const onQuote = useCallback(
+    (source: Source, { text, isCode }: Passage) => {
+      const quoted = quoteOf(source, text, isCode);
+      if (quoted === undefined) return;
+      quote(quoted);
+      navigation.navigate('Quote', { conversation: id, quote: quoted.id });
+    },
+    [quote, navigation, id],
+  );
+
   const part = usePart(chat, chat?.tryAgain);
 
   // Told again after each load, for one the server did not take.
@@ -232,12 +254,13 @@ const Page = ({
         id={id}
         onToggle={toggle}
         onLoadSteps={showSteps}
+        onQuote={onQuote}
       />
     ),
-    [agent, agentName, now, links, list, id, toggle, showSteps],
+    [agent, agentName, now, links, list, id, toggle, showSteps, onQuote],
   );
 
-  if (chat?.isGone) return <Gone notice={notice} unsent={unsent} />;
+  if (chat?.isGone) return <Gone notice={notice} unsent={contentOf(draft)} />;
   const top = (
     <>
       {notice}
@@ -293,6 +316,7 @@ const Page = ({
         rows={rows}
         keyOf={keyOf}
         drawRow={drawRow}
+        goTo={show}
         start={isLoaded ? <Start chat={chat} isEmpty={rows.length === 0} /> : null}
         onStart={
           isLoaded && Option.isSome(transcript.earlier) && Option.isNone(chat.earlier.failure)
@@ -349,6 +373,7 @@ const Row = ({
   id,
   onToggle,
   onLoadSteps,
+  onQuote,
 }: In & {
   readonly row: ChatPart;
   readonly agent: Kept | undefined;
@@ -357,16 +382,11 @@ const Row = ({
   readonly links: ReferenceLinks;
   readonly onToggle: (key: string, isOpen: boolean) => void;
   readonly onLoadSteps: ((task: TaskId) => void) | undefined;
+  readonly onQuote: (source: Source, passage: Passage) => void;
 }) => {
   switch (row.kind) {
     case 'person':
-      return (
-        <PersonMessage
-          line={personLine(row, now)}
-          text={row.of.text === '' ? undefined : row.of.text}
-          chip={links.chip}
-        />
-      );
+      return <Said row={row} now={now} links={links} />;
     case 'head':
       return row.from === 'system' ? (
         <MessageNote text={messageLine(systemText, row.at, now)} />
@@ -411,7 +431,7 @@ const Row = ({
         </>
       );
     case 'block':
-      return <MarkdownBlock block={row.block} links={links} />;
+      return <ReplyBlock row={row} links={links} onQuote={onQuote} />;
     case 'files':
       return <MessageNote text={filesText(row.count)} />;
     case 'failed':
@@ -437,6 +457,49 @@ const Row = ({
   }
 };
 
+/** What the person wrote, with the passages they quoted in it apart from their own words. */
+const Said = ({
+  row,
+  now,
+  links,
+}: {
+  readonly row: Extract<ChatPart, { kind: 'person' }>;
+  readonly now: number;
+  readonly links: ReferenceLinks;
+}) => {
+  const { text, id } = row.of;
+  const said = useMemo(() => writingOf(text, id), [text, id]);
+  return (
+    <PersonMessage
+      line={personLine(row, now)}
+      text={said.text === '' ? undefined : said.text}
+      quotes={said.quotes}
+      nameOf={links.nameOf}
+    />
+  );
+};
+
+/** One block of a reply. The words of one still being written cannot be selected, as they change. */
+const ReplyBlock = ({
+  row: { block, isWhole, source },
+  links,
+  onQuote,
+}: {
+  readonly row: Extract<ChatPart, { kind: 'block' }>;
+  readonly links: ReferenceLinks;
+  readonly onQuote: (source: Source, passage: Passage) => void;
+}) => {
+  const quoting = useMemo(
+    () =>
+      source && {
+        label: quoteLabel,
+        onQuote: (passage: Passage) => onQuote(source, passage),
+      },
+    [source, onQuote],
+  );
+  return <MarkdownBlock block={block} links={links} selects={isWhole} quoting={quoting} />;
+};
+
 /** Whose message field it is. */
 interface In {
   readonly place: PlaceId;
@@ -451,13 +514,9 @@ const Failed = ({
   agentName,
 }: In & { readonly part: Extract<ChatPart, { kind: 'failed' }>; readonly agentName: string }) => {
   const {
-    draft: { text, isAvailable },
-    write,
+    draft: { isAvailable },
+    writeAgain,
   } = useDraft(place, id);
-  const writeAgain = (message: string) => {
-    if (text.trim() === '') write(message);
-    else if (!text.startsWith(message)) write(`${message}\n${text}`);
-  };
   return (
     <View style={styles.card}>
       <Message
@@ -486,10 +545,10 @@ const Suggested = ({
   followUps,
 }: In & { readonly followUps: ReadonlyArray<FollowUp> }) => {
   const {
-    draft: { text, isAvailable },
+    draft: { text, quotes, isAvailable },
     write,
   } = useDraft(place, id);
-  if (!isAvailable || text.trim() !== '') return null;
+  if (!isAvailable || text.trim() !== '' || quotes.length > 0) return null;
   return (
     <FollowUps
       title={followUpsTitle}

@@ -100,8 +100,9 @@ describe('the catalogue', () => {
   test('offers Send in a message field while it can be sent, over why it cannot', async () => {
     await renderCatalogue();
     const sends = screen.getAllByRole('button', { name: 'Send' });
-    expect(sends).toHaveLength(7);
-    const [empty, answered, starting, refused, uncertain, marked, offline] = sends;
+    expect(sends).toHaveLength(8);
+    const [empty, quoting, answered, starting, refused, uncertain, marked, offline] = sends;
+    expect(quoting).toBeDisabled();
     expect(answered).toBeDisabled();
     expect(refused).toBeEnabled();
     expect(uncertain).toBeEnabled();
@@ -111,6 +112,15 @@ describe('the catalogue', () => {
     expect(starting).toBeDisabled();
     expect(screen.getByLabelText('Empty message field')).toBeEnabled();
     expect(screen.getByLabelText('Message starting a chat')).toBeDisabled();
+  });
+
+  test('opens and removes a quote by its own buttons, and neither while it is disabled', async () => {
+    await renderCatalogue();
+    expect(screen.getByRole('button', { name: 'timeoutMs: 8000,, Add a note' })).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'A quote that cannot be changed now, Why?' }),
+    ).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Remove quote' })).toHaveLength(2);
   });
 
   test('offers Stop in the place of Send while an agent works, until it is on its way', async () => {

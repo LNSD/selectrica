@@ -21,6 +21,7 @@ const hasPillByName: Readonly<Record<string, boolean | undefined>> = {
   // Its message field holds it too.
   NewChat: false,
   LeaveApp: false,
+  Quote: false,
   Menu: false,
   Connection: false,
   Diagnostics: false,

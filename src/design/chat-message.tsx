@@ -1,24 +1,35 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
-import { WrittenText } from './markdown';
-import type { Reference } from './reference-address';
+import { type NameOf, WrittenText } from './markdown';
+import { Quoted } from './quote';
 import { radius, space } from './space';
 import { agentStatus } from './status';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-/** What a person wrote, as they wrote it, on a fill at the right. Its line says who and when, over it. */
+/** A passage in a message that was sent, and what the person said of it. */
+export interface SentQuote {
+  readonly excerpt: string;
+  readonly isCode: boolean;
+  readonly note: string;
+}
+
+/**
+ * What a person wrote, as they wrote it, on a fill at the right, under each passage they quoted with its note. Its line
+ * says who and when, over it.
+ */
 export const PersonMessage = ({
   line,
   text,
-  chip,
+  quotes = [],
+  nameOf,
 }: {
   readonly line: string;
   /** Undefined when nothing was written, as with a file alone. */
   readonly text: string | undefined;
-  /** Draws a reference in it as its chip. */
-  readonly chip: (reference: Reference) => ReactNode;
+  readonly quotes?: ReadonlyArray<SentQuote>;
+  readonly nameOf: NameOf;
 }) => {
   const { colors } = useTheme();
   return (
@@ -26,9 +37,19 @@ export const PersonMessage = ({
       <Text variant="footnote" color="textSecondary">
         {line}
       </Text>
-      {text === undefined ? null : (
+      {text === undefined && quotes.length === 0 ? null : (
         <View style={[styles.bubble, { backgroundColor: colors.pressed }]}>
-          <WrittenText text={text} chip={chip} />
+          {quotes.map(({ excerpt, isCode, note }, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the quotes of a message that was sent never move
+            <Fragment key={index}>
+              <Quoted text={excerpt} isCode={isCode} />
+              <WrittenText text={note} nameOf={nameOf} />
+            </Fragment>
+          ))}
+          {quotes.length === 0 || text === undefined ? null : (
+            <View style={[styles.rule, { backgroundColor: colors.separator }]} />
+          )}
+          {text === undefined ? null : <WrittenText text={text} nameOf={nameOf} />}
         </View>
       )}
     </View>
@@ -77,7 +98,9 @@ const styles = StyleSheet.create({
     paddingVertical: space[2],
     paddingHorizontal: space[3],
     borderRadius: radius.control,
+    gap: space[2],
   },
+  rule: { height: StyleSheet.hairlineWidth },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingTop: space[6] },
   note: { flexDirection: 'row', alignItems: 'center', gap: space[1], paddingTop: space[2] },
   words: { flexShrink: 1 },

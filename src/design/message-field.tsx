@@ -53,6 +53,7 @@ export const MessageField = ({
   hint,
   note,
   cap,
+  quotes,
   mostLines = 6,
   disabled = false,
   autoFocus = false,
@@ -73,6 +74,8 @@ export const MessageField = ({
   readonly note?: FieldNote | undefined;
   /** On top of the field, inside its corners, as the connection notice is. */
   readonly cap?: ReactNode;
+  /** The passages the message is about, over its text. */
+  readonly quotes?: ReactNode;
   readonly mostLines?: number;
   /** While the message is on its way and its text must stay as it is. */
   readonly disabled?: boolean;
@@ -92,7 +95,12 @@ export const MessageField = ({
     disabled={disabled}
     autoFocus={autoFocus}
     covered={covered}
-    cap={cap}
+    cap={
+      <>
+        {cap}
+        {quotes}
+      </>
+    }
     bar={
       <View>
         {note === undefined ? null : (

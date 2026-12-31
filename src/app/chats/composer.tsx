@@ -1,6 +1,6 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { type ReactNode, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatId } from '../../client/chats';
 import { NoticeCap } from '../../design/connection-notice';
@@ -10,19 +10,24 @@ import {
   MessageField,
   type StopControl,
 } from '../../design/message-field';
+import { QuoteCard } from '../../design/quote';
 import type { OpenReference } from '../../design/reference-address';
 import { space } from '../../design/space';
 import type { Standing } from '../../services/action';
+import { contentOf, isSendable, type Quote } from '../../services/chat-quotes';
 import type { PlaceId } from '../../services/workspace-list';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
 import { useCoveredHeight } from '../covered-height';
 import {
+  addNoteLabel,
   checkingMessagesLabel,
   checkMessagesLabel,
   messageLabel,
+  notesMissingText,
   notSentText,
   offlineStopText,
   offlineText,
+  removeQuoteLabel,
   sendAnywayLabel,
   signedOutStopText,
   signedOutText,
@@ -88,6 +93,9 @@ export const AtBottom = ({
   stop,
   hint,
   wrong,
+  quotes,
+  isEmpty,
+  isReady,
   disabled,
   autoFocus,
   children,
@@ -103,6 +111,12 @@ export const AtBottom = ({
   /** Why Send is off, unless the connection is what keeps it off. */
   readonly hint?: string | undefined;
   readonly wrong: Problem | undefined;
+  /** The passages quoted, over the text. */
+  readonly quotes?: ReactNode;
+  /** Whether it holds nothing, neither text nor a passage. */
+  readonly isEmpty: boolean;
+  /** Whether what it holds can be sent as it is. */
+  readonly isReady: boolean;
   readonly disabled?: boolean;
   readonly autoFocus?: boolean;
   readonly children: ReactNode;
@@ -115,13 +129,12 @@ export const AtBottom = ({
   const [height, setHeight] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
   const { problem } = host;
-  const isEmpty = text.trim() === '';
   const stopping = isEmpty ? stop : undefined;
   const [signedOut, offline] =
     stopping === undefined ? [signedOutText, offlineText] : [signedOutStopText, offlineStopText];
   // Stop needs no reason of its own while it can be tapped.
   const whyOff = stop?.isBusy ? stoppingText : stopping === undefined ? hint : undefined;
-  const isOn = canSend && problem === undefined && !isEmpty;
+  const isOn = canSend && problem === undefined && isReady;
   const cannotSend =
     problem === 'signed-out' ? signedOut : problem === undefined ? undefined : offline;
   return (
@@ -157,6 +170,7 @@ export const AtBottom = ({
               }
             }
             cap={<NoticeCap {...host.shown} />}
+            quotes={quotes}
             mostLines={windowHeight < lowWindow ? 2 : 6}
             disabled={disabled}
             autoFocus={autoFocus}
@@ -167,6 +181,49 @@ export const AtBottom = ({
     </View>
   );
 };
+
+/** What one card takes with the space over it. */
+const oneCard = 2 * space[8];
+
+/** The passages quoted in a message. More than have room scroll, so the text under them stays in sight. */
+const QuoteCards = ({
+  quotes,
+  disabled,
+  onOpen,
+  onRemove,
+}: {
+  readonly quotes: ReadonlyArray<Quote>;
+  readonly disabled: boolean;
+  readonly onOpen: (quote: string) => void;
+  readonly onRemove: (quote: string) => void;
+}) => {
+  const { height } = useWindowDimensions();
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={{ maxHeight: height < lowWindow ? oneCard : height / 4 }}
+      contentContainerStyle={styles.quotes}
+    >
+      {quotes.map(({ id, excerpt, isCode, note }) => (
+        <QuoteCard
+          key={id}
+          excerpt={excerpt}
+          isCode={isCode}
+          note={note.trim() === '' ? undefined : note.trim()}
+          noteLabel={addNoteLabel}
+          removeLabel={removeQuoteLabel}
+          disabled={disabled}
+          onPress={() => onOpen(id)}
+          onRemove={() => onRemove(id)}
+        />
+      ))}
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  quotes: { gap: space[2], paddingTop: space[2], paddingHorizontal: space[2] },
+});
 
 /** A conversation over its own message field. */
 export const WithMessageField = ({
@@ -192,12 +249,18 @@ export const WithMessageField = ({
   readonly onPressReference: (reference: OpenReference) => void;
   readonly children: ReactNode;
 }) => {
-  const { draft, write, send, sendChecked, confirm, undoConfirm } = useDraft(place, id);
-  const { text, standing, isAvailable } = draft;
+  const navigation = useNavigation();
+  const { draft, write, removeQuote, send, sendChecked, confirm, undoConfirm } = useDraft(
+    place,
+    id,
+  );
+  const { text, quotes, standing, isAvailable } = draft;
+  const content = contentOf(draft);
+  const isReady = isSendable(draft);
   const wrong: Problem | undefined =
     notStopped !== undefined
       ? { kind: 'error', text: notStopped }
-      : problemOf(text, standing, notSentText, {
+      : problemOf(content, standing, notSentText, {
           look: { ...check, label: check.isBusy ? checkingMessagesLabel : checkMessagesLabel },
           taken: { label: wasSentLabel, onPress: confirm },
           again: { label: sendAnywayLabel, onPress: sendChecked },
@@ -212,7 +275,22 @@ export const WithMessageField = ({
       onSend={send}
       canSend={canSend}
       stop={stop}
-      hint={whySendIsOff}
+      hint={
+        whySendIsOff ??
+        (quotes.length > 0 && !isReady ? notesMissingText(quotes.length) : undefined)
+      }
+      isEmpty={content.trim() === ''}
+      isReady={isReady}
+      quotes={
+        quotes.length === 0 ? undefined : (
+          <QuoteCards
+            quotes={quotes}
+            disabled={!isAvailable}
+            onOpen={(quote) => navigation.navigate('Quote', { conversation: id, quote })}
+            onRemove={removeQuote}
+          />
+        )
+      }
       wrong={wrong}
       disabled={!isAvailable}
     >

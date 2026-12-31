@@ -51,6 +51,20 @@ export const sendingLine = `${youText} · Sending`;
 export const workingText = (agent: string) => `${agent} is working`;
 
 export const messageLabel = 'Message';
+/** In the menu over selected words of a reply. */
+export const quoteLabel = 'Quote';
+export const quoteTitle = (at: number, of: number) => (of === 1 ? 'Quote' : `Quote ${at} of ${of}`);
+/** Whose words a quote holds, and when they were written. */
+export const quoteFromText = (who: string, at: number | undefined, now: number) =>
+  `From ${messageLine(who, at, now)}`;
+export const noteLabel = 'Your note';
+export const addNoteLabel = 'Add a note';
+export const noteDoneLabel = 'Done';
+export const showInChatLabel = 'Show in chat';
+export const removeQuoteLabel = 'Remove quote';
+/** Why Send is off while a quote says nothing of what the person wants. */
+export const notesMissingText = (quotes: number) =>
+  quotes === 1 ? 'Add a note to the quote.' : 'Add a note to each quote.';
 /** Why Send is off. */
 export const offlineText = 'Sending needs a connection. Your text is kept on this phone.';
 export const signedOutText = 'Sign in again to write. Text you had not sent is kept for you.';

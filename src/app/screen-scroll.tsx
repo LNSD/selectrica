@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../design/space';
@@ -101,6 +101,9 @@ export const ScreenList = <Row,>({
   );
 };
 
+/** How long rows that come near the screen take to be laid out, in milliseconds. */
+const layoutDelay = 100;
+
 /**
  * A screen's content when it is read from its end, as a conversation is: `rows` from the last one to the first, under an
  * `above` that stays. It ends where its place does, which something under it bounds. It opens at the last row and stays
@@ -114,6 +117,7 @@ export const ScreenTail = <Row,>({
   drawRow,
   start,
   onStart,
+  goTo,
 }: {
   readonly above: ReactNode;
   readonly rows: ReadonlyArray<Row>;
@@ -124,15 +128,34 @@ export const ScreenTail = <Row,>({
   readonly start: ReactNode;
   /** The first row is near; undefined when there is nothing to do there. */
   readonly onStart: (() => void) | undefined;
+  /** The row to bring into view, each time another object is given. One that is not among the rows moves nothing. */
+  readonly goTo?: { readonly key: string } | undefined;
 }) => {
   const { left, right } = useSafeAreaInsets();
+  const list = useRef<FlatList<Row>>(null);
+  const latest = useRef({ rows, keyOf });
+  latest.current = { rows, keyOf };
+  const showRow = useCallback((key: string) => {
+    const { rows, keyOf } = latest.current;
+    const index = rows.findIndex((row) => keyOf(row) === key);
+    if (index !== -1) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+  }, []);
+  useEffect(() => {
+    if (goTo !== undefined) showRow(goTo.key);
+  }, [goTo, showRow]);
   // On what the list holds, which is drawn the right way round: Android swaps the sides of the list itself.
   const sides = { paddingLeft: left + space[4], paddingRight: right + space[4] };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingLeft: left, paddingRight: right }}>{above}</View>
       <FlatList
+        ref={list}
         inverted
+        // A row far from the screen is not laid out yet: near where it must be, it soon is.
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+          if (goTo !== undefined) setTimeout(() => showRow(goTo.key), layoutDelay);
+        }}
         style={{ flex: 1 }}
         data={rows}
         keyExtractor={keyOf}

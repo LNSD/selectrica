@@ -15,9 +15,20 @@ import { ChatId, readChatMessages, sendChatMessage, stopChatWork } from '../clie
 import { type Failure, failureOf } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import type { TaskId } from '../client/tasks';
+import { randomUuid } from '../client/transport';
 import { type Ended, makeAction, type Standing as SendStanding } from './action';
 import type { ActionAt } from './action-notices';
 import { timeOf } from './autopilots';
+import {
+  contentOf,
+  inFront,
+  isSendable,
+  nothingWritten,
+  type Quote,
+  Writing,
+  without,
+  writingOf,
+} from './chat-quotes';
 import { accountKey, type KeptMessage } from './chat-transcripts';
 import { ChatList, isGoneBy } from './chats';
 import { Environments } from './environment/environments';
@@ -72,25 +83,30 @@ export interface Outgoing {
 /** The message field of one conversation. */
 export interface Draft {
   readonly text: string;
-  /** How the last send stands. One that was refused, or may have been taken, is back in the text. */
-  readonly standing: SendStanding<string>;
+  /** The passages quoted over it, each with its note. */
+  readonly quotes: ReadonlyArray<Quote>;
+  /** How the last send stands. One that was refused, or may have been taken, is back in the field. */
+  readonly standing: SendStanding<Writing>;
   /** Whether it holds a message that came back as its reply was stopped. */
   readonly isReturned: boolean;
   /** Whether it can be seen and written in, as `ActionView` has it. */
   readonly isAvailable: boolean;
 }
 
-/** A message as the phone keeps it: an object, so that what else a message comes to hold has a place beside its text. */
-const StoredText = Schema.Struct({ text: Schema.String }).pipe(
+/** A message as the phone keeps it. One without quotes is stored as before there were any. */
+const StoredWriting = Schema.Struct({
+  text: Writing.fields.text,
+  quotes: Schema.optionalKey(Writing.fields.quotes),
+}).pipe(
   Schema.decodeTo(
-    Schema.String,
+    Writing,
     SchemaTransformation.transform({
-      decode: ({ text }) => text,
-      encode: (text) => ({ text }),
+      decode: ({ text, quotes = [] }) => ({ text, quotes }),
+      encode: ({ text, quotes }) => (quotes.length === 0 ? { text } : { text, quotes }),
     }),
   ),
 );
-export const StoredMessages = unsentOf(StoredText);
+export const StoredMessages = unsentOf(StoredWriting);
 
 /** What sending a message is called where its failure is told. */
 export const sendName = 'Send a message';
@@ -138,6 +154,17 @@ export class ChatDrafts extends Context.Service<
     readonly draft: (place: PlaceId, id: ChatId) => Stream.Stream<Draft>;
     readonly outgoing: (place: PlaceId, id: ChatId) => Stream.Stream<Outgoing>;
     readonly write: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<void>;
+    /** Adds a passage under those there are, unless it is there already. It sends nothing and leaves the text as it is. */
+    readonly quote: (place: PlaceId, id: ChatId, quote: Quote) => Effect.Effect<void>;
+    readonly noteQuote: (
+      place: PlaceId,
+      id: ChatId,
+      quote: string,
+      note: string,
+    ) => Effect.Effect<void>;
+    readonly removeQuote: (place: PlaceId, id: ChatId, quote: string) => Effect.Effect<void>;
+    /** Puts a message sent before into the field again, in front of what is written there, unless it is there already. */
+    readonly writeAgain: (place: PlaceId, id: ChatId, content: string) => Effect.Effect<void>;
     /**
      * Sends what the field holds, once, and empties it. It does nothing while a message is on its way or with nothing
      * written, and goes on when the caller leaves. A message that was not taken, or may not have been, goes back into the
@@ -196,24 +223,16 @@ const personMessage = (id: string, text: string, at: number): KeptMessage => ({
 });
 
 const isBlank = (text: string) => text.trim() === '';
-/** Puts texts in a field before what is written there. */
-const inFront = (texts: ReadonlyArray<string>, text: string) =>
-  [...texts, ...(isBlank(text) ? [] : [text])].join('\n');
-
-/** What is left of a field once `sent` is taken from before it. */
-const without = (sent: string, text: string) =>
-  text === sent ? '' : text.startsWith(`${sent}\n`) ? text.slice(sent.length + 1) : text;
-
-/** Notes messages as handed back, but those that are blank or were before, and gives their texts. For `handBack` alone. */
+/** Notes messages as handed back, but those that are blank or were before, and gives the rest. For `handBack` alone. */
 const noteReturned = (
   now: Written,
   messages: ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>,
-): readonly [ReadonlyArray<string>, Written] => {
+): readonly [ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>, Written] => {
   const { returned } = now.outgoing;
   const back = messages.filter(({ id, text }) => !returned.has(id) && !isBlank(text));
   if (back.length === 0) return [[], now];
   return [
-    back.map(({ text }) => text),
+    back,
     {
       ...now,
       isReturned: true,
@@ -273,17 +292,18 @@ export const layer = Layer.effect(
     // The server answers a second request with the same ID, text and conversation as it did the first, with no second
     // message, and refuses another text under that ID (upstream `server/internal/service/chat_submission.go`, read at
     // Multica v0.15.0 `2e230d5e` and v0.19.2).
-    const sendMessage = yield* makeAction<string>({
+    const sendMessage = yield* makeAction<Writing>({
       name: sendName,
       past: 'sent',
-      initial: '',
-      isReady: (text) => !isBlank(text),
-      isSame: (a, b) => a === b,
+      initial: nothingWritten,
+      isReady: isSendable,
+      isSame: (a, b) => contentOf(a) === contentOf(b),
       leavesField: { restore: (sent, now) => inFront([sent], now), without },
       stored: unsentStore(environments, 'unsent-messages', StoredMessages),
       repeats: 'recognised-by-key',
-      send: ({ place, target }, text, submission) =>
+      send: ({ place, target }, writing, submission) =>
         Effect.gen(function* () {
+          const text = contentOf(writing);
           const id = ChatId.make(target);
           const startedAt = yield* Clock.currentTimeMillis;
           yield* change(place, id, (now) => ({
@@ -348,15 +368,18 @@ export const layer = Layer.effect(
     const watch = <A>(
       place: PlaceId,
       id: ChatId,
-      part: (field: Pick<Draft, 'text' | 'standing' | 'isAvailable'>, written: Written) => A,
+      part: (
+        field: Pick<Draft, 'text' | 'quotes' | 'standing' | 'isAvailable'>,
+        written: Written,
+      ) => A,
     ) =>
       Stream.merge(sendMessage.view(at(place, id)), SubscriptionRef.changes(state)).pipe(
         Stream.mapEffect(() =>
           Effect.gen(function* () {
             // The send first: what it changes here, it changes before it ends.
-            const { input: text, standing, isAvailable } = yield* sendMessage.now(at(place, id));
+            const { input, standing, isAvailable } = yield* sendMessage.now(at(place, id));
             return part(
-              { text, standing, isAvailable },
+              { ...input, standing, isAvailable },
               writtenIn(yield* SubscriptionRef.get(state), place, id),
             );
           }),
@@ -380,23 +403,39 @@ export const layer = Layer.effect(
       id: ChatId,
       by: (now: Written) => readonly [ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>, Written],
     ) =>
-      modify<ReadonlyArray<string>>(place, id, [], (now) => {
+      modify<ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>>(place, id, [], (now) => {
         const [messages, after] = by(now);
         return noteReturned(after, messages);
       }).pipe(
-        Effect.flatMap((texts) =>
-          texts.length === 0
+        Effect.flatMap((messages) =>
+          messages.length === 0
             ? Effect.void
             : Effect.andThen(
                 // The history gives a text without the space around it.
                 sendMessage.settleOnly(at(place, id), (sent) =>
-                  texts.some((text) => text.trim() === sent.trim()),
+                  messages.some(({ text }) => text.trim() === contentOf(sent).trim()),
                 ),
-                sendMessage.edit(at(place, id), ({ input }) => inFront(texts, input)),
+                sendMessage.edit(at(place, id), ({ input }) =>
+                  inFront(
+                    messages.map(({ id, text }) => writingOf(text, id)),
+                    input,
+                  ),
+                ),
               ),
         ),
         Effect.uninterruptible,
       );
+
+    /** Changes what the person can see in a field. Once that is empty, nothing handed back is in it any more. */
+    const editWriting = (place: PlaceId, id: ChatId, by: (now: Writing) => Writing) =>
+      Effect.gen(function* () {
+        yield* sendMessage.edit(at(place, id), ({ input, isAvailable }) =>
+          isAvailable ? by(input) : input,
+        );
+        const { input, isAvailable } = yield* sendMessage.now(at(place, id));
+        if (isAvailable && contentOf(input) === '')
+          yield* change(place, id, (now) => (now.isReturned ? { ...now, isReturned: false } : now));
+      });
 
     const attemptStop = (place: PlaceId, id: ChatId, task: TaskId) =>
       Effect.gen(function* () {
@@ -445,17 +484,51 @@ export const layer = Layer.effect(
             sending:
               standing.is === 'running' && !(lastSend?.isTaken && lastSend.id === standing.sent.key)
                 ? Option.some(
-                    personMessage(standing.sent.key, standing.sent.input, standing.sent.at),
+                    personMessage(
+                      standing.sent.key,
+                      contentOf(standing.sent.input),
+                      standing.sent.at,
+                    ),
                   )
                 : Option.none(),
           }),
         ),
       write: (place, id, text) =>
-        Effect.andThen(
-          sendMessage.write(at(place, id), text),
-          text === ''
-            ? change(place, id, (now) => (now.isReturned ? { ...now, isReturned: false } : now))
-            : Effect.void,
+        editWriting(place, id, (now) => (now.text === text ? now : { ...now, text })),
+      quote: (place, id, quote) =>
+        editWriting(place, id, (now) =>
+          now.quotes.some((its) => its.id === quote.id)
+            ? now
+            : { ...now, quotes: [...now.quotes, quote] },
+        ),
+      noteQuote: (place, id, quote, note) =>
+        editWriting(place, id, (now) =>
+          now.quotes.some((its) => its.id === quote && its.note !== note)
+            ? {
+                ...now,
+                quotes: now.quotes.map((its) => (its.id === quote ? { ...its, note } : its)),
+              }
+            : now,
+        ),
+      removeQuote: (place, id, quote) =>
+        editWriting(place, id, (now) =>
+          now.quotes.some((its) => its.id === quote)
+            ? { ...now, quotes: now.quotes.filter((its) => its.id !== quote) }
+            : now,
+        ),
+      writeAgain: (place, id, content) =>
+        Effect.flatMap(randomUuid, (key) =>
+          editWriting(place, id, (now) => {
+            const again = writingOf(content, key);
+            const isThere =
+              now.text.startsWith(again.text) &&
+              again.quotes.every((quote) =>
+                now.quotes.some(
+                  (its) => its.excerpt === quote.excerpt && its.note.trim() === quote.note,
+                ),
+              );
+            return isThere ? now : inFront([again], now);
+          }),
         ),
       send: (place, id) => sendMessage.start(at(place, id)),
       sendChecked: (place, id) => sendMessage.startChecked(at(place, id)),
@@ -464,7 +537,7 @@ export const layer = Layer.effect(
       sendFirst: (place, id, text) =>
         Effect.andThen(
           // Not `write`, which does nothing once the server ended the session.
-          sendMessage.edit(at(place, id), () => text),
+          sendMessage.edit(at(place, id), () => ({ text, quotes: [] })),
           sendMessage.startAndWait(at(place, id)),
         ),
       tell: (place, id) => sendMessage.tell(at(place, id)),

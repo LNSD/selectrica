@@ -12,6 +12,7 @@ import { WorkspaceId } from '../client/workspaces';
 import * as Notices from './action-notices';
 import * as Drafts from './chat-drafts';
 import { openChat } from './chat-page';
+import { type Quote, Writing } from './chat-quotes';
 import * as Transcripts from './chat-transcripts';
 import * as Chats from './chats';
 import * as Environments from './environment/environments';
@@ -29,6 +30,13 @@ const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alic
 const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
 const [one, two] = [ChatId.make('one'), ChatId.make('two')];
 const scribe = AgentId.make('scribe');
+const passage: Quote = {
+  id: 'r1 0 Both wait.',
+  excerpt: 'Both wait.',
+  isCode: false,
+  note: 'Why?',
+  source: { message: 'r1', block: 0, at: 1 },
+};
 
 /** Lets replies, which the platform reads in real time, and saves end. */
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
@@ -171,6 +179,8 @@ const phone = Effect.gen(function* () {
       reload: Effect.andThen(list.refresh, settle),
       write: (id: ChatId, text: string) =>
         Effect.flatMap(place, (its) => Effect.andThen(drafts.write(its, id, text), settle)),
+      quote: (id: ChatId, quote: Quote) =>
+        Effect.flatMap(place, (its) => Effect.andThen(drafts.quote(its, id, quote), settle)),
       send: (id: ChatId) =>
         Effect.flatMap(place, (its) => Effect.andThen(drafts.send(its, id), settle)),
       draft: (id: ChatId) => Effect.flatMap(place, (its) => now(drafts.draft(its, id))),
@@ -219,6 +229,7 @@ describe('unsent text', () => {
       const again = yield* restart(app);
       expect(yield* again.draft(one)).toEqual({
         text: 'For one',
+        quotes: [],
         standing: { is: 'idle' },
         isReturned: false,
         isAvailable: true,
@@ -322,6 +333,74 @@ describe('unsent text', () => {
     }).pipe(Effect.scoped),
   );
 });
+
+describe('a passage quoted', () => {
+  it.live(
+    'is back with its note over its own draft after a restart, and goes with a sign-out',
+    () =>
+      Effect.gen(function* () {
+        const { app, server, restart, stored } = yield* begin;
+        yield* app.write(one, 'Half a thought');
+        yield* app.write(two, 'For two');
+        yield* app.quote(one, passage);
+
+        const again = yield* restart(app);
+        expect(yield* again.draft(one)).toMatchObject({
+          text: 'Half a thought',
+          quotes: [passage],
+        });
+        expect(yield* again.draft(two)).toMatchObject({ text: 'For two', quotes: [] });
+        yield* again.choose('b');
+        expect(yield* again.draft(one)).toMatchObject({ text: '', quotes: [] });
+        yield* again.choose('a');
+        yield* again.signOut;
+        expect(yield* stored).toBe('');
+        yield* again.signIn(bob);
+        expect(yield* again.draft(one)).toMatchObject({ text: '', quotes: [] });
+        expect(server.sent).toEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live('is hidden with its excerpt once the session ends, and back for the same account', () =>
+    Effect.gen(function* () {
+      const { app } = yield* begin;
+      yield* app.quote(one, passage);
+      yield* app.endSession;
+      expect(yield* app.draft(one)).toMatchObject({ quotes: [], isAvailable: false });
+      yield* app.signIn(alice);
+      expect(yield* app.draft(one)).toMatchObject({ quotes: [passage], isAvailable: true });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('that may have been sent is back after a restart and goes out as the same message', () =>
+    Effect.gen(function* () {
+      const { app, server, restart } = yield* begin;
+      server.gate = Effect.never;
+      yield* app.write(one, 'Fix it');
+      yield* app.quote(one, passage);
+      yield* app.send(one);
+      const again = yield* restart(app);
+      expect(yield* again.draft(one)).toMatchObject({
+        text: 'Fix it',
+        quotes: [passage],
+        standing: { is: 'unknown', mustCheck: false },
+      });
+      server.gate = Effect.void;
+      yield* again.send(one);
+      expect(server.sent[1]).toEqual(server.sent[0]);
+      expect(yield* (yield* restart(again)).draft(one)).toMatchObject({ text: '', quotes: [] });
+    }).pipe(Effect.scoped),
+  );
+});
+
+it.effect('text stored by a version without quotes is read as it was', () =>
+  Effect.gen(function* () {
+    const one = [{ target: 'one', input: { text: 'Mine', quotes: [] }, open: [] }];
+    const stored = yield* Schema.encodeEffect(Drafts.StoredMessages)(one);
+    expect(JSON.stringify(stored)).not.toContain('quotes');
+    expect(yield* Schema.decodeUnknownEffect(Drafts.StoredMessages)(stored)).toEqual(one);
+  }),
+);
 
 describe('a message that may have been sent', () => {
   it.live.each([
@@ -489,7 +568,7 @@ describe('the text of a conversation that is gone', () => {
   );
 });
 
-it.effect.prop('a message is read back as it was stored', [Schema.String], ([input]) =>
+it.effect.prop('a message is read back as it was stored', [Writing], ([input]) =>
   Effect.gen(function* () {
     const all = [{ target: 'one', input, open: [{ key: 'k', input, at: 1 }] }];
     const stored = yield* Schema.encodeEffect(Drafts.StoredMessages)(all);

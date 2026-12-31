@@ -1,7 +1,8 @@
-import { memo, type ReactNode, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { ScrollView, StyleSheet, type TextStyle, View } from 'react-native';
 import { type Block, type LinkReading, type Span, spansOf } from './markdown-blocks';
 import { Panel } from './panel';
+import { QuotableText, type Selected } from './quotable-text';
 import type { Reference } from './reference-address';
 import { piecesOf } from './reference-markdown';
 import { space } from './space';
@@ -12,8 +13,29 @@ import { useTheme } from './theme';
 export interface Links extends Omit<LinkReading, 'readsReferences'> {
   /** Told what was tapped: where it leads, and its words. */
   readonly onPress: (address: string, words: string) => void;
-  /** Draws a reference as its chip. Without it, a reference is a link as any other. */
-  readonly chip?: ((reference: Reference) => ReactNode) | undefined;
+  /** What a reference is called, and what a tap on it does. Without it, a reference is a link as any other. */
+  readonly nameOf?: NameOf | undefined;
+}
+
+/** A reference as words: selectable text cannot hold a chip, which is a view (React Native ends the app over one). */
+export interface Named {
+  readonly name: string;
+  /** Undefined for one that opens nothing. */
+  readonly onPress?: (() => void) | undefined;
+}
+export type NameOf = (reference: Reference) => Named;
+
+/** A passage that was selected in a block. */
+export interface Passage {
+  readonly text: string;
+  /** Whether its lines and spaces matter, as those of code do. */
+  readonly isCode: boolean;
+}
+
+/** What the menu over selected words offers beside Copy. */
+export interface Quoting {
+  readonly label: string;
+  readonly onQuote: (passage: Passage) => void;
 }
 
 const headingStyle = { 1: 'heading', 2: 'labelLarge', 3: 'headline' } as const satisfies Record<
@@ -24,18 +46,26 @@ const headingStyle = { 1: 'heading', 2: 'labelLarge', 3: 'headline' } as const s
 /** The face of a style alone, for words that keep the size of those around them. */
 const faceOf = ({ fontFamily, fontWeight }: TextStyle) => ({ fontFamily, fontWeight });
 
-/** A chip among words. It keeps its own height, which is more than the room it takes in the line. */
-const InLine = ({ children }: { readonly children: ReactNode }) => (
-  <View style={styles.chip}>
-    <View style={styles.whole}>{children}</View>
-  </View>
-);
+/** A reference among words. */
+const NamedWords = ({ name, onPress }: Named) => {
+  const { colors } = useTheme();
+  const { label } = useTextStyles();
+  return (
+    <Text
+      inherits
+      style={[faceOf(label), { backgroundColor: colors.selected }]}
+      {...(onPress && { role: 'link' as const, onPress })}
+    >
+      {name}
+    </Text>
+  );
+};
 
 const Words = ({ text, links }: { readonly text: string; readonly links: Links }) => {
   const { colors } = useTheme();
   const { label, code: codeStyle } = useTextStyles();
-  const { isLink, isName, onPress, chip } = links;
-  const readsReferences = chip !== undefined;
+  const { isLink, isName, onPress, nameOf } = links;
+  const readsReferences = nameOf !== undefined;
   const spans = useMemo(
     () => spansOf(text, { isLink, ...(isName && { isName }), readsReferences }),
     [text, isLink, isName, readsReferences],
@@ -48,10 +78,10 @@ const Words = ({ text, links }: { readonly text: string; readonly links: Links }
   ];
   return spans.map((span, index) => {
     const { link, reference } = span;
-    if (chip !== undefined && reference !== undefined)
+    if (nameOf !== undefined && reference !== undefined)
       return (
         // biome-ignore lint/suspicious/noArrayIndexKey: the spans of one text never move
-        <InLine key={index}>{chip(reference)}</InLine>
+        <NamedWords key={index} {...nameOf(reference)} />
       );
     // Words of one look inherit the block's style, so a heading's stay a heading's.
     return (
@@ -70,23 +100,23 @@ const Words = ({ text, links }: { readonly text: string; readonly links: Links }
   });
 };
 
-/** What a person wrote, as they wrote it, but for its references, which are the chips they were in the message field. */
+/** What a person wrote, as they wrote it, but for its references, which are called by their names. It can be selected. */
 export const WrittenText = ({
   text,
-  chip,
+  nameOf,
 }: {
   readonly text: string;
-  readonly chip: (reference: Reference) => ReactNode;
+  readonly nameOf: NameOf;
 }) => {
   const pieces = useMemo(() => piecesOf(text), [text]);
   return (
-    <Text>
+    <Text selectable>
       {pieces.map((piece, index) =>
         piece.kind === 'text' ? (
           piece.text
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text never move
-          <InLine key={index}>{chip(piece)}</InLine>
+          <NamedWords key={index} {...nameOf(piece)} />
         ),
       )}
     </Text>
@@ -94,47 +124,108 @@ export const WrittenText = ({
 };
 
 /** Text as written, in the code face on a panel of its own: a long line is reached by scrolling sideways. */
-const CodeBlock = ({ text }: { readonly text: string }) => (
+const CodeBlock = ({
+  text,
+  selects,
+  quoting,
+}: {
+  readonly text: string;
+  readonly selects: boolean;
+  readonly quoting: Quoting | undefined;
+}) => (
   <Panel style={styles.code}>
     <ScrollView horizontal contentContainerStyle={styles.codeText}>
-      <Text variant="code">{withoutTabs(text)}</Text>
+      <QuotableText
+        action={actionOf(quoting, {
+          isCode: true,
+          read: ({ start, end }) => writtenIn(text, start, end),
+        })}
+      >
+        <Text variant="code" selectable={selects}>
+          {withoutTabs(text)}
+        </Text>
+      </QuotableText>
     </ScrollView>
   </Panel>
 );
 
+/** `quoting` for a block, whose passage is what `read` makes of the selection. */
+const actionOf = (
+  quoting: Quoting | undefined,
+  {
+    isCode,
+    read = ({ text }) => text,
+  }: { readonly isCode: boolean; readonly read?: (selected: Selected) => string },
+) =>
+  quoting && {
+    label: quoting.label,
+    onChoose: (selected: Selected) => quoting.onQuote({ text: read(selected), isCode }),
+  };
+
+const drawnTab = '    ';
+/** The part of `text` that is drawn from `start` to `end`, with its tabs. One drawn in part is all there. */
+export const writtenIn = (text: string, start: number, end: number) => {
+  let drawn = 0;
+  let written = '';
+  for (let at = 0; at < text.length && drawn < end; at += 1) {
+    const character = text.charAt(at);
+    drawn += character === '\t' ? drawnTab.length : 1;
+    if (drawn > start) written += character;
+  }
+  return written;
+};
+
 /** A tab as spaces: the phone draws one too narrow to show an indent. */
-export const withoutTabs = (text: string) => text.replaceAll('\t', '    ');
+export const withoutTabs = (text: string) => text.replaceAll('\t', drawnTab);
 
 /** How far lists indent before deeper ones stand under each other: a phone has no room for more. */
 const deepest = 4;
 
 /**
  * One block of a Markdown text, with the space over it. A screen draws each block as a row of its list, so only those
- * near the screen are laid out. Nothing in a text runs, loads or opens by itself.
+ * near the screen are laid out. Nothing in a text runs, loads or opens by itself. With `selects` its words can be selected
+ * and copied, and with `quoting` a selection can be quoted too.
  */
 export const MarkdownBlock = memo(
-  ({ block, links }: { readonly block: Block; readonly links: Links }) => {
+  ({
+    block,
+    links,
+    selects = false,
+    quoting,
+  }: {
+    readonly block: Block;
+    readonly links: Links;
+    readonly selects?: boolean;
+    readonly quoting?: Quoting | undefined;
+  }) => {
     const { colors } = useTheme();
+    const prose = actionOf(quoting, { isCode: false });
     switch (block.kind) {
       case 'heading':
         return (
-          <Text variant={headingStyle[block.level]} role="heading" style={styles.heading}>
-            <Words text={block.text} links={links} />
-          </Text>
+          <QuotableText action={prose} style={styles.heading}>
+            <Text variant={headingStyle[block.level]} role="heading" selectable={selects}>
+              <Words text={block.text} links={links} />
+            </Text>
+          </QuotableText>
         );
       case 'paragraph':
         return (
-          <Text style={styles.paragraph}>
-            <Words text={block.text} links={links} />
-          </Text>
+          <QuotableText action={prose} style={styles.paragraph}>
+            <Text selectable={selects}>
+              <Words text={block.text} links={links} />
+            </Text>
+          </QuotableText>
         );
       case 'item':
         return (
           <View style={[styles.item, { marginLeft: Math.min(block.depth, deepest) * space[6] }]}>
             <Text style={styles.marker}>{block.marker}</Text>
-            <Text style={styles.itemText}>
-              <Words text={block.text} links={links} />
-            </Text>
+            <QuotableText action={prose} style={styles.itemText}>
+              <Text selectable={selects}>
+                <Words text={block.text} links={links} />
+              </Text>
+            </QuotableText>
           </View>
         );
       case 'code':
@@ -142,11 +233,16 @@ export const MarkdownBlock = memo(
           <View
             style={{ paddingTop: space[3], marginLeft: Math.min(block.depth, deepest) * space[6] }}
           >
-            <CodeBlock text={block.text} />
+            <CodeBlock text={block.text} selects={selects} quoting={quoting} />
           </View>
         );
       case 'plain':
-        return <Text style={styles.paragraph}>{block.text}</Text>;
+        // Shown as written, such as HTML or a table, so its lines and spaces matter as those of code do.
+        return (
+          <QuotableText action={actionOf(quoting, { isCode: true })} style={styles.paragraph}>
+            <Text selectable={selects}>{block.text}</Text>
+          </QuotableText>
+        );
       case 'rule':
         return <View style={[styles.rule, { backgroundColor: colors.separator }]} />;
     }
@@ -161,10 +257,6 @@ const styles = StyleSheet.create({
   itemText: { flex: 1 },
   emphasis: { fontStyle: 'italic' },
   link: { textDecorationLine: 'underline' },
-  // A view in a text stands on its baseline, and one as tall as the line leaves no room under it, which cuts the tails of
-  // the letters beside it. So a chip takes less than the line has over its baseline, and reaches past that on both sides.
-  chip: { transform: [{ translateY: 2 }] },
-  whole: { marginVertical: -space[1] },
   code: { padding: 0, overflow: 'hidden' },
   codeText: { padding: space[3] },
   rule: { height: StyleSheet.hairlineWidth, marginTop: space[6] },
