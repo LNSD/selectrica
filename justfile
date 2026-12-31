@@ -40,6 +40,10 @@ fmt-file +FILES:
 
 ## Check
 
+# package.json installs two compilers. `@typescript/native` is TypeScript 7 and owns `tsc`; it has no compiler API, so
+# `typescript` stays the TypeScript 6 one, for the release scripts and Expo. The native one is pinned to 7.0.2, not the
+# latest, because typegraph-mcp 0.9.56 pins that version and refuses an @effect/tsgo built from another.
+# `check-deps` skips `typescript`: Expo reads the 6.0.2 of Microsoft's wrapper package, not the 6.0.3 compiler it loads.
 # Type-check the code (tsc --noEmit)
 [group: 'check']
 check *EXTRA_FLAGS:
