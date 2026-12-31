@@ -1,8 +1,26 @@
 diff --git a/dist/invalidation.js b/dist/invalidation.js
-index 53e9ed87a3c853ad56088faa46a13b5599eb07e2..f4dd0a70261c7b3d5726e17e59d3f4a47021203a 100644
+index 53e9ed87a3c853ad56088faa46a13b5599eb07e2..84dcd81c856a5b766e4e87a1d8f8d9d26ac2c005 100644
 --- a/dist/invalidation.js
 +++ b/dist/invalidation.js
-@@ -95,17 +95,24 @@ export class Invalidator {
+@@ -81,13 +81,14 @@ export class Invalidator {
+     }
+     /**
+      * Apply any pending changes. Safe to call before every query — it returns
+-     * immediately when nothing is dirty, and concurrent callers share one pass.
++     * immediately when nothing is dirty, and concurrent callers wait for one pass.
+      */
+     async settle() {
++        // A running refresh has already cleared its marks: wait for it, or this query reads the state before the edit.
++        while (this.#applying)
++            await this.#applying;
+         if (!this.dirty)
+             return;
+-        if (this.#applying)
+-            return this.#applying;
+         this.#applying = this.#apply().finally(() => {
+             this.#applying = undefined;
+         });
+@@ -95,17 +96,24 @@ export class Invalidator {
      }
      async #apply() {
          const started = performance.now();
@@ -54,10 +72,27 @@ index e65dc06942acede3c9f5a3cf04d091163ba55b26..8fd5f47ffb14a6c223f414a28c874aa0
          return this.#openedProject;
      }
 diff --git a/dist/navigate-to.js b/dist/navigate-to.js
-index e30835e4295dd4ddd0f3c7dacec9a32de879142f..43b120190d3bf71866c5300dfdcaaf4b703a891d 100644
+index e30835e4295dd4ddd0f3c7dacec9a32de879142f..5733062585f704f3028fb905d7e0a00f9ae7444a 100644
 --- a/dist/navigate-to.js
 +++ b/dist/navigate-to.js
-@@ -215,6 +215,10 @@ export class NavigateTo {
+@@ -200,9 +200,14 @@ export class NavigateTo {
+         }
+         return out;
+     }
++    /** Calls that arrive together share one start, or each would leave a compiler running. */
++    #lspOpening;
+     async #ensureLsp() {
+-        if (this.#lsp)
+-            return this.#lsp;
++        return this.#lsp ?? (this.#lspOpening ??= this.#openLsp().finally(() => {
++            this.#lspOpening = undefined;
++        }));
++    }
++    async #openLsp() {
+         const exe = this.api.exe;
+         if (!exe)
+             throw new Error("ApiClient not started — no executable resolved");
+@@ -215,6 +220,10 @@ export class NavigateTo {
          this.#lsp = lsp;
          return lsp;
      }
@@ -69,10 +104,67 @@ index e30835e4295dd4ddd0f3c7dacec9a32de879142f..43b120190d3bf71866c5300dfdcaaf4b
      async lspClient() {
          return this.#ensureLsp();
 diff --git a/dist/server.js b/dist/server.js
-index b3e5b5616decf090198d03736770940a8016fbb8..1bff4f945d033253bc63ec64c1b50b7e45aeccbe 100644
+index b3e5b5616decf090198d03736770940a8016fbb8..9d0a841be7b04c9203ce802b156b1b0a89151f97 100644
 --- a/dist/server.js
 +++ b/dist/server.js
-@@ -78,7 +78,8 @@ async function getLspClient() {
+@@ -48,29 +48,39 @@ let semantic;
+ let navigate;
+ let graph;
+ let invalidator;
++/** Calls that arrive together share one start, or a second one would find a backend that is not ready yet. */
++function shared(open) {
++    let opening;
++    return () => (opening ??= open().finally(() => {
++        opening = undefined;
++    }));
++}
++const openSemantic = shared(async () => {
++    apiClient = await ApiClient.create({ projectRoot, tsconfig });
++    semantic = new SemanticService(apiClient);
++    invalidator = new Invalidator(projectRoot, apiClient);
++    invalidator.semantic = semantic;
++    invalidator.start();
++});
+ async function getSemantic() {
+-    if (!semantic) {
+-        apiClient = await ApiClient.create({ projectRoot, tsconfig });
+-        semantic = new SemanticService(apiClient);
+-        invalidator = new Invalidator(projectRoot, apiClient);
+-        invalidator.semantic = semantic;
+-        invalidator.start();
+-    }
++    if (!semantic)
++        await openSemantic();
+     // Apply any edits observed since the last query. No-op when nothing is dirty.
+     await invalidator?.settle();
+     return semantic;
+ }
++const openNavigate = shared(async () => {
++    await getSemantic();
++    const built = new NavigateTo(apiClient);
++    await built.buildIndex();
++    navigate = built;
++    // Registered after the initial build so the first index isn't rebuilt twice.
++    invalidator.navigate = navigate;
++});
+ async function getNavigate() {
+-    if (!navigate) {
+-        await getSemantic();
+-        navigate = new NavigateTo(apiClient);
+-        await navigate.buildIndex();
+-        // Registered after the initial build so the first index isn't rebuilt twice.
+-        invalidator.navigate = navigate;
+-    }
+-    else {
+-        await getSemantic();
+-    }
++    if (!navigate)
++        await openNavigate();
++    await getSemantic();
+     return navigate;
+ }
+ async function getLspClient() {
+@@ -78,7 +88,8 @@ async function getLspClient() {
      return nav.lspClient();
  }
  async function getGraph() {
@@ -82,7 +174,7 @@ index b3e5b5616decf090198d03736770940a8016fbb8..1bff4f945d033253bc63ec64c1b50b7e
          // excludedPaths keeps this package's own sources out of the graph when it
          // is installed inside the project being analysed.
          const result = await buildGraph(projectRoot, tsconfig, config.excludedPaths);
-@@ -628,5 +629,7 @@ async function shutdown() {
+@@ -628,5 +639,7 @@ async function shutdown() {
  }
  process.on("SIGINT", () => void shutdown().finally(() => process.exit(0)));
  process.on("SIGTERM", () => void shutdown().finally(() => process.exit(0)));

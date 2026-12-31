@@ -102,6 +102,13 @@ check-effect *FILES:
 typegraph-mcp:
     @TYPEGRAPH_PROJECT_ROOT='{{justfile_directory()}}' TYPEGRAPH_TSCONFIG=tsconfig.json pnpm exec typegraph-mcp-server
 
+# The library starts the server for agents, from a copy of this output. Print it again and update that copy after changing
+# the launcher or the pinned typegraph-mcp: agents see the tools listed in the copy, not those of their checkout.
+# Print the workspace MCP library entry that starts `typegraph-mcp` in an agent's own checkout
+[group: 'check']
+typegraph-mcp-entry:
+    @node .agents/skills/code-check/scripts/typegraph-entry.ts
+
 # Lint the code (biome lint)
 [group: 'check']
 lint *EXTRA_FLAGS:
