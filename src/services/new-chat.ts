@@ -1,5 +1,5 @@
-import { Context, Effect, Equal, Layer, Schedule, Stream, SubscriptionRef } from 'effect';
-import type { AgentId } from '../client/agents';
+import { Context, Effect, Equal, Layer, Schedule, Schema, Stream, SubscriptionRef } from 'effect';
+import { AgentId } from '../client/agents';
 import { type ChatId, createChat, deleteChat } from '../client/chats';
 import { ClientFailure, isUnsettled, mayHaveHappened } from '../client/failure';
 import { makeAction, type Standing } from './action';
@@ -7,15 +7,19 @@ import { type ActionAt, ActionNotices, actionKey } from './action-notices';
 import { ChatDrafts } from './chat-drafts';
 import { accountKey } from './chat-transcripts';
 import { ChatList } from './chats';
+import { Environments } from './environment/environments';
+import { unsentOf, unsentStore } from './unsent';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
 
 /** What a conversation is started with. */
-interface Beginning {
-  /** The agent the person chose; undefined until they do. */
-  readonly agent: AgentId | undefined;
-  readonly text: string;
-}
+const Beginning = Schema.Struct({
+  /** The agent the person chose; absent until they do. */
+  agent: Schema.optionalKey(AgentId),
+  text: Schema.String,
+});
+type Beginning = typeof Beginning.Type;
+const StoredBeginnings = unsentOf(Beginning);
 
 /** A conversation the person is about to start in one workspace. */
 export interface Unstarted extends Beginning {
@@ -23,6 +27,8 @@ export interface Unstarted extends Beginning {
   readonly standing: Standing<Beginning>;
   /** The last one started from here, which the screen that asked for it then opens. */
   readonly started: ChatId | undefined;
+  /** Whether it can be seen and changed, as `ActionView` has it. */
+  readonly isAvailable: boolean;
 }
 
 /** What starting a conversation is called where its failure is told. */
@@ -41,7 +47,7 @@ interface Held {
 
 /**
  * Starts conversations. What the person writes for one is held as their other unsent words are (`ChatDrafts`), by
- * workspace, in memory alone.
+ * workspace, and kept on the phone by the same rules.
  */
 export class NewChat extends Context.Service<
   NewChat,
@@ -79,6 +85,7 @@ export const layer = Layer.effect(
     const drafts = yield* ChatDrafts;
     const list = yield* ChatList;
     const notices = yield* ActionNotices;
+    const environments = yield* Environments;
     const scope = yield* Effect.scope;
     const state = yield* SubscriptionRef.make<Held>({
       account: undefined,
@@ -116,7 +123,8 @@ export const layer = Layer.effect(
     const startChat = yield* makeAction<Beginning>({
       name: startName,
       past: 'started',
-      initial: { agent: undefined, text: '' },
+      initial: { text: '' },
+      stored: unsentStore(environments, 'unsent-new-chat', StoredBeginnings),
       isReady: ({ agent, text }) => agent !== undefined && text.trim() !== '',
       isSame: (a, b) => a.agent === b.agent && a.text === b.text,
       repeats: 'make-another',
@@ -133,7 +141,7 @@ export const layer = Layer.effect(
           );
           const sent = yield* drafts.sendFirst(place, chat.id, text);
           // The account left: what is asked now would go out as the next one.
-          if (sent.is === 'nothing' || (yield* SubscriptionRef.get(state)).visit !== visit) return;
+          if ((yield* SubscriptionRef.get(state)).visit !== visit) return;
           if (sent.is === 'refused' && (yield* isDeleted(place, chat.id))) {
             yield* drafts.write(place, chat.id, '');
             return yield* new ClientFailure({ failure: sent.failure });
@@ -152,8 +160,10 @@ export const layer = Layer.effect(
 
     /** Changes the agent, unless a conversation is being started. */
     const setAgent = (place: PlaceId, agent: AgentId) =>
-      startChat.edit(at(place), ({ input, standing }) =>
-        standing.is === 'running' || input.agent === agent ? input : { ...input, agent },
+      startChat.edit(at(place), ({ input, standing, isAvailable }) =>
+        !isAvailable || standing.is === 'running' || input.agent === agent
+          ? input
+          : { ...input, agent },
       );
     const startWith =
       (go: (at: ActionAt) => Effect.Effect<void>) => (place: PlaceId, agent: AgentId) =>
@@ -164,9 +174,9 @@ export const layer = Layer.effect(
         Stream.merge(startChat.view(at(place)), SubscriptionRef.changes(state)).pipe(
           Stream.mapEffect(() =>
             Effect.gen(function* () {
-              const { input, standing } = yield* startChat.now(at(place));
+              const { input, standing, isAvailable } = yield* startChat.now(at(place));
               const { started } = yield* SubscriptionRef.get(state);
-              return { ...input, standing, started: started.get(placeKey(place)) };
+              return { ...input, standing, isAvailable, started: started.get(placeKey(place)) };
             }),
           ),
           Stream.changesWith((a, b) => Equal.equals(a, b)),
@@ -179,8 +189,10 @@ export const layer = Layer.effect(
           if (input.agent !== agent) yield* startChat.dropRefusal(at(place));
         }),
       write: (place, text) =>
-        startChat.edit(at(place), ({ input, standing }) =>
-          standing.is === 'running' || input.text === text ? input : { ...input, text },
+        startChat.edit(at(place), ({ input, standing, isAvailable }) =>
+          !isAvailable || standing.is === 'running' || input.text === text
+            ? input
+            : { ...input, text },
         ),
       start: startWith(startChat.start),
       startChecked: startWith(startChat.startChecked),

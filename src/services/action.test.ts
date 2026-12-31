@@ -282,7 +282,7 @@ describe('an action on a route with no key', () => {
       const before = yield* now;
       expect(before).toMatchObject({ input: 'A', standing: { is: 'unknown', mustCheck: true } });
       yield* action.settle(at);
-      expect(yield* now).toEqual({ input: '', standing: { is: 'settled' } });
+      expect(yield* now).toMatchObject({ input: '', standing: { is: 'settled' } });
       yield* action.undo(at);
       expect(yield* now).toEqual(before);
       yield* start;

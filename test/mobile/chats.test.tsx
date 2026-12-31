@@ -32,6 +32,7 @@ import {
   sendAnywayLabel,
   sendingLine,
   showEarlierLabel,
+  signedOutText,
   startText,
   stepsFailedText,
   stepsNoteText,
@@ -1024,7 +1025,7 @@ describe('the message field of a conversation', () => {
     expect(sendButton()).toBeDisabled();
   });
 
-  test('keeps the text of each conversation while the app runs, and stores none of it', async () => {
+  test('keeps the text of each conversation, and stores it until it is sent', async () => {
     await start();
     await openChat('one');
     await type('Words for one');
@@ -1042,7 +1043,30 @@ describe('the message field of a conversation', () => {
     expect(screen.queryByText('Words for two')).not.toBeOnTheScreen();
     await sent.release(() => reply('one-5'));
     const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
-    expect(JSON.stringify(stored)).not.toMatch(/Words for/);
+    expect(JSON.stringify(stored)).not.toContain('Words for one');
+    expect(JSON.stringify(stored)).toContain('Words for two');
+  });
+
+  test('has its text again after a restart, and hides it once the server ends the session', async () => {
+    await start();
+    await openChat('one');
+    await type('Half a thought');
+    await phone.restart();
+    await phone.pass('3 seconds');
+    await openChat('one');
+    expect(field().props.defaultValue).toContain('Half a thought');
+
+    phone.answer(messagesOf('one'), () => json(401, { error: 'invalid token' }));
+    await press('Send');
+    await phone.pass('1 second');
+    // The prompt to sign in again is over it.
+    await back();
+    await back();
+    await openChat('one');
+    expect(field().props.defaultValue).not.toContain('Half a thought');
+    // What is typed then would be lost.
+    expect(field()).toBeDisabled();
+    expect(screen.getByText(signedOutText)).toBeOnTheScreen();
   });
 
   test('holds the connection notice in place of the pill while offline, with Send off', async () => {

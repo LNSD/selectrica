@@ -193,7 +193,7 @@ export const WithMessageField = ({
   readonly children: ReactNode;
 }) => {
   const { draft, write, send, sendChecked, confirm, undoConfirm } = useDraft(place, id);
-  const { text, standing } = draft;
+  const { text, standing, isAvailable } = draft;
   const wrong: Problem | undefined =
     notStopped !== undefined
       ? { kind: 'error', text: notStopped }
@@ -214,6 +214,7 @@ export const WithMessageField = ({
       stop={stop}
       hint={whySendIsOff}
       wrong={wrong}
+      disabled={!isAvailable}
     >
       {children}
     </AtBottom>

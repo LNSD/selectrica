@@ -12,7 +12,9 @@ import { WorkspaceId } from '../client/workspaces';
 import { layer as noticesLayer } from './action-notices';
 import { ChatDrafts, layer, type Standing } from './chat-drafts';
 import type { KeptMessage } from './chat-transcripts';
+import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
+import { recordsInMemory } from './test-environments';
 import { WorkspaceChoice, type WorkspaceView } from './workspace';
 import type { PlaceId } from './workspace-list';
 
@@ -59,6 +61,8 @@ const handsBack = (id: string, content: string) => () =>
 const endedWith = (standing: Standing = 'gone') => ({ task: undefined, standing: () => standing });
 const settled = Effect.repeat(Effect.yieldNow, { times: 50 });
 
+const noList = Layer.succeed(ChatList, { view: Stream.empty } as unknown as ChatList['Service']);
+
 /** The service over a server that answers each send with `answer`, which a test holds until it opens `gate`. */
 const start = (answer: Answer) =>
   Effect.gen(function* () {
@@ -76,7 +80,10 @@ const start = (answer: Answer) =>
       });
     });
     const services = yield* Layer.build(
-      layer.pipe(Layer.provide(noticesLayer), Layer.provide(Layer.merge(choice, client))),
+      layer.pipe(
+        Layer.provide(noticesLayer),
+        Layer.provide(Layer.mergeAll(choice, client, recordsInMemory, noList)),
+      ),
     );
     const service = yield* Effect.provide(ChatDrafts, services);
     const drafts = {
@@ -147,7 +154,12 @@ describe('a message sent', () => {
       yield* settled;
       yield* TestClock.adjust(Duration.subtract(parameters.waitLimit, Duration.seconds(1)));
       yield* open;
-      expect(yield* draft(one)).toEqual({ text: '', standing: { is: 'idle' }, isReturned: false });
+      expect(yield* draft(one)).toEqual({
+        text: '',
+        standing: { is: 'idle' },
+        isReturned: false,
+        isAvailable: true,
+      });
       expect((yield* outgoing(one)).delivered).toMatchObject([{ id: 'm1', text: 'Run it' }]);
       expect(sent).toHaveLength(1);
     }).pipe(Effect.scoped),
@@ -372,12 +384,13 @@ describe('what is written', () => {
         text: 'For two',
         standing: { is: 'idle' },
         isReturned: false,
+        isAvailable: true,
       });
       expect((yield* outgoing(two)).sends).toBe(0);
     }).pipe(Effect.scoped),
   );
 
-  it.effect('goes when another account is shown, with the end of a send that was on its way', () =>
+  it.effect('is hidden from another account, and a send its account left may have been sent', () =>
     Effect.gen(function* () {
       const { drafts, draft, outgoing, open, show } = yield* start(() => json(503, {}));
       yield* drafts.write(place, two, 'Unsent');
@@ -385,10 +398,13 @@ describe('what is written', () => {
       yield* drafts.send(place, one);
       yield* settled;
       yield* show('other');
+      const hidden = { text: '', standing: { is: 'idle' }, isAvailable: false };
+      expect(yield* draft(one)).toMatchObject(hidden);
+      expect(yield* draft(two)).toMatchObject(hidden);
       yield* show('me');
       yield* open;
-      expect((yield* draft(one)).text).toBe('');
-      expect((yield* draft(two)).text).toBe('');
+      expect(yield* draft(one)).toMatchObject({ text: 'On its way', standing: { is: 'unknown' } });
+      expect(yield* draft(two)).toMatchObject({ text: 'Unsent', standing: { is: 'idle' } });
       expect((yield* outgoing(one)).sending).toEqual(Option.none());
     }).pipe(Effect.scoped),
   );
@@ -440,7 +456,7 @@ describe('a reply stopped', () => {
       yield* drafts.stop(place, one, run);
       yield* open;
       yield* drafts.endStop(place, one, endedWith('answered'));
-      expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false });
+      expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false, isAvailable: true });
     }).pipe(Effect.scoped),
   );
 
@@ -632,7 +648,7 @@ describe('a reply stopped', () => {
       yield* settled;
       expect((yield* draft(one)).isReturned).toBe(true);
       yield* drafts.send(place, one);
-      expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false });
+      expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false, isAvailable: true });
     }).pipe(Effect.scoped),
   );
 });

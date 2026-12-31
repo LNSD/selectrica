@@ -10,7 +10,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { type ChatId, type ChatMessage, readChatMessages, readChatWork } from '../client/chats';
-import type { ClientFailure, Failure } from '../client/failure';
+import type { ClientFailure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain, heldAt } from '../client/retry';
 import { DeviceSignals, returnsAfter } from '../client/signals';
@@ -30,7 +30,7 @@ import {
   workToRead,
 } from './chat-transcripts';
 import { openWorks } from './chat-work';
-import { ChatList, chatKinds, quietChatTypes } from './chats';
+import { ChatList, chatKinds, isGoneBy, quietChatTypes } from './chats';
 import { type LiveEvent, LiveEvents } from './live-events';
 import { loadPolicy } from './load-policy';
 import { keepLoaded, type PageLoad, pageOpens } from './page-load';
@@ -91,9 +91,6 @@ export const standingIn = (part: SentPart, waiting: ReadonlySet<string>) => {
     return Option.exists(oldest, (from) => at === undefined || at < from) ? 'answered' : 'gone';
   };
 };
-
-/** Whether a failure says that the conversation is not this person's to read any more. */
-const isGoneBy = ({ kind }: Failure) => kind === 'not-allowed' || kind === 'not-found';
 
 /** The part before the messages held: whether it loads, how its load failed, and the time a tap was held back until. */
 type Earlier = PageLoad;
@@ -180,14 +177,17 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     /** Nothing loaded of a conversation stays once the server refuses it. */
     const loseIfRefused = ({ failure }: ClientFailure) =>
       isGoneBy(failure)
-        ? Effect.andThen(
-            change(() => ({
-              transcript: Option.none(),
-              isCurrent: false,
-              working: Option.none(),
-              earlier: noEarlier,
-            })),
-            forget,
+        ? change(() => ({
+            transcript: Option.none(),
+            isCurrent: false,
+            working: Option.none(),
+            earlier: noEarlier,
+          })).pipe(
+            Effect.andThen(forget),
+            // A refusal of another kind can be of the whole account, whose data stays (adr-014 decision 12).
+            Effect.andThen(
+              failure.kind === 'not-found' ? drafts.removeStored(place, id) : Effect.void,
+            ),
           )
         : Effect.void;
 

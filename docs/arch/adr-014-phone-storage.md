@@ -227,11 +227,29 @@ The implementation and server evidence remain open.
     the last 20 conversations opened are held in memory, each with when it loaded, so they can be read without a connection
     while the app runs. They go when it ends, and when another account or none is shown.
 
-    **What is written in a message field is not kept either.** The text that was not sent yet is held in memory for each
-    conversation, so it is there on return to it, and goes with the conversations. Text whose sending failed goes back to the
-    field with the reason, and is never sent again by the app itself. A message the server hands back, as its reply was
-    stopped before it began, goes to the field in front of what is written there. If the app ends while such a stop is on
-    its way, that message is lost.
+    **What is written in a message field and not sent is kept**, as the owner settled on 2026-12-31, so that a thought begun
+    in a spare moment is still there after the phone ended the app. Per workspace, one record holds the text of each
+    conversation and another that of the chat not started yet, with the agent chosen for it. They are in app storage like the
+    copies above, out of the backup and not encrypted by the app.
+
+    - **Text that may have been sent keeps that word.** The record is written before the message goes out, with the ID it
+      goes out under and when. An app that ends before the answer opens with the text, its warning and that ID, so sending
+      it unchanged adds no second message. A chat that may have been started is still to be looked for first. If the phone
+      cannot store this, it removes the record: text without its warning could be sent twice. If it cannot remove it
+      either, the message still goes out, and an older record can stay without the warning.
+    - Sending removes the text that was sent and nothing written since. Text whose sending failed goes back to the field
+      with the reason, and is never sent again by the app itself. The reason of a refusal is not kept over a restart.
+    - **It shows only while its account is signed in.** When the server ends the session (decision 12), it is hidden and
+      stays on the phone. The same account finds it on signing in again. Signing in as another account removes it, as does
+      signing out.
+    - Text of a conversation that was deleted, or that the person may no longer read, is removed, and can be read and copied
+      on the screen until the app ends. A conversation missing from the list is asked for before its text goes, as the list
+      leaves archived ones out.
+    - Whatever removes the agents copy removes both records, one set aside as unreadable included, and nothing is saved after
+      that (decision 14). The formats are version 1, and a build without these records ignores them. A message is stored as
+      an object with its text, so that what else a message comes to hold can be added to it.
+    - A message the server hands back, as its reply was stopped before it began, goes to the field in front of what is
+      written there. If the app ends while such a stop is on its way, that message is lost.
 
     Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
     beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot. Another
@@ -256,8 +274,8 @@ The implementation and server evidence remain open.
       time that arrives after that is saved (decision 14). The formats are version 1, and a build without these records
       ignores them.
 16. Persist the initial address until cleared or remembered, and email and code-request time per
-    server until sign-in succeeds. Keep drafts through failures and restarts, except the text of a message field, which
-    decision 15 keeps through failures only. Never persist a code.
+    server until sign-in succeeds. Keep drafts through failures and restarts, the text of a message field as decision 15
+    says. Never persist a code.
     The code-request time also says that the person was entering a code, so a start opens the code page.
     Going back to the email clears that time and keeps the email.
 17. Version stored records. Read all earlier formats and migrate each atomically on first read.
@@ -278,7 +296,8 @@ The implementation and server evidence remain open.
 ## Consequences
 
 Offline access survives credential refusal, including on a lost phone until local cleanup. Explicit
-sign-out removes it. Staging costs an extra record but preserves a working account through a failed
+sign-out removes it. That holds for unsent messages too: they are the person's own words, unencrypted by the app, on a
+phone whose session the server ended, until that account signs out or another signs in. Staging costs an extra record but preserves a working account through a failed
 change. Cookie renewal and the sign-in scope for late refusals require reconciling the bearer and
 credential rules of adr-004 decisions 5 and 13 before implementation.
 

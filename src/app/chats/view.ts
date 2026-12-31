@@ -118,7 +118,12 @@ const undoSent = appRuntime.fn(
   { concurrent: true },
 );
 
-const noDraft: Draft = { text: '', standing: { is: 'idle' }, isReturned: false };
+const noDraft: Draft = {
+  text: '',
+  standing: { is: 'idle' },
+  isReturned: false,
+  isAvailable: false,
+};
 /** What is written in the message field of a conversation, and how to change and send it. */
 export const useDraft = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(drafts(keyOf(place, id)));

@@ -1,6 +1,7 @@
 import { Context, Effect, Fiber, Layer, Ref } from 'effect';
 import type { AgentId } from '../client/agents';
 import { type Chat, type ChatId, markChatRead, readChats } from '../client/chats';
+import type { Failure } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
@@ -66,6 +67,9 @@ export class ChatList extends Context.Service<
     readonly add: (place: PlaceId, chat: Chat) => Effect.Effect<void>;
   }
 >()('chats/ChatList') {}
+
+/** Whether a failure says that the conversation is not this person's to read any more. */
+export const isGoneBy = ({ kind }: Failure) => kind === 'not-allowed' || kind === 'not-found';
 
 /**
  * The kinds of live event after which a conversation may differ. A reply that failed or was stopped is told only as its

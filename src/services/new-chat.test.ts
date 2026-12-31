@@ -14,6 +14,7 @@ import { ChatDrafts, layer as draftsLayer, sendName } from './chat-drafts';
 import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
 import { layer, NewChat, startName } from './new-chat';
+import { recordsInMemory } from './test-environments';
 import { WorkspaceChoice, type WorkspaceView } from './workspace';
 import type { PlaceId } from './workspace-list';
 
@@ -70,6 +71,7 @@ const begin = (answers: Readonly<Record<string, Answer>>) =>
       view: SubscriptionRef.changes(view),
     } as unknown as WorkspaceChoice['Service']);
     const list = Layer.succeed(ChatList, {
+      view: Stream.empty,
       add: (_: PlaceId, chat: Chat) => Effect.sync(() => void added.push(chat)),
       refresh: Effect.sync(() => {
         refreshes += 1;
@@ -89,7 +91,7 @@ const begin = (answers: Readonly<Record<string, Answer>>) =>
       layer.pipe(
         Layer.provideMerge(draftsLayer),
         Layer.provideMerge(noticesLayer),
-        Layer.provide(Layer.mergeAll(choice, list, client)),
+        Layer.provide(Layer.mergeAll(choice, list, client, recordsInMemory)),
       ),
     );
     const chat = yield* Effect.provide(NewChat, services);
@@ -321,23 +323,26 @@ describe('a conversation whose first message was refused', () => {
   );
 });
 
-it.effect('what is written goes with its account, and the end of a start that was on its way', () =>
-  Effect.gen(function* () {
-    const { sent, chat, now, open, show } = yield* begin({ [create]: () => json(503, {}) });
-    yield* chat.write(place, 'Private');
-    yield* chat.start(place, scribe);
-    yield* settled;
-    yield* show('other');
-    yield* show('me');
-    yield* open;
-    expect(yield* now).toEqual({
-      agent: undefined,
-      text: '',
-      standing: { is: 'idle' },
-      started: undefined,
-    });
-    expect(sent).toEqual([create]);
-  }).pipe(Effect.scoped),
+it.effect(
+  'what is written is hidden from another account, and a start it left may have been made',
+  () =>
+    Effect.gen(function* () {
+      const { sent, chat, now, open, show } = yield* begin({ [create]: () => json(503, {}) });
+      yield* chat.write(place, 'Private');
+      yield* chat.start(place, scribe);
+      yield* settled;
+      yield* show('other');
+      expect(yield* now).toEqual({
+        text: '',
+        standing: { is: 'idle' },
+        started: undefined,
+        isAvailable: false,
+      });
+      yield* show('me');
+      yield* open;
+      expect(yield* now).toMatchObject({ text: 'Private', standing: { is: 'unknown' } });
+      expect(sent).toEqual([create]);
+    }).pipe(Effect.scoped),
 );
 
 it.effect(
@@ -368,7 +373,8 @@ it.effect('what is written for a new chat stays in its workspace', () =>
     const beta: PlaceId = { ...place, workspace: WorkspaceId.make('b') };
     yield* chat.write(place, 'For Acme only');
     const inBeta = yield* Effect.map(Stream.runHead(chat.view(beta)), Option.getOrThrow);
-    expect(inBeta).toMatchObject({ text: '', agent: undefined, standing: { is: 'idle' } });
+    expect(inBeta).toMatchObject({ text: '', standing: { is: 'idle' } });
+    expect(inBeta.agent).toBeUndefined();
     yield* chat.start(beta, other);
     yield* settled;
     expect(sent).toEqual([]);
