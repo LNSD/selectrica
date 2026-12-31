@@ -3,6 +3,7 @@
   "compilerOptions": {
     "strict": true,
     "allowImportingTsExtensions": true,
+    "plugins": [{ "name": "@effect/language-service" }],
     "paths": {
       "@/*": ["./src/*"],
       "@/assets/*": ["./assets/*"]
