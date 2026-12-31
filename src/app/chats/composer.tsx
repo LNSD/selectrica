@@ -1,29 +1,78 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import { Option } from 'effect';
 import { type ReactNode, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatId } from '../../client/chats';
 import { NoticeCap } from '../../design/connection-notice';
-import { MessageField, type StopControl } from '../../design/message-field';
+import {
+  type FieldAction,
+  type FieldNote,
+  MessageField,
+  type StopControl,
+} from '../../design/message-field';
 import type { OpenReference } from '../../design/reference-address';
 import { space } from '../../design/space';
+import type { Standing } from '../../services/action';
 import type { PlaceId } from '../../services/workspace-list';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
 import { useCoveredHeight } from '../covered-height';
 import {
+  checkingMessagesLabel,
+  checkMessagesLabel,
   messageLabel,
   notSentText,
   offlineStopText,
   offlineText,
+  sendAnywayLabel,
   signedOutStopText,
   signedOutText,
   stoppingText,
+  undoLabel,
+  wasSentLabel,
 } from './messages';
 import { useDraft } from './view';
 
 /** Under this height, a phone on its side, the keyboard leaves room for few lines. */
 export const lowWindow = 480;
+
+/** What went wrong with what is in the field, or that the person settled it, and what they can do about it. */
+export interface Problem extends Pick<FieldNote, 'kind' | 'text'> {
+  readonly actions?: ReadonlyArray<
+    Pick<FieldAction, 'label' | 'onPress'> & {
+      /** Off for as long as no message can be sent, or while it runs. */
+      readonly sends?: boolean;
+      readonly isBusy?: boolean;
+    }
+  >;
+}
+
+type ProblemAction = NonNullable<Problem['actions']>[number];
+
+/**
+ * What a field says of a send that failed, `said` in its own words, and what can be done where it may have been taken:
+ * look for it, say that it was, which can be undone, and once the person was told to look, send all the same.
+ */
+export const problemOf = (
+  text: string,
+  standing: Standing,
+  said: (standing: Standing) => string | undefined,
+  {
+    look,
+    taken,
+    again,
+    undo,
+  }: Readonly<Record<'look' | 'taken' | 'again' | 'undo', ProblemAction>>,
+): Problem | undefined => {
+  const words = said(standing);
+  if (words === undefined) return undefined;
+  if (standing.is === 'settled') return { kind: 'settled', text: words, actions: [undo] };
+  // With nothing in the field there is nothing to send again. What may have been sent is still known, and told once
+  // something is.
+  if (text.trim() === '') return undefined;
+  if (standing.is !== 'unknown') return { kind: 'error', text: words };
+  const actions = standing.mustCheck ? [look, taken, { ...again, sends: true }] : [look, taken];
+  return { kind: 'error', text: words, actions };
+};
 
 /**
  * What is above a message field, over that field, which owns the bottom of the screen: it stays above the keyboard and the
@@ -38,7 +87,7 @@ export const AtBottom = ({
   canSend,
   stop,
   hint,
-  error,
+  wrong,
   disabled,
   autoFocus,
   children,
@@ -53,7 +102,7 @@ export const AtBottom = ({
   readonly stop?: StopControl | undefined;
   /** Why Send is off, unless the connection is what keeps it off. */
   readonly hint?: string | undefined;
-  readonly error?: string | undefined;
+  readonly wrong: Problem | undefined;
   readonly disabled?: boolean;
   readonly autoFocus?: boolean;
   readonly children: ReactNode;
@@ -72,6 +121,7 @@ export const AtBottom = ({
     stopping === undefined ? [signedOutText, offlineText] : [signedOutStopText, offlineStopText];
   // Stop needs no reason of its own while it can be tapped.
   const whyOff = stop?.isBusy ? stoppingText : stopping === undefined ? hint : undefined;
+  const isOn = canSend && problem === undefined && !isEmpty;
   const cannotSend =
     problem === 'signed-out' ? signedOut : problem === undefined ? undefined : offline;
   return (
@@ -93,10 +143,19 @@ export const AtBottom = ({
             onChangeText={onChangeText}
             onPressReference={onPressReference}
             onSend={onSend}
-            canSend={canSend && problem === undefined && !isEmpty}
+            canSend={isOn}
             stop={stopping && { ...stopping, isOn: stopping.isOn && problem === undefined }}
             hint={cannotSend ?? whyOff}
-            error={error}
+            note={
+              wrong && {
+                ...wrong,
+                actions: wrong.actions?.map(({ label, onPress, sends, isBusy }) => ({
+                  label,
+                  onPress,
+                  disabled: isBusy === true || (sends === true && !isOn),
+                })),
+              }
+            }
             cap={<NoticeCap {...host.shown} />}
             mostLines={windowHeight < lowWindow ? 2 : 6}
             disabled={disabled}
@@ -117,6 +176,7 @@ export const WithMessageField = ({
   canSend,
   stop,
   notStopped,
+  check,
   onPressReference,
   children,
 }: {
@@ -127,21 +187,33 @@ export const WithMessageField = ({
   readonly stop: StopControl | undefined;
   /** Why the reply was not stopped, or may not have been. */
   readonly notStopped: string | undefined;
+  /** Loads the newest messages, for the person to look for one that may have been sent. */
+  readonly check: { readonly onPress: () => void; readonly isBusy: boolean };
   readonly onPressReference: (reference: OpenReference) => void;
   readonly children: ReactNode;
 }) => {
-  const { draft, write, send } = useDraft(place, id);
+  const { draft, write, send, sendChecked, confirm, undoConfirm } = useDraft(place, id);
+  const { text, standing } = draft;
+  const wrong: Problem | undefined =
+    notStopped !== undefined
+      ? { kind: 'error', text: notStopped }
+      : problemOf(text, standing, notSentText, {
+          look: { ...check, label: check.isBusy ? checkingMessagesLabel : checkMessagesLabel },
+          taken: { label: wasSentLabel, onPress: confirm },
+          again: { label: sendAnywayLabel, onPress: sendChecked },
+          undo: { label: undoLabel, onPress: undoConfirm },
+        });
   return (
     <AtBottom
       label={messageLabel}
-      text={draft.text}
+      text={text}
       onChangeText={write}
       onPressReference={onPressReference}
       onSend={send}
       canSend={canSend}
       stop={stop}
       hint={whySendIsOff}
-      error={notStopped ?? Option.getOrUndefined(Option.map(draft.notSent, notSentText))}
+      wrong={wrong}
     >
       {children}
     </AtBottom>

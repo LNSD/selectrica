@@ -42,6 +42,7 @@ const shown = (account: string, workspace = 'a'): WorkspaceView => ({
 const Reply = Schema.Struct({ ok: Schema.Boolean });
 const common = {
   name,
+  past: 'saved' as const,
   initial: '',
   isReady: (input: string) => input !== '',
   isSame: (a: string, b: string) => a === b,
@@ -264,7 +265,28 @@ describe('an action on a route with no key', () => {
       yield* timeOut;
       yield* write('B');
       yield* action.settle(at);
-      expect(yield* now).toMatchObject({ input: 'B', standing: { is: 'idle' } });
+      expect(yield* now).toMatchObject({ input: 'B', standing: { is: 'settled' } });
+      yield* write('C');
+      expect(yield* now).toMatchObject({ input: 'C', standing: { is: 'idle' } });
+      yield* action.undo(at);
+      expect(yield* now).toMatchObject({ input: 'C', standing: { is: 'idle' } });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('that the person found saved by mistake may have been saved again, once undone', () =>
+    Effect.gen(function* () {
+      const { action, sent, write, start, now } = yield* begin(keyless, () => json(500, {}));
+      yield* write('A');
+      yield* start;
+      yield* start;
+      const before = yield* now;
+      expect(before).toMatchObject({ input: 'A', standing: { is: 'unknown', mustCheck: true } });
+      yield* action.settle(at);
+      expect(yield* now).toEqual({ input: '', standing: { is: 'settled' } });
+      yield* action.undo(at);
+      expect(yield* now).toEqual(before);
+      yield* start;
+      expect(sent).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 });

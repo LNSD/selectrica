@@ -183,14 +183,19 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
      is treated as not recognising a repeat.
    - Where the route does not recognise a repeat, the try again of an unknown outcome first tells the user to
      check whether it was saved.
-   - **A chat message is an exception for now.** Its route recognises a repeat by the `submission_id` in the body, for the
-     same text in the same conversation (Observed, both bounds; OUT-101). The app makes one for each send and does not keep
-     it: a message the person sends again after an unknown outcome is a new action with a new ID, and the server can then
-     hold both. The check-first warning stands in the field until then, in the same words for every unknown outcome, a
-     time limit included. This ends once the app recovers such a send by its ID.
+   - **A chat message carries its key in the body.** Its route recognises a repeat by the `submission_id`, for the same
+     text in the same conversation (Observed, both bounds; OUT-101). The app keeps that ID with the text after an unknown
+     outcome and never sends by itself: when the person sends the same text again, it goes out under the same ID, and the
+     server holds one message. A changed text gets a new ID, after the check-first warning. The IDs live in memory, as the
+     unsent text does.
+   - **A chat message that Stop handed back is the exception: it goes out under a new ID**, also unchanged and with no
+     warning, as the server is known to have deleted it. The server keeps the ID of a message it deleted, and would answer a
+     repeat under it as if it had the message, which the agent then never gets (Reported, upstream
+     `server/internal/service/chat_submission.go` at `2e230d5e` and v0.19.1).
    - **Starting a chat has nothing to recognise a repeat by.** Each `POST /api/chat/sessions` makes another conversation, at
      once and empty, before any message, and lists it (Observed, both bounds; OUT-108). So the app asks for one only when
-     the person sends the first message, never repeats it, and after an unknown outcome says to check Chats. When the
+     the person sends the first message, never repeats it, and after an unknown outcome says to check Chats before the
+     person may start another. When the
      server made the conversation and refused its first message, the app deletes the conversation again.
    - **Stopping a reply can be asked for twice, and only the first answer can hold a message.** `POST /api/tasks/{id}/cancel`
      stops that one piece of work and none that waits after it. When the agent had written nothing, the server takes the

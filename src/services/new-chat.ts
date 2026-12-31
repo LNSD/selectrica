@@ -1,43 +1,42 @@
-import { Context, Effect, Exit, Layer, Option, Schedule, Stream, SubscriptionRef } from 'effect';
+import { Context, Effect, Equal, Layer, Schedule, Stream, SubscriptionRef } from 'effect';
 import type { AgentId } from '../client/agents';
 import { type ChatId, createChat, deleteChat } from '../client/chats';
-import { failureOf, mayHaveHappened } from '../client/failure';
-import type { ClientServices } from '../client/services';
-import { ChatDrafts, type Draft } from './chat-drafts';
+import { ClientFailure, isUnsettled, mayHaveHappened } from '../client/failure';
+import { makeAction, type Standing } from './action';
+import { type ActionAt, ActionNotices, actionKey } from './action-notices';
+import { ChatDrafts } from './chat-drafts';
 import { accountKey } from './chat-transcripts';
 import { ChatList } from './chats';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
 
-/** A conversation the person is about to start in one workspace. */
-export interface Unstarted extends Pick<Draft, 'text' | 'notSent'> {
-  /** The agent they chose; undefined until they do. */
+/** What a conversation is started with. */
+interface Beginning {
+  /** The agent the person chose; undefined until they do. */
   readonly agent: AgentId | undefined;
-  /** Whether the conversation is being made, or its first message sent. */
-  readonly isStarting: boolean;
+  readonly text: string;
+}
+
+/** A conversation the person is about to start in one workspace. */
+export interface Unstarted extends Beginning {
+  /** How the last start stands. It runs until the conversation is made and its first message sent. */
+  readonly standing: Standing<Beginning>;
   /** The last one started from here, which the screen that asked for it then opens. */
   readonly started: ChatId | undefined;
 }
 
-const nothing: Unstarted = {
-  agent: undefined,
-  text: '',
-  notSent: Option.none(),
-  isStarting: false,
-  started: undefined,
-};
+/** What starting a conversation is called where its failure is told. */
+export const startName = 'Start a chat';
+/** One is started at a time in a workspace. */
+export const startTarget = 'new';
 
 interface Held {
-  /** Whose words these are; none while no account is shown. */
+  /** Whose conversations these are; none while no account is shown. */
   readonly account: string | undefined;
   /** Another each time the account changes, so what was started before that ends in nothing here. */
   readonly visit: number;
-  readonly unstarted: ReadonlyMap<string, Unstarted>;
-}
-
-interface Changed {
-  readonly visit: number;
-  readonly after: Unstarted;
+  /** The last one started, by workspace. */
+  readonly started: ReadonlyMap<string, ChatId>;
 }
 
 /**
@@ -58,10 +57,20 @@ export class NewChat extends Context.Service<
      * A conversation whose first message the server refused is deleted again, and the text stays here with the reason. When
      * the message may have been taken, or the deletion failed, the conversation counts as started: it holds the text in
      * its own field, so sending that again makes no second one.
+     *
+     * The server recognises no repeat of making one. So when one may have been made, the person must first look for it,
+     * which the standing says, and `startChecked` then starts another.
      */
     readonly start: (place: PlaceId, agent: AgentId) => Effect.Effect<void>;
+    readonly startChecked: (place: PlaceId, agent: AgentId) => Effect.Effect<void>;
+    /** The person found the conversation that may have been made. */
+    readonly confirm: (place: PlaceId) => Effect.Effect<void>;
+    /** Takes `confirm` back, until something else is written or another agent is chosen. */
+    readonly undoConfirm: (place: PlaceId) => Effect.Effect<void>;
   }
 >()('chats/NewChat') {}
+
+const at = (place: PlaceId): ActionAt => ({ place, target: startTarget });
 
 export const layer = Layer.effect(
   NewChat,
@@ -69,12 +78,12 @@ export const layer = Layer.effect(
     const choice = yield* WorkspaceChoice;
     const drafts = yield* ChatDrafts;
     const list = yield* ChatList;
-    const client = yield* Effect.context<ClientServices>();
+    const notices = yield* ActionNotices;
     const scope = yield* Effect.scope;
     const state = yield* SubscriptionRef.make<Held>({
       account: undefined,
       visit: 0,
-      unstarted: new Map(),
+      started: new Map(),
     });
     yield* Effect.forkScoped(
       Stream.runForEach(choice.view, (view) => {
@@ -82,30 +91,10 @@ export const layer = Layer.effect(
         return SubscriptionRef.update(state, (now) =>
           now.account === account
             ? now
-            : { account, visit: now.visit + 1, unstarted: new Map<string, Unstarted>() },
+            : { account, visit: now.visit + 1, started: new Map<string, ChatId>() },
         );
       }),
     );
-
-    const unstartedIn = (held: Held, place: PlaceId) =>
-      held.unstarted.get(placeKey(place)) ?? nothing;
-    /**
-     * Changes one workspace's while its account is the one shown, on the same `visit` if given. It gives what it is after,
-     * with the visit, or none when nothing changed.
-     */
-    const change = (place: PlaceId, by: (now: Unstarted) => Unstarted, visit?: number) =>
-      SubscriptionRef.modify(state, (held): [Option.Option<Changed>, Held] => {
-        const isShown =
-          held.account === accountKey(place.owner) && (visit === undefined || visit === held.visit);
-        const before = unstartedIn(held, place);
-        const after = isShown ? by(before) : before;
-        return after === before
-          ? [Option.none(), held]
-          : [
-              Option.some({ visit: held.visit, after }),
-              { ...held, unstarted: new Map(held.unstarted).set(placeKey(place), after) },
-            ];
-      });
 
     /** Whether a conversation nothing was taken into is gone again. Deleting it twice does no harm. */
     const isDeleted = (place: PlaceId, id: ChatId) =>
@@ -124,80 +113,79 @@ export const layer = Layer.effect(
         ),
       );
 
-    const attempt = (place: PlaceId, agent: AgentId, text: string, visit: number) =>
-      Effect.gen(function* () {
-        const end = (by: (now: Unstarted) => Unstarted) =>
-          change(place, (now) => ({ ...by(now), isStarting: false }), visit);
-        // An end that is no reply, as when the server is changed, is one that does not say.
-        const made = yield* Effect.exit(createChat(place.workspace, agent));
-        if (Exit.isFailure(made)) {
-          const failure = failureOf(made.cause);
-          const mayBeSent = mayHaveHappened(failure);
-          yield* end((now) => ({ ...now, notSent: Option.some({ failure, mayBeSent }) }));
-          // For the person to find it in the list, if it was made.
-          if (mayBeSent) yield* list.refresh;
-          return;
-        }
-        const chat = made.value;
-        yield* drafts.write(place, chat.id, text);
-        const sent = yield* drafts.send(place, chat.id);
-        // The account left: what is asked now would go out as the next one.
-        if (sent.status === 'nothing' || (yield* SubscriptionRef.get(state)).visit !== visit)
-          return;
-        const isRefused = sent.status === 'not-sent' && !sent.notSent.mayBeSent;
-        if (isRefused && (yield* isDeleted(place, chat.id))) {
-          yield* drafts.write(place, chat.id, '');
-          yield* end((now) => ({ ...now, notSent: Option.some(sent.notSent) }));
-          return;
-        }
-        yield* list.add(place, chat);
-        yield* end(() => ({ ...nothing, started: chat.id }));
-      }).pipe(Effect.provide(client));
+    const startChat = yield* makeAction<Beginning>({
+      name: startName,
+      past: 'started',
+      initial: { agent: undefined, text: '' },
+      isReady: ({ agent, text }) => agent !== undefined && text.trim() !== '',
+      isSame: (a, b) => a.agent === b.agent && a.text === b.text,
+      repeats: 'make-another',
+      send: ({ place }, { agent, text }) =>
+        Effect.gen(function* () {
+          if (agent === undefined)
+            return yield* Effect.die('isReady lets no start without an agent');
+          const { visit } = yield* SubscriptionRef.get(state);
+          const chat = yield* createChat(place.workspace, agent).pipe(
+            Effect.tapError((error) =>
+              // For the person to find it in the list, if it was made.
+              isUnsettled(error) ? Effect.forkIn(list.refresh, scope) : Effect.void,
+            ),
+          );
+          const sent = yield* drafts.sendFirst(place, chat.id, text);
+          // The account left: what is asked now would go out as the next one.
+          if (sent.is === 'nothing' || (yield* SubscriptionRef.get(state)).visit !== visit) return;
+          if (sent.is === 'refused' && (yield* isDeleted(place, chat.id))) {
+            yield* drafts.write(place, chat.id, '');
+            return yield* new ClientFailure({ failure: sent.failure });
+          }
+          yield* list.add(place, chat);
+          yield* SubscriptionRef.update(state, (now) =>
+            now.visit === visit
+              ? { ...now, started: new Map(now.started).set(placeKey(place), chat.id) }
+              : now,
+          );
+          // The sheet, while in front, gives way to the conversation, which shows how its message stands.
+          if (sent.is !== 'saved' && !(yield* notices.isShown(actionKey(startName, at(place)))))
+            yield* drafts.tell(place, chat.id);
+        }),
+    });
+
+    /** Changes the agent, unless a conversation is being started. */
+    const setAgent = (place: PlaceId, agent: AgentId) =>
+      startChat.edit(at(place), ({ input, standing }) =>
+        standing.is === 'running' || input.agent === agent ? input : { ...input, agent },
+      );
+    const startWith =
+      (go: (at: ActionAt) => Effect.Effect<void>) => (place: PlaceId, agent: AgentId) =>
+        Effect.andThen(setAgent(place, agent), go(at(place)));
 
     return NewChat.of({
       view: (place) =>
-        SubscriptionRef.changes(state).pipe(
-          Stream.map((held) => unstartedIn(held, place)),
-          Stream.changesWith((a, b) => a === b),
+        Stream.merge(startChat.view(at(place)), SubscriptionRef.changes(state)).pipe(
+          Stream.mapEffect(() =>
+            Effect.gen(function* () {
+              const { input, standing } = yield* startChat.now(at(place));
+              const { started } = yield* SubscriptionRef.get(state);
+              return { ...input, standing, started: started.get(placeKey(place)) };
+            }),
+          ),
+          Stream.changesWith((a, b) => Equal.equals(a, b)),
         ),
       choose: (place, agent) =>
-        Effect.asVoid(
-          change(place, (now) =>
-            now.isStarting
-              ? now
-              : // Why another agent was refused says nothing of this one. That one may have been started still counts.
-                {
-                  ...now,
-                  agent,
-                  notSent: Option.filter(now.notSent, ({ mayBeSent }) => mayBeSent),
-                },
-          ),
-        ),
-      write: (place, text) =>
-        Effect.asVoid(
-          change(place, (now) =>
-            now.isStarting || now.text === text
-              ? now
-              : // What the warning is about is gone once the field is emptied.
-                { ...now, text, notSent: text === '' ? Option.none() : now.notSent },
-          ),
-        ),
-      start: (place, agent) =>
         Effect.gen(function* () {
-          // In one step, so that a second tap finds the first one under way.
-          const started = yield* change(place, (now) =>
-            now.isStarting || now.text.trim() === ''
-              ? now
-              : { ...now, agent, isStarting: true, notSent: Option.none() },
-          );
-          if (Option.isSome(started)) {
-            const { visit, after } = started.value;
-            yield* Effect.forkIn(
-              Effect.interruptible(attempt(place, agent, after.text, visit)),
-              scope,
-            );
-          }
-        }).pipe(Effect.uninterruptible),
+          const { input } = yield* startChat.now(at(place));
+          yield* setAgent(place, agent);
+          // Why another agent was refused says nothing of this one.
+          if (input.agent !== agent) yield* startChat.dropRefusal(at(place));
+        }),
+      write: (place, text) =>
+        startChat.edit(at(place), ({ input, standing }) =>
+          standing.is === 'running' || input.text === text ? input : { ...input, text },
+        ),
+      start: startWith(startChat.start),
+      startChecked: startWith(startChat.startChecked),
+      confirm: (place) => startChat.settle(at(place)),
+      undoConfirm: (place) => startChat.undo(at(place)),
     });
   }),
 );

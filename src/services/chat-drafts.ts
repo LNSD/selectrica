@@ -2,38 +2,23 @@ import {
   Clock,
   Context,
   Effect,
+  Equal,
   Exit,
-  Fiber,
   Layer,
   Option,
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { type ChatId, sendChatMessage, stopChatWork } from '../client/chats';
-import { type Failure, failureOf, mayHaveHappened } from '../client/failure';
+import { ChatId, sendChatMessage, stopChatWork } from '../client/chats';
+import { type Failure, failureOf } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import type { TaskId } from '../client/tasks';
-import { randomUuid } from '../client/transport';
+import { type Ended, makeAction, type Standing as SendStanding } from './action';
+import type { ActionAt } from './action-notices';
 import { timeOf } from './autopilots';
 import { accountKey, type KeptMessage } from './chat-transcripts';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
-
-/** Why a message is back in its field. */
-export interface NotSent {
-  readonly failure: Failure;
-  /** Whether the server may have taken it all the same. */
-  readonly mayBeSent: boolean;
-}
-
-/**
- * How one send ended. `nothing` is that none was started: the field was blank, a message was on its way or the account had
- * left.
- */
-export type SendEnd =
-  | { readonly status: 'nothing' }
-  | { readonly status: 'taken' }
-  | { readonly status: 'not-sent'; readonly notSent: NotSent };
 
 /** The stop the person asked for of the work that answers now, until the history has been read after that work ended. */
 export interface Stop {
@@ -82,14 +67,21 @@ export interface Outgoing {
 /** The message field of one conversation. */
 export interface Draft {
   readonly text: string;
-  readonly notSent: Option.Option<NotSent>;
+  /** How the last send stands. One that was refused, or may have been taken, is back in the text. */
+  readonly standing: SendStanding<string>;
   /** Whether it holds a message that came back as its reply was stopped. */
   readonly isReturned: boolean;
 }
 
+/** What sending a message is called where its failure is told. */
+export const sendName = 'Send a message';
+
 interface Written {
-  readonly draft: Draft;
-  readonly outgoing: Outgoing;
+  readonly isReturned: boolean;
+  /** The send that was started last, by its ID, and whether the server took it. */
+  readonly lastSend: { readonly id: string; readonly isTaken: boolean } | undefined;
+  /** `sending` is what `sendMessage` says instead. */
+  readonly outgoing: Omit<Outgoing, 'sending'>;
   /**
    * The messages of stops whose work has ended that had no reply then. The server ends the work before it deletes the
    * message, so a history read in between still has it.
@@ -98,9 +90,9 @@ interface Written {
 }
 
 const nothing: Written = {
-  draft: { text: '', notSent: Option.none(), isReturned: false },
+  isReturned: false,
+  lastSend: undefined,
   outgoing: {
-    sending: Option.none(),
     delivered: [],
     sends: 0,
     stop: Option.none(),
@@ -128,10 +120,21 @@ export class ChatDrafts extends Context.Service<
     readonly write: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<void>;
     /**
      * Sends what the field holds, once, and empties it. It does nothing while a message is on its way or with nothing
-     * written. The send goes on when the caller leaves, and the result is how it ended. A message that was not taken, or
-     * may not have been, goes back into the field, before what was typed since, and is never sent again but by the person.
+     * written, and goes on when the caller leaves. A message that was not taken, or may not have been, goes back into the
+     * field, before what was typed since, and is never sent again but by the person.
+     *
+     * The server recognises a message that may have been taken when it is sent again unchanged, so that goes out at once.
+     * After a change the person must first check, which the standing says, and `sendChecked` then sends.
      */
-    readonly send: (place: PlaceId, id: ChatId) => Effect.Effect<SendEnd>;
+    readonly send: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    readonly sendChecked: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    /** The person found the message that may have been taken: it leaves the field, and what was typed since stays. */
+    readonly confirm: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    /** Takes `confirm` back, until something else is written or handed back. */
+    readonly undoConfirm: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    /** Sends `text` in a conversation no screen shows yet, and gives how that ended. It posts no notice; `tell` does. */
+    readonly sendFirst: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<Ended>;
+    readonly tell: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
     /** The history read since has what became of these delivered messages, by ID. */
     readonly settle: (
       place: PlaceId,
@@ -156,28 +159,45 @@ export class ChatDrafts extends Context.Service<
   }
 >()('chats/ChatDrafts') {}
 
+const personMessage = (id: string, text: string, at: number): KeptMessage => ({
+  id,
+  from: 'person',
+  form: 'message',
+  failure: undefined,
+  stopped: undefined,
+  text,
+  at,
+  files: 0,
+});
+
 const isBlank = (text: string) => text.trim() === '';
 /** Puts texts in a field before what is written there. */
 const inFront = (texts: ReadonlyArray<string>, text: string) =>
   [...texts, ...(isBlank(text) ? [] : [text])].join('\n');
 
-/** Puts messages back in the field, but those that are blank or were put there already. */
-const giveBack = (
+/** What is left of a field once `sent` is taken from before it. */
+const without = (sent: string, text: string) =>
+  text === sent ? '' : text.startsWith(`${sent}\n`) ? text.slice(sent.length + 1) : text;
+
+/** Notes messages as handed back, but those that are blank or were before, and gives their texts. For `handBack` alone. */
+const noteReturned = (
   now: Written,
   messages: ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>,
-): Written => {
+): readonly [ReadonlyArray<string>, Written] => {
   const { returned } = now.outgoing;
   const back = messages.filter(({ id, text }) => !returned.has(id) && !isBlank(text));
-  if (back.length === 0) return now;
-  const texts = back.map(({ text }) => text);
-  return {
-    ...now,
-    draft: { ...now.draft, text: inFront(texts, now.draft.text), isReturned: true },
-    outgoing: {
-      ...now.outgoing,
-      returned: new Set([...returned, ...back.map(({ id }) => id)]),
+  if (back.length === 0) return [[], now];
+  return [
+    back.map(({ text }) => text),
+    {
+      ...now,
+      isReturned: true,
+      outgoing: {
+        ...now.outgoing,
+        returned: new Set([...returned, ...back.map(({ id }) => id)]),
+      },
     },
-  };
+  ];
 };
 
 export const layer = Layer.effect(
@@ -199,60 +219,133 @@ export const layer = Layer.effect(
     const keyOf = (place: PlaceId, id: ChatId) => `${placeKey(place)}/${id}`;
     const writtenIn = (held: Held, place: PlaceId, id: ChatId) =>
       held.written.get(keyOf(place, id)) ?? nothing;
-    /** Changes one conversation's, unless its account is no longer the one shown, and gives what it is after, if changed. */
-    const change = (place: PlaceId, id: ChatId, by: (now: Written) => Written) =>
-      SubscriptionRef.modify(state, (held) => {
+    /** Changes one conversation's, unless its account is no longer the one shown, and gives what `by` gives beside it. */
+    const modify = <A>(
+      place: PlaceId,
+      id: ChatId,
+      otherwise: A,
+      by: (now: Written) => readonly [A, Written],
+    ) =>
+      SubscriptionRef.modify(state, (held): [A, Held] => {
+        if (held.account !== accountKey(place.owner)) return [otherwise, held];
         const before = writtenIn(held, place, id);
-        const after = held.account === accountKey(place.owner) ? by(before) : before;
+        const [given, after] = by(before);
         const next =
           after === before
             ? held
             : { ...held, written: new Map(held.written).set(keyOf(place, id), after) };
-        return [after === before ? Option.none<Written>() : Option.some(after), next];
+        return [given, next];
       });
-    const watch = <A>(place: PlaceId, id: ChatId, part: (written: Written) => A) =>
-      SubscriptionRef.changes(state).pipe(
-        Stream.map((held) => part(writtenIn(held, place, id))),
-        Stream.changesWith((a, b) => a === b),
-      );
+    /** The same, and says whether anything changed. */
+    const change = (place: PlaceId, id: ChatId, by: (now: Written) => Written) =>
+      modify(place, id, false, (now) => {
+        const after = by(now);
+        return [after !== now, after];
+      });
 
-    /** Sends the one message and gives how it ended, which its conversation shows unless its account left meanwhile. */
-    const attempt = (place: PlaceId, id: ChatId, message: KeptMessage) =>
-      Effect.gen(function* (): Effect.fn.Return<SendEnd, never, ClientServices> {
-        // An end that is no reply, as when the server is changed, is one that does not say.
-        const end = yield* Effect.exit(
-          sendChatMessage(place.workspace, id, { content: message.text, submission: message.id }),
-        );
-        const failure = Exit.isSuccess(end) ? undefined : failureOf(end.cause);
-        const notSent = failure && { failure, mayBeSent: mayHaveHappened(failure) };
-        yield* change(place, id, (now) => {
-          // The account may have left and come back.
-          if (!Option.exists(now.outgoing.sending, (its) => its.id === message.id)) return now;
-          const outgoing = { ...now.outgoing, sending: Option.none() };
-          if (Exit.isSuccess(end)) {
-            const { message_id, message_created_at } = end.value;
-            const at = timeOf(message_created_at) ?? message.at;
-            const taken = { ...message, id: message_id, at };
-            return { ...now, outgoing: { ...outgoing, delivered: [...outgoing.delivered, taken] } };
-          }
-          return {
+    // The server answers a second request with the same ID, text and conversation as it did the first, with no second
+    // message, and refuses another text under that ID (upstream `server/internal/service/chat_submission.go`, read at
+    // Multica v0.15.0 `2e230d5e` and v0.19.1).
+    const sendMessage = yield* makeAction<string>({
+      name: sendName,
+      past: 'sent',
+      initial: '',
+      isReady: (text) => !isBlank(text),
+      isSame: (a, b) => a === b,
+      leavesField: { restore: (sent, now) => inFront([sent], now), without },
+      repeats: 'recognised-by-key',
+      send: ({ place, target }, text, submission) =>
+        Effect.gen(function* () {
+          const id = ChatId.make(target);
+          const startedAt = yield* Clock.currentTimeMillis;
+          yield* change(place, id, (now) => ({
             ...now,
-            outgoing,
-            draft: {
-              ...now.draft,
-              text: inFront([message.text], now.draft.text),
-              notSent: Option.fromUndefinedOr(notSent),
-            },
-          };
-        });
-        return notSent === undefined ? { status: 'taken' } : { status: 'not-sent', notSent };
-      }).pipe(Effect.provide(client));
+            isReturned: false,
+            lastSend: { id: submission, isTaken: false },
+            outgoing: { ...now.outgoing, sends: now.outgoing.sends + 1 },
+          }));
+          const { message_id, message_created_at } = yield* sendChatMessage(place.workspace, id, {
+            content: text,
+            submission,
+          });
+          const taken = personMessage(message_id, text, timeOf(message_created_at) ?? startedAt);
+          // Before the action ends, so that at no moment is the message neither on its way nor delivered.
+          yield* change(place, id, (now) =>
+            // The account may have left and come back.
+            now.lastSend?.id === submission
+              ? {
+                  ...now,
+                  lastSend: { id: submission, isTaken: true },
+                  outgoing: { ...now.outgoing, delivered: [...now.outgoing.delivered, taken] },
+                }
+              : now,
+          );
+        }),
+    });
+    const at = (place: PlaceId, id: ChatId): ActionAt => ({ place, target: id });
+
+    /** What `part` makes of one conversation's, again after each change of it. */
+    const watch = <A>(
+      place: PlaceId,
+      id: ChatId,
+      part: (
+        field: { readonly text: string; readonly standing: SendStanding<string> },
+        written: Written,
+      ) => A,
+    ) =>
+      Stream.merge(sendMessage.view(at(place, id)), SubscriptionRef.changes(state)).pipe(
+        Stream.mapEffect(() =>
+          Effect.gen(function* () {
+            // The send first: what it changes here, it changes before it ends.
+            const { input: text, standing } = yield* sendMessage.now(at(place, id));
+            return part(
+              { text, standing },
+              writtenIn(yield* SubscriptionRef.get(state), place, id),
+            );
+          }),
+        ),
+        Stream.changesWith((a, b) => Equal.equals(a, b)),
+      );
+    /**
+     * Hands messages back to the field, before what is written there, each once. `by` says which, and what else changes.
+     *
+     * The text of a field is the action's and what was handed back is noted here, so this is several steps, and the only
+     * way to take them. The note is first, as it is what keeps a message from going back twice. For a moment it stands
+     * without the text, but nothing can end this in between.
+     *
+     * The server had each of them, so one that may have been sent was. It must not go out under its first ID again: the
+     * server keeps the ID of a message it has deleted, and would answer as if it had the message, which nobody then gets
+     * (upstream `server/internal/service/chat_submission.go`, read at Multica v0.15.0 `2e230d5e` and v0.19.1).
+     * For the same reason `undoConfirm` must not bring that ID back: the edit, which always changes the text, ends it.
+     */
+    const handBack = (
+      place: PlaceId,
+      id: ChatId,
+      by: (now: Written) => readonly [ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>, Written],
+    ) =>
+      modify<ReadonlyArray<string>>(place, id, [], (now) => {
+        const [messages, after] = by(now);
+        return noteReturned(after, messages);
+      }).pipe(
+        Effect.flatMap((texts) =>
+          texts.length === 0
+            ? Effect.void
+            : Effect.andThen(
+                // The history gives a text without the space around it.
+                sendMessage.settleOnly(at(place, id), (sent) =>
+                  texts.some((text) => text.trim() === sent.trim()),
+                ),
+                sendMessage.edit(at(place, id), ({ input }) => inFront(texts, input)),
+              ),
+        ),
+        Effect.uninterruptible,
+      );
 
     const attemptStop = (place: PlaceId, id: ChatId, task: TaskId) =>
       Effect.gen(function* () {
         const end = yield* Effect.exit(stopChatWork(place.workspace, task));
         const handed = Exit.isSuccess(end) ? end.value.cancelled_chat_message : undefined;
-        yield* change(place, id, (now) => {
+        yield* handBack(place, id, (now) => {
           const { outgoing } = now;
           const state: Stop['state'] = Exit.isSuccess(end)
             ? { status: 'taken' }
@@ -268,70 +361,52 @@ export const layer = Layer.effect(
               stopsEnded: outgoing.stopsEnded + 1,
             },
           };
-          return handed?.restore_to_input
-            ? giveBack(ended, [{ id: handed.message_id, text: handed.content }])
-            : ended;
+          return [
+            handed?.restore_to_input ? [{ id: handed.message_id, text: handed.content }] : [],
+            ended,
+          ];
         });
       }).pipe(Effect.provide(client));
 
     return ChatDrafts.of({
-      draft: (place, id) => watch(place, id, ({ draft }) => draft),
-      outgoing: (place, id) => watch(place, id, ({ outgoing }) => outgoing),
+      draft: (place, id) =>
+        watch(
+          place,
+          id,
+          ({ text, standing }, { isReturned }): Draft => ({ text, standing, isReturned }),
+        ),
+      outgoing: (place, id) =>
+        watch(
+          place,
+          id,
+          ({ standing }, { outgoing, lastSend }): Outgoing => ({
+            ...outgoing,
+            // Delivered already, when the server took it and the send is about to end.
+            sending:
+              standing.is === 'running' && !(lastSend?.isTaken && lastSend.id === standing.sent.key)
+                ? Option.some(
+                    personMessage(standing.sent.key, standing.sent.input, standing.sent.at),
+                  )
+                : Option.none(),
+          }),
+        ),
       write: (place, id, text) =>
-        Effect.asVoid(
-          change(place, id, (now) =>
-            now.draft.text === text
-              ? now
-              : {
-                  ...now,
-                  // What the warning is about is gone once the field is emptied.
-                  draft: {
-                    text,
-                    notSent: text === '' ? Option.none() : now.draft.notSent,
-                    isReturned: text !== '' && now.draft.isReturned,
-                  },
-                },
-          ),
+        Effect.andThen(
+          sendMessage.write(at(place, id), text),
+          text === ''
+            ? change(place, id, (now) => (now.isReturned ? { ...now, isReturned: false } : now))
+            : Effect.void,
         ),
-      send: (place, id) =>
-        Effect.gen(function* () {
-          const submission = yield* randomUuid;
-          const at = yield* Clock.currentTimeMillis;
-          // In one step, so that a second tap finds the first one's message on its way.
-          const started = yield* change(place, id, (now) =>
-            isBlank(now.draft.text) || Option.isSome(now.outgoing.sending)
-              ? now
-              : {
-                  ...now,
-                  draft: nothing.draft,
-                  outgoing: {
-                    ...now.outgoing,
-                    sending: Option.some({
-                      id: submission,
-                      from: 'person',
-                      form: 'message',
-                      failure: undefined,
-                      stopped: undefined,
-                      text: now.draft.text,
-                      at,
-                      files: 0,
-                    }),
-                    sends: now.outgoing.sends + 1,
-                  },
-                },
-          );
-          const message = Option.flatMap(started, ({ outgoing }) => outgoing.sending);
-          return Option.isSome(message)
-            ? yield* Effect.forkIn(Effect.interruptible(attempt(place, id, message.value)), scope)
-            : undefined;
-        }).pipe(
-          Effect.uninterruptible,
-          Effect.flatMap((sending) =>
-            sending === undefined
-              ? Effect.succeed<SendEnd>({ status: 'nothing' })
-              : Fiber.join(sending),
-          ),
+      send: (place, id) => sendMessage.start(at(place, id)),
+      sendChecked: (place, id) => sendMessage.startChecked(at(place, id)),
+      confirm: (place, id) => sendMessage.settle(at(place, id)),
+      undoConfirm: (place, id) => sendMessage.undo(at(place, id)),
+      sendFirst: (place, id, text) =>
+        Effect.andThen(
+          sendMessage.write(at(place, id), text),
+          sendMessage.startAndWait(at(place, id)),
         ),
+      tell: (place, id) => sendMessage.tell(at(place, id)),
       settle: (place, id, messages) =>
         messages.length === 0
           ? Effect.void
@@ -358,27 +433,24 @@ export const layer = Layer.effect(
                   },
                 },
           );
-          if (Option.isSome(started))
+          if (started)
             yield* Effect.forkIn(Effect.interruptible(attemptStop(place, id, task)), scope);
         }).pipe(Effect.uninterruptible),
       endStop: (place, id, { task, standing }) =>
-        Effect.asVoid(
-          change(place, id, (now) => {
-            const stop = Option.getOrUndefined(now.outgoing.stop);
-            const hasEnded = stop !== undefined && stop.task !== task;
-            if (!hasEnded && now.unanswered.length === 0) return now;
-            const messages = [...now.unanswered, ...(hasEnded ? stop.answers : [])];
-            const ended = {
+        handBack(place, id, (now) => {
+          const stop = Option.getOrUndefined(now.outgoing.stop);
+          const hasEnded = stop !== undefined && stop.task !== task;
+          if (!hasEnded && now.unanswered.length === 0) return [[], now];
+          const messages = [...now.unanswered, ...(hasEnded ? stop.answers : [])];
+          return [
+            messages.filter((message) => standing(message) === 'gone'),
+            {
               ...now,
               outgoing: { ...now.outgoing, stop: hasEnded ? Option.none() : now.outgoing.stop },
               unanswered: messages.filter((message) => standing(message) === 'open'),
-            };
-            return giveBack(
-              ended,
-              messages.filter((message) => standing(message) === 'gone'),
-            );
-          }),
-        ),
+            },
+          ];
+        }),
     });
   }),
 );

@@ -1,6 +1,7 @@
 import { type Failure, mayHaveHappened } from '../../client/failure';
+import type { Standing } from '../../services/action';
 import type { Kept } from '../../services/agents';
-import type { NotSent } from '../../services/chat-drafts';
+import { earlierMayBe, lastRefused } from '../actions/messages';
 import { whyFailed } from '../agents/run-messages';
 import { cannotRun } from '../agents/word';
 import { failureMessage, timeOfDay } from '../request-state/messages';
@@ -51,7 +52,8 @@ export const workingText = (agent: string) => `${agent} is working`;
 
 export const messageLabel = 'Message';
 /** Why Send is off. */
-export const offlineText = 'Sending needs a connection.';
+export const offlineText =
+  'Sending needs a connection. Your text stays here only while the app is open.';
 export const signedOutText = 'Sign in again to send.';
 export const offlineStopText = 'Stopping needs a connection.';
 export const signedOutStopText = 'Sign in again to stop the reply.';
@@ -76,11 +78,26 @@ const refusalText = (failure: Failure) => {
       return failureMessage(failure).what;
   }
 };
-/** Why the message is back in the field, and what to do before sending it again. */
-export const notSentText = ({ failure, mayBeSent }: NotSent) =>
-  mayBeSent
-    ? 'This message may not have been sent. Check the conversation before you send it again.'
-    : `Not sent. ${refusalText(failure)}`;
+/**
+ * Why the message is back in the field and what to do before sending it again, or that the person marked it as sent;
+ * undefined when nothing went wrong.
+ */
+export const notSentText = (standing: Standing): string | undefined => {
+  if (standing.is === 'settled') return 'Marked as sent.';
+  if (standing.is === 'refused') return `Not sent. ${refusalText(standing.failure)}`;
+  if (standing.is !== 'unknown') return undefined;
+  if (standing.mustCheck)
+    return 'Check the conversation first. An earlier message may have been sent, and this goes out as another one.';
+  return standing.isLastRefused
+    ? `${lastRefused} ${refusalText(standing.failure)} ${earlierMayBe('sent')}`
+    : 'This message may not have been sent. Check the conversation. Sent again unchanged, it is not added twice.';
+};
+export const checkMessagesLabel = 'Check messages';
+export const checkingMessagesLabel = 'Checking messages';
+export const wasSentLabel = 'It was sent';
+export const sendAnywayLabel = 'Send anyway';
+/** Takes back that a message was sent, or a chat started. */
+export const undoLabel = 'Undo';
 
 /** Why the agent goes on, or may, after a stop. */
 export const notStoppedText = (failure: Failure) => {
@@ -109,6 +126,8 @@ export const stoppedUnknownText =
 
 export const newChatTitle = 'New chat';
 export const chatWithLabel = 'Chat with';
+/** Which chat a notice tells of, when it has no title yet. */
+export const withAgentText = (agent: string) => `With ${agent}`;
 export const messageToLabel = (agent: string) => `Message ${agent}`;
 export const startingText = 'Starting the chat';
 export const openChatsLabel = 'Open Chats';
@@ -137,11 +156,18 @@ const refusedStartText = (failure: Failure) => {
       return refusalText(failure);
   }
 };
-/** Why no conversation was started, and what to do before trying again. */
-export const notStartedText = ({ failure, mayBeSent }: NotSent) =>
-  mayBeSent
-    ? 'The chat may have been started. Check Chats before you send this again.'
-    : `Not sent. ${refusedStartText(failure)}`;
+/** Why no conversation was started and what to do before trying again, or that the person marked it as started. */
+export const notStartedText = (standing: Standing): string | undefined => {
+  if (standing.is === 'settled') return 'Marked as started.';
+  if (standing.is === 'refused') return `Not sent. ${refusedStartText(standing.failure)}`;
+  if (standing.is !== 'unknown') return undefined;
+  if (standing.mustCheck)
+    return 'Look in Chats first. The chat may have been started, and this would start another one.';
+  return standing.isLastRefused
+    ? `${lastRefused} ${refusedStartText(standing.failure)} ${earlierMayBe('started')}`
+    : 'The chat may have been started. Check Chats before you send this again.';
+};
+export const wasStartedLabel = 'It was started';
 
 export const filesText = (count: number) =>
   `${count} ${count === 1 ? 'file' : 'files'}, to open in the browser`;
@@ -256,3 +282,7 @@ export const earlierTexts = {
 
 export const chatGoneText = 'This conversation is no longer available to you.';
 export const backToChatsLabel = 'Back to Chats';
+/** What was in the field of a conversation that is gone. */
+export const unsentTitle = 'Your unsent message';
+export const copyMessageLabel = 'Copy message';
+export const messageCopiedText = 'Message copied';

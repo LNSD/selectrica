@@ -9,10 +9,11 @@ import { type Chat, ChatId } from '../client/chats';
 import { parameters } from '../client/parameters';
 import { type Answer, clientLayer, json, transportFailure } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
-import { ChatDrafts, layer as draftsLayer } from './chat-drafts';
+import { ActionNotices, layer as noticesLayer } from './action-notices';
+import { ChatDrafts, layer as draftsLayer, sendName } from './chat-drafts';
 import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
-import { layer, NewChat } from './new-chat';
+import { layer, NewChat, startName } from './new-chat';
 import { WorkspaceChoice, type WorkspaceView } from './workspace';
 import type { PlaceId } from './workspace-list';
 
@@ -27,7 +28,10 @@ const [scribe, other] = [AgentId.make('scribe'), AgentId.make('other')];
 const shown = (account: string): WorkspaceView => ({
   status: 'ready',
   owner: owner(account),
-  snapshot: Option.none(),
+  snapshot: Option.some({
+    copy: undefined,
+    chosen: Option.some({ id: WorkspaceId.make('a') }),
+  } as never),
   lost: Option.none(),
   refreshing: false,
   failure: Option.none(),
@@ -84,11 +88,13 @@ const begin = (answers: Readonly<Record<string, Answer>>) =>
     const services = yield* Layer.build(
       layer.pipe(
         Layer.provideMerge(draftsLayer),
+        Layer.provideMerge(noticesLayer),
         Layer.provide(Layer.mergeAll(choice, list, client)),
       ),
     );
     const chat = yield* Effect.provide(NewChat, services);
     const drafts = yield* Effect.provide(ChatDrafts, services);
+    const notices = yield* Effect.provide(ActionNotices, services);
     yield* settled;
     const first = <A>(stream: Stream.Stream<A>) =>
       Effect.map(Stream.runHead(stream), Option.getOrThrow);
@@ -98,6 +104,7 @@ const begin = (answers: Readonly<Record<string, Answer>>) =>
       added,
       refreshes: () => refreshes,
       chat,
+      told: Effect.suspend(() => first(notices.notices)),
       now: Effect.suspend(() => first(chat.view(place))),
       draft: Effect.suspend(() => first(drafts.draft(place, ChatId.make('c1')))),
       outgoing: Effect.suspend(() => first(drafts.outgoing(place, ChatId.make('c1')))),
@@ -118,14 +125,18 @@ describe('a conversation started', () => {
       yield* settled;
       yield* chat.start(place, other);
       yield* chat.write(place, 'Changed');
-      expect(yield* now).toMatchObject({ text: 'Run it', agent: 'scribe', isStarting: true });
+      expect(yield* now).toMatchObject({
+        text: 'Run it',
+        agent: 'scribe',
+        standing: { is: 'running' },
+      });
 
       yield* open;
       yield* TestClock.adjust('5 minutes');
       expect(sent).toEqual([create, send]);
       expect(bodies).toMatchObject([{ agent_id: 'scribe' }, { content: 'Run it' }]);
       expect(added.map(({ id }) => id)).toEqual(['c1']);
-      expect(yield* now).toMatchObject({ text: '', isStarting: false, started: 'c1' });
+      expect(yield* now).toMatchObject({ text: '', standing: { is: 'idle' }, started: 'c1' });
       expect((yield* outgoing).delivered).toMatchObject([{ text: 'Run it' }]);
     }).pipe(Effect.scoped),
   );
@@ -139,7 +150,7 @@ describe('a conversation started', () => {
       yield* chat.start(place, scribe);
       yield* settled;
       expect(sent).toEqual([]);
-      expect(yield* now).toMatchObject({ agent: 'scribe', text: ' \n', isStarting: false });
+      expect(yield* now).toMatchObject({ agent: 'scribe', text: ' \n', standing: { is: 'idle' } });
     }).pipe(Effect.scoped),
   );
 
@@ -150,7 +161,7 @@ describe('a conversation started', () => {
     'holds the message with a warning when %s, so sending it again makes no second one',
     ([, answer]) =>
       Effect.gen(function* () {
-        const { sent, added, chat, now, draft, open } = yield* begin({
+        const { sent, added, chat, now, draft, told, open } = yield* begin({
           [create]: made,
           [send]: answer,
         });
@@ -164,8 +175,16 @@ describe('a conversation started', () => {
         expect(yield* now).toMatchObject({ text: '', started: 'c1' });
         expect(yield* draft).toMatchObject({
           text: 'Run it',
-          notSent: { value: { mayBeSent: true } },
+          standing: { is: 'unknown' },
         });
+        // No screen shows the sheet, so the conversation tells of its message.
+        expect(yield* told).toMatchObject([
+          {
+            name: sendName,
+            target: 'c1',
+            ended: { is: 'unknown' },
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 });
@@ -186,14 +205,17 @@ describe('a conversation the server did not make', () => {
       expect(yield* now).toMatchObject({
         text: 'Run it',
         agent: 'scribe',
-        isStarting: false,
         started: undefined,
-        notSent: { value: { failure: { kind }, mayBeSent: false } },
+        standing: { is: 'refused', failure: { kind } },
       });
       expect([sent, refreshes()]).toEqual([[create], 0]);
 
       yield* chat.choose(place, other);
-      expect(yield* now).toMatchObject({ text: 'Run it', agent: 'other', notSent: Option.none() });
+      expect(yield* now).toMatchObject({
+        text: 'Run it',
+        agent: 'other',
+        standing: { is: 'idle' },
+      });
     }).pipe(Effect.scoped),
   );
 
@@ -214,15 +236,43 @@ describe('a conversation the server did not make', () => {
         yield* settled;
         expect(yield* now).toMatchObject({
           text: 'Run it',
-          isStarting: false,
-          notSent: { value: { mayBeSent: true } },
+          standing: { is: 'unknown' },
         });
         expect([sent, refreshes()]).toEqual([[create], 1]);
         yield* chat.choose(place, other);
-        expect(Option.isSome((yield* now).notSent)).toBe(true);
+        expect(yield* now).toMatchObject({ standing: { is: 'unknown' } });
       }).pipe(Effect.scoped),
   );
 });
+
+it.effect('a conversation that may have been made is started again only once checked for', () =>
+  Effect.gen(function* () {
+    let asked = 0;
+    const { sent, chat, now, open } = yield* begin({
+      [create]: (request) => {
+        asked += 1;
+        return asked === 1 ? transportFailure(request) : made();
+      },
+      [send]: taken,
+    });
+    yield* open;
+    yield* chat.write(place, 'Run it');
+    yield* chat.start(place, scribe);
+    yield* settled;
+    yield* chat.start(place, scribe);
+    yield* settled;
+    expect(sent).toEqual([create]);
+    expect(yield* now).toMatchObject({
+      text: 'Run it',
+      standing: { is: 'unknown', mustCheck: true },
+    });
+
+    yield* chat.startChecked(place, scribe);
+    yield* settled;
+    expect(sent).toEqual([create, create, send]);
+    expect(yield* now).toMatchObject({ text: '', standing: { is: 'idle' }, started: 'c1' });
+  }).pipe(Effect.scoped),
+);
 
 describe('a conversation whose first message was refused', () => {
   it.effect.each([
@@ -230,7 +280,7 @@ describe('a conversation whose first message was refused', () => {
     [', also when it was gone already', () => json(404, {})],
   ] as const)('is deleted again and the text kept with the reason%s', ([, answer]) =>
     Effect.gen(function* () {
-      const { sent, added, chat, now, draft, open } = yield* begin({
+      const { sent, added, chat, now, draft, told, open } = yield* begin({
         [create]: made,
         [send]: () => json(409, {}),
         [remove]: answer,
@@ -243,9 +293,11 @@ describe('a conversation whose first message was refused', () => {
       expect(yield* now).toMatchObject({
         text: 'Run it',
         started: undefined,
-        notSent: { value: { failure: { kind: 'not-accepted' }, mayBeSent: false } },
+        standing: { is: 'refused', failure: { kind: 'not-accepted' } },
       });
       expect((yield* draft).text).toBe('');
+      // One notice, of the start: the conversation is gone.
+      expect(yield* told).toMatchObject([{ name: startName, ended: { is: 'refused' } }]);
     }).pipe(Effect.scoped),
   );
 
@@ -281,8 +333,7 @@ it.effect('what is written goes with its account, and the end of a start that wa
     expect(yield* now).toEqual({
       agent: undefined,
       text: '',
-      notSent: Option.none(),
-      isStarting: false,
+      standing: { is: 'idle' },
       started: undefined,
     });
     expect(sent).toEqual([create]);
@@ -308,4 +359,19 @@ it.effect(
       yield* settled;
       expect([sent, added]).toEqual([[create, send], []]);
     }).pipe(Effect.scoped),
+);
+
+it.effect('what is written for a new chat stays in its workspace', () =>
+  Effect.gen(function* () {
+    const { sent, chat, now, open } = yield* begin({ [create]: made, [send]: taken });
+    yield* open;
+    const beta: PlaceId = { ...place, workspace: WorkspaceId.make('b') };
+    yield* chat.write(place, 'For Acme only');
+    const inBeta = yield* Effect.map(Stream.runHead(chat.view(beta)), Option.getOrThrow);
+    expect(inBeta).toMatchObject({ text: '', agent: undefined, standing: { is: 'idle' } });
+    yield* chat.start(beta, other);
+    yield* settled;
+    expect(sent).toEqual([]);
+    expect((yield* now).text).toBe('For Acme only');
+  }).pipe(Effect.scoped),
 );

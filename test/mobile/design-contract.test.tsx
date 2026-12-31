@@ -100,10 +100,12 @@ describe('the catalogue', () => {
   test('offers Send in a message field while it can be sent, over why it cannot', async () => {
     await renderCatalogue();
     const sends = screen.getAllByRole('button', { name: 'Send' });
-    expect(sends).toHaveLength(5);
-    const [empty, answered, starting, refused, offline] = sends;
+    expect(sends).toHaveLength(7);
+    const [empty, answered, starting, refused, uncertain, marked, offline] = sends;
     expect(answered).toBeDisabled();
     expect(refused).toBeEnabled();
+    expect(uncertain).toBeEnabled();
+    expect(marked).toBeDisabled();
     expect(offline).toBeDisabled();
     expect(empty).toBeDisabled();
     expect(starting).toBeDisabled();

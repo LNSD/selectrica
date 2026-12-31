@@ -16,15 +16,17 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { StepsNote } from '../../design/work-steps';
 import type { Kept } from '../../services/agents';
-import { isUnderWay } from '../../services/chat-drafts';
+import { isUnderWay, sendName } from '../../services/chat-drafts';
 import { hasWork, type OpenChat } from '../../services/chat-page';
 import type { Works } from '../../services/chat-steps';
 import type { FollowUp } from '../../services/chat-transcripts';
 import type { ChatCopy } from '../../services/chats';
 import type { PageLoad } from '../../services/page-load';
 import type { PlaceId, ReadyList } from '../../services/workspace-list';
+import { useAttending } from '../actions/view';
 import { useClock } from '../clock';
 import { WithPill } from '../connection/layout';
+import { useCopy } from '../diagnostics/copy';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { PartNotLoaded, PartNotUpdated } from '../request-state/part-not-loaded';
@@ -41,6 +43,7 @@ import {
   afterReplyText,
   backToChatsLabel,
   chatGoneText,
+  copyMessageLabel,
   deliveredText,
   earlierStepsLabel,
   earlierTexts,
@@ -50,6 +53,7 @@ import {
   followUpsTitle,
   loadingChatsText,
   loadStepsLabel,
+  messageCopiedText,
   messageLine,
   messagesTexts,
   newerTexts,
@@ -71,6 +75,7 @@ import {
   unknownKindText,
   unnamedAgent,
   unreadableText,
+  unsentTitle,
   untitled,
   wokenText,
   writeAgainLabel,
@@ -176,7 +181,8 @@ const Page = ({
   const working = chat?.working ?? Option.none();
   const work = Option.getOrUndefined(working);
   const isWorking = hasWork({ working }, outgoing);
-  const { isReturned } = useDraft(list, id).draft;
+  const { isReturned, text: unsent } = useDraft(list, id).draft;
+  useAttending(sendName, { place: list, target: id });
   const stopState = Option.getOrUndefined(outgoing.stop)?.state;
   const isStopping = Option.exists(outgoing.stop, isUnderWay);
   // Once the stop is taken that work is over, and the next history says whether more waits.
@@ -231,7 +237,7 @@ const Page = ({
     [agent, agentName, now, links, list, id, toggle, showSteps],
   );
 
-  if (chat?.isGone) return <Gone notice={notice} />;
+  if (chat?.isGone) return <Gone notice={notice} unsent={unsent} />;
   const top = (
     <>
       {notice}
@@ -259,6 +265,7 @@ const Page = ({
           ? undefined
           : { onPress: chat.stop, isOn: chat.isCurrent && !isStopping, isBusy: isStopping }
       }
+      check={{ onPress: part.onTryAgain, isBusy: part.loading }}
       notStopped={stopState?.status === 'failed' ? notStoppedText(stopState.failure) : undefined}
     >
       <ScreenTail
@@ -496,9 +503,16 @@ const personLine = ({ of, delivery }: Extract<ChatPart, { kind: 'person' }>, now
   return delivery === 'delivered' ? `${line} · ${deliveredText}` : line;
 };
 
-/** In place of a conversation the person can no longer read. They go back when they choose. */
-const Gone = ({ notice }: Pick<Shown, 'notice'>) => {
+/**
+ * In place of a conversation the person can no longer read, with what they had written and not sent. They go back when
+ * they choose.
+ */
+const Gone = ({
+  notice,
+  unsent = '',
+}: Pick<Shown, 'notice'> & { readonly unsent?: string | undefined }) => {
   const navigation = useNavigation();
+  const copy = useCopy();
   return (
     <WithPill>
       <ScreenScroll>
@@ -516,6 +530,19 @@ const Gone = ({ notice }: Pick<Shown, 'notice'>) => {
             }
           />
         </View>
+        {unsent.trim() === '' ? null : (
+          <>
+            <Text variant="headline" role="heading">
+              {unsentTitle}
+            </Text>
+            <Text selectable>{unsent}</Text>
+            <Button
+              kind="secondary"
+              label={copyMessageLabel}
+              onPress={() => void copy(unsent, messageCopiedText)}
+            />
+          </>
+        )}
       </ScreenScroll>
     </WithPill>
   );

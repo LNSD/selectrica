@@ -40,7 +40,7 @@ export const ActionStanding = ({
   readonly onSaved: () => void;
 }) => {
   const signIn = useAtomSet(openPrompt);
-  if (standing.is === 'idle' || standing.is === 'running') return null;
+  if (standing.is !== 'refused' && standing.is !== 'unknown') return null;
   const { what, next } = failedText(standing);
   const signInAgain =
     standing.failure.nextStep === 'sign-in-again' ? (

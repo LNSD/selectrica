@@ -4,11 +4,14 @@ import { act, fireEvent, screen, userEvent, within } from '@testing-library/reac
 import { UrlParams } from 'effect/http';
 import { AppState, Linking, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { goBackLabel } from '../../src/app/actions/messages';
 import {
   afterReplyText,
   backToChatsLabel,
   chatGoneText,
+  checkMessagesLabel,
   copyLinkLabel,
+  copyMessageLabel,
   earlierStepsLabel,
   earlierTexts,
   failedTitle,
@@ -26,6 +29,7 @@ import {
   offlineText,
   openInBrowserLabel,
   returnedText,
+  sendAnywayLabel,
   sendingLine,
   showEarlierLabel,
   startText,
@@ -34,13 +38,16 @@ import {
   stoppedText,
   stoppedUnknownText,
   stoppingText,
+  undoLabel,
   unknownKindText,
+  wasSentLabel,
   workingText,
   writeAgainLabel,
 } from '../../src/app/chats/messages';
 import { nothingSaved } from '../../src/app/connection/messages';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { type Answer, json, transportFailure } from '../../src/client/test-transport';
+import { sendName } from '../../src/services/chat-drafts';
 import failedReply from '../exchanges/fixtures/v0.19.1/OUT-122.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
@@ -701,6 +708,8 @@ const works = (chat: string, isWorking: boolean) =>
   phone.answer(workOf(chat), () =>
     json(200, { supports_queue: true, ...(isWorking ? { task_id: 't1', status: 'queued' } : {}) }),
   );
+const bodyOf = ({ body }: Parameters<Answer>[0]) =>
+  body._tag === 'Uint8Array' ? JSON.parse(new TextDecoder().decode(body.body)) : undefined;
 const field = () => screen.getByLabelText(messageLabel);
 /** Types in the field, as its native input tells of it. */
 const type = (text: string) =>
@@ -810,6 +819,105 @@ describe('the message field of a conversation', () => {
     expect(sendButton()).toBeEnabled();
   });
 
+  test('tells a message lost after another conversation was opened, leads back to it, and sends it no second time', async () => {
+    //* Given
+    vi.spyOn(AppState, 'addEventListener');
+    onTestFinished(() => void vi.restoreAllMocks());
+    const bodies: Array<{ readonly submission_id: string; readonly content: string }> = [];
+    await start();
+    await openChat('one');
+    const held = phone.hold(messagesOf('one'));
+    await type('Run it');
+    await press('Send');
+    await act(() => held.asked);
+    await back();
+    await openChat('two');
+    await type('Words for two');
+
+    //* When
+    await moveApp('background');
+    await held.release((request) => {
+      bodies.push(bodyOf(request));
+      return transportFailure(request);
+    });
+    await moveApp('active');
+    await phone.pass('2 minutes');
+
+    //* Then
+    expect(screen.getByText(`${sendName}: may not have been sent`)).toBeOnTheScreen();
+    expect(screen.getByText('About one')).toBeOnTheScreen();
+    expect(screen.queryByText(mayNotBeSent)).toBeNull();
+    expect(field().props.defaultValue).not.toContain('Run it');
+    expect(count(messagesOf('one')) + count(messagesOf('two'))).toBe(1);
+
+    //* When
+    await press(goBackLabel);
+    await phone.pass('1 second');
+
+    //* Then
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+    expect(field().props.defaultValue).toContain('Run it');
+    const pages = count(pageOf('one'));
+    await press(checkMessagesLabel);
+    await phone.pass('1 second');
+    expect(count(pageOf('one'))).toBe(pages + 1);
+
+    //* When sent again unchanged, the server knows it by its ID
+    phone.answer(messagesOf('one'), (request) => {
+      bodies.push(bodyOf(request));
+      return reply('one-5');
+    });
+    await press('Send');
+    await phone.pass('1 second');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(screen.queryByText(mayNotBeSent)).toBeNull();
+  });
+
+  test('asks to check before a changed message goes out after one that may have been sent', async () => {
+    phone.answer(messagesOf('one'), transportFailure);
+    await start();
+    await openChat('one');
+    await type('Run it');
+    await press('Send');
+    await phone.pass('1 second');
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+    await type('Run it now');
+    await press('Send');
+    await phone.pass('1 second');
+    expect(count(messagesOf('one'))).toBe(1);
+    expect(screen.getByText(/^Check the conversation first\./)).toBeOnTheScreen();
+    await press(sendAnywayLabel);
+    await phone.pass('1 second');
+    expect(count(messagesOf('one'))).toBe(2);
+    await press(wasSentLabel);
+    expect(screen.queryByText(mayNotBeSent)).toBeNull();
+    expect(sendButton()).toBeDisabled();
+    await press(undoLabel);
+    expect(sendButton()).toBeEnabled();
+    await back();
+    await openChat('one');
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+    expect(field().props.defaultValue).toContain('Run it now');
+    await press(wasSentLabel);
+    await type('Next');
+    expect(screen.queryByRole('button', { name: undoLabel })).toBeNull();
+    expect(count(messagesOf('one'))).toBe(2);
+  });
+
+  test('gives the unsent text to read and copy when its conversation goes', async () => {
+    await start();
+    await openChat('one');
+    await type('Half a thought');
+    phone.answer(pageOf('one'), () => json(404, {}));
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('3 seconds');
+    expect(screen.getByText(chatGoneText)).toBeOnTheScreen();
+    expect(screen.getByText('Half a thought')).toBeOnTheScreen();
+    await press(copyMessageLabel);
+    expect(clipboard.text).toBe('Half a thought');
+  });
+
   test('says why the server refused a message, which can then be changed and sent', async () => {
     phone.answer(messagesOf('one'), () =>
       json(409, { error: 'the target needs a runtime', reason_code: 'agent_runtime_required' }),
@@ -821,10 +929,14 @@ describe('the message field of a conversation', () => {
     await phone.pass('3 seconds');
     expect(screen.getByText(/^Not sent\. The server did not accept it\./)).toBeOnTheScreen();
     expect(screen.queryByText(/runtime_required|the target/)).not.toBeOnTheScreen();
+    // The field gives the reason, so no notice does.
+    const notice = new RegExp(`^${sendName}:`);
+    expect(screen.queryByText(notice)).toBeNull();
     phone.answer(messagesOf('one'), () => reply('one-5'));
     await press('Send');
     await phone.pass('100 millis');
     expect(screen.queryByText(/^Not sent/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(notice)).toBeNull();
     expect(count(messagesOf('one'))).toBe(2);
   });
 

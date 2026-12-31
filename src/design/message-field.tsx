@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { SendButton, StopButton } from './icon-button';
-import { OctagonX } from './icons';
+import { CircleCheck, OctagonX } from './icons';
 import { LineBox } from './line-box';
+import { TextAction } from './link';
 import type { OpenReference } from './reference-address';
 import { ReferenceField } from './reference-field';
 import { space } from './space';
@@ -15,6 +16,26 @@ export interface StopControl {
   /** While a stop is on its way. */
   readonly isBusy: boolean;
 }
+
+/** What the person can do about what went wrong with their message. */
+export interface FieldAction {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly disabled?: boolean;
+}
+
+/** What stands over the bar: what went wrong with a message, or that the person `settled` that. */
+export interface FieldNote {
+  readonly kind: 'error' | 'settled';
+  readonly text: string;
+  /** Under it, the first one first. */
+  readonly actions?: ReadonlyArray<FieldAction> | undefined;
+}
+
+const noteIcon = {
+  error: { icon: OctagonX, color: 'failed' },
+  settled: { icon: CircleCheck, color: 'idle' },
+} as const;
 
 /**
  * Where a message is written and sent: a reference field with Send in a bar under its text. It grows with its lines up to
@@ -30,7 +51,7 @@ export const MessageField = ({
   canSend,
   stop,
   hint,
-  error,
+  note,
   cap,
   mostLines = 6,
   disabled = false,
@@ -49,8 +70,7 @@ export const MessageField = ({
   readonly stop?: StopControl | undefined;
   /** Why the button is off, when the text alone does not tell. */
   readonly hint?: string | undefined;
-  /** What went wrong with the message in the field. */
-  readonly error?: string | undefined;
+  readonly note?: FieldNote | undefined;
   /** On top of the field, inside its corners, as the connection notice is. */
   readonly cap?: ReactNode;
   readonly mostLines?: number;
@@ -75,14 +95,21 @@ export const MessageField = ({
     cap={cap}
     bar={
       <View>
-        {error === undefined ? null : (
-          <View role="alert" style={styles.error}>
+        {note === undefined ? null : (
+          <View role={note.kind === 'error' ? 'alert' : undefined} style={styles.note}>
             <LineBox variant="subhead">
-              <Icon icon={OctagonX} size={20} color="failed" />
+              <Icon size={20} {...noteIcon[note.kind]} />
             </LineBox>
-            <Text variant="subhead" style={styles.words}>
-              {error}
-            </Text>
+            <View style={styles.words}>
+              <Text variant="subhead">{note.text}</Text>
+              {note.actions === undefined ? null : (
+                <View style={styles.actions}>
+                  {note.actions.map((action) => (
+                    <TextAction key={action.label} {...action} />
+                  ))}
+                </View>
+              )}
+            </View>
           </View>
         )}
         <View style={styles.bar}>
@@ -105,8 +132,9 @@ export const MessageField = ({
 );
 
 const styles = StyleSheet.create({
-  error: { flexDirection: 'row', gap: space[1], paddingHorizontal: space[3] },
+  note: { flexDirection: 'row', gap: space[1], paddingHorizontal: space[3] },
   words: { flexShrink: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space[3] },
   bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: space[3] },
   hint: { flex: 1 },
 });

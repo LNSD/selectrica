@@ -47,6 +47,20 @@ const startChat = appRuntime.fn(
   { concurrent: true },
 );
 
+const startChatChecked = appRuntime.fn(
+  ({ place, agent }: For) =>
+    Effect.flatMap(NewChat, ({ startChecked }) => startChecked(place, agent)),
+  { concurrent: true },
+);
+const confirmStarted = appRuntime.fn(
+  (place: PlaceId) => Effect.flatMap(NewChat, ({ confirm }) => confirm(place)),
+  { concurrent: true },
+);
+const undoStarted = appRuntime.fn(
+  (place: PlaceId) => Effect.flatMap(NewChat, ({ undoConfirm }) => undoConfirm(place)),
+  { concurrent: true },
+);
+
 /** The conversation about to be started in a workspace, undefined until the phone has said, and how to change and start it. */
 export const useNewChat = (place: PlaceId) => {
   const {
@@ -60,10 +74,19 @@ export const useNewChat = (place: PlaceId) => {
   const choose = useAtomSet(chooseAgent);
   const write = useAtomSet(writeText);
   const start = useAtomSet(startChat);
+  const startChecked = useAtomSet(startChatChecked);
+  const confirm = useAtomSet(confirmStarted);
+  const undoConfirm = useAtomSet(undoStarted);
   return {
     unstarted: AsyncResult.isSuccess(result) ? result.value : undefined,
     choose: useCallback((agent: AgentId) => choose({ place, agent }), [choose, place]),
     write: useCallback((text: string) => write({ place, text }), [write, place]),
     start: useCallback((agent: AgentId) => start({ place, agent }), [start, place]),
+    startChecked: useCallback(
+      (agent: AgentId) => startChecked({ place, agent }),
+      [startChecked, place],
+    ),
+    confirm: useCallback(() => confirm(place), [confirm, place]),
+    undoConfirm: useCallback(() => undoConfirm(place), [undoConfirm, place]),
   };
 };

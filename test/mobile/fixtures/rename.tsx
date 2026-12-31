@@ -17,6 +17,7 @@ import type { PlaceId } from '../../../src/services/workspace-list';
 
 const Reply = Schema.Struct({ ok: Schema.Boolean });
 const common = {
+  past: 'saved' as const,
   initial: '',
   isReady: (input: string) => input.trim() !== '',
   isSame: (a: string, b: string) => a === b,

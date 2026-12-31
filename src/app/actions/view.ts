@@ -51,6 +51,17 @@ export const actionAtoms = <Input, E>(
   ),
 });
 
+/** Says that this screen, while in front, tells how the action ends. Afterwards a notice does, and leads back to it. */
+export const useAttending = (name: string | undefined, at: ActionAt) => {
+  const isInFront = useIsFocused();
+  const { name: screen, params } = useRoute();
+  useAtomMount<unknown>(
+    isInFront && name !== undefined
+      ? attending(new Attending({ key: actionKey(name, at), back: { screen, params } }))
+      : nobody,
+  );
+};
+
 /**
  * An action on one thing, for the screen of the root stack that shows it: undefined until the phone has said. While the
  * screen is in front, a failure is the screen's to tell. Afterwards a notice does, and leads back to it.
@@ -67,15 +78,7 @@ export const useAction = <Input, E>(
   const action = AsyncResult.getOrElse(useAtomValue(atoms.action), () => undefined);
   const view = AsyncResult.getOrElse(useAtomValue(atoms.view(where)), () => undefined);
   const set = useAtomSet(run);
-  const isInFront = useIsFocused();
-  const { name: screen, params } = useRoute();
-  useAtomMount<unknown>(
-    isInFront && action !== undefined
-      ? attending(
-          new Attending({ key: actionKey(action.name, atOf(where)), back: { screen, params } }),
-        )
-      : nobody,
-  );
+  useAttending(action?.name, atOf(where));
   return useMemo(() => {
     if (action === undefined || view === undefined) return undefined;
     const at = atOf(where);
