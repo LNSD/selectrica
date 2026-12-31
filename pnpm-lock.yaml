@@ -183,7 +183,7 @@ settings:
 
 patchedDependencies:
   react-native-screens@4.31.0: caf83323b687910582af613e6002044758deb3b637a3493269837cf75a399732
-  typegraph-mcp@0.9.56: 53f8ebb9cf70bfc467bb0ae84e68faed3a129782ddc27c2a23bb940788d6d447
+  typegraph-mcp@0.9.56: 748bb18ae8882ec2692b226feaa3aa5fcf1df1a4dd2316d857892370d55c97c9
 
 importers:
 
@@ -315,7 +315,7 @@ importers:
         version: 12.2.3(bare-buffer@3.7.4)(supports-color@8.1.1)
       typegraph-mcp:
         specifier: 0.9.56
-        version: 0.9.56(patch_hash=53f8ebb9cf70bfc467bb0ae84e68faed3a129782ddc27c2a23bb940788d6d447)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(supports-color@8.1.1)
+        version: 0.9.56(patch_hash=748bb18ae8882ec2692b226feaa3aa5fcf1df1a4dd2316d857892370d55c97c9)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(supports-color@8.1.1)
       typescript:
         specifier: npm:@typescript/typescript6@^6.0.2
         version: '@typescript/typescript6@6.0.2'
@@ -9558,7 +9558,7 @@ snapshots:
       tunnel: 0.0.6
       underscore: 1.13.8
 
-  typegraph-mcp@0.9.56(patch_hash=53f8ebb9cf70bfc467bb0ae84e68faed3a129782ddc27c2a23bb940788d6d447)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(supports-color@8.1.1):
+  typegraph-mcp@0.9.56(patch_hash=748bb18ae8882ec2692b226feaa3aa5fcf1df1a4dd2316d857892370d55c97c9)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(supports-color@8.1.1):
     dependencies:
       '@clack/prompts': 1.9.1
       '@effect/tsgo': 0.36.5
