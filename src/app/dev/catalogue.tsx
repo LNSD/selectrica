@@ -50,6 +50,7 @@ import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
 import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar';
 import { PullRequestMark } from '../../design/pull-request-mark';
+import { QuoteCard } from '../../design/quote';
 import { Reference } from '../../design/reference';
 import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
@@ -737,6 +738,44 @@ const MessageFields = () => {
         <MessageField {...still} label="Empty message field" value="" canSend={false} />
         <MessageField
           {...still}
+          label="Message with quotes"
+          value=""
+          canSend={false}
+          hint="Add a note to each quote."
+          quotes={
+            <View style={{ gap: space[2], padding: space[2] }}>
+              {[
+                {
+                  excerpt: 'The sign-in tests take the longest.',
+                  isCode: false,
+                  note: 'How long is that?',
+                },
+                { excerpt: 'timeoutMs: 8000,', isCode: true, note: undefined },
+              ].map((quote) => (
+                <QuoteCard
+                  key={quote.excerpt}
+                  {...quote}
+                  noteLabel="Add a note"
+                  removeLabel="Remove quote"
+                  onPress={() => {}}
+                  onRemove={() => {}}
+                />
+              ))}
+            </View>
+          }
+        />
+        <QuoteCard
+          excerpt="A quote that cannot be changed now"
+          isCode={false}
+          note="Why?"
+          noteLabel="Add a note"
+          removeLabel="Remove quote"
+          disabled
+          onPress={() => {}}
+          onRemove={() => {}}
+        />
+        <MessageField
+          {...still}
           label="Message being answered"
           value="And the slowest one?"
           canSend={false}
@@ -908,12 +947,10 @@ const MessageItems = () => {
         links={{
           isLink: () => true,
           onPress: (address) => setChosen(address),
-          chip: ({ kind, text, address }) =>
-            kind === 'agent' ? (
-              <Reference kind="agent" name={text.slice(1)} />
-            ) : (
-              <Reference kind="issue" identifier={text} onPress={() => setChosen(address)} />
-            ),
+          nameOf: ({ kind, text, address }) => ({
+            name: text,
+            onPress: kind === 'agent' ? undefined : () => setChosen(address),
+          }),
         }}
       />
       <FollowUps
@@ -1906,7 +1943,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           <PersonMessage
             line="You · 09:40"
             text="Which tests of [ACM-14](mention://issue/b4) are slow?"
-            chip={({ text }) => <Reference kind="issue" identifier={text} />}
+            nameOf={({ text }) => ({ name: text })}
           />
           <AgentMessageHead avatar={<AgentAvatar size="line" />} line="Builder · 09:41" />
           <MarkdownBlock
@@ -1916,7 +1953,18 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           <MessageNote text="1 file, to open in the browser" />
           <MessageNote text="The agent could not finish this reply." status="failed" />
           <MessageNote text="This reply was stopped." />
-          <PersonMessage line="You · Sending" text="And the slowest one?" chip={() => null} />
+          <PersonMessage
+            line="You · Sending"
+            text="And the slowest one?"
+            quotes={[
+              {
+                excerpt: 'The sign-in tests take the longest.',
+                isCode: false,
+                note: 'How long is that?',
+              },
+            ]}
+            nameOf={({ text }) => ({ name: text })}
+          />
           <MessageNote text="Builder is working" status="working" />
         </View>
       </Section>

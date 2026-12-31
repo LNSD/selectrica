@@ -45,6 +45,15 @@ export const CloseButton = ({ onPress }: { readonly onPress: () => void }) => (
   <IconButton icon={X} name="Close" onPress={onPress} />
 );
 
+/** Takes one thing out of what is being written, named after what it removes. */
+export const RemoveButton = ({
+  name,
+  onPress,
+}: {
+  readonly name: string;
+  readonly onPress: () => void;
+}) => <IconButton icon={X} name={name} onPress={onPress} />;
+
 /** "Back": `chevron-left` on iOS, `arrow-left` on Android. */
 export const BackButton = ({ onPress }: { readonly onPress: () => void }) => (
   <IconButton

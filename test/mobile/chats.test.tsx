@@ -2,10 +2,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { UrlParams } from 'effect/http';
-import { AppState, Linking, StyleSheet } from 'react-native';
+import { act as drawAfter } from 'react';
+import { AppState, FlatList, Linking, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { goBackLabel } from '../../src/app/actions/messages';
 import {
+  addNoteLabel,
   afterReplyText,
   backToChatsLabel,
   chatGoneText,
@@ -24,14 +26,20 @@ import {
   noMessages,
   noReplyText,
   notAvailable,
+  noteDoneLabel,
+  noteLabel,
+  notesMissingText,
   notStoppedText,
   offlineStopText,
   offlineText,
   openInBrowserLabel,
+  quoteLabel,
+  removeQuoteLabel,
   returnedText,
   sendAnywayLabel,
   sendingLine,
   showEarlierLabel,
+  showInChatLabel,
   signedOutText,
   startText,
   stepsFailedText,
@@ -2088,5 +2096,220 @@ describe('the reply of an agent', () => {
     expect(screen.queryByText(followUpsTitle)).not.toBeOnTheScreen();
     await type('');
     expect(screen.getByText(followUpsTitle)).toBeOnTheScreen();
+  });
+});
+
+/** Chooses Quote over `selected` in the text drawn as `drawn`, as the menu Android shows tells of it. */
+const quoteFrom = (drawn: string, selected: string) => {
+  const start = drawn.indexOf(selected);
+  return fireEvent(screen.getByText(drawn), 'quote', {
+    nativeEvent: { text: selected, start, end: start + selected.length },
+  });
+};
+const cards = () =>
+  screen.queryAllByRole('button', { name: removeQuoteLabel, includeHiddenElements: true });
+
+describe('a passage of a reply', () => {
+  const long = 'First it looks. Both wait on the token refresh. Then it ends.';
+  const sentence = 'Both wait on the token refresh.';
+  const code = 'if (a) {\n\tb();\n}';
+  beforeEach(() => {
+    conversation('one', [
+      message('one', 1),
+      message('one', 2, { content: `${long}\n\n\`\`\`ts\n${code}\n\`\`\`` }),
+    ]);
+  });
+
+  test('is quoted once as it was selected over the draft, and goes out only with its note', async () => {
+    //* Given
+    const bodies: Array<{ readonly content: string }> = [];
+    phone.answer(messagesOf('one'), (request) => {
+      const body = bodyOf(request);
+      bodies.push(body);
+      conversation('one', [
+        message('one', 1),
+        message('one', 2, { content: long }),
+        message('one', 3, { content: body.content }),
+      ]);
+      return reply('one-3');
+    });
+    await start();
+    await openChat('one');
+    await type('Half a thought');
+
+    //* When
+    await quoteFrom(long, sentence);
+
+    //* Then
+    expect(routes()).toEqual(['Places:Chats', 'Conversation', 'Quote']);
+    expect(screen.getByText(sentence)).toBeOnTheScreen();
+    expect(screen.getByText(/^From Scribe · /)).toBeOnTheScreen();
+    await press(noteDoneLabel);
+    await quoteFrom(long, sentence);
+    await press(noteDoneLabel);
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: `${sentence}, ${addNoteLabel}` })).toBeEnabled();
+    expect(sendButton()).toBeDisabled();
+    expect(screen.getByText(notesMissingText(1))).toBeOnTheScreen();
+
+    //* When
+    await press(`${sentence}, ${addNoteLabel}`);
+    await fireEvent.changeText(screen.getByLabelText(noteLabel), 'Why here?');
+    await press(noteDoneLabel);
+    expect(bodies).toEqual([]);
+    await press('Send');
+    await phone.pass('1 second');
+
+    //* Then
+    expect(bodies.map(({ content }) => content)).toEqual([
+      `> ${sentence}\n\nWhy here?\n\n---\n\nHalf a thought`,
+    ]);
+    expect(cards()).toEqual([]);
+    for (const text of [sentence, 'Why here?', 'Half a thought'])
+      expect(screen.getByText(text)).toBeOnTheScreen();
+  });
+
+  test('of code keeps its lines and its tabs', async () => {
+    await start();
+    await openChat('one');
+    await quoteFrom('if (a) {\n    b();\n}', '    b();\n}');
+    expect(screen.getByText('\tb();\n}')).toBeOnTheScreen();
+  });
+
+  test('leaves the draft as it was once removed, from its card or its sheet', async () => {
+    await start();
+    await openChat('one');
+    await type('Half a thought');
+    await quoteFrom(long, sentence);
+    await press(removeQuoteLabel);
+    expect(routes()).toEqual(['Places:Chats', 'Conversation']);
+    expect(cards()).toEqual([]);
+    await quoteFrom(long, sentence);
+    await press(noteDoneLabel);
+    await press(removeQuoteLabel);
+    expect(cards()).toEqual([]);
+    expect(sendButton()).toBeEnabled();
+    expect(count(messagesOf('one'))).toBe(0);
+  });
+
+  test('stays with its conversation, also while offline and with a reply that arrives', async () => {
+    await start();
+    await openChat('one');
+    await phone.disconnect();
+    await quoteFrom(long, sentence);
+    await fireEvent.changeText(screen.getByLabelText(noteLabel), 'Why here?');
+    await press(noteDoneLabel);
+    await back();
+    await openChat('two');
+    expect(cards()).toEqual([]);
+    await back();
+    conversation('one', [
+      message('one', 1),
+      message('one', 2, { content: long }),
+      ...messages('one', 3, 4),
+    ]);
+    phone.reconnect();
+    await openChat('one');
+    await phone.pass('5 seconds');
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: `${sentence}, Why here?` })).toBeEnabled();
+  });
+
+  test('has every key of its note, however fast they are typed', async () => {
+    await start();
+    await openChat('one');
+    await quoteFrom(long, sentence);
+    const note = screen.getByLabelText(noteLabel);
+    // What the phone is told to show as each key is drawn: an older text there would take keys away.
+    const shown: Array<string> = [];
+    for (const typed of ['W', 'Wh', 'Why', 'Why?']) {
+      // Draws at once, before any service has answered, as the phone does.
+      drawAfter(() => note.props.onChangeText(typed));
+      shown.push(screen.getByLabelText(noteLabel).props.value);
+    }
+    expect(shown).toEqual(['W', 'Wh', 'Why', 'Why?']);
+    await press(noteDoneLabel);
+    expect(screen.getByRole('button', { name: `${sentence}, Why?` })).toBeEnabled();
+  });
+
+  test('leads back to the passage it is from, in a reply far above', async () => {
+    //* Given
+    conversation('one', [
+      message('one', 1),
+      message('one', 2, { content: `${long}\n\nSecond part.` }),
+      ...messages('one', 3, 12),
+    ]);
+    // Nothing is laid out here, so what the list is asked to show stands for the scrolling.
+    const shows = vi.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => undefined);
+    onTestFinished(() => shows.mockRestore());
+    await start();
+    await openChat('one');
+    await quoteFrom('Second part.', 'Second part.');
+
+    //* When
+    await press(showInChatLabel);
+
+    //* Then
+    expect(routes()).toEqual(['Places:Chats', 'Conversation']);
+    expect(cards()).toHaveLength(1);
+    const rows = (shows.mock.contexts[0] as FlatList<{ readonly key: string }>).props.data;
+    expect(shows.mock.calls.map(([{ index }]) => rows?.[index]?.key)).toEqual(['one-2 1']);
+  });
+
+  test('can be selected in every kind of text, as can the words of the person', async () => {
+    conversation('one', [
+      message('one', 1),
+      message('one', 2, { content: `${long}\n\n- An item\n\n\`\`\`\ncode()\n\`\`\`` }),
+    ]);
+    await start();
+    await openChat('one');
+    const canBeSelected = (text: string) => {
+      const of = (at: ReturnType<typeof screen.getByText> | null): unknown =>
+        at === null ? undefined : (at.props.selectable ?? of(at.parent));
+      return of(screen.getByText(text));
+    };
+    for (const text of [long, 'An item', 'code()', 'one message 1'])
+      expect(canBeSelected(text), text).toBe(true);
+  });
+
+  test('is there to copy with its note and the draft when its conversation goes', async () => {
+    await start();
+    await openChat('one');
+    await type('Half a thought');
+    await quoteFrom(long, sentence);
+    await fireEvent.changeText(screen.getByLabelText(noteLabel), 'Why here?');
+    await press(noteDoneLabel);
+    phone.answer(pageOf('one'), () => json(404, {}));
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('3 seconds');
+    expect(screen.getByText(chatGoneText)).toBeOnTheScreen();
+    await press(copyMessageLabel);
+    expect(clipboard.text).toBe(`> ${sentence}\n\nWhy here?\n\n---\n\nHalf a thought`);
+  });
+
+  test('is offered in the reply of an agent, and not in the words of the person', async () => {
+    conversation('one', [message('one', 1), message('one', 2)]);
+    await start();
+    await openChat('one');
+    const offers = (text: string) => {
+      const isIn = (at: ReturnType<typeof screen.getByText> | null): boolean =>
+        at !== null && (at.props.label === quoteLabel || isIn(at.parent));
+      return isIn(screen.getByText(text));
+    };
+    expect(offers('one message 2')).toBe(true);
+    expect(offers('one message 1')).toBe(false);
+  });
+
+  test('is told apart from the new words in a message of the history', async () => {
+    conversation('one', [
+      message('one', 1, {
+        content: '> Both \\*wait\\*.\n\nWhy here?\n\n---\n\nFix it',
+      }),
+      message('one', 3, { content: '> typed by hand\nand more' }),
+    ]);
+    await start();
+    await openChat('one');
+    for (const text of ['Both *wait*.', 'Why here?', 'Fix it', '> typed by hand\nand more'])
+      expect(screen.getByText(text)).toBeOnTheScreen();
   });
 });

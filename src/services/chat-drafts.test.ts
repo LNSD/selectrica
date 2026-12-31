@@ -11,6 +11,7 @@ import { type Answer, clientLayer, json, transportFailure } from '../client/test
 import { WorkspaceId } from '../client/workspaces';
 import { layer as noticesLayer } from './action-notices';
 import { ChatDrafts, layer, type Standing } from './chat-drafts';
+import { contentOf, type Quote } from './chat-quotes';
 import type { KeptMessage } from './chat-transcripts';
 import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
@@ -156,6 +157,7 @@ describe('a message sent', () => {
       yield* open;
       expect(yield* draft(one)).toEqual({
         text: '',
+        quotes: [],
         standing: { is: 'idle' },
         isReturned: false,
         isAvailable: true,
@@ -382,6 +384,7 @@ describe('what is written', () => {
       expect(yield* draft(one)).toMatchObject({ text: 'For one' });
       expect(yield* draft(two)).toEqual({
         text: 'For two',
+        quotes: [],
         standing: { is: 'idle' },
         isReturned: false,
         isAvailable: true,
@@ -406,6 +409,134 @@ describe('what is written', () => {
       expect(yield* draft(one)).toMatchObject({ text: 'On its way', standing: { is: 'unknown' } });
       expect(yield* draft(two)).toMatchObject({ text: 'Unsent', standing: { is: 'idle' } });
       expect((yield* outgoing(one)).sending).toEqual(Option.none());
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe('a passage quoted', () => {
+  const passage: Quote = {
+    id: 'r1 0 Both wait.',
+    excerpt: 'Both wait.',
+    isCode: false,
+    note: '',
+    source: { message: 'r1', block: 0, at: 1 },
+  };
+  const noted = { ...passage, note: 'Why?' };
+  const words = '> Both wait.\n\nWhy?\n\n---\n\nFix it';
+
+  it.effect('joins the draft of its own conversation once, and sends nothing by itself', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open } = yield* start(taken);
+      yield* open;
+      yield* drafts.write(place, one, 'Half a tho');
+      yield* drafts.write(place, two, 'For two');
+      yield* drafts.quote(place, one, passage);
+      yield* drafts.quote(place, one, passage);
+      yield* drafts.write(place, one, 'Half a thought');
+      yield* settled;
+      expect(yield* draft(one)).toMatchObject({ text: 'Half a thought', quotes: [passage] });
+      expect(yield* draft(two)).toMatchObject({ text: 'For two', quotes: [] });
+      yield* drafts.removeQuote(place, one, passage.id);
+      expect(yield* draft(one)).toMatchObject({ text: 'Half a thought', quotes: [] });
+      expect(sent).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('waits for its note, then goes out apart from the new words and leaves the field', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, outgoing, open } = yield* start(taken);
+      yield* open;
+      yield* drafts.write(place, one, 'Fix it');
+      yield* drafts.quote(place, one, passage);
+      yield* drafts.quote(place, two, passage);
+      yield* drafts.send(place, one);
+      expect(sent).toEqual([]);
+      yield* drafts.noteQuote(place, one, passage.id, 'Why?');
+      yield* drafts.send(place, one);
+      expect(sent.map(({ path, body }) => [path, body.content])).toEqual([
+        ['/api/chat/sessions/one/messages', words],
+      ]);
+      expect((yield* outgoing(one)).delivered).toMatchObject([{ text: words }]);
+      expect(yield* draft(one)).toMatchObject({ text: '', quotes: [] });
+      expect(yield* draft(two)).toMatchObject({ quotes: [passage] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    'is back with its note after a lost answer, and goes out unchanged under its first ID',
+    () =>
+      Effect.gen(function* () {
+        let sends = 0;
+        const { sent, drafts, draft, open } = yield* start((request) => {
+          sends += 1;
+          return sends === 1 ? transportFailure(request) : taken();
+        });
+        yield* open;
+        yield* drafts.write(place, one, 'Fix it');
+        yield* drafts.quote(place, one, noted);
+        yield* drafts.send(place, one);
+        expect(yield* draft(one)).toMatchObject({
+          text: 'Fix it',
+          quotes: [noted],
+          standing: { is: 'unknown', mustCheck: false },
+        });
+        expect(yield* draft(two)).toMatchObject({ text: '', quotes: [] });
+        // Another note is another message, which the person must check for first.
+        yield* drafts.noteQuote(place, one, passage.id, 'How?');
+        yield* drafts.send(place, one);
+        expect(sent).toHaveLength(1);
+        yield* drafts.noteQuote(place, one, passage.id, 'Why?');
+        yield* drafts.send(place, one);
+        expect(sent[1]).toEqual(sent[0]);
+        expect(yield* draft(one)).toMatchObject({ text: '', quotes: [] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect('leaves with the message the person found, but for one added since', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start(transportFailure);
+      const later = { ...noted, id: 'r2 0 Later.', excerpt: 'Later.' };
+      yield* open;
+      yield* drafts.write(place, one, 'Fix it');
+      yield* drafts.quote(place, one, noted);
+      yield* drafts.send(place, one);
+      yield* drafts.quote(place, one, later);
+      yield* drafts.write(place, one, 'Fix it\nNext');
+      yield* drafts.confirm(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: 'Next', quotes: [later] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('comes back as a quote when Stop hands its message back', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start(handsBack('m1', words));
+      yield* open;
+      yield* drafts.write(place, one, 'Next');
+      yield* drafts.stop(place, one, {
+        task: TaskId.make('t1'),
+        answers: [answered('m1', words)],
+      });
+      yield* settled;
+      const back = yield* draft(one);
+      expect(back).toMatchObject({
+        text: 'Fix it\nNext',
+        quotes: [{ excerpt: 'Both wait.', isCode: false, note: 'Why?' }],
+        isReturned: true,
+      });
+      expect(contentOf(back)).toBe(`${words}\nNext`);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('is put back once from a message sent before, however often that is asked', () =>
+    Effect.gen(function* () {
+      const { drafts, draft } = yield* start(taken);
+      yield* drafts.write(place, one, 'Next');
+      yield* drafts.writeAgain(place, one, words);
+      yield* drafts.writeAgain(place, one, words);
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Fix it\nNext',
+        quotes: [{ excerpt: 'Both wait.', note: 'Why?' }],
+      });
     }).pipe(Effect.scoped),
   );
 });

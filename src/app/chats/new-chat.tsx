@@ -104,6 +104,7 @@ const OnSheet = ({
   const suggested = useSuggested(list);
   const agent = copy?.agents.find(({ id }) => id === (unstarted.agent ?? suggested));
   const { standing, text, isAvailable } = unstarted;
+  const isEmpty = text.trim() === '';
   const isStarting = standing.is === 'running';
   useAttending(startName, { place: list, target: startTarget });
   const wrong = problemOf(text, standing, notStartedText, {
@@ -136,6 +137,8 @@ const OnSheet = ({
             canSend={agent !== undefined && !cannotRun(agent) && !isStarting}
             hint={isStarting ? startingText : undefined}
             wrong={wrong}
+            isEmpty={isEmpty}
+            isReady={!isEmpty}
             disabled={isStarting || !isAvailable}
             autoFocus
           >

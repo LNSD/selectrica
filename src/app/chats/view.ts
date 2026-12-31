@@ -13,6 +13,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { ChatDrafts, type Draft, type Outgoing } from '../../services/chat-drafts';
 import { openChat } from '../../services/chat-page';
+import type { Quote } from '../../services/chat-quotes';
 import { ChatList } from '../../services/chats';
 import type { Place, PlaceId } from '../../services/workspace-list';
 import { useAgentsOf } from '../agents/view';
@@ -100,6 +101,26 @@ const writeDraft = appRuntime.fn(
     Effect.flatMap(ChatDrafts, ({ write }) => write(place, id, text)),
   { concurrent: true },
 );
+const quoteInDraft = appRuntime.fn(
+  ({ place, id, quote }: In & { readonly quote: Quote }) =>
+    Effect.flatMap(ChatDrafts, (drafts) => drafts.quote(place, id, quote)),
+  { concurrent: true },
+);
+const noteInDraft = appRuntime.fn(
+  ({ place, id, quote, note }: In & { readonly quote: string; readonly note: string }) =>
+    Effect.flatMap(ChatDrafts, (drafts) => drafts.noteQuote(place, id, quote, note)),
+  { concurrent: true },
+);
+const removeFromDraft = appRuntime.fn(
+  ({ place, id, quote }: In & { readonly quote: string }) =>
+    Effect.flatMap(ChatDrafts, (drafts) => drafts.removeQuote(place, id, quote)),
+  { concurrent: true },
+);
+const writeInDraftAgain = appRuntime.fn(
+  ({ place, id, content }: In & { readonly content: string }) =>
+    Effect.flatMap(ChatDrafts, (drafts) => drafts.writeAgain(place, id, content)),
+  { concurrent: true },
+);
 const sendDraft = appRuntime.fn(
   ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ send }) => send(place, id)),
   { concurrent: true },
@@ -120,6 +141,7 @@ const undoSent = appRuntime.fn(
 
 const noDraft: Draft = {
   text: '',
+  quotes: [],
   standing: { is: 'idle' },
   isReturned: false,
   isAvailable: false,
@@ -128,6 +150,10 @@ const noDraft: Draft = {
 export const useDraft = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(drafts(keyOf(place, id)));
   const write = useAtomSet(writeDraft);
+  const quote = useAtomSet(quoteInDraft);
+  const noteQuote = useAtomSet(noteInDraft);
+  const removeQuote = useAtomSet(removeFromDraft);
+  const writeAgain = useAtomSet(writeInDraftAgain);
   const send = useAtomSet(sendDraft);
   const sendChecked = useAtomSet(sendDraftChecked);
   const confirm = useAtomSet(confirmSent);
@@ -135,6 +161,19 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
   return {
     draft: AsyncResult.isSuccess(result) ? result.value : noDraft,
     write: useCallback((text: string) => write({ place, id, text }), [write, place, id]),
+    quote: useCallback((its: Quote) => quote({ place, id, quote: its }), [quote, place, id]),
+    noteQuote: useCallback(
+      (its: string, note: string) => noteQuote({ place, id, quote: its, note }),
+      [noteQuote, place, id],
+    ),
+    removeQuote: useCallback(
+      (its: string) => removeQuote({ place, id, quote: its }),
+      [removeQuote, place, id],
+    ),
+    writeAgain: useCallback(
+      (content: string) => writeAgain({ place, id, content }),
+      [writeAgain, place, id],
+    ),
     send: useCallback(() => send({ place, id }), [send, place, id]),
     sendChecked: useCallback(() => sendChecked({ place, id }), [sendChecked, place, id]),
     confirm: useCallback(() => confirm({ place, id }), [confirm, place, id]),

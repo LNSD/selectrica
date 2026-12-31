@@ -70,6 +70,23 @@ describe('the rows of a conversation', () => {
     ]);
   });
 
+  it('offer to quote what an agent finished alone', () => {
+    const reply = message('m', 'agent');
+    const sources = (messages: ReadonlyArray<KeptMessage>, going = atRest) =>
+      makeChatRows()({ messages }, none, going).flatMap((row) =>
+        row.kind === 'block' ? [row.source] : [],
+      );
+    expect(sources([{ ...reply, text: 'One\n\nTwo' }])).toEqual([
+      { message: 'm', block: 1, at: 0 },
+      { message: 'm', block: 0, at: 0 },
+    ]);
+    expect(sources([{ ...reply, stopped: 'known' }])).toEqual([undefined]);
+    expect(sources([message('m', 'system')]).filter((source) => source !== undefined)).toEqual([]);
+    const task = TaskId.make('t');
+    const works = new Map([[task, { ...noWork, answer: 'Being written' }]]);
+    expect(sources([], { ...atWork, now: { task, since: 0 }, works })).toEqual([undefined]);
+  });
+
   it('leave out a message that is back in the field, though the history was not read since', () => {
     const outgoing = {
       ...none,

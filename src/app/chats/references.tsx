@@ -1,23 +1,18 @@
-import { useAtomValue } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
-import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { useMemo } from 'react';
 import { AgentId } from '../../client/agents';
 import { mentionedItem, mentionedPage } from '../../client/web-app';
-import type { WorkspaceId } from '../../client/workspaces';
-import type { Links } from '../../design/markdown';
-import { Reference } from '../../design/reference';
+import type { Links, Named } from '../../design/markdown';
 import {
   type OpenReference,
   pullAt,
   type Reference as Referred,
 } from '../../design/reference-address';
 import type { PlaceId } from '../../services/workspace-list';
-import { agentPictures } from '../agents/view';
+import { useAgentsOf } from '../agents/view';
 import { useWebApp } from '../web-app';
 import { leavingAbout } from './messages';
-import { useAgentOf } from './view';
 
 /** Where a link leads outside the app, as the sheet before it says. */
 interface Way {
@@ -63,7 +58,8 @@ export const useReferences = (
   const navigation = useNavigation();
   const webApp = Option.getOrUndefined(useWebApp(place));
   const { slug, name } = workspace;
-  const { workspace: id } = place;
+  const { ready } = useAgentsOf(place.workspace);
+  const agents = Option.getOrUndefined(ready?.copy ?? Option.none())?.agents;
   return useMemo(() => {
     const way = (address: string, words: string) =>
       wayOf(address, words, Option.fromUndefinedOr(webApp), { slug, name });
@@ -78,15 +74,16 @@ export const useReferences = (
         const to = way(address, words);
         if (to !== undefined) leave(to);
       },
-      chip: (reference: Referred) => {
-        const to = way(reference.address, reference.text);
-        return (
-          <Chip
-            reference={reference}
-            workspace={id}
-            onPress={to === undefined ? undefined : () => leave(to)}
-          />
-        );
+      nameOf: (reference: Referred): Named => {
+        const { kind, text, address } = reference;
+        if (kind === 'agent') {
+          // By the name the phone holds for its ID, or as it was written when it holds none.
+          const id = AgentId.make(address.slice(address.lastIndexOf('/') + 1).toLowerCase());
+          const agent = agents?.find((its) => its.id === id);
+          return { name: agent === undefined ? text : `@${agent.name}` };
+        }
+        const to = way(address, text);
+        return { name: text, onPress: to === undefined ? undefined : () => leave(to) };
       },
     } satisfies Links;
     return {
@@ -94,57 +91,7 @@ export const useReferences = (
       /** For a chip in the message field. */
       openReference: ({ address, text }: OpenReference) => links.onPress(address, text),
     };
-  }, [navigation, webApp, slug, name, id]);
+  }, [navigation, webApp, slug, name, agents]);
 };
 
 export type ReferenceLinks = ReturnType<typeof useReferences>['links'];
-
-const Chip = ({
-  reference,
-  workspace,
-  onPress,
-}: {
-  readonly reference: Referred;
-  readonly workspace: WorkspaceId;
-  readonly onPress: (() => void) | undefined;
-}) => {
-  const { kind, text, address } = reference;
-  if (kind === 'agent') return <AgentChip text={text} address={address} workspace={workspace} />;
-  const target =
-    kind === 'pull'
-      ? { kind, repository: reference.repository, number: reference.number }
-      : { kind, identifier: text };
-  return onPress === undefined ? (
-    <Reference {...target} />
-  ) : (
-    <Reference {...target} onPress={onPress} />
-  );
-};
-
-/** An agent by the name and picture the phone holds for its ID, or as it was written when it holds none. */
-const AgentChip = ({
-  text,
-  address,
-  workspace,
-}: {
-  readonly text: string;
-  readonly address: string;
-  readonly workspace: WorkspaceId;
-}) => {
-  const agent = useAgentOf(workspace)(
-    AgentId.make(address.slice(address.lastIndexOf('/') + 1).toLowerCase()),
-  );
-  const pictures = useAtomValue(agentPictures);
-  return (
-    <Reference
-      kind="agent"
-      name={agent?.name ?? text.slice(1)}
-      emoji={agent?.emoji}
-      image={
-        agent !== undefined && AsyncResult.isSuccess(pictures)
-          ? pictures.value.get(agent.id)
-          : undefined
-      }
-    />
-  );
-};

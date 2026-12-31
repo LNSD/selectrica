@@ -40,8 +40,9 @@ import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
 import Conversation from './chats/conversation';
 import LeaveApp from './chats/leave-app';
-import { chatsTitle, newChatTitle, openInBrowserLabel } from './chats/messages';
+import { chatsTitle, newChatTitle, openInBrowserLabel, quoteLabel } from './chats/messages';
 import NewChat from './chats/new-chat';
+import QuoteSheet from './chats/quote';
 import RuntimeDetail from './computers/detail';
 import { runtimesTitle, runtimeTitle } from './computers/messages';
 import Runtimes from './computers/screen';
@@ -153,6 +154,17 @@ const screens = {
     screen: LeaveApp,
     options: {
       title: openInBrowserLabel,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
+  // Over the conversation whose message it is quoted in. No link opens it.
+  Quote: {
+    screen: QuoteSheet,
+    options: {
+      title: quoteLabel,
       headerShown: false,
       presentation: 'transparentModal' as const,
       animation: 'fade' as const,
