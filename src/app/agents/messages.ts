@@ -60,9 +60,30 @@ export const detailText = {
   none: 'None',
   instructions: 'Instructions',
   showAll: 'Show all',
-  /** They were too long to keep with the list. */
-  leftOut:
-    'The instructions are not saved on this phone. They show here after the agents next load.',
+} as const;
+
+export const instructionsTexts = {
+  loading: 'Loading instructions…',
+  notLoaded: 'Couldn’t load the instructions.',
+  notOnPhone: 'The instructions are not on this phone yet. They load when you are back online.',
+  notYet: 'The instructions are not on this phone yet. They load once you are signed in.',
+} as const;
+
+/** Of instructions that loaded before but were too long to keep. */
+const leftOutText =
+  'The instructions are not saved on this phone. They show here when you are online and signed in.';
+export const leftOutTexts = {
+  ...instructionsTexts,
+  notOnPhone: leftOutText,
+  notYet: leftOutText,
+} as const;
+
+/** `instructionsTexts` under instructions that loaded before and stay. */
+export const olderInstructionsTexts = {
+  ...instructionsTexts,
+  notLoaded: 'Couldn’t update the instructions.',
+  notOnPhone: 'These are the instructions as they were last loaded.',
+  notYet: 'These are the instructions as they were last loaded.',
 } as const;
 
 /** Beside the title of an agent's skills: how many it uses, and how many it has turned off; nothing when it has none. */

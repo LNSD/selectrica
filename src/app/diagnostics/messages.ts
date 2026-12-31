@@ -20,6 +20,7 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'withdraw access token': 'Withdraw the access token',
   'load workspaces': 'Load workspaces',
   'load agents': 'Load agents',
+  'load agent': 'Load an agent’s instructions',
   'load runtimes': 'Load computers',
   'load skills': 'Load skills',
   'load skill': 'Load a skill’s content and files',

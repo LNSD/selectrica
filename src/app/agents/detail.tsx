@@ -3,30 +3,30 @@ import { StackActions, type StaticScreenProps, useNavigation } from '@react-navi
 import { Option } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { AgentId } from '../../client/agents';
 import { Button } from '../../design/button';
 import { Chip, Chips } from '../../design/chip';
 import { FactCard } from '../../design/fact-card';
-import { TextAction } from '../../design/link';
 import { Message } from '../../design/message';
-import { Panel } from '../../design/panel';
 import { RuntimeMark } from '../../design/runtime-mark';
 import { space } from '../../design/space';
 import { agentStatus, StatusLabel } from '../../design/status';
 import { Text, useTextStyles } from '../../design/text';
-import { startOf } from '../../design/text-start';
+import type { InstructionsRead } from '../../services/agent-instructions';
 import type { Kept } from '../../services/agents';
 import type { Place } from '../../services/workspace-list';
 import { useClock } from '../clock';
 import { useComputersOf } from '../computers/view';
 import { NothingYet } from '../launch-screen';
 import { ListNotLoaded } from '../request-state/list-not-loaded';
+import { ScreenScroll } from '../screen-scroll';
 import { SignedIn } from '../signed-in';
 import { useSkillsOf } from '../skills/view';
 import { tryWorkspacesAgain, workspaceView } from '../workspace/view';
 import { AgentAvatar } from './avatar';
-import { factsOf, isBlank, setupOf } from './details';
+import { factsOf, setupOf } from './details';
+import { AgentInstructions, shownInstructions, useInstructionsRead } from './instructions';
 import {
   agentGoneText,
   agentUnreadableText,
@@ -51,7 +51,8 @@ import { useWork, type WorkView } from './work-view';
 
 /**
  * One agent, to read only (adr-018): what the loaded lists say of it, so it opens with no wait, online or offline, and
- * follows the lists while it is open. Its recent runs alone are asked for when it opens.
+ * follows the lists while it is open. Its recent runs are asked for when it opens, and so are its instructions when the list
+ * does not give them.
  */
 export default function AgentDetail({ route }: StaticScreenProps<{ readonly agent: string }>) {
   return (
@@ -79,13 +80,14 @@ const Detail = ({
   const copy = ready === undefined ? undefined : Option.getOrUndefined(ready.copy);
 
   const view = useWork(ready?.workspace);
-  const { savedCopy } = useAgentsOf(ready?.workspace);
+  const list = useAgentsOf(ready?.workspace);
   const week = useWeekOf(ready?.workspace);
   const computers = useComputersOf(ready?.workspace);
   const members = useMembersOf(ready?.workspace);
   const skillList = useSkillsOf(ready?.workspace);
 
   const listed = copy?.agents.find((agent) => agent.id === id);
+  const instructionsRead = useInstructionsRead(ready, listed);
   // The agent as last listed, so one that leaves the list while it is open is still named.
   const [last, setLast] = useState(listed);
   if (listed !== undefined && listed !== last) setLast(listed);
@@ -111,6 +113,7 @@ const Detail = ({
           place={ready}
           loadedAt={copy.loadedAt}
           skillList={skillList}
+          instructionsRead={instructionsRead}
           owner={ownerName(
             listed,
             ready.owner.account,
@@ -142,13 +145,14 @@ const Detail = ({
     return <Gone unreadable={copy !== undefined && copy.unreadable > 0} />;
   };
   return (
-    <ScrollView testID="agent-detail" contentContainerStyle={styles.page}>
+    <ScreenScroll testID="agent-detail">
       {notice}
       {agent === undefined ? null : <Header agent={agent} view={view} />}
       {ready === undefined || copy === undefined ? null : (
         <SavedCopyLine
           lists={[
-            { ready, savedCopy, loadedAt: copy.loadedAt },
+            { ready, savedCopy: list.savedCopy, loadedAt: copy.loadedAt },
+            ...shownInstructions(listed, instructionsRead, list),
             // The one date speaks for every part of the page: none has its own.
             ...shownTasks(view.tasks),
             ...shownList(week),
@@ -160,7 +164,7 @@ const Detail = ({
         />
       )}
       {content()}
-    </ScrollView>
+    </ScreenScroll>
   );
 };
 
@@ -196,6 +200,7 @@ const Details = ({
   owner,
   loadedAt,
   skillList,
+  instructionsRead,
 }: {
   readonly agent: Kept;
   readonly view: WorkView;
@@ -205,10 +210,11 @@ const Details = ({
   /** When the agent's list loaded. */
   readonly loadedAt: number;
   readonly skillList: ReturnType<typeof useSkillsOf>;
+  /** The read of the instructions, when the list does not give them. */
+  readonly instructionsRead: InstructionsRead | undefined;
 }) => {
   const now = useClock();
   const { runtime, work, standing, saved } = view.of(agent);
-  const { instructions } = agent;
   const { model, effort } = setupOf(agent);
   const description = (agent.description ?? '').trim();
   const tool = runtime?.seen?.tool;
@@ -245,15 +251,7 @@ const Details = ({
       {agent.skills === undefined || agent.skills.length === 0 ? null : (
         <AgentSkills skills={agent.skills} loadedAt={loadedAt} list={skillList} />
       )}
-      {instructions === undefined || isBlank(instructions) ? null : (
-        <Section title={detailText.instructions}>
-          {typeof instructions !== 'string' ? (
-            <Text color="textSecondary">{detailText.leftOut}</Text>
-          ) : (
-            <Instructions text={instructions.trim()} />
-          )}
-        </Section>
-      )}
+      <AgentInstructions agent={agent} read={instructionsRead} />
     </>
   );
 };
@@ -286,22 +284,6 @@ const Doing = ({
   );
 };
 
-/** The first lines of the instructions, and the rest once asked for. */
-const Instructions = ({ text }: { readonly text: string }) => {
-  const [all, setAll] = useState(false);
-  const start = all ? undefined : startOf(text);
-  return (
-    <>
-      <Panel>
-        <Text numberOfLines={start?.lines}>{start?.text ?? text}</Text>
-      </Panel>
-      {start === undefined ? null : (
-        <TextAction label={detailText.showAll} onPress={() => setAll(true)} />
-      )}
-    </>
-  );
-};
-
 /**
  * In place of the details of an agent the list no longer has. The person stays where they are and goes back when they
  * choose. A list with entries the app could not read cannot say that the agent is gone.
@@ -326,7 +308,6 @@ const Gone = ({ unreadable }: { readonly unreadable: boolean }) => {
 };
 
 const styles = StyleSheet.create({
-  page: { padding: space[4], gap: space[4] },
   // The avatar stays at the top beside a name of several lines.
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
   text: { flex: 1 },

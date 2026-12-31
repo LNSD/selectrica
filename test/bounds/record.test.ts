@@ -8,7 +8,7 @@ import { FetchHttpClient } from 'effect/http';
 import { describe, it } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { readActivity } from '../../src/client/agent-activity';
-import { AgentId, readAgents, readAgentsWithArchived } from '../../src/client/agents';
+import { AgentId, readAgent, readAgents, readAgentsWithArchived } from '../../src/client/agents';
 import {
   AutopilotId,
   readAllowance,
@@ -201,6 +201,26 @@ const makeAgent = async (
     { 'x-workspace-id': workspace },
   );
   return String(agent.id);
+};
+
+/** The setup of OUT-135: the owner writes an agent's instructions. */
+const instruct = async (
+  server: BoundServer,
+  workspace: string,
+  ownerToken: string,
+  agent: string,
+  instructions: string,
+) => {
+  const written = await fetch(`${server.url}/api/agents/${agent}`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${ownerToken}`,
+      'content-type': 'application/json',
+      'x-workspace-id': workspace,
+    },
+    body: JSON.stringify({ instructions }),
+  });
+  if (!written.ok) throw new Error(`write instructions: ${written.status} ${await written.text()}`);
 };
 
 /**
@@ -1837,6 +1857,31 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await sendCall(server.url, call, signIn);
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          const told = 'Review each change before it merges.';
+          await instruct(server, first, signIn, agent, told);
+          const readIts = (id: string) => readAgent(first, AgentId.make(id));
+          const tells = (reply: Captured) =>
+            reply.decoded && (bodyOf(reply) as Entry).instructions === told;
+          for (const [outcome, call, who, holds, action] of [
+            [
+              'OUT-135',
+              readAgents(first),
+              signIn,
+              // Whether the list gives them is what tells the two bounds apart.
+              (reply: Captured) =>
+                agentEntry(reply, agent)?.instructions ===
+                (release === releases.lower ? told : undefined),
+              'after the owner wrote the instructions of the agent of OUT-035',
+            ],
+            ['OUT-136', readIts(agent), signIn, tells, 'the agent of OUT-135'],
+            ['OUT-137', readIts(agent), outsider, tells, 'the member of OUT-038'],
+            ['OUT-138', readIts(agent), guest.token, refusedGuest, 'the guest of OUT-004'],
+            ['OUT-139', readIts(long), signIn, isMissing, 'an ID that is no agent'],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
         } catch (error) {
           for (const outcome of [
             'OUT-035',
@@ -1932,6 +1977,11 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-132',
             'OUT-133',
             'OUT-134',
+            'OUT-135',
+            'OUT-136',
+            'OUT-137',
+            'OUT-138',
+            'OUT-139',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

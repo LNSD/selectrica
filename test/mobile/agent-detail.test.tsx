@@ -76,6 +76,8 @@ const stub = {
   /** Refused, unless a test is about how the agents have been doing. */
   activity: (() => json(403, {})) as Answer,
   runs: (() => json(403, {})) as Answer,
+  /** One agent alone, which a page asks for only when the list leaves its instructions out. */
+  agent: (() => json(404, {})) as Answer,
   members: [] as ReadonlyArray<unknown>,
   image: (() => imageReply()) as Answer,
   api: [] as Array<string>,
@@ -97,6 +99,7 @@ const stubClient = appClientLayer(
     if (pathname === '/api/skills') return json(200, []);
     if (pathname === '/api/agent-activity-30d') return stub.activity(request);
     if (/^\/api\/agents\/[^/]+\/tasks$/.test(pathname)) return stub.runs(request);
+    if (/^\/api\/agents\/[^/]+$/.test(pathname)) return stub.agent(request);
     if (pathname === '/api/workspaces/a/members') return json(200, stub.members);
     return pathname === '/api/agents' ? json(200, stub.agents) : json(404, {});
   },
@@ -171,6 +174,7 @@ beforeEach(async () => {
   stub.runtimes = [];
   stub.activity = () => json(403, {});
   stub.runs = () => json(403, {});
+  stub.agent = () => json(404, {});
   stub.members = [];
   stub.image = () => imageReply();
   stub.api = [];
@@ -554,6 +558,185 @@ describe('an agent’s detail', () => {
   });
 });
 
+describe('the instructions of an agent whose list leaves them out', () => {
+  const { instructions: _, ...listed } = builder;
+  const alone = '/api/agents/builder';
+  const asked = () => stub.api.filter((path) => path === alone).length;
+  const notYet = /^The instructions are not on this phone yet/;
+  const givesInstructions = (text: string) => () => json(200, { ...builder, instructions: text });
+
+  beforeEach(() => {
+    stub.agents = [listed, critic];
+    stub.agent = givesInstructions(instructions);
+  });
+
+  test('are read when its page opens, and for no other agent', async () => {
+    await start();
+    await row(/^Builder/);
+    await settle();
+    expect(stub.api.filter((path) => /^\/api\/agents\/[^/]+$/.test(path))).toEqual([]);
+
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText(instructions)).toBeOnTheScreen();
+    expect(stub.api.filter((path) => /^\/api\/agents\/[^/]+$/.test(path))).toEqual([alone]);
+  });
+
+  test('stay through a reload of the list and a restart offline, dated by when they were read', async () => {
+    await start();
+    await row(/^Builder/);
+    // From the start of a minute, so the read and what is compared with it fall in the same one.
+    vi.setSystemTime(Math.ceil(Date.now() / 60_000) * 60_000);
+    await open(/^Builder/);
+    await settle();
+    const readAt = Date.now();
+    expect(asked()).toBe(1);
+    await act(() => navigation.goBack());
+
+    // The list loads again three hours later, with the page closed.
+    vi.setSystemTime(readAt + 3 * 60 * 60_000);
+    await reload();
+    await settle();
+    expect(asked()).toBe(1);
+
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText(instructions)).toBeOnTheScreen();
+    expect(detail().getByText(`Saved ${timeOrDayAndTime(readAt, Date.now())}`)).toBeOnTheScreen();
+  });
+
+  test('offline before the page was ever opened, are said not to be there yet, and load on return', async () => {
+    await start();
+    await row(/^Builder/);
+    await settle();
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByRole('heading', { name: 'Instructions' })).toBeOnTheScreen();
+    expect(detail().getByText(notYet)).toBeOnTheScreen();
+
+    stub.offline = false;
+    for (let waited = 0; waited < 6; waited += 1) await settle();
+    expect(detail().getByText(instructions)).toBeOnTheScreen();
+    expect(detail().queryByText(notYet)).not.toBeOnTheScreen();
+  });
+
+  test('can be scrolled clear of the notice that the phone is offline', async () => {
+    await start();
+    await open(/^Builder/);
+    await settle();
+    const room = () =>
+      StyleSheet.flatten(screen.getByTestId('agent-detail').props.contentContainerStyle)
+        .paddingBottom;
+    const before = room();
+
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    await fireEvent.layout(screen.getByTestId('connection-bar'), { width: 336, height: 40 });
+    expect(room()).toBeGreaterThanOrEqual(before + 40);
+  });
+
+  test('are said to be none when none are set, offline too', async () => {
+    stub.agent = givesInstructions('');
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByLabelText('Instructions, None')).toBeOnTheScreen();
+
+    stub.offline = true;
+    await restart();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByLabelText('Instructions, None')).toBeOnTheScreen();
+    expect(detail().queryByText(notYet)).not.toBeOnTheScreen();
+  });
+
+  test('say why they could not be read, and are read when asked again', async () => {
+    stub.agent = () => json(500, {});
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText('Couldn’t load the instructions.')).toBeOnTheScreen();
+
+    stub.agent = givesInstructions(instructions);
+    await userEvent.press(detail().getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(detail().getByText(instructions)).toBeOnTheScreen();
+  });
+
+  test('stay when a later read of them fails, which says so, until it is tried again', async () => {
+    await start();
+    await open(/^Builder/);
+    await settle();
+    await act(() => navigation.goBack());
+
+    stub.agent = () => json(500, {});
+    await open(/^Builder/);
+    await settle();
+    expect(detail().getByText(instructions)).toBeOnTheScreen();
+    expect(detail().getByText('Couldn’t update the instructions.')).toBeOnTheScreen();
+    expect(detail().getByText(/^Saved /)).toBeOnTheScreen();
+
+    stub.agent = givesInstructions('Work faster.');
+    await userEvent.press(detail().getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(detail().getByText('Work faster.')).toBeOnTheScreen();
+    expect(detail().queryByText('Couldn’t update the instructions.')).not.toBeOnTheScreen();
+  });
+
+  test('too long to keep are read again online after a restart', async () => {
+    stub.agent = givesInstructions(`Start of long text. ${'x'.repeat(600_000)}`);
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(await storedText()).toContain('LeftOut');
+    expect(await storedText()).not.toContain('Start of long text');
+
+    await restart();
+    const before = asked();
+    await open(/^Builder/);
+    await settle();
+    expect(asked()).toBe(before + 1);
+    expect(detail().getByText(/^Start of long text/)).toBeOnTheScreen();
+    expect(detail().queryByText(/^The instructions are not saved/)).not.toBeOnTheScreen();
+  });
+
+  test('follow a change while the page is open', async () => {
+    await start();
+    await open(/^Builder/);
+    await settle();
+
+    stub.agent = givesInstructions('Work faster.');
+    await act(() =>
+      stub.sockets.at(-1)?.receive({ type: 'agent:status', payload: { agent: { id: 'critic' } } }),
+    );
+    await settle();
+    expect(asked()).toBe(1);
+    await act(() =>
+      stub.sockets.at(-1)?.receive({ type: 'agent:status', payload: { agent: { id: 'builder' } } }),
+    );
+    await settle();
+    expect(detail().getByText('Work faster.')).toBeOnTheScreen();
+  });
+
+  test('leave the phone with an agent that leaves the list', async () => {
+    await start();
+    await open(/^Builder/);
+    await settle();
+    expect(await storedText()).toContain('Heron');
+
+    stub.agents = [critic];
+    await reload();
+    await settle();
+    expect(await storedText()).not.toContain('Heron');
+  });
+});
+
 describe('a list saved by the build before details', () => {
   const saveEarlier = async (agents: ReadonlyArray<unknown>) => {
     await start();
@@ -579,10 +762,12 @@ describe('a list saved by the build before details', () => {
     expect(await row(/^Other, Idle$/)).toBeOnTheScreen();
 
     await open(/^Old hand/);
+    await settle();
     expect(detail().getByRole('heading', { name: 'Old hand, Working' })).toBeOnTheScreen();
     expect(
-      detail().queryByText(/effort|About|Owner|At once|Access|Created|Skills|Instructions|Not set/),
+      detail().queryByText(/effort|About|Owner|At once|Access|Created|Skills|Not set/),
     ).not.toBeOnTheScreen();
+    expect(detail().getByText(/^The instructions are not on this phone yet/)).toBeOnTheScreen();
   });
 
   test('that left its instructions out says they are not on this phone', async () => {

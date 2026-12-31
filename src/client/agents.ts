@@ -82,7 +82,7 @@ export const Agent = Schema.Struct({
   invocation_targets: tolerantOptional(tolerantArray(InvocationTarget)),
   /** @server present by Multica v0.1.8, unconfirmed (adr-018 decision 8) */
   skills: tolerantOptional(tolerantArray(Skill)),
-  /** @server present by Multica v0.1.9, unconfirmed (adr-018 decision 8) */
+  /** Left out since Multica v0.17.3, whose `readAgent` gives them. @server present by Multica v0.1.9, unconfirmed (adr-018 decision 8) */
   instructions: tolerantOptional(Schema.String),
   /** Whose agent it is; empty or absent for a guest. @server present by Multica v0.1.8, unconfirmed (adr-018 decision 8) */
   owner_id: tolerantOptional(AccountId),
@@ -116,4 +116,26 @@ export const readAgentsWithArchived = (workspaceId: WorkspaceId) =>
       inWorkspace(workspaceId),
     ),
     tolerantArray(Agent),
+  );
+
+/**
+ * What the app reads of `GET /api/agents/{id}` beyond the list.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (upstream `server/internal/handler/agent.go` at both bounds, `2e230d5e` and `88c2c27d`)
+ */
+const AgentDetail = Schema.Struct({ instructions: Schema.String });
+
+/**
+ * The instructions of one agent, which the list leaves out since Multica v0.17.3. An agent that is gone answers 404 and
+ * one the caller may not see 403.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (upstream `server/cmd/server/router.go` at both bounds, `2e230d5e` and `88c2c27d`)
+ */
+export const readAgent = (workspaceId: WorkspaceId, agentId: AgentId) =>
+  readSignedIn(
+    'load agent',
+    HttpClientRequest.get(`/api/agents/${encodeURIComponent(agentId)}`).pipe(
+      inWorkspace(workspaceId),
+    ),
+    AgentDetail,
   );

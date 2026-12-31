@@ -39,6 +39,7 @@ export const ScreenScroll = ({
   | 'ref'
   | 'refreshControl'
   | 'stickyHeaderIndices'
+  | 'testID'
 >) => {
   const { bottom, left, right } = useSafeAreaInsets();
   const covered = useCoveredHeight();

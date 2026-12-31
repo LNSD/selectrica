@@ -292,6 +292,7 @@ describe('the agents on a computer', () => {
         agent('earlier'),
       ]),
       0,
+      Option.none(),
     );
     expect(agents).toHaveLength(6);
     expect(agentsOn(only(kept('a'), kept('b')), agents).map(({ id }) => id)).toEqual([

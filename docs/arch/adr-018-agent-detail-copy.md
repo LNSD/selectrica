@@ -1,6 +1,6 @@
 ---
 name: "adr-018-agent-detail-copy"
-description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list, beside the copies of its tasks, its runtimes, its week and its owner's name. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
+description: "Keep an agent's details, instructions included, in the dated copy on the phone, read from the agent list or from the agent itself, beside the copies of its tasks, its runtimes, its week and its owner's name. Load when changing what the agents copy stores, or which fields of an agent entry the app reads."
 type: "adr"
 status: "proposed"
 ---
@@ -15,8 +15,8 @@ status: "proposed"
 ## Context
 
 Opening an agent from the list shows its description, model, thinking level, access, created date, skills and
-instructions, at once and without a signal. The list reply already carries all of them, so the detail needs no
-request of its own. It does need the phone to keep more than it does today: the app now stores only an agent's name
+instructions, at once and without a signal. The list reply carries all of them but one: since Multica v0.17.3 it leaves
+the instructions out, and only the reply for a single agent has them. The detail does need the phone to keep more than it does today: the app now stores only an agent's name
 and state in the dated copy that [adr-014](adr-014-phone-storage.md) decision 15 asks for.
 
 Instructions are the consequential part. They can be long, they can describe internal work, and someone may have
@@ -29,8 +29,11 @@ screen belong to its build.
 ### What is kept
 
 1. **The details, instructions included, join the agents copy of their workspace, in one record.** The list and the
-   detail then have one date and one save, so they cannot disagree, and replacing the copy removes the instructions
-   of an agent that has left. The copy stays in app storage, outside backup, and the protected store stays for the
+   detail then have one save, so they cannot disagree, and replacing the copy removes the instructions
+   of an agent that has left. Instructions that a server from Multica v0.17.3 gives only for a single agent join the same
+   record when that agent's page has read them, with the time of that read beside them. A list that does not carry them
+   leaves those of every agent it still names as they are, with their time. The date the page shows is then the older of
+   the two. The copy stays in app storage, outside backup, and the protected store stays for the
    credential alone (adr-014 decision 1).
 
    Instructions in a record of their own would shield the list from long text and make the copy quicker to open. But
@@ -49,7 +52,7 @@ screen belong to its build.
    | Thinking | `thinking_level` | The value as sent |
    | Access | `permission_mode`, and `target_type` of each `invocation_targets` item | The mode, and which kinds of target it has: workspace, member or team. **No target ID**, so no other member's user ID |
    | Skills | `id`, `name`, `enabled` and `restricted` of each `skills` item | All four, in the order sent, for disabled skills too. **No description**: the detail takes it from the skills copy (adr-014 decision 15), by ID |
-   | Instructions | `instructions` | The whole text, within decision 4 |
+   | Instructions | `instructions`, of the list or of the single agent (decision 8) | The whole text, within decision 4, and when it was read if that was not with the list |
    | Owner | `owner_id` | The user ID, to find the name in the members copy (adr-014 decision 15) or to say "You". Never shown |
    | At once | `max_concurrent_tasks` | The number as sent |
 
@@ -77,7 +80,7 @@ screen belong to its build.
    copy is replaced, by the size in Open Points.
 
 5. **The text goes nowhere else.** Instructions never enter a log, a trace, diagnostics or its copied text. They come
-   only from a list reply: a live message may ask for a reload and never supplies them.
+   only from a reply to a request, for the list or for the one agent: a live message may ask for a reload and never supplies them.
 
 ### When it is removed
 
@@ -85,7 +88,7 @@ screen belong to its build.
 
    | What happens | Instructions on the phone |
    |---|---|
-   | The workspace's agent list loads and is saved | Replaced as a whole. An agent no longer listed is gone, and a guest's reduced entry replaces the full one |
+   | The workspace's agent list loads and is saved | Replaced by those it carries. Where it carries none, those the phone holds stay (decision 1). An agent no longer listed is gone, and a guest's reduced entry replaces the full one |
    | A complete workspace list no longer has the workspace | Removed (adr-014 decision 10) |
    | Sign-out, or another account signs in | Removed (decisions 11 and 13) |
    | The server is forgotten or replaced | Removed (decision 9) |
@@ -103,13 +106,18 @@ screen belong to its build.
 
 ### The contract
 
-8. **An agent's own facts come from its entry of `GET /api/agents`.** What it is working on comes from the tasks copy, and
+8. **An agent's own facts come from its entry of `GET /api/agents`, and its instructions from `GET /api/agents/{id}` where
+   that entry has none.** Since Multica v0.17.3 no entry has them. The app then asks for the one agent when its page opens,
+   and again while it is open when that agent changes. It never asks for every agent ahead of time: the server took the
+   text out of the list to keep that reply small, and a request for each agent would undo it. Where the list carries
+   them, up to v0.17.2, nothing more is asked. The app tells the two apart by the field alone, never by the server's version.
+   Until an agent's page has read them, it says that they are not on this phone yet, and when they will be. What it is working on comes from the tasks copy, and
    its computer and tool from the runtimes copy, its week from the week copy and its owner's name from the members copy,
-   all of [adr-014](adr-014-phone-storage.md) decision 15. The lists keep them current. **Its recent runs are the one part
-   read when its page opens** (adr-004 decision 35), and they are not kept. Each part shows without the others: a failed
+   all of [adr-014](adr-014-phone-storage.md) decision 15. The lists keep them current. **Its recent runs are
+   read when its page opens too** (adr-004 decision 35), and they are not kept. Each part shows without the others: a failed
    read of the tasks, the week or the runs never blanks the rest, and the page waits for none of them. These fields join the table of adr-004
-   decision 31, where `description`, `avatar_url` and `created_at` already are. No request, query, header or
-   capability token is added.
+   decision 31, where `description`, `avatar_url` and `created_at` already are. The request for one agent is the only one
+   added, with no query, header or capability token of its own.
 
    | Field | Type | Present by, unconfirmed (adr-004 decision 29) |
    |---|---|---|
@@ -125,8 +133,9 @@ screen belong to its build.
    | `permission_mode` | string, open: `private`, `public_to` | Multica v0.3.36 |
    | `invocation_targets[].target_type` | string, open: `workspace`, `member`, `team` | Multica v0.3.36 |
 
-   All but one are at or before the lower bound of [adr-006](adr-006-multica-compatibility.md), v0.15.0. The one
-   difference between the bounds is `skills[].restricted`, new in v0.17.0. A restricted skill still carries its name, so
+   All but one are at or before the lower bound of [adr-006](adr-006-multica-compatibility.md), v0.15.0. The two
+   differences between the bounds are `instructions`, which the list leaves out since v0.17.3, and `skills[].restricted`,
+   new in v0.17.0. A restricted skill still carries its name, so
    the app keeps the mark with it and no screen tells it apart yet.
 
 9. **A plain member gets every field in full, for any agent in their list**, instructions of agents they do not own
@@ -151,6 +160,9 @@ screen belong to its build.
   (v0.17.0), not run. Under `server/internal/handler/`: the reply type and what the list hides (`agent.go`), who sees
   an agent (`agent_access.go`), the guest's entry (`guest.go`), restricted skills (`skill_access.go`) and the legacy
   field (`agent_permission.go`). First releases are the first tag whose reply type has the field.
+- **Observed, both bounds** (decision 8): v0.15.0 lists an agent with its instructions, and v0.19.2 lists it without the
+  field. Both give them in the reply for that agent, to its owner and to a plain member, and refuse a guest (OUT-135 to
+  OUT-138).
 - **Why long instructions threaten the list** (decision 4): no length limit on them was found upstream. On Android,
   AsyncStorage 2.2.0 caps the whole store at 6 MB by default (`android/config.gradle`) and reads a value through a
   database cursor, whose window Android sets to 2048 KB (`config_cursorWindowSize` in
@@ -161,7 +173,9 @@ screen belong to its build.
 
 ## Consequences
 
-- An agent opens instantly, and all but its recent runs reads on a train. Opening one sends a request for those alone.
+- An agent opens instantly, and all but its recent runs reads on a train, with one exception: on a server from Multica
+  v0.17.3, its instructions do so only once its page has been opened online.
+- On such a server the page's date can be older than its list: that of the last time its instructions were read.
 - **Anyone who can open an unlocked phone's app can read the instructions**, even after the sign-in is refused, until
   someone signs out on that phone. Nothing done on the server clears an offline phone. The alternative was to leave
   instructions out, and the detail would then lose its most informative part.
@@ -177,6 +191,8 @@ screen belong to its build.
 - Open an agent offline after a restart: every detail is there, with the date of the list.
 - Sign out, lose the workspace, forget the server, and sign out while a list is loading: after each, no
   instruction text, issue title, count of runs or member's name is left in app storage, set-aside copies included.
+- On a server whose list has no instructions, open an agent online, load the list again and restart offline: its
+  instructions are there, dated by when they were read. An agent never opened says that its own are not there yet.
 - Remove an agent while the phone is offline: its details still open. Reconnect and load the list: they are gone.
 - Turn a member into a guest and load the list: only the name and an emoji avatar remain of the details, and
   nothing reads as "not set".
