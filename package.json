@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@effect/tsgo": "0.36.5",
     "@effect/vitest": "^4.2.1",
     "@expo/fingerprint": "0.22.0",
     "@selectrica/android-runner": "workspace:*",

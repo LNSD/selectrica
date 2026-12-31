@@ -49,6 +49,52 @@ fmt-file +FILES:
 check *EXTRA_FLAGS:
     pnpm exec tsc --noEmit {{EXTRA_FLAGS}}
 
+# Advisory: findings never fail it, and type errors are left to `check`. It fails when the tool does or skips a file:
+# effect-tsgo exits 0 with nothing checked when tsconfig.json lacks the `@effect/language-service` plugin or the path
+# does not exist. effect-tsgo brings its own build of the compiler, so nothing in node_modules is patched. It is pinned
+# to 0.36.5, not the latest, because typegraph-mcp 0.9.56 takes only the 0.36 line.
+# Report Effect mistakes in the project, or in the given files only (effect-tsgo diagnostics)
+[group: 'check']
+[positional-arguments]
+[script('node')]
+check-effect *FILES:
+    const { spawnSync } = require('node:child_process');
+    const { relative } = require('node:path');
+    const files = process.argv.slice(2);
+    const targets = files.length > 0 ? files.map((file) => ['--file', file]) : [['--project', 'tsconfig.json']];
+    const found = [];
+    let checked = 0;
+    for (const target of targets) {
+      const args = ['exec', 'effect-tsgo', 'diagnostics', '--format', 'json', ...target];
+      const run = spawnSync('pnpm', args, { encoding: 'utf8', maxBuffer: Infinity });
+      let report;
+      try {
+        report = JSON.parse(run.stdout);
+      } catch {}
+      // It exits 1 both for a finding and for a failure of its own, which prints no report.
+      if (run.error || ![0, 1].includes(run.status) || !report?.summary) {
+        console.error(run.error ?? `${run.stdout}${run.stderr}`);
+        console.error(`check-effect: effect-tsgo failed on ${target[1]} (exit ${run.status})`);
+        process.exit(1);
+      }
+      const { filesChecked, totalFiles } = report.summary;
+      if (filesChecked === 0 || filesChecked !== totalFiles) {
+        console.error(`check-effect: only ${filesChecked} of ${totalFiles} files checked for ${target[1]}`);
+        console.error('Check that the path exists and tsconfig.json has the @effect/language-service plugin.');
+        process.exit(1);
+      }
+      checked += filesChecked;
+      found.push(...report.diagnostics);
+    }
+    const show = (title, findings) => {
+      console.log(`${title}: ${findings.length}`);
+      for (const { file, line, column, severity, name, message } of findings)
+        console.log(`  ${relative('', file)}:${line}:${column} ${severity} ${name}: ${message}`);
+    };
+    show('Correctness (error, warning)', found.filter(({ severity }) => severity !== 'message'));
+    show('Suggestions', found.filter(({ severity }) => severity === 'message'));
+    console.log(`Checked ${checked} files.`);
+
 # Lint the code (biome lint)
 [group: 'check']
 lint *EXTRA_FLAGS:
