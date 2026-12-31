@@ -401,6 +401,9 @@ export const layer = Layer.effectContext(
      * (adr-014 decision 12), and offers the prompt once for it. A refusal of an older credential, such as a session
      * renewed since, or a request sent before signing in again, changes nothing (adr-004 decision 13).
      * Neither does one from another server session, even for the same secret at the same address.
+     *
+     * Showing the end closes the live connection, which may be the caller, so what follows the lock is not
+     * interruptible. The wait for the lock is: a sign-out holds it while the server answers, and must not hold up that close.
      */
     const signal = (sentUnder: Option.Option<IssuedCredential>) =>
       lock.withPermits(1)(
@@ -422,7 +425,7 @@ export const layer = Layer.effectContext(
             Option.some(signIn.id),
           ]);
           if (first) yield* SubscriptionRef.set(prompt, true);
-        }),
+        }).pipe(Effect.uninterruptible),
       );
 
     /** Removes what a started sign-out leaves of the account but its sign-in. Returns whether there is one. */
