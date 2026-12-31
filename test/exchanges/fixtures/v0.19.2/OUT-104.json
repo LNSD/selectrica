@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-104",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T11:04:08.888Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the member of OUT-038",
+    "workspace": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chat/sessions/01a2cbc5-8364-7e85-9d87-890e4628447b/messages",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+    }
+  },
+  "response": {
+    "status": 403,
+    "contentType": "application/json",
+    "body": {
+      "error": "not your chat session"
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "outcome": "OUT-083",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T11:04:08.199Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the issue of OUT-081",
+    "workspace": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/issues/01a2cbc5-8088-7e93-9dc2-d6bd1da742d6",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "id": "01a2cbc5-8088-7e93-9dc2-d6bd1da742d6",
+      "workspace_id": "ec2d43db-78f2-431c-ad4d-426e0b2717bd",
+      "number": 3,
+      "identifier": "REC4-3",
+      "title": "Recording on request",
+      "description": "\n\n---\n*Autopilot run triggered at 2026-12-31 11:04 UTC. After starting work, rename this issue to accurately reflect what you are doing.*",
+      "status": "todo",
+      "status_category": "todo",
+      "status_name": "",
+      "priority": "none",
+      "assignee_type": "agent",
+      "assignee_id": "7e288e66-7712-4ea2-a535-b65ff4b0f8e3",
+      "creator_type": "agent",
+      "creator_id": "7e288e66-7712-4ea2-a535-b65ff4b0f8e3",
+      "requester_id": null,
+      "parent_issue_id": null,
+      "blocked_by": [],
+      "blocked_count": 0,
+      "blocking": [],
+      "duplicate_of": null,
+      "project_id": null,
+      "position": -3,
+      "stage": null,
+      "start_date": null,
+      "due_date": null,
+      "created_at": "2026-12-31T11:04:08Z",
+      "updated_at": "2026-12-31T11:04:08Z",
+      "revision": 1,
+      "description_revision": 0,
+      "last_activity_at": "2026-12-31T11:04:08.072313Z",
+      "metadata": {},
+      "properties": {},
+      "labels": [],
+      "autopilot_origin": {
+        "autopilot_id": "56965421-f2be-44a6-a276-59bf92156b6d",
+        "autopilot_title": "Recording on request",
+        "trigger_source": "manual",
+        "triggered_at": "2026-12-31T11:04:08Z"
+      }
+    }
+  }
+}

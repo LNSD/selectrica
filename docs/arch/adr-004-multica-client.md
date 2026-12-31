@@ -191,7 +191,7 @@ For changes to the protocol, see [recorded releases](#recorded-server-releases) 
    - **A chat message that Stop handed back is the exception: it goes out under a new ID**, also unchanged and with no
      warning, as the server is known to have deleted it. The server keeps the ID of a message it deleted, and would answer a
      repeat under it as if it had the message, which the agent then never gets (Reported, upstream
-     `server/internal/service/chat_submission.go` at `2e230d5e` and v0.19.1).
+     `server/internal/service/chat_submission.go` at `2e230d5e` and v0.19.2).
    - **Starting a chat has nothing to recognise a repeat by.** Each `POST /api/chat/sessions` makes another conversation, at
      once and empty, before any message, and lists it (Observed, both bounds; OUT-108). So the app asks for one only when
      the person sends the first message, never repeats it, and after an unknown outcome says to check Chats before the

@@ -2,7 +2,7 @@
 import { Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
 import lower from '../../test/exchanges/fixtures/v0.15.0/OUT-122.json' with { type: 'json' };
-import upper from '../../test/exchanges/fixtures/v0.19.1/OUT-122.json' with { type: 'json' };
+import upper from '../../test/exchanges/fixtures/v0.19.2/OUT-122.json' with { type: 'json' };
 import { TaskMessage } from '../client/task-messages';
 import { addEntries, noWork, workOf } from './chat-steps';
 
@@ -32,7 +32,7 @@ const outputs = (...sent: ReadonlyArray<Entry>) =>
 describe('the steps of a reply', () => {
   test.each([
     ['v0.15.0', lower],
-    ['v0.19.1', upper],
+    ['v0.19.2', upper],
   ])('as %s sent them are one for each tool, with what came back', (_, { response }) => {
     const { steps, answer } = workOf(decode(response.body));
     expect(steps).toMatchObject([
