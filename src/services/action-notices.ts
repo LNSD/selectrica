@@ -30,6 +30,9 @@ export interface Unknown {
   /** Whether that was a refusal, so that only an earlier try may have been saved. */
   readonly isLastRefused: boolean;
 }
+/** What becomes of what a person entered once the server has it. */
+export type Past = 'saved' | 'sent' | 'started';
+
 /** How an action ended that was not said to be saved. */
 export type ActionFailure = Refused | Unknown;
 
@@ -38,8 +41,11 @@ export interface ActionNotice {
   readonly key: string;
   /** What the person was doing, in their words, such as "Rename the agent". */
   readonly name: string;
+  /** What it was done to, as in `ActionAt`. */
+  readonly target: string;
+  readonly past: Past;
   readonly ended: ActionFailure;
-  /** The screen that last showed the action, with what they entered. None when no screen ever did. */
+  /** The screen that last showed the action, with what they entered; undefined when none did since the app started. */
   readonly back: Destination | undefined;
 }
 
@@ -71,6 +77,8 @@ export class ActionNotices extends Context.Service<
     readonly notices: Stream.Stream<ReadonlyArray<ActionNotice>>;
     /** Posts a notice, in place of an earlier one of the same action, unless a screen in front shows that action. */
     readonly post: (place: PlaceId, notice: Omit<ActionNotice, 'back'>) => Effect.Effect<void>;
+    /** Whether a screen in front shows the action, and so tells of its end. */
+    readonly isShown: (key: string) => Effect.Effect<boolean>;
     readonly dismiss: (key: string) => Effect.Effect<void>;
     /**
      * Says that `back`, in front, shows the action until the scope closes. It takes the action's notice away, and a later
@@ -138,6 +146,8 @@ export const layer = Layer.effect(
           const posted = { place, notice: { ...notice, back: screen?.back } };
           return { ...now, posted: [...without(now.posted, notice.key), posted] };
         }),
+      isShown: (key) =>
+        Effect.map(SubscriptionRef.get(state), ({ shown }) => (shown.get(key)?.count ?? 0) > 0),
       dismiss: (key) =>
         SubscriptionRef.update(state, (now) => ({ ...now, posted: without(now.posted, key) })),
       attend: (key, back) => Effect.acquireRelease(count(key, back, 1), () => count(key, back, -1)),

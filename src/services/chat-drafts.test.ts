@@ -9,6 +9,7 @@ import { parameters } from '../client/parameters';
 import { TaskId } from '../client/tasks';
 import { type Answer, clientLayer, json, transportFailure } from '../client/test-transport';
 import { WorkspaceId } from '../client/workspaces';
+import { layer as noticesLayer } from './action-notices';
 import { ChatDrafts, layer, type Standing } from './chat-drafts';
 import type { KeptMessage } from './chat-transcripts';
 import type { EnvironmentKey } from './environment/record';
@@ -74,19 +75,22 @@ const start = (answer: Answer) =>
         return Effect.isEffect(answered) ? answered : Effect.succeed(answered);
       });
     });
-    const services = yield* Layer.build(layer.pipe(Layer.provide(Layer.merge(choice, client))));
+    const services = yield* Layer.build(
+      layer.pipe(Layer.provide(noticesLayer), Layer.provide(Layer.merge(choice, client))),
+    );
     const service = yield* Effect.provide(ChatDrafts, services);
-    // As a tap does, which waits for no end.
-    const send = (...of: Parameters<typeof service.send>) =>
-      Effect.andThen(Effect.forkChild(service.send(...of)), settled);
-    const drafts = { ...service, send };
+    const drafts = {
+      ...service,
+      send: (...of: Parameters<typeof service.send>) =>
+        Effect.andThen(service.send(...of), settled),
+    };
     yield* settled;
     const first = <A>(stream: Stream.Stream<A>) =>
       Effect.map(Stream.runHead(stream), Option.getOrThrow);
     return {
       sent,
       drafts,
-      end: (id: ChatId) => service.send(place, id),
+      end: (id: ChatId, text: string) => service.sendFirst(place, id, text),
       draft: (id: ChatId) => first(drafts.draft(place, id)),
       outgoing: (id: ChatId) => first(drafts.outgoing(place, id)),
       open: Effect.andThen(Deferred.succeed(gate, undefined), settled),
@@ -107,9 +111,9 @@ describe('a message sent', () => {
         yield* settled;
 
         expect((yield* outgoing(one)).sending).toMatchObject({ value: { text: ' Run it\n' } });
-        expect(yield* draft(one)).toEqual({
+        expect(yield* draft(one)).toMatchObject({
           text: 'Next',
-          notSent: Option.none(),
+          standing: { is: 'running' },
           isReturned: false,
         });
 
@@ -143,7 +147,7 @@ describe('a message sent', () => {
       yield* settled;
       yield* TestClock.adjust(Duration.subtract(parameters.waitLimit, Duration.seconds(1)));
       yield* open;
-      expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none(), isReturned: false });
+      expect(yield* draft(one)).toEqual({ text: '', standing: { is: 'idle' }, isReturned: false });
       expect((yield* outgoing(one)).delivered).toMatchObject([{ id: 'm1', text: 'Run it' }]);
       expect(sent).toHaveLength(1);
     }).pipe(Effect.scoped),
@@ -176,30 +180,28 @@ describe('a message sent', () => {
 
 describe('a message that was not confirmed', () => {
   it.effect.each([
-    ['a refusal by role', 403, 'not-allowed', false],
-    ['a conversation that is gone', 404, 'not-found', false],
-    ['an agent that cannot run', 409, 'not-accepted', false],
-    ['too many requests', 429, 'too-many-requests', false],
-    ['a request that timed out on the way', 408, 'took-too-long', true],
-    ['a failure of the server', 503, 'server-problem', true],
-    ['a reply that says nothing of it', 200, 'unreadable', true],
-  ] as const)(
-    'after %s is back in the field and is not sent again',
-    ([, status, kind, mayBeSent]) =>
-      Effect.gen(function* () {
-        const { sent, drafts, draft, outgoing, open } = yield* start(() => json(status, {}));
-        yield* drafts.write(place, one, 'Run it');
-        yield* drafts.send(place, one);
-        yield* open;
-        yield* TestClock.adjust('5 minutes');
-        yield* settled;
-        expect(yield* draft(one)).toMatchObject({
-          text: 'Run it',
-          notSent: { value: { failure: { kind }, mayBeSent } },
-        });
-        expect(yield* outgoing(one)).toMatchObject({ sending: Option.none(), delivered: [] });
-        expect(sent).toHaveLength(1);
-      }).pipe(Effect.scoped),
+    ['a refusal by role', 403, 'not-allowed', 'refused'],
+    ['a conversation that is gone', 404, 'not-found', 'refused'],
+    ['an agent that cannot run', 409, 'not-accepted', 'refused'],
+    ['too many requests', 429, 'too-many-requests', 'refused'],
+    ['a request that timed out on the way', 408, 'took-too-long', 'unknown'],
+    ['a failure of the server', 503, 'server-problem', 'unknown'],
+    ['a reply that says nothing of it', 200, 'unreadable', 'unknown'],
+  ] as const)('after %s is back in the field and is not sent again', ([, status, kind, is]) =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, outgoing, open } = yield* start(() => json(status, {}));
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one);
+      yield* open;
+      yield* TestClock.adjust('5 minutes');
+      yield* settled;
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Run it',
+        standing: { is, failure: { kind } },
+      });
+      expect(yield* outgoing(one)).toMatchObject({ sending: Option.none(), delivered: [] });
+      expect(sent).toHaveLength(1);
+    }).pipe(Effect.scoped),
   );
 
   it.effect.each([
@@ -217,14 +219,14 @@ describe('a message that was not confirmed', () => {
       yield* settled;
       expect(yield* draft(one)).toMatchObject({
         text: 'Run it',
-        notSent: { value: { mayBeSent: true } },
+        standing: { is: 'unknown' },
       });
       expect(sent).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 
   it.effect(
-    'goes before what was typed meanwhile, and warns until it is sent again or erased',
+    'goes before what was typed meanwhile, and stays uncertain also when the field tells late that it was emptied',
     () =>
       Effect.gen(function* () {
         const { drafts, draft, open } = yield* start(() => json(503, {}));
@@ -233,35 +235,125 @@ describe('a message that was not confirmed', () => {
         yield* drafts.write(place, one, 'Second');
         yield* open;
         expect((yield* draft(one)).text).toBe('First\nSecond');
-        yield* drafts.write(place, one, 'First\nSecond!');
-        expect(Option.isSome((yield* draft(one)).notSent)).toBe(true);
         yield* drafts.write(place, one, '');
-        expect(yield* draft(one)).toEqual({ text: '', notSent: Option.none(), isReturned: false });
+        yield* drafts.write(place, one, 'First\nSecond');
+        expect(yield* draft(one)).toMatchObject({
+          text: 'First\nSecond',
+          standing: { is: 'unknown', mustCheck: false },
+        });
       }).pipe(Effect.scoped),
   );
 });
 
-describe('the end of a send', () => {
-  it.effect.each([
-    ['taken', taken, { status: 'taken' }],
-    ['refused', () => json(409, {}), { status: 'not-sent', notSent: { mayBeSent: false } }],
-    ['lost', transportFailure, { status: 'not-sent', notSent: { mayBeSent: true } }],
-  ] as const)('that was %s is given to who asked for it', ([, answer, expected]) =>
+describe('a message that may have been sent', () => {
+  /** Its answer is lost, then each next one is taken. */
+  const lostOnce = () => {
+    let sends = 0;
+    return start((request) => {
+      sends += 1;
+      return sends === 1 ? transportFailure(request) : taken();
+    });
+  };
+
+  it.effect('goes out again unchanged under its first ID, by which the server knows it', () =>
     Effect.gen(function* () {
-      const { drafts, end, open } = yield* start(answer);
+      const { sent, drafts, draft, outgoing, open } = yield* lostOnce();
       yield* open;
       yield* drafts.write(place, one, 'Run it');
-      expect(yield* end(one)).toMatchObject(expected);
+      yield* drafts.send(place, one);
+      yield* drafts.send(place, one);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(yield* draft(one)).toMatchObject({ text: '', standing: { is: 'idle' } });
+      expect((yield* outgoing(one)).delivered).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('goes out changed only once the person was told to check, as another message', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open } = yield* lostOnce();
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one);
+      yield* drafts.write(place, one, 'Run it now');
+      yield* drafts.send(place, one);
+      expect(sent).toHaveLength(1);
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Run it now',
+        standing: { is: 'unknown', mustCheck: true },
+      });
+
+      yield* drafts.sendChecked(place, one);
+      yield* settled;
+      expect(sent.map(({ body }) => body.content)).toEqual(['Run it', 'Run it now']);
+      expect(sent[1]?.body.submission_id).not.toBe(sent[0]?.body.submission_id);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('leaves the field alone, without what was typed since, once the person found it', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open } = yield* start(transportFailure);
+      yield* drafts.write(place, one, 'First');
+      yield* drafts.send(place, one);
+      yield* drafts.write(place, one, 'Second');
+      yield* open;
+      yield* drafts.confirm(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: 'Second', standing: { is: 'settled' } });
+      expect(sent).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('goes out under its first ID when the person takes back that they found it', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open } = yield* start(transportFailure);
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one);
+      yield* drafts.confirm(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: '', standing: { is: 'settled' } });
+      yield* drafts.undoConfirm(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: 'Run it', standing: { is: 'unknown' } });
+      yield* drafts.send(place, one);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]?.body).toEqual(sent[0]?.body);
+    }).pipe(Effect.scoped),
+  );
+});
+
+it.effect('a late acknowledgement leaves what was typed since, also the same words again', () =>
+  Effect.gen(function* () {
+    const { drafts, draft, outgoing, open } = yield* start(taken);
+    yield* drafts.write(place, one, 'Continue');
+    yield* drafts.send(place, one);
+    yield* drafts.write(place, one, 'Continue');
+    yield* drafts.write(place, two, 'For two');
+    yield* open;
+    expect((yield* draft(one)).text).toBe('Continue');
+    expect((yield* draft(two)).text).toBe('For two');
+    expect((yield* outgoing(one)).delivered).toHaveLength(1);
+    expect((yield* outgoing(two)).delivered).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+describe('the end of a first message', () => {
+  it.effect.each([
+    ['taken', taken, { is: 'saved' }],
+    ['refused', () => json(409, {}), { is: 'refused' }],
+    ['lost', transportFailure, { is: 'unknown' }],
+  ] as const)('that was %s is given to who asked for it', ([, answer, expected]) =>
+    Effect.gen(function* () {
+      const { end, open } = yield* start(answer);
+      yield* open;
+      expect(yield* end(one, 'Run it')).toMatchObject(expected);
     }).pipe(Effect.scoped),
   );
 
   it.effect('is that nothing was sent when the account left before it', () =>
     Effect.gen(function* () {
-      const { sent, drafts, end, open, show } = yield* start(taken);
+      const { sent, end, open, show } = yield* start(taken);
       yield* open;
-      yield* drafts.write(place, one, 'Run it');
       yield* show('other');
-      expect(yield* end(one)).toEqual({ status: 'nothing' });
+      expect(yield* end(one, 'Run it')).toEqual({ is: 'nothing' });
       expect(sent).toEqual([]);
     }).pipe(Effect.scoped),
   );
@@ -278,7 +370,7 @@ describe('what is written', () => {
       expect(yield* draft(one)).toMatchObject({ text: 'For one' });
       expect(yield* draft(two)).toEqual({
         text: 'For two',
-        notSent: Option.none(),
+        standing: { is: 'idle' },
         isReturned: false,
       });
       expect((yield* outgoing(two)).sends).toBe(0);
@@ -427,6 +519,106 @@ describe('a reply stopped', () => {
       yield* drafts.stop(place, one, run);
       yield* settled;
       expect(sent).toHaveLength(2);
+    }).pipe(Effect.scoped),
+  );
+
+  // The server knows an ID for good, also that of a message it deleted, which it then never makes again.
+  it.effect.each([
+    ['was cleared from the field', '', 'Run it'],
+    ['is still in the field', 'Run it', 'Run it'],
+    ['is in the field with more', 'Run it\nNext', 'Run it\nNext'],
+  ] as const)(
+    'gives a message whose answer was lost back once, to go out as a new one, when it %s',
+    ([, field, back]) =>
+      Effect.gen(function* () {
+        let sends = 0;
+        const { sent, drafts, draft, open } = yield* start((request) => {
+          if (request.url.endsWith('/cancel')) return handsBack('m1', 'Run it')();
+          sends += 1;
+          return sends === 1 ? transportFailure(request) : taken();
+        });
+        yield* open;
+        yield* drafts.write(place, one, 'Run it');
+        yield* drafts.send(place, one);
+        yield* drafts.write(place, one, field);
+        yield* drafts.stop(place, one, {
+          task: TaskId.make('t1'),
+          answers: [answered('m1', 'Run it')],
+        });
+        yield* settled;
+        expect(yield* draft(one)).toMatchObject({ text: back, standing: { is: 'idle' } });
+
+        yield* drafts.write(place, one, 'Run it');
+        yield* drafts.send(place, one);
+        const [first, , again] = sent.map(({ body }) => body);
+        expect(again?.content).toBe('Run it');
+        expect(again?.submission_id).not.toBe(first?.submission_id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect('leaves nothing to take back once Stop gave back a message the person had found', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start((request) =>
+        request.url.endsWith('/cancel') ? handsBack('m1', 'Run it')() : transportFailure(request),
+      );
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one);
+      yield* drafts.confirm(place, one);
+      yield* drafts.stop(place, one, {
+        task: TaskId.make('t1'),
+        answers: [answered('m1', 'Run it')],
+      });
+      yield* settled;
+      yield* drafts.undoConfirm(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: 'Run it', standing: { is: 'idle' } });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('gives such a message back once also when only the history tells that it is gone', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start(transportFailure);
+      yield* open;
+      yield* drafts.write(place, one, 'Run it\n');
+      yield* drafts.send(place, one);
+      yield* drafts.stop(place, one, {
+        task: TaskId.make('t1'),
+        answers: [answered('m1', 'Run it')],
+      });
+      yield* settled;
+      yield* drafts.endStop(place, one, endedWith());
+      expect(yield* draft(one)).toMatchObject({ text: 'Run it', standing: { is: 'idle' } });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('leaves another message that may have been sent as uncertain as it was', () =>
+    Effect.gen(function* () {
+      let sends = 0;
+      const { sent, drafts, draft, open } = yield* start((request) => {
+        if (request.url.endsWith('/cancel')) return handsBack('m1', 'First')();
+        sends += 1;
+        return sends <= 2 ? transportFailure(request) : taken();
+      });
+      yield* open;
+      yield* drafts.write(place, one, 'First');
+      yield* drafts.send(place, one);
+      yield* drafts.write(place, one, 'Second');
+      yield* drafts.send(place, one);
+      yield* drafts.sendChecked(place, one);
+      yield* settled;
+      yield* drafts.write(place, one, '');
+      yield* drafts.stop(place, one, {
+        task: TaskId.make('t1'),
+        answers: [answered('m1', 'First')],
+      });
+      yield* settled;
+      expect(yield* draft(one)).toMatchObject({ text: 'First', standing: { is: 'unknown' } });
+
+      yield* drafts.write(place, one, 'Second');
+      yield* drafts.send(place, one);
+      const bodies = sent.map(({ body }) => body).filter((body) => body?.content === 'Second');
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toEqual(bodies[0]);
     }).pipe(Effect.scoped),
   );
 

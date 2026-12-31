@@ -7,10 +7,13 @@ import { type AddressInfo, connect } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
+import { goBackLabel } from '../../src/app/actions/messages';
 import { autopilotsTitle } from '../../src/app/autopilots/messages';
 import {
+  chatGoneText,
   chatsTitle,
   copyLinkLabel,
+  copyMessageLabel,
   followUpsTitle,
   messageLabel,
   messageToLabel,
@@ -25,6 +28,9 @@ import {
   stepsNoteText,
   stoppedText,
   stoppingText,
+  undoLabel,
+  wasSentLabel,
+  wasStartedLabel,
   workedLabel,
   workingText,
   writeAgainLabel,
@@ -57,6 +63,8 @@ const shortTitle = 'Flaky tests';
 const sendingTitle = 'Notes to send';
 const returningTitle = 'Away for a while';
 const stoppingTitle = 'Notes to stop';
+const losingTitle = 'Notes that get lost';
+const otherTitle = 'Another matter';
 /** More than a screen holds and more than one part, so the oldest is neither in sight nor loaded at first. */
 const turns = 30;
 const newest = 'The notes are ready to read.';
@@ -115,6 +123,14 @@ const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
     talk: async (chat: string, content: string, output: string) => {
       await send(`/api/chat/sessions/${chat}/messages`, { content });
       await answer(output);
+    },
+    /** Deletes a conversation, as in the browser. */
+    remove: async (chat: string) => {
+      const reply = await fetch(`${server.url}/api/chat/sessions/${chat}`, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${signIn}`, ...inside },
+      });
+      expect(reply.ok).toBe(true);
     },
     /** Puts the agent away, after which it takes no message, or brings it back. */
     setAway: (isAway: boolean) => send(`/api/agents/${agent.id}/${isAway ? 'archive' : 'restore'}`),
@@ -545,6 +561,100 @@ describe('the conversations', { tags: 'functional' }, () => {
   );
 
   it(
+    'chats-recover: keeps a message whose answer is lost while the person is elsewhere, and the server holds it once',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
+      const { make, talk, answer, remove, history } = await talker({ server, signIn }, 'Mira');
+      const [chat, other] = [await make(losingTitle), await make(otherTitle)];
+      await talk(chat, 'Are you there?', 'Go ahead.');
+      await talk(other, 'And here?', 'Here too.');
+      const wire = await between(server.url);
+      try {
+        shell('cmd uimode night no; settings put system user_rotation 0');
+        launch();
+        await tapTile(losingTitle);
+        await waitForText('Go ahead.');
+        await tap(messageLabel);
+        await typeText('Publish the notes');
+        const release = wire.hold();
+        wire.lose(true);
+        await tapHere('Send');
+        await waitForText(sendingLine);
+
+        // In another conversation, then away from the app, as the connection breaks.
+        if (isKeyboardUp()) back();
+        await expect.poll(isKeyboardUp, { timeout: 30_000 }).toBe(false);
+        back();
+        await tapTile(otherTitle);
+        await waitForText('Here too.');
+        await tap(messageLabel);
+        await typeText('Half a thought');
+        shell('input keyevent KEYCODE_HOME');
+        release();
+        await sleep(5000);
+        wire.lose(false);
+        shell(`monkey -p ${appId} -c android.intent.category.LAUNCHER 1`);
+        await waitForPart('Send a message: may not have been sent');
+        expect(await readTree()).toContain('Half a thought');
+        await waitForText(losingTitle);
+        keep('recover-notice');
+        await tapHere(goBackLabel);
+        await waitForPart('This message may not have been sent');
+        await waitForPart('Publish the notes');
+        keep('recover-uncertain');
+        // Once in the conversation, as the server had it, and once in the field.
+        await expect.poll(() => timesShown('Publish the notes'), { timeout: 30_000 }).toBe(2);
+        await tapHere(wasSentLabel);
+        await placeOf(undoLabel);
+        await expect.poll(() => timesShown('Publish the notes'), { timeout: 30_000 }).toBe(1);
+        keep('recover-marked-sent');
+        await tapHere(undoLabel);
+        await waitForPart('This message may not have been sent');
+        await expect.poll(() => timesShown('Publish the notes'), { timeout: 30_000 }).toBe(2);
+        keep('recover-undone');
+        expect(wire.sends).toHaveLength(1);
+
+        // The server had it. Sent again unchanged, it is still there once.
+        await answer('The notes are published.');
+        await waitForText('The notes are published.');
+        await tapHere('Send');
+        await waitForNoText('Send a message: may not have been sent');
+        await expect.poll(() => wire.sends.length, { timeout: 30_000 }).toBe(2);
+        await expect
+          .poll(async () => (await readTree()).includes('may not have been sent'), {
+            timeout: 30_000,
+          })
+          .toBe(false);
+        expect(wire.sends[1]).toEqual(wire.sends[0]);
+        const said = [
+          'Are you there?',
+          'Go ahead.',
+          'Publish the notes',
+          'The notes are published.',
+        ];
+        expect(await history(chat)).toEqual(said);
+        // The agent was given nothing new.
+        await waitForNoText(workingText('Mira'));
+        keep('recover-sent-again');
+
+        // The other conversation goes with text in its field.
+        if (isKeyboardUp()) back();
+        await expect.poll(isKeyboardUp, { timeout: 30_000 }).toBe(false);
+        openLink(`multica://workspace/chats/${other}`);
+        await waitForText('Here too.');
+        await waitForPart('Half a thought');
+        await remove(other);
+        await waitForText(chatGoneText);
+        await waitForText('Half a thought');
+        await placeOf(copyMessageLabel);
+        keep('gone-with-text');
+      } finally {
+        wire.close();
+      }
+    }),
+    setupTimeout,
+  );
+
+  it(
     'chats-return: shows each reply once after the background, a network change and a dropped live connection',
     step({ needs: 'workspace' }, async ({ server, signIn }) => {
       const { make, talk, answer, history } = await talker({ server, signIn }, 'Porter');
@@ -810,8 +920,13 @@ describe('the conversations', { tags: 'functional' }, () => {
         // The server makes it and its answer is lost, on a connection the phone had kept.
         wire.lose(true);
         await tapTwice('Send');
-        const lost = { failure: { kind: 'unreachable' }, mayBeSent: true };
-        await waitForText(notStartedText(lost as Parameters<typeof notStartedText>[0]));
+        const lost = {
+          is: 'unknown',
+          failure: { kind: 'unreachable', nextStep: 'try-again' },
+          isLastRefused: false,
+          mustCheck: false,
+        } as const;
+        await waitForText(notStartedText(lost) ?? '');
         keep('new-chat-unconfirmed');
         await sleep(15_000);
         expect(wire.starts).toHaveLength(2);
@@ -825,6 +940,13 @@ describe('the conversations', { tags: 'functional' }, () => {
         // On its side and in the dark.
         await openSheet();
         await waitForText('Then write it down');
+        await tapHere(wasStartedLabel);
+        await waitForNoText('Then write it down');
+        await placeOf(undoLabel);
+        keep('new-chat-marked-started');
+        await tapHere(undoLabel);
+        await waitForText('Then write it down');
+        await waitForText(notStartedText(lost) ?? '');
         shell('cmd uimode night yes');
         await sleep(3000);
         keep('new-chat-dark');
@@ -845,7 +967,7 @@ describe('the conversations', { tags: 'functional' }, () => {
         keep('new-chat-open-material');
         openLink('multica://settings/appearance');
         // The covered field closes it, and a Back meant for the keyboard would close Appearance instead.
-        await expect.poll(isKeyboardUp).toBe(false);
+        await expect.poll(isKeyboardUp, { timeout: 30_000 }).toBe(false);
         await tap('Floating');
       } finally {
         shell('settings put system user_rotation 0; cmd uimode night no');

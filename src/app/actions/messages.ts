@@ -1,6 +1,6 @@
 import type { Failure } from '../../client/failure';
 import type { Standing } from '../../services/action';
-import type { ActionFailure, Unknown } from '../../services/action-notices';
+import type { ActionFailure, Past, Unknown } from '../../services/action-notices';
 import { type FailureMessage, failureMessage } from '../request-state/messages';
 
 // What the app says of a change that did not end well, in one place so a later change can revise the wording at once. It
@@ -22,14 +22,14 @@ const whyUnknown = (failure: Failure): string => {
   }
 };
 
-const lastRefused = 'The last try was refused.';
-const earlierMayBe = 'An earlier one may have been saved.';
+export const lastRefused = 'The last try was refused.';
+export const earlierMayBe = (past: Past) => `An earlier one may have been ${past}.`;
 
 /** What is known of a change that may have been saved, and what to do where the last try was refused. */
 const unknownText = ({ failure, isLastRefused }: Unknown): string => {
   if (!isLastRefused) return whyUnknown(failure);
   const { what, next } = failureMessage(failure);
-  return `${lastRefused} ${what} ${next} ${earlierMayBe}`;
+  return `${lastRefused} ${what} ${next} ${earlierMayBe('saved')}`;
 };
 
 /** Before a change goes out again that the server cannot tell from the first. */
@@ -55,11 +55,13 @@ export const sendAgainLabel = 'Send again';
 export const wasSavedLabel = 'It was saved';
 
 /** The same failure on another screen, named by what the person was doing. */
-export const noticeText = (name: string, ended: ActionFailure) =>
+export const noticeText = (name: string, past: Past, ended: ActionFailure) =>
   ended.is === 'unknown'
     ? {
-        title: `${name}: may not have been saved`,
-        body: ended.isLastRefused ? `${lastRefused} ${earlierMayBe}` : whyUnknown(ended.failure),
+        title: `${name}: may not have been ${past}`,
+        body: ended.isLastRefused
+          ? `${lastRefused} ${earlierMayBe(past)}`
+          : whyUnknown(ended.failure),
       }
-    : { title: `${name}: not saved`, body: failureMessage(ended.failure).what };
+    : { title: `${name}: not ${past}`, body: failureMessage(ended.failure).what };
 export const goBackLabel = 'Open what you entered';

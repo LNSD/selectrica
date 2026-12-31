@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { goBackLabel, sendAgainLabel } from '../../src/app/actions/messages';
 import {
   agentStandingText,
   chooseAgentText,
@@ -13,8 +14,12 @@ import {
   offlineText,
   openChatsLabel,
   startingText,
+  undoLabel,
+  wasStartedLabel,
+  withAgentText,
 } from '../../src/app/chats/messages';
 import { type Answer, json, transportFailure } from '../../src/client/test-transport';
+import { startName } from '../../src/services/new-chat';
 import { controlledPhone } from './controlled-phone';
 import { goTo, openMenu, press, routes } from './helpers';
 import { navigation } from './render-app';
@@ -253,6 +258,14 @@ describe('a new chat', () => {
   });
 });
 
+/** No answer came. */
+const lost = {
+  is: 'unknown',
+  failure: { kind: 'unreachable', nextStep: 'try-again' },
+  isLastRefused: false,
+  mustCheck: false,
+} as const;
+
 describe('a new chat that does not start', () => {
   const sendTo = async (name: string) => {
     await start();
@@ -288,6 +301,8 @@ describe('a new chat that does not start', () => {
     onCreate(() => json(403, { error: 'no' }));
     await sendTo('Atlas');
     expect(screen.getByText(/^Not sent\. .*Choose another agent\.$/)).toBeOnTheScreen();
+    // The field gives the reason, so no notice does.
+    expect(screen.queryByText(new RegExp(`^${startName}:`))).toBeNull();
     expect(routes()).toEqual(['Places:Team', 'NewChat']);
     onCreate(create);
     await choose('Juno');
@@ -301,8 +316,7 @@ describe('a new chat that does not start', () => {
   test('as far as known warns to check Chats, leads there, and keeps the text', async () => {
     onCreate(transportFailure);
     await sendTo('Atlas');
-    const failure = { failure: { kind: 'unreachable' }, mayBeSent: true };
-    const warning = notStartedText(failure as Parameters<typeof notStartedText>[0]);
+    const warning = notStartedText(lost) ?? '';
     expect(screen.getByText(warning)).toBeOnTheScreen();
     expect(creations).toHaveLength(1);
     await press(openChatsLabel);
@@ -310,6 +324,37 @@ describe('a new chat that does not start', () => {
     await openSheet();
     expect(field(messageToLabel('Atlas')).props.defaultValue).toContain('Run it');
     expect(creations).toHaveLength(1);
+    await press(wasStartedLabel);
+    expect(screen.queryByText(warning)).toBeNull();
+    expect(send()).toBeDisabled();
+    await press(undoLabel);
+    expect(await keptText(messageToLabel('Atlas'))).toContain('Run it');
+    expect(screen.getByText(warning)).toBeOnTheScreen();
+    await userEvent.press(send());
+    await phone.pass('1 second');
+    expect(screen.getByText(/^Look in Chats first\./)).toBeOnTheScreen();
+    expect(creations).toHaveLength(1);
+    onCreate(create);
+    await press(sendAgainLabel);
+    await phone.pass('2 seconds');
+    expect(creations).toHaveLength(2);
+    expect(routes()).toEqual(['Places:Chats', 'Conversation']);
+  });
+
+  test('that may have been made after the sheet was closed is told with the agent it is for', async () => {
+    const lose = Promise.withResolvers<void>();
+    onCreate((request) =>
+      Effect.andThen(
+        Effect.promise(() => lose.promise),
+        transportFailure(request),
+      ),
+    );
+    await sendTo('Juno');
+    await back();
+    await act(async () => lose.resolve());
+    await phone.pass('2 seconds');
+    expect(screen.getByText(`${startName}: may not have been started`)).toBeOnTheScreen();
+    expect(screen.getByText(withAgentText('Juno'))).toBeOnTheScreen();
   });
 
   test('whose first message is lost opens with the text and a warning, in the one conversation', async () => {
@@ -317,10 +362,28 @@ describe('a new chat that does not start', () => {
     await sendTo('Atlas');
     await phone.pass('2 seconds');
     expect(routes()).toEqual(['Places:Team', 'Conversation']);
-    const failure = { failure: { kind: 'unreachable' }, mayBeSent: true };
-    const warning = notSentText(failure as Parameters<typeof notSentText>[0]);
+    const warning = notSentText(lost) ?? '';
     expect(screen.getByText(warning)).toBeOnTheScreen();
     expect(creations).toHaveLength(1);
+  });
+
+  test('whose first message is lost after the sheet was closed tells of it, and leads to its text', async () => {
+    onCreate(() => {
+      listed = [made, ...listed];
+      return json(201, made);
+    });
+    const held = phone.hold(messagesPath);
+    await sendTo('Atlas');
+    await held.asked;
+    await back();
+    await held.release(transportFailure);
+    await phone.pass('2 seconds');
+    expect(routes()).toEqual(['Places:Team']);
+    expect(screen.getByText(withAgentText('Atlas'))).toBeOnTheScreen();
+    await press(goBackLabel);
+    expect(routes()).toEqual(['Places:Team', 'Conversation']);
+    expect(screen.getByText(notSentText(lost) ?? '')).toBeOnTheScreen();
+    expect(field(messageLabel).props.defaultValue).toContain('Run it');
   });
 
   test('before the sheet is closed opens nothing over what the person went on to', async () => {

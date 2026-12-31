@@ -770,7 +770,32 @@ const MessageFields = () => {
           label="Message not sent"
           value="And the slowest one?"
           canSend
-          error="Not sent. The server did not accept this message."
+          note={{ kind: 'error', text: 'Not sent. The server did not accept this message.' }}
+        />
+        <MessageField
+          {...still}
+          label="Message that may have been sent"
+          value="And the slowest one?"
+          canSend
+          note={{
+            kind: 'error',
+            text: 'This message may not have been sent. Check the conversation. Sent again unchanged, it is not added twice.',
+            actions: [
+              { label: 'Check messages', onPress: () => {} },
+              { label: 'It was sent', onPress: () => {} },
+            ],
+          }}
+        />
+        <MessageField
+          {...still}
+          label="Message marked as sent"
+          value=""
+          canSend={false}
+          note={{
+            kind: 'settled',
+            text: 'Marked as sent.',
+            actions: [{ label: 'Undo', onPress: () => {} }],
+          }}
         />
         <MessageField
           {...still}

@@ -14,6 +14,7 @@ import { appRuntime } from '../../runtime/runtime';
 import { ActionNotices, type Destination } from '../../services/action-notices';
 import { Action } from '../request-state/request-view';
 import { useTitleBarEnd } from '../toasts';
+import { actionKinds } from './kinds';
 import { goBackLabel, noticeText } from './messages';
 
 const notices = appRuntime.atom(
@@ -45,8 +46,9 @@ export const ActionNoticeHost = ({
   const top = useTitleBarEnd();
   const { left, right } = useSafeAreaInsets();
   if (first === undefined) return null;
-  const { back } = first;
-  const { title, body } = noticeText(first.name, first.ended);
+  const kind = actionKinds.get(first.name);
+  const back = first.back ?? kind?.home(first.target);
+  const { title, body } = noticeText(first.name, first.past, first.ended);
   return (
     <View
       pointerEvents="box-none"
@@ -68,7 +70,9 @@ export const ActionNoticeHost = ({
           )
         }
         onDismiss={() => close(first.key)}
-      />
+      >
+        {kind && <kind.Subject target={first.target} />}
+      </Message>
     </View>
   );
 };

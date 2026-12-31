@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AgentId } from '../../client/agents';
-import { Button } from '../../design/button';
 import { ChoiceChip, ChoiceChips } from '../../design/choice-chips';
 import { MenuScrim } from '../../design/menu-card';
 import { Message } from '../../design/message';
@@ -12,8 +11,10 @@ import { Sheet } from '../../design/sheet';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import type { Copy as Agents, Kept } from '../../services/agents';
-import type { Unstarted } from '../../services/new-chat';
+import { startName, startTarget, type Unstarted } from '../../services/new-chat';
 import type { ReadyList } from '../../services/workspace-list';
+import { sendAgainLabel } from '../actions/messages';
+import { useAttending } from '../actions/view';
 import { loadingAgentsText, noAgents, notLoadedText } from '../agents/messages';
 import { refreshAgents, useAgentsOf } from '../agents/view';
 import { cannotRun } from '../agents/word';
@@ -24,7 +25,7 @@ import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { SignedIn } from '../signed-in';
 import { closeLabel } from '../workspace/messages';
 import { useChosen } from '../workspace/page';
-import { AtBottom, lowWindow } from './composer';
+import { AtBottom, lowWindow, problemOf } from './composer';
 import {
   agentStandingText,
   chatWithLabel,
@@ -35,6 +36,8 @@ import {
   notStartedText,
   openChatsLabel,
   startingText,
+  undoLabel,
+  wasStartedLabel,
 } from './messages';
 import { useNewChat } from './new-chat-view';
 import { useChatsOf } from './view';
@@ -77,7 +80,7 @@ const OnSheet = ({
   list,
   notice,
   unstarted,
-  change: { choose, write, start },
+  change: { choose, write, start, startChecked, confirm, undoConfirm },
 }: Shown & {
   readonly unstarted: Unstarted;
   readonly change: Omit<ReturnType<typeof useNewChat>, 'unstarted'>;
@@ -100,7 +103,23 @@ const OnSheet = ({
   const copy = Option.getOrUndefined(list.copy);
   const suggested = useSuggested(list);
   const agent = copy?.agents.find(({ id }) => id === (unstarted.agent ?? suggested));
-  const { notSent, isStarting } = unstarted;
+  const { standing, text } = unstarted;
+  const isStarting = standing.is === 'running';
+  useAttending(startName, { place: list, target: startTarget });
+  const wrong = problemOf(text, standing, notStartedText, {
+    look: {
+      label: openChatsLabel,
+      onPress: () => navigation.navigate('Places', { screen: 'Chats' }, { pop: true }),
+    },
+    taken: { label: wasStartedLabel, onPress: confirm },
+    again: {
+      label: sendAgainLabel,
+      onPress: () => {
+        if (agent !== undefined) startChecked(agent.id);
+      },
+    },
+    undo: { label: undoLabel, onPress: undoConfirm },
+  });
 
   return (
     <View style={styles.screen}>
@@ -109,14 +128,14 @@ const OnSheet = ({
         <Sheet title={newChatTitle} edges={{ left, right }} onClose={close}>
           <AtBottom
             label={agent === undefined ? messageLabel : messageToLabel(agent.name)}
-            text={unstarted.text}
+            text={text}
             onChangeText={write}
             onSend={() => {
               if (agent !== undefined) start(agent.id);
             }}
             canSend={agent !== undefined && !cannotRun(agent) && !isStarting}
             hint={isStarting ? startingText : undefined}
-            error={Option.getOrUndefined(Option.map(notSent, notStartedText))}
+            wrong={wrong}
             disabled={isStarting}
             autoFocus
           >
@@ -129,13 +148,6 @@ const OnSheet = ({
               ]}
             >
               {notice}
-              {Option.exists(notSent, ({ mayBeSent }) => mayBeSent) ? (
-                <Button
-                  kind="secondary"
-                  label={openChatsLabel}
-                  onPress={() => navigation.navigate('Places', { screen: 'Chats' }, { pop: true })}
-                />
-              ) : null}
               <ChooseAgent list={list} agent={agent} disabled={isStarting} onChoose={choose} />
             </ScrollView>
           </AtBottom>

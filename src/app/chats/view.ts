@@ -105,16 +105,35 @@ const sendDraft = appRuntime.fn(
   { concurrent: true },
 );
 
-const noDraft: Draft = { text: '', notSent: Option.none(), isReturned: false };
+const sendDraftChecked = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ sendChecked }) => sendChecked(place, id)),
+  { concurrent: true },
+);
+const confirmSent = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ confirm }) => confirm(place, id)),
+  { concurrent: true },
+);
+const undoSent = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ undoConfirm }) => undoConfirm(place, id)),
+  { concurrent: true },
+);
+
+const noDraft: Draft = { text: '', standing: { is: 'idle' }, isReturned: false };
 /** What is written in the message field of a conversation, and how to change and send it. */
 export const useDraft = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(drafts(keyOf(place, id)));
   const write = useAtomSet(writeDraft);
   const send = useAtomSet(sendDraft);
+  const sendChecked = useAtomSet(sendDraftChecked);
+  const confirm = useAtomSet(confirmSent);
+  const undoConfirm = useAtomSet(undoSent);
   return {
     draft: AsyncResult.isSuccess(result) ? result.value : noDraft,
     write: useCallback((text: string) => write({ place, id, text }), [write, place, id]),
     send: useCallback(() => send({ place, id }), [send, place, id]),
+    sendChecked: useCallback(() => sendChecked({ place, id }), [sendChecked, place, id]),
+    confirm: useCallback(() => confirm({ place, id }), [confirm, place, id]),
+    undoConfirm: useCallback(() => undoConfirm({ place, id }), [undoConfirm, place, id]),
   };
 };
 

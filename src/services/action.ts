@@ -5,6 +5,7 @@ import {
   Duration,
   Effect,
   Exit,
+  Fiber,
   Option,
   Stream,
   SubscriptionRef,
@@ -19,6 +20,7 @@ import {
   ActionNotices,
   accountOf,
   actionKey,
+  type Past,
   type Refused,
   type Unknown,
 } from './action-notices';
@@ -29,6 +31,18 @@ import { WorkspaceChoice } from './workspace';
 export type ActionDefinition<Input> = {
   /** What the person does, in their words, such as "Rename the agent". No two actions share one. */
   readonly name: string;
+  /** What becomes of what was entered, as the failure names it: "may not have been sent". */
+  readonly past: Past;
+  /**
+   * For input that leaves its field as it is sent, as a message does, so the next can be written meanwhile. Absent, the
+   * input stays in the field until it was saved.
+   */
+  readonly leavesField?: {
+    /** Puts what was not saved back, with what was entered since. */
+    readonly restore: (sent: Input, now: Input) => Input;
+    /** Takes what was saved after all out again, and leaves what was entered since. */
+    readonly without: (sent: Input, now: Input) => Input;
+  };
   /** What the field holds before anything is entered, and again once it was saved. */
   readonly initial: Input;
   /** Whether there is something to send. */
@@ -56,9 +70,11 @@ export type ActionDefinition<Input> = {
 );
 
 /** How an action on one thing stands. Once it was saved, it is idle again. */
-export type Standing =
+export type Standing<Input = unknown> =
   | { readonly is: 'idle' }
-  | { readonly is: 'running' }
+  /** The person said that the change was made, which `undo` takes back until something else is entered or sent. */
+  | { readonly is: 'settled' }
+  | { readonly is: 'running'; readonly sent: Sent<Input> }
   | Refused
   /** `mustCheck` once the person asked to send again and must first look for what may have been made. */
   | (Unknown & { readonly mustCheck: boolean });
@@ -66,14 +82,20 @@ export type Standing =
 /** What a screen shows of an action on one thing. */
 export interface ActionView<Input> {
   readonly input: Input;
-  readonly standing: Standing;
+  readonly standing: Standing<Input>;
 }
+
+/** How a start ended. `nothing` is that nothing was sent, or that the account left before the end. */
+export type Ended = { readonly is: 'nothing' } | { readonly is: 'saved' } | Refused | Unknown;
 
 export interface Action<Input> {
   readonly name: string;
   readonly view: (at: ActionAt) => Stream.Stream<ActionView<Input>>;
+  readonly now: (at: ActionAt) => Effect.Effect<ActionView<Input>>;
   /** Changes what is entered. It is kept while the app runs and the account stays, whatever screen is shown. */
   readonly write: (at: ActionAt, input: Input) => Effect.Effect<void>;
+  /** `write` of what `by` makes of what is there then, in one step. */
+  readonly edit: (at: ActionAt, by: (now: ActionView<Input>) => Input) => Effect.Effect<void>;
   /**
    * Sends what is entered, and goes on when the caller leaves. It does nothing while the action runs on that thing, with
    * nothing to send, or before the time a refusal for too many requests stated.
@@ -83,6 +105,10 @@ export interface Action<Input> {
    * Once one was saved, the others that may have been are forgotten, and what is entered next is a new change.
    */
   readonly start: (at: ActionAt) => Effect.Effect<void>;
+  /** `start` for a caller that waits for the end. It posts no notice of a failure: the caller tells, or asks `tell` to. */
+  readonly startAndWait: (at: ActionAt) => Effect.Effect<Ended>;
+  /** Posts the notice of a failure that stands, unless a screen in front shows it. */
+  readonly tell: (at: ActionAt) => Effect.Effect<void>;
   /**
    * Sends what is entered once the person was told to check, and does nothing without that. It is a new change, unless the
    * server recognises it as one that may have been made.
@@ -90,10 +116,16 @@ export interface Action<Input> {
   readonly startChecked: (at: ActionAt) => Effect.Effect<void>;
   /** The person found that the change was made after all: as if the server had said so. */
   readonly settle: (at: ActionAt) => Effect.Effect<void>;
+  /** Takes the last `settle` back: what it cleared is entered again, and may have been made. */
+  readonly undo: (at: ActionAt) => Effect.Effect<void>;
+  /** `settle` for those alone whose input `isMade` tells. The others may still have been made. */
+  readonly settleOnly: (at: ActionAt, isMade: (input: Input) => boolean) => Effect.Effect<void>;
+  /** Forgets a refusal that what is entered now has answered. What may have been made is never forgotten so. */
+  readonly dropRefusal: (at: ActionAt) => Effect.Effect<void>;
 }
 
 /** One change on its way, or that may have been made: what was sent, under which key and when first. */
-interface Sent<Input> {
+export interface Sent<Input> {
   readonly key: string;
   readonly input: Input;
   readonly at: number;
@@ -101,6 +133,7 @@ interface Sent<Input> {
 
 type Phase<Input> =
   | { readonly is: 'idle' }
+  | { readonly is: 'settled'; readonly before: Kept<Input> }
   | {
       readonly is: 'running';
       readonly sent: Sent<Input>;
@@ -131,7 +164,7 @@ interface Held<Input> {
  */
 export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
   Effect.gen(function* () {
-    const { name, isReady, isSame } = definition;
+    const { name, past, isReady, isSame, leavesField } = definition;
     const choice = yield* WorkspaceChoice;
     const notices = yield* ActionNotices;
     const client = yield* Effect.context<ClientServices>();
@@ -162,11 +195,33 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
             ];
       });
 
-    /** Once one of `sent` was saved. What was typed since is not what was saved, so it stays. */
-    const saved = (now: Kept<Input>, sent: ReadonlyArray<Sent<Input>>): Kept<Input> =>
-      sent.some(({ input }) => isSame(now.input, input))
-        ? nothing
-        : { ...now, phase: { is: 'idle' } };
+    /** Once one of `sent`, which the field holds, was saved. What was typed since is not what was saved, so it stays. */
+    const saved = (now: Kept<Input>, sent: ReadonlyArray<Sent<Input>>): Kept<Input> => {
+      if (sent.some(({ input }) => isSame(now.input, input))) return nothing;
+      const input =
+        leavesField === undefined
+          ? now.input
+          : sent.reduceRight((left, its) => leavesField.without(its.input, left), now.input);
+      return { input, phase: { is: 'idle' } };
+    };
+    /** Once those of the ones that may have been made whose input `isMade` tells were. */
+    const madeAfterAll = (now: Kept<Input>, isMade: (input: Input) => boolean): Kept<Input> => {
+      const { phase } = now;
+      if (phase.is !== 'unknown') return now;
+      const made = phase.open.filter(({ input }) => isMade(input));
+      if (made.length === 0) return now;
+      const open = phase.open.filter(({ input }) => !isMade(input));
+      const after = saved(now, made);
+      return open.length === 0 ? after : { ...after, phase: { ...phase, open } };
+    };
+    /** Once the one that ran was saved. One that left the field is not in it, even when the same was entered again. */
+    const runSaved = (now: Kept<Input>, sent: Sent<Input>): Kept<Input> =>
+      leavesField === undefined ? saved(now, [sent]) : { ...now, phase: { is: 'idle' } };
+    /** Once the one that ran was not. */
+    const runFailed = (now: Kept<Input>, sent: Sent<Input>, phase: Phase<Input>): Kept<Input> => ({
+      input: leavesField === undefined ? now.input : leavesField.restore(sent.input, now.input),
+      phase,
+    });
 
     const request = (at: ActionAt, { input, key }: Sent<Input>) =>
       definition.repeats === 'recognised-by-key'
@@ -197,27 +252,35 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
         ? phase
         : { is: 'unknown', failure: phase.failure, isLastRefused: phase.isLastRefused };
 
+    const post = (at: ActionAt, failed: Refused | Unknown) =>
+      notices.post(at.place, {
+        ended: endedOf(failed),
+        key: actionKey(name, at),
+        name,
+        target: at.target,
+        past,
+      });
+
     const attempt = (at: ActionAt, sent: Sent<Input>, open: ReadonlyArray<Sent<Input>>) =>
-      Effect.gen(function* () {
+      Effect.gen(function* (): Effect.fn.Return<Ended, never, ClientServices> {
         const end = yield* Effect.exit(request(at, sent));
         const failed = Exit.isSuccess(end) ? undefined : phaseAfter(end.cause, sent, open);
         const ended = yield* change(at, (now) => {
           // The account may have left and come back.
           if (now.phase.is !== 'running' || now.phase.sent !== sent) return now;
-          return failed === undefined ? saved(now, [sent]) : { ...now, phase: failed };
+          return failed === undefined ? runSaved(now, sent) : runFailed(now, sent, failed);
         });
-        if (failed !== undefined && Option.isSome(ended))
-          yield* notices.post(at.place, {
-            ended: endedOf(failed),
-            key: actionKey(name, at),
-            name,
-          });
+        if (Option.isNone(ended)) return { is: 'nothing' };
+        return failed === undefined ? { is: 'saved' } : endedOf(failed);
       }).pipe(Effect.provide(client));
 
     /** What a start makes of the state, given the change it would send. */
     type Step = (kept: Kept<Input>, fresh: Sent<Input>) => Kept<Input>;
-    /** Sends what `step` says to, if anything, unless one runs, nothing is entered or a stated wait lasts. */
-    const begin = (at: ActionAt, step: Step) =>
+    /**
+     * Sends what `step` says to, if anything, unless one runs, nothing is entered or a stated wait lasts. It gives the
+     * send, which goes on in the service's scope. `tells` is whether a notice tells of a failure as it comes.
+     */
+    const begin = (at: ActionAt, step: Step, { tells }: { readonly tells: boolean }) =>
       Effect.gen(function* () {
         const key = yield* randomUuid;
         const now = yield* Clock.currentTimeMillis;
@@ -227,13 +290,21 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
         const started = yield* change(at, (kept) => {
           const { input, phase } = kept;
           if (phase.is === 'running' || !isReady(input)) return kept;
-          if (phase.is !== 'idle' && isHeld(phase.failure)) return kept;
-          return step(kept, { key, input, at: now });
+          if ((phase.is === 'refused' || phase.is === 'unknown') && isHeld(phase.failure))
+            return kept;
+          const next = step(kept, { key, input, at: now });
+          return leavesField !== undefined && next.phase.is === 'running'
+            ? { ...next, input: definition.initial }
+            : next;
         });
-        if (Option.isSome(started) && started.value.phase.is === 'running') {
-          const { sent, open } = started.value.phase;
-          yield* Effect.forkIn(Effect.interruptible(attempt(at, sent, open)), scope);
-        }
+        if (Option.isNone(started) || started.value.phase.is !== 'running') return undefined;
+        const { sent, open } = started.value.phase;
+        const sending = Effect.tap(attempt(at, sent, open), (ended) =>
+          tells && (ended.is === 'refused' || ended.is === 'unknown')
+            ? post(at, ended)
+            : Effect.void,
+        );
+        return yield* Effect.forkIn(Effect.interruptible(sending), scope);
       }).pipe(Effect.uninterruptible);
 
     /** The one of `open` that the server would recognise `fresh` as, if sent under its key. */
@@ -260,11 +331,14 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
       return { ...kept, phase: { is: 'running', sent: recognised(open, fresh) ?? fresh, open } };
     };
 
-    const standingOf = (phase: Phase<Input>): Standing => {
+    const standingOf = (phase: Phase<Input>): Standing<Input> => {
       switch (phase.is) {
         case 'idle':
+          return phase;
+        case 'settled':
+          return { is: 'settled' };
         case 'running':
-          return { is: phase.is };
+          return { is: 'running', sent: phase.sent };
         case 'refused':
           return phase;
         case 'unknown':
@@ -277,21 +351,56 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
       }
     };
 
+    const viewOf = ({ input, phase }: Kept<Input>): ActionView<Input> => ({
+      input,
+      standing: standingOf(phase),
+    });
+    const edit: Action<Input>['edit'] = (at, by) =>
+      Effect.asVoid(
+        change(at, (now) => {
+          const input = by(viewOf(now));
+          if (now.input === input) return now;
+          return { input, phase: now.phase.is === 'settled' ? { is: 'idle' } : now.phase };
+        }),
+      );
+
     const action: Action<Input> = {
       name,
       view: (at) =>
         SubscriptionRef.changes(state).pipe(
           Stream.map((held) => keptIn(held, at)),
           Stream.changesWith((a, b) => a === b),
-          Stream.map(({ input, phase }) => ({ input, standing: standingOf(phase) })),
+          Stream.map(viewOf),
         ),
-      write: (at, input) =>
-        Effect.asVoid(change(at, (now) => (now.input === input ? now : { ...now, input }))),
-      start: (at) => begin(at, send),
-      startChecked: (at) => begin(at, sendChecked),
+      now: (at) => Effect.map(SubscriptionRef.get(state), (held) => viewOf(keptIn(held, at))),
+      write: (at, input) => edit(at, () => input),
+      edit,
+      start: (at) => Effect.asVoid(begin(at, send, { tells: true })),
+      startAndWait: (at) =>
+        Effect.flatMap(begin(at, send, { tells: false }), (sending) =>
+          sending === undefined ? Effect.succeed<Ended>({ is: 'nothing' }) : Fiber.join(sending),
+        ),
+      tell: (at) =>
+        Effect.flatMap(SubscriptionRef.get(state), (held) => {
+          const { phase } = keptIn(held, at);
+          return phase.is === 'refused' || phase.is === 'unknown' ? post(at, phase) : Effect.void;
+        }),
+      startChecked: (at) => Effect.asVoid(begin(at, sendChecked, { tells: true })),
       settle: (at) =>
         Effect.asVoid(
-          change(at, (now) => (now.phase.is === 'unknown' ? saved(now, now.phase.open) : now)),
+          change(at, (now) => {
+            const after = madeAfterAll(now, () => true);
+            return after === now ? now : { ...after, phase: { is: 'settled', before: now } };
+          }),
+        ),
+      undo: (at) =>
+        Effect.asVoid(change(at, (now) => (now.phase.is === 'settled' ? now.phase.before : now))),
+      settleOnly: (at, isMade) => Effect.asVoid(change(at, (now) => madeAfterAll(now, isMade))),
+      dropRefusal: (at) =>
+        Effect.asVoid(
+          change(at, (now) =>
+            now.phase.is === 'refused' ? { ...now, phase: { is: 'idle' } } : now,
+          ),
         ),
     };
     return action;
