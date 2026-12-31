@@ -705,6 +705,11 @@ const field = () => screen.getByLabelText(messageLabel);
 /** Types in the field, as its native input tells of it. */
 const type = (text: string) =>
   fireEvent(field(), 'changeHtml', { nativeEvent: { value: `<html>\n<p>${text}</p>\n</html>` } });
+/** The native input answers the field's request `requestId`, counted from 1, for its text. Each text put into it asks once. */
+const answerField = (requestId: number, held: string) =>
+  fireEvent(field(), 'requestHtmlResult', {
+    nativeEvent: { requestId, html: `<html>\n<p>${held}</p>\n</html>` },
+  });
 const sendButton = () => screen.getByRole('button', { name: 'Send' });
 const instruction = 'one message 5';
 const reply = (id: string) => json(201, { message_id: id, message_created_at: minutesAgo(0) });
@@ -821,6 +826,90 @@ describe('the message field of a conversation', () => {
     await phone.pass('100 millis');
     expect(screen.queryByText(/^Not sent/)).not.toBeOnTheScreen();
     expect(count(messagesOf('one'))).toBe(2);
+  });
+
+  test.each([
+    ['that it was emptied', []],
+    ['of a key pressed before it was emptied', [instruction.slice(0, -1)]],
+  ])(
+    'keeps the warning when its input tells late %s, until the person erases the text',
+    async (_, late) => {
+      //* Given
+      await start();
+      await openChat('one');
+      const held = phone.hold(messagesOf('one'));
+      await type(instruction);
+      await press('Send');
+      await act(() => held.asked);
+
+      //* When the send fails before the input has told of what the app put in it
+      await held.release(transportFailure);
+      await phone.pass('100 millis');
+      for (const text of late) await type(text);
+      await type('');
+      await type(instruction);
+
+      //* Then
+      expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+      expect(sendButton()).toBeEnabled();
+
+      //* When
+      await type('');
+
+      //* Then
+      expect(screen.queryByText(mayNotBeSent)).not.toBeOnTheScreen();
+      expect(sendButton()).toBeDisabled();
+    },
+  );
+
+  test('sends again all of the text it shows, after a key pressed before its input was emptied', async () => {
+    //* Given a message put back, which its input tells of after the key
+    await start();
+    await openChat('one');
+    const held = phone.hold(messagesOf('one'));
+    await type(instruction);
+    await press('Send');
+    await act(() => held.asked);
+    await held.release(transportFailure);
+    await phone.pass('100 millis');
+    await type(instruction.slice(0, -1));
+    await type('');
+    await type(instruction);
+    const contents = vi.fn();
+    phone.answer(messagesOf('one'), ({ body }) => {
+      if (body._tag === 'Uint8Array')
+        contents(JSON.parse(new TextDecoder().decode(body.body)).content);
+      return reply('one-5');
+    });
+
+    //* When
+    await press('Send');
+    await phone.pass('100 millis');
+
+    //* Then
+    expect(contents.mock.calls).toEqual([[instruction]]);
+  });
+
+  test('is empty once the person erases a text put back that its input never told of', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    const held = phone.hold(messagesOf('one'));
+    await type(instruction);
+    await press('Send');
+    await act(() => held.asked);
+    await held.release(transportFailure);
+    await phone.pass('100 millis');
+    await answerField(1, '');
+    await answerField(2, instruction);
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+
+    //* When
+    await type('');
+
+    //* Then
+    expect(screen.queryByText(mayNotBeSent)).not.toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
   });
 
   test('keeps the text of each conversation while the app runs, and stores none of it', async () => {
@@ -1806,11 +1895,7 @@ describe('the reply of an agent', () => {
     await fireEvent(field(), 'changeSelection', at({ start: 10, end: 10, text: '' }));
     await fireEvent(field(), 'touchStart', at({ pageX: 60, pageY: 20 }));
     await fireEvent(field(), 'touchEnd', at({ pageX: 60, pageY: 20 }));
-    await fireEvent(
-      field(),
-      'requestHtmlResult',
-      at({ requestId: 1, html: `<html>\n<p>Look at ${chip}</p>\n</html>` }),
-    );
+    await answerField(2, `Look at ${chip}`);
 
     //* Then
     expect(routes()).toEqual(['Places:Chats', 'Conversation', 'LeaveApp']);
