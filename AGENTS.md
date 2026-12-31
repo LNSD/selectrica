@@ -251,6 +251,7 @@ Use the relevant skill before running covered operations:
 |---|---|
 | Load the code rules before work | `/code-rules` |
 | Check a changeset against the rules | `/code-rules-check` |
+| Find who uses a service, what an Effect fails with or needs, or preview an Effect fix | `/code-inspect` |
 | Format TypeScript | `/code-format` |
 | Type-check and lint | `/code-check` |
 | Run targeted tests | `/code-test` |
@@ -276,7 +277,7 @@ Only run direct `pnpm`, `just`, or tool-specific commands when no skill covers t
 
 Follow this workflow for code changes, feature work, and bug fixes:
 
-1. Research the code. Identify affected modules, screens, architecture documents, feature docs, tests, and existing patterns.
+1. Research the code. Identify affected modules, screens, architecture documents, feature docs, tests, and existing patterns. Use `/code-inspect` for usages, layers and inferred types.
 2. Start from the issue and the architecture documents. A change is built to its issue's goal and acceptance checks, the release PRD and the accepted ADRs in `docs/arch/` that bind it. Write a new document first only when [Brief-Led Changes](#brief-led-changes) says the decision needs one.
 3. Invoke `/code-rules`. Load the module-specific, core, architectural, or principle rules that match the task before drafting a plan or editing code.
 4. Load feature context when shipped behavior is involved. Use `/feat-discovery` for feature semantics and `/feat-validate` when checking implementation against documented behavior.

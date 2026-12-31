@@ -1,7 +1,7 @@
 ---
 name: code-check
-description: Type-check and lint TypeScript code after changes. Use after editing .ts or .tsx files, when user mentions type errors, linting, Biome warnings, dependency versions, or before commits/PRs. Prefers IDE diagnostics when available, then runs `just check` (tsc) and `just lint` (Biome).
-allowed-tools: Bash(just check:*) Bash(just lint:*) Bash(just check-releases) Bash(just check-release-range) Bash(just check-deps:*) Bash(just export:*) mcp__ide__getDiagnostics LSP
+description: Type-check and lint TypeScript code after changes. Use after editing .ts or .tsx files, when user mentions type errors, linting, Biome warnings, dependency versions, or before commits/PRs. Runs `just check` (tsc) and `just lint` (Biome), after optional editor or Effect diagnostics. To explore types or usages, use code-inspect.
+allowed-tools: Bash(just check:*) Bash(just lint:*) Bash(just check-effect:*) Bash(just check-releases) Bash(just check-release-range) Bash(just check-deps:*) Bash(just export:*) mcp__typegraph__ts_effect_diagnostics mcp__ide__getDiagnostics LSP
 ---
 
 # Code Checking Skill
@@ -24,17 +24,23 @@ Run the stages in order. Move to the next stage only after the current one is cl
 
 ```
 Stage 0 (optional)        Stage 1 — mandatory    Stage 2 — mandatory        Stage 3 — on signal
-IDE diagnostics      →    just check (tsc)   →   just lint --write     →    just check-deps / just export
+Quick diagnostics    →    just check (tsc)   →   just lint --write     →    just check-deps / just export
 ```
 
 `tsc` checks the whole project at once; there is no per-module variant, and the project is small enough that
 none is needed.
 
-## Stage 0 — IDE Diagnostics (Fast Path)
+## Stage 0 — Quick Diagnostics (Optional)
 
-Use this stage only when the agent runtime exposes IDE or LSP diagnostics. Call `mcp__ide__getDiagnostics` once
-with no `uri`; if it errors or is absent, skip to Stage 1. Otherwise call it per edited file and fix what it
-reports. **Stage 0 is advisory, never terminal**: the editor may be stale.
+Use what the session has, on the files you edited, and skip to Stage 1 when it has nothing:
+
+- **Effect code:** `ts_effect_diagnostics` from the typegraph MCP server, read as `/code-inspect` says, or
+  `just check-effect <file>...` without it. Neither reports ordinary type errors.
+- **An editor is attached:** `mcp__ide__getDiagnostics`, once with no `uri` as a probe, then per edited file. Agents that
+  Multica starts have none.
+
+**Stage 0 is advisory, never terminal**: the tools can be stale or unavailable, and a finding that was there before your
+change does not hold up Stage 1. `just check` and `just lint` validate a change, and need no editor and no MCP server.
 
 ## Available Commands
 
@@ -50,6 +56,14 @@ just lint [EXTRA_FLAGS]
 ```
 Runs `biome lint`. `just lint --write` applies the safe fixes; re-run without it to list the residue, then
 hand-fix it. Re-run `/code-format` if fixes changed source.
+
+### Effect mistakes
+```bash
+just check-effect [FILES]
+```
+Reports Effect mistakes that `just check` cannot see, in the project or in the given files. It changes nothing. Findings are
+advisory and exit 0, so read the output; it fails only when it could not check a file. Fix the correctness findings your
+change adds.
 
 ### Recorded server releases
 ```bash
@@ -93,7 +107,7 @@ Before considering a task complete: `just check` and `just lint` MUST pass with 
 ### Example Workflow
 
 1. Format changes: use `/code-format`.
-2. **Stage 0** — probe `mcp__ide__getDiagnostics`; fix what it reports.
+2. **Stage 0** — for Effect code, `ts_effect_diagnostics` or `just check-effect` on the edited files; fix what your change added.
 3. **Stage 1** — `just check` → fix type errors → repeat until clean.
 4. **Stage 2** — `just lint --write`, then `just lint` for the residue; hand-fix it.
 5. **Stage 3** — `just check-releases` after a change to `src/client/`; `just check-deps` after a dependency change; `just export` after a routing or build change.
@@ -110,8 +124,8 @@ Before considering a task complete: `just check` and `just lint` MUST pass with 
 ## Pre-approved Commands
 
 These commands can run without user permission:
-- `mcp__ide__getDiagnostics` and `LSP` operations — read-only.
-- `just check`, `just lint`, `just lint --write`, `just check-releases`, `just check-release-range`, `just check-deps`, `just export`.
+- `mcp__typegraph__ts_effect_diagnostics`, `mcp__ide__getDiagnostics` and `LSP` operations — read-only.
+- `just check`, `just check-effect`, `just lint`, `just lint --write`, `just check-releases`, `just check-release-range`, `just check-deps`, `just export`.
 
 ## Next Steps
 
