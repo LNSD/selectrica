@@ -13,6 +13,7 @@ const sections = [
   '4-code-field',
   '4-reference-field',
   '5-message-field',
+  '5-message-items',
   '5-rows',
   '6-squad-members',
   '7-statuses',

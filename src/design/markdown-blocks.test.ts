@@ -8,6 +8,7 @@ const longest = 4000;
 const code = (text: string, depth = 0) => ({ kind: 'code', depth, text });
 const item = (marker: string, text: string, depth = 0) => ({ kind: 'item', marker, depth, text });
 const paragraph = (text: string) => ({ kind: 'paragraph', text });
+const plain = (text: string) => ({ kind: 'plain', text });
 const heading = (level: number, text: string) => ({ kind: 'heading', level, text });
 
 describe('the blocks of a text', () => {
@@ -60,7 +61,42 @@ describe('the blocks of a text', () => {
         { kind: 'plain', text: '<img src="x">' },
       ],
     ],
-    ['front matter as written', '---\nname: x\n---\n# A', [code('name: x'), heading(1, 'A')]],
+    [
+      'a rule and what follows it, when a reply starts with one',
+      '---\n## A\nb\n\n---\nc',
+      [{ kind: 'rule' }, heading(2, 'A'), paragraph('b'), { kind: 'rule' }, paragraph('c')],
+    ],
+    [
+      'lines that end where two spaces or a backslash end them',
+      'a  \nb\\\nc\\\\\nd\\',
+      [paragraph('a\nb\nc\\\\ d\\')],
+    ],
+    [
+      'code whose indent is made of tabs',
+      '- a\n\t```go\n\tif x {\n\t\ty()\n\t}\n\t```',
+      [item('•', 'a'), code('if x {\n    y()\n}', 1)],
+    ],
+    [
+      'a table and a quote deep in a list',
+      '- a\n  - b\n\n    | c |\n    |---|\n\n    > d\n    > e\n\n    f',
+      [
+        item('•', 'a'),
+        item('•', 'b', 1),
+        code('| c |\n|---|', 2),
+        plain('> d\n> e'),
+        item('', 'f', 1),
+      ],
+    ],
+    [
+      'HTML as written, and the code right under it',
+      '<details><summary>a</summary>\n```\n  b\n```\n</details>',
+      [plain('<details><summary>a</summary>'), code('  b'), plain('</details>')],
+    ],
+    ['words that start with an address', '<https://a.test> b', [paragraph('<https://a.test> b')]],
+    ['a fence that nothing follows', 'a\n```sh', [paragraph('a'), plain('```sh')]],
+    ['words beside a fence with no code', 'a\n```npm test', [paragraph('a'), plain('```npm test')]],
+    ['marks alone, as written', '```', [plain('```')]],
+    ['a list whose first item is not written yet', 'a\n-', [paragraph('a'), item('•', '')]],
     ['nothing', ' \n\n', []],
   ])('are %s', (_, text, blocks) => {
     expect(blocksOf(text)).toEqual(blocks);
@@ -91,11 +127,69 @@ describe('the blocks of a text', () => {
     ['a heading of spaces', `# ${' '.repeat(2 ** 20)}x`],
     ['marks that open nothing', '*_`[<'.repeat(2 ** 20 / 5)],
     ['lists', '- a **b** `c`\n'.repeat(2 ** 20 / 14)],
+    ['addresses that end in marks', `https://a.test/${')'.repeat(3900)} `.repeat(2 ** 8)],
+    ['lines that end in backslashes', `a${'\\'.repeat(2 ** 20)}\nb`],
   ])('are found soon in %s', (_, text) => {
     const started = performance.now();
     for (const block of blocksOf(text).slice(0, 20))
       if ('text' in block) spansOf(block.text, { isLink: () => false, readsReferences: true });
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('a reply still being written', () => {
+  const reply = `Two **slow** tests, in \`auth.ts\`:
+
+1. The [first one](https://a.test/one) waits
+   - for *each* retry
+2. The second
+
+\`\`\`sh
+if slow; then
+  just test
+fi
+\`\`\`
+
+<b>Note</b> that https://b.test/two says more.
+> A quote
+
+| Name | Time |
+|---|---|
+| first | 9 s |`;
+  const shown = (text: string) =>
+    blocksOf(text)
+      .flatMap((block) =>
+        block.kind === 'rule'
+          ? []
+          : block.kind === 'code' || block.kind === 'plain'
+            ? [block.text]
+            : [
+                block.kind === 'item' ? block.marker : '',
+                ...spansOf(block.text, { isLink: () => true }).map((span) => span.text),
+              ],
+      )
+      .join(' ');
+  /** The words of a text but the two that are drawn as something else: a link's address and the language of code. */
+  const wordsOf = (text: string) =>
+    text
+      .replace('](https://a.test/one)', '] ')
+      .replace('```sh\ni', '\ni')
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+  test('shows every word there is, wherever it stops', () => {
+    const lost = Array.from({ length: reply.length }, (_, at) => reply.slice(0, at + 1)).filter(
+      (text) => wordsOf(shown(text)).join(' ') !== wordsOf(text).join(' '),
+    );
+    expect(lost).toEqual([]);
+  });
+});
+
+describe('the front matter of a file', () => {
+  test('is shown as written', () => {
+    expect(blocksOf('---\nname: x\n---\n# A', { hasFrontMatter: true })).toEqual([
+      code('name: x'),
+      heading(1, 'A'),
+    ]);
   });
 });
 
@@ -106,6 +200,42 @@ describe('the front matter of a skill', () => {
     ['is not a rule further down', '# A\n---\nb\n---', '# A\n---\nb\n---'],
   ])('%s', (_, text, rest) => {
     expect(withoutFrontMatter(text)).toBe(rest);
+  });
+});
+
+describe('the web addresses in a text', () => {
+  const links = (text: string) =>
+    spansOf(text, { isLink: (address) => /^https?:\/\/[^/]/.test(address) }).map(
+      ({ text: words, link }) => (link === undefined ? words : `<${link}>`),
+    );
+
+  test.each([
+    [
+      'are links',
+      'see https://a.test/b_c_d?e=*f*g now',
+      ['see ', '<https://a.test/b_c_d?e=*f*g>', ' now'],
+    ],
+    ['leave out the end of a sentence', 'At https://a.test/b.', ['At ', '<https://a.test/b>', '.']],
+    [
+      'keep the parentheses of their own',
+      '(https://a.test/b_(c)) [d](https://a.test/b_(c))',
+      ['(', '<https://a.test/b_(c)>', ') ', '<https://a.test/b_(c)>'],
+    ],
+    ['are links in angle brackets', '<https://a.test/b>.', ['<https://a.test/b>', '.']],
+    ['are links in bold words', '**https://a.test/b**', ['<https://a.test/b>']],
+    [
+      'are no links in code or in a word',
+      '`https://a.test` xhttps://a.test',
+      ['https://a.test', ' xhttps://a.test'],
+    ],
+    [
+      'are one link in the words of another',
+      '[https://a.test](https://b.test)',
+      ['<https://b.test>'],
+    ],
+    ['stay as written with no host', 'https:// <https:///a>', ['https:// <https:///a>']],
+  ])('%s', (_, text, expected) => {
+    expect(links(text)).toEqual(expected);
   });
 });
 
@@ -135,7 +265,10 @@ describe('the words of a block', () => {
       ['see ', 'the  | x/a.md', 'a | code | x/a.md', ' file | x/a.md'],
     ],
     ['[site](https://a.test) ![alt](a.md)', ['[site](https://a.test) ![alt](a.md)']],
-    ['[](a.md) **', [' **']],
+    ['[](a.md) **', ['[](a.md) **']],
+    ['***a*** **b *c***', ['a | strong | emphasis', ' ', 'b  | strong', 'c | strong | emphasis']],
+    ['**`src/**/*.md`** *a\\*b*', ['src/**/*.md | strong | code', ' ', 'a*b | emphasis']],
+    ['_`a`_`b`', ['a | emphasis | code', 'b | code']],
   ])('of %s', (text, expected) => {
     expect(spans(text)).toEqual(expected);
   });

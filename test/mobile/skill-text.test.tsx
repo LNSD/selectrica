@@ -7,7 +7,7 @@ import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
-import { press, record, routes, scrollerOf, textsInFront } from './helpers';
+import { press, record, routes, scrollerOf, scrollsSideways, textsInFront } from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -56,11 +56,6 @@ const inOrder = (...texts: ReadonlyArray<string>) => {
   const places = texts.map((text) => shown.indexOf(text));
   expect(places).not.toContain(-1);
   expect(places).toEqual([...places].sort((a, b) => a - b));
-};
-const scrollsSideways = (inside: ReturnType<typeof screen.getByText>) => {
-  let view: typeof inside | null = inside;
-  while (view !== null && view.type !== 'AndroidHorizontalScrollView') view = view.parent;
-  return view !== null;
 };
 const notSaved =
   'The content and files of this skill are not saved on this phone. They load when the connection is back.';
@@ -229,6 +224,20 @@ describe('a file of a skill', () => {
     expect(scrollsSideways(code)).toBe(true);
     await back();
     expect(heading('How to commit')).toBeOnTheScreen();
+  });
+
+  test('shows the block of names at its top as it was written', async () => {
+    const agent = {
+      path: 'agents/a.md',
+      content: '---\nname: reviewer\nmodel: fast\n---\n# The agent',
+    };
+    serve({ content, files: [agent] });
+    await opened();
+    await press(agent.path);
+    const names = screen.getByText('name: reviewer\nmodel: fast');
+    expect(names).toBeOnTheScreen();
+    // As code. `getByText` reads a line break as a space, so a heading that ran the lines together has this text too.
+    expect(scrollsSideways(names)).toBe(true);
   });
 
   test('leaves the skill under it as it was, so Back returns to the same place', async () => {

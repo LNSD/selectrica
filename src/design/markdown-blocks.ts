@@ -1,6 +1,8 @@
 // What the app reads of Markdown: headings, paragraphs, lists, rules, code blocks, and in a line emphasis, inline code
-// and links. Anything else, as a table, a quote, an image or HTML, stays the text it was written as. The blocks are
-// found in one pass over the lines, and the words of a block only when it is drawn, so a long text opens fast.
+// and links. Anything else, as a table, a quote, an image or HTML, stays the text it was written as, and so does what is
+// not whole yet in a reply still being written. Only a link's address and the words beside a fence, as the language of its
+// code, are not shown. The blocks are found in one pass over the lines, and the words of a block only when it is drawn, so
+// a long text opens fast.
 
 import { type Reference, referenceLink, referenceOf } from './reference-address';
 
@@ -103,9 +105,29 @@ const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
 const rule = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const item = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*))?$/;
 const table = /^ {0,3}\|/;
-const plain = /^ {0,3}(?:>|<[A-Za-z!/?])/;
+// A web address in angle brackets is a link among words.
+const plain = /^ {0,3}(?:>|<(?!https?:\/\/)[A-Za-z!/?])/i;
 
 const indentOf = (line: string) => /^[ \t]*/.exec(line)?.[0].replaceAll('\t', '    ').length ?? 0;
+
+/** `line` without the first `columns` of its indent, or with none of it when it has fewer. */
+const withoutIndent = (line: string, columns: number) =>
+  columns === 0
+    ? line
+    : `${' '.repeat(Math.max(0, indentOf(line) - columns))}${line.replace(/^[ \t]+/, '')}`;
+
+/** Lines of one paragraph as its text. A line that ends in two spaces or in a backslash ends there on the phone too. */
+const joined = (lines: ReadonlyArray<string>) =>
+  lines
+    .map((line, index) => {
+      const words = line.trim();
+      if (index === lines.length - 1) return words;
+      if (/ {2}$/.test(line)) return `${words}\n`;
+      // An even number of backslashes is that many halved, as each makes the next a plain one.
+      const slashes = words.length - words.replace(/\\+$/, '').length;
+      return slashes % 2 === 1 ? `${words.slice(0, -1).trimEnd()}\n` : `${words} `;
+    })
+    .join('');
 
 /** A heading's words without the marks that may close it. */
 const withoutClosingMarks = (text: string) => {
@@ -155,9 +177,7 @@ const fencedCode = (lines: ReadonlyArray<string>, at: number): Taken | undefined
   const indent = indentOf(line);
   return {
     // Without the indent of the fence itself.
-    lines: code.lines.map((its) =>
-      its.slice(Math.min(indent, /^[ \t]*/.exec(its)?.[0].length ?? 0)),
-    ),
+    lines: code.lines.map((its) => withoutIndent(its, indent)),
     next: code.next + 1,
   };
 };
@@ -173,16 +193,25 @@ const indentedCode = (lines: ReadonlyArray<string>, at: number): Taken => {
   return { lines: taken.slice(0, end).map((its) => its.replace(/^(?: {4}| {0,3}\t)/, '')), next };
 };
 
-/** The blocks of a Markdown text. Its front matter, if any, is one shown as written. */
-export const blocksOf = (text: string): ReadonlyArray<Block> => {
+/**
+ * The blocks of a Markdown text. The front matter of a file is one shown as written; any other text, as a reply, that starts
+ * with the same marks starts with a rule.
+ */
+export const blocksOf = (
+  text: string,
+  { hasFrontMatter = false }: { readonly hasFrontMatter?: boolean } = {},
+): ReadonlyArray<Block> => {
   // In pieces a pattern reads in no time, whatever a line holds.
   const lines = linesOf(text.replace(/^\uFEFF/, '')).flatMap((line) =>
     inParts(line, blockLimit.characters),
   );
   const blocks: Array<Block> = [];
-  const matter = frontMatterLines(lines);
+  const matter = hasFrontMatter ? frontMatterLines(lines) : 0;
   const addCode = (code: ReadonlyArray<string>, depth: number) => {
     for (const part of linesInParts(code)) blocks.push({ kind: 'code', depth, text: part });
+  };
+  const addPlain = (written: ReadonlyArray<string>) => {
+    for (const part of linesInParts(written)) blocks.push({ kind: 'plain', text: part });
   };
   if (matter > 2) addCode(lines.slice(1, matter - 1), 0);
 
@@ -194,7 +223,7 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
   const flush = () => {
     if (words.length > 0 || marker !== undefined) {
       const depth = Math.max(0, open.length - 1);
-      inParts(words.join(' '), blockLimit.characters).forEach((part, index) => {
+      inParts(joined(words), blockLimit.characters).forEach((part, index) => {
         blocks.push(
           marker !== undefined || open.length > 0
             ? { kind: 'item', marker: index === 0 ? (marker ?? '') : '', depth, text: part }
@@ -225,14 +254,17 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
     if (fenced !== undefined) {
       flush();
       closeTo(indent);
-      addCode(fenced.lines, open.length);
+      if (fenced.lines.some((its) => its.trim() !== '')) addCode(fenced.lines, open.length);
+      // With no code in it, what stands beside the fence can be all that was written.
+      else if (/[^\s`~]/.test(line)) addPlain([line.trim()]);
       at = fenced.next;
       continue;
     }
 
-    const underline = /^ {0,3}(=+|-+)[ \t]*$/.exec(line)?.[1];
+    // One dash is a list whose first item is still being written.
+    const underline = /^ {0,3}(=+|-{2,})[ \t]*$/.exec(line)?.[1];
     if (underline !== undefined && words.length > 0 && open.length === 0) {
-      for (const part of inParts(words.join(' '), blockLimit.characters))
+      for (const part of inParts(joined(words), blockLimit.characters))
         blocks.push({ kind: 'heading', level: underline.startsWith('=') ? 1 : 2, text: part });
       words = [];
       at += 1;
@@ -262,7 +294,7 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
       open.push(indent);
       const sign = listed[2] ?? '';
       marker = /\d/.test(sign) ? sign : '•';
-      if (listed[3]) words.push(listed[3].trim());
+      if (listed[3]) words.push(listed[3]);
       at += 1;
       continue;
     }
@@ -275,53 +307,92 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
         continue;
       }
     }
-    if (table.test(line)) {
+    // In an item, however deep, they are indented with it.
+    const inItem = (its: string) => (open.length > 0 ? its.trimStart() : its);
+    if (table.test(inItem(line))) {
       flush();
-      open = [];
-      const rows = takeWhile(lines, at, (its) => table.test(its));
-      addCode(rows.lines, 0);
+      const rows = takeWhile(lines, at, (its) => table.test(inItem(its)));
+      closeTo(indent);
+      addCode(
+        rows.lines.map((its) => its.trimStart()),
+        open.length,
+      );
       at = rows.next;
       continue;
     }
-    if (plain.test(line)) {
+    if (plain.test(inItem(line))) {
       flush();
-      open = [];
-      const written = takeWhile(lines, at, (its) => its.trim() !== '');
-      for (const part of linesInParts(written.lines)) blocks.push({ kind: 'plain', text: part });
+      closeTo(indent);
+      const written = takeWhile(
+        lines,
+        at,
+        (its) => its.trim() !== '' && fenceOf(its) === undefined,
+      );
+      addPlain(written.lines.map((its) => withoutIndent(its, indent)));
       at = written.next;
       continue;
     }
-    words.push(line.trim());
+    words.push(line);
     at += 1;
   }
   flush();
+  if (blocks.length === 0 && text.trim() !== '') addPlain(lines);
   return blocks;
 };
 
+const anEscape = /\\([!-/:-@[-`{-~])/;
+const someCode = /(?<marks>`+)(?!`)([\s\S]*?[^`])\k<marks>(?!`)/;
 /** A character that a backslash makes a plain one, at the start of a text. */
-export const escaped = /^\\([!-/:-@[-`{-~])/;
-const escapes = /\\([!-/:-@[-`{-~])/g;
+export const escaped = new RegExp(`^${anEscape.source}`);
+const escapes = new RegExp(anEscape.source, 'g');
 /** Inline code with its marks, at the start of a text. */
-export const codeSpan = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/;
+export const codeSpan = new RegExp(`^${someCode.source}`);
+/** Each of these in a text, and each run of backticks that opens no code. */
+const literals = new RegExp(`${anEscape.source}|${someCode.source}|\`+`, 'g');
 const linkSpan =
-  /^\[((?:[^[\]\\]|\\.)*)\]\(\s*(?:<([^<>]*)>|([^\s()<>]*))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/;
+  /^\[((?:[^[\]\\]|\\.)*)\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))*))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/;
+const angledAddress = /^<(https?:\/\/[^\s<>]+)>/i;
 const referenceSpan = new RegExp(`^${referenceLink.source}`);
 const word = /[\p{L}\p{N}]/u;
 
+/** The web address that a text starts with, if any, without the marks of the sentence it stands in. */
+const bareAddress = (text: string) => {
+  const address = /^https?:\/\/[^\s<>`]+/i.exec(text)?.[0];
+  if (address === undefined) return undefined;
+  let unopened = address.split(')').length - address.split('(').length;
+  let end = address.length;
+  while (
+    /[.,:;!?'"*_~\]]/.test(address.charAt(end - 1)) ||
+    (unopened > 0 && address.charAt(end - 1) === ')')
+  ) {
+    if (address.charAt(end - 1) === ')') unopened -= 1;
+    end -= 1;
+  }
+  return address.slice(0, end);
+};
+
+/** `text`, as long, with a dot for each character that is in inline code or escaped, so that no mark is found there. */
+const withoutCode = (text: string) =>
+  text.replace(literals, (found) => (/^`+$/.test(found) ? found : '.'.repeat(found.length)));
+
 /**
- * Where the emphasis that opens at `from` with `mark` closes, or -1. The words may not start or end with a space, and an
- * underscore inside a word, as in a file's name, marks nothing.
+ * Where the emphasis that opens at `from` with `mark` closes, or -1. `text` is one `withoutCode`. The words may not start or
+ * end with a space, and an underscore inside a word, as in a file's name, marks nothing.
  */
 const closing = (text: string, from: number, mark: string) => {
   const start = from + mark.length;
   if (/^\s?$/.test(text.charAt(start))) return -1;
   const inWord = mark.startsWith('_');
   if (inWord && word.test(text.charAt(from - 1))) return -1;
-  for (let at = text.indexOf(mark, start + 1); at !== -1; at = text.indexOf(mark, at + 1)) {
+  for (let found = text.indexOf(mark, start + 1); found !== -1; ) {
+    // Of a longer run, the last marks close what was opened first.
+    let at = found;
+    while (mark.length > 1 && text.charAt(at + mark.length) === mark.charAt(0)) at += 1;
     const before = text.charAt(at - 1);
     const after = text.charAt(at + mark.length);
     const isLonger = mark.length === 1 && (after === mark || before === mark);
-    if (!/\s|\\/.test(before) && !isLonger && !(inWord && word.test(after))) return at;
+    if (!/\s/.test(before) && !isLonger && !(inWord && word.test(after))) return at;
+    found = text.indexOf(mark, at + 1);
   }
   return -1;
 };
@@ -336,6 +407,7 @@ export const spansOf = (
   look: Omit<Span, 'text'> = { strong: false, emphasis: false, code: false },
 ): ReadonlyArray<Span> => {
   const spans: Array<Span> = [];
+  const marked = withoutCode(text);
   let words = '';
   const flush = () => {
     if (words !== '') spans.push({ ...look, text: words });
@@ -344,7 +416,7 @@ export const spansOf = (
   let at = 0;
   while (at < text.length) {
     // Up to the next character that may mark something.
-    const next = text.slice(at).search(/[\\`*_![]/);
+    const next = text.slice(at).search(/[\\`*_![<]|https?:\/\//i);
     if (next !== 0) {
       words += next === -1 ? text.slice(at) : text.slice(at, at + next);
       if (next === -1) break;
@@ -385,7 +457,8 @@ export const spansOf = (
     const link = look.link === undefined ? linkSpan.exec(rest) : null;
     if (link !== null) {
       const address = link[2] ?? link[3] ?? '';
-      if (reading.isLink(address)) {
+      // One with no words stays as written, or nothing would show.
+      if (reading.isLink(address) && link[1]?.trim()) {
         flush();
         spans.push(...spansOf(link[1] ?? '', reading, { ...look, link: address }));
       } else if (reading.isName?.(address)) {
@@ -395,11 +468,31 @@ export const spansOf = (
       at += link[0].length;
       continue;
     }
-    const mark = /^(?:\*\*|__|\*|_)/.exec(rest)?.[0];
-    const end = mark === undefined ? -1 : closing(text, at, mark);
+    const angled = angledAddress.exec(rest);
+    const isInWord = word.test(text.charAt(at - 1));
+    const written = angled?.[0] ?? (isInWord ? undefined : bareAddress(rest));
+    if (written !== undefined) {
+      const address = angled?.[1] ?? written;
+      if (look.link === undefined && reading.isLink(address)) {
+        flush();
+        spans.push({ ...look, text: address, link: address });
+      } else words += written;
+      at += written.length;
+      continue;
+    }
+    let mark = /^(?:\*{1,3}|_{1,3})/.exec(rest)?.[0];
+    let end = mark === undefined ? -1 : closing(marked, at, mark);
+    if (mark?.length === 3 && end === -1) {
+      mark = mark.slice(1);
+      end = closing(marked, at, mark);
+    }
     if (mark !== undefined && end !== -1) {
       flush();
-      const inner = mark.length === 2 ? { ...look, strong: true } : { ...look, emphasis: true };
+      const inner = {
+        ...look,
+        strong: look.strong || mark.length > 1,
+        emphasis: look.emphasis || mark.length !== 2,
+      };
       spans.push(...spansOf(text.slice(at + mark.length, end), reading, inner));
       at = end + mark.length;
       continue;
