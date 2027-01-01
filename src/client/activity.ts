@@ -30,6 +30,7 @@ export type RequestName =
   | 'withdraw access token'
   | 'load workspaces'
   | 'load agents'
+  | 'load agent'
   | 'load runtimes'
   | 'load skills'
   | 'load skill'

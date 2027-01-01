@@ -78,7 +78,7 @@ const agent = (name: string, skills?: unknown) => ({
   ...(skills === undefined ? {} : { skills }),
 });
 const agents = (...entries: ReadonlyArray<unknown>) =>
-  toAgentsCopy(Schema.decodeUnknownSync(tolerantArray(Agent))(entries), 0);
+  toAgentsCopy(Schema.decodeUnknownSync(tolerantArray(Agent))(entries), 0, Option.none());
 const names = (all: ReadonlyArray<{ readonly name: string }>) => all.map(({ name }) => name);
 
 describe('the agents with a skill', () => {

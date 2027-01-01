@@ -1,7 +1,7 @@
 import { Effect, Option, Result } from 'effect';
 import { readAccountWith } from '../../src/client/account';
 import { readActivity } from '../../src/client/agent-activity';
-import { AgentId, readAgents, readAgentsWithArchived } from '../../src/client/agents';
+import { AgentId, readAgent, readAgents, readAgentsWithArchived } from '../../src/client/agents';
 import { parseUrl } from '../../src/client/api-root';
 import {
   AutopilotId,
@@ -100,6 +100,8 @@ export const calls: RouteCalls = {
     const workspace = WorkspaceId.make(inputs.workspace ?? '');
     return request.query === '' ? readAgents(workspace) : readAgentsWithArchived(workspace);
   },
+  agent: (exchange) =>
+    readAgent(WorkspaceId.make(exchange.inputs.workspace ?? ''), AgentId.make(named(exchange))),
   runtimes: (exchange) => readRuntimes(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   skills: (exchange) => readSkills(WorkspaceId.make(exchange.inputs.workspace ?? '')),
   skill: ({ inputs, request }) =>

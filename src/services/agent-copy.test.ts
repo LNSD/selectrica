@@ -1,9 +1,9 @@
 /** @module-tag unit */
-import { Schema } from 'effect';
+import { Option, Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { Agent } from '../client/agents';
 import { tolerantArray } from '../client/tolerant';
-import { toCopy } from './agents';
+import { type Copy, type Kept, toCopy } from './agents';
 
 const wire = {
   id: 'one',
@@ -29,9 +29,12 @@ const wire = {
   instructions: 'Work carefully.',
 };
 
+const entries = (entry: Record<string, unknown>) =>
+  Schema.decodeUnknownSync(tolerantArray(Agent))([entry]);
+
 /** An agent as the phone keeps it from an entry the server sent. */
 const kept = (entry: Record<string, unknown>) => {
-  const { agents } = toCopy(Schema.decodeUnknownSync(tolerantArray(Agent))([entry]), 0);
+  const { agents } = toCopy(entries(entry), 0, Option.none());
   expect(agents).toHaveLength(1);
   return agents[0];
 };
@@ -119,5 +122,52 @@ describe('the copy of an agent', () => {
     expect(kept({ ...wire, skills: [{ name: 7 }, { name: 'Deploy' }] })).toMatchObject({
       skills: [{ name: 'Deploy', enabled: true, restricted: false }],
     });
+  });
+});
+
+describe('the instructions of an agent whose list leaves them out', () => {
+  const { instructions: _, ...listed } = wire;
+  const read = { instructions: 'Work carefully.', instructionsReadAt: 5 };
+  const earlier = (fields: Partial<Kept>): Copy => ({
+    agents: [{ ...toCopy(entries(listed), 0, Option.none()).agents[0], ...fields } as Kept],
+    unreadable: 0,
+    loadedAt: 10,
+  });
+  /** What a list loaded at 20, after `held`, keeps of the agent's instructions. */
+  const reloaded = (held: Copy, entry: Record<string, unknown>) => {
+    const [agent] = toCopy(entries(entry), 20, Option.some(held)).agents;
+    return {
+      ...('instructions' in (agent ?? {}) ? { instructions: agent?.instructions } : {}),
+      ...('instructionsReadAt' in (agent ?? {})
+        ? { instructionsReadAt: agent?.instructionsReadAt }
+        : {}),
+    };
+  };
+
+  it('stay as they were read, with that time', () => {
+    expect(reloaded(earlier(read), listed)).toEqual(read);
+  });
+
+  it('date from the list that gave them, once the server stops giving them', () => {
+    expect(reloaded(earlier({ instructions: 'Work carefully.' }), listed)).toEqual({
+      instructions: 'Work carefully.',
+      instructionsReadAt: 10,
+    });
+  });
+
+  it('stay empty when none are set, which is not the same as not known', () => {
+    const none = { instructions: '', instructionsReadAt: 5 };
+    expect(reloaded(earlier(none), listed)).toEqual(none);
+    expect(reloaded(earlier({}), listed)).toEqual({});
+  });
+
+  it('give way to those of a list that has them, which need no time of their own', () => {
+    expect(reloaded(earlier(read), { ...listed, instructions: 'New.' })).toEqual({
+      instructions: 'New.',
+    });
+  });
+
+  it('go with a guest’s reduced entry', () => {
+    expect(reloaded(earlier(read), { ...listed, status: '', created_at: '' })).toEqual({});
   });
 });

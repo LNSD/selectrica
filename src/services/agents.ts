@@ -68,6 +68,11 @@ const Kept = Schema.Struct({
   /** In the server's order, those turned off included. */
   skills: Schema.optionalKey(Schema.Array(Schema.Union([AgentSkill, SkillName]))),
   instructions: Schema.optionalKey(Schema.Union([Schema.String, LeftOut])),
+  /**
+   * When the instructions were read, if not with the list: a server from Multica v0.17.3 leaves them out of it. It is a
+   * field beside them, only ever set with them, because an earlier build must still read the copy (adr-018 decision 10).
+   */
+  instructionsReadAt: Schema.optionalKey(Schema.Number),
   owner: Schema.optionalKey(AccountId),
   /** How many tasks it may run at once. */
   limit: Schema.optionalKey(Schema.Number),
@@ -181,6 +186,38 @@ const keep = (agent: Agent): Kept => {
   };
 };
 
+/** Whether an agent's instructions have to be read by themselves: the list did not give them, and may (adr-018 decision 8). */
+export const readsInstructions = ({ status, instructions, instructionsReadAt }: Kept) =>
+  // A guest's entry, which has no status, says nothing, and the server gives a guest no more.
+  status !== '' && (instructions === undefined || instructionsReadAt !== undefined);
+
+/**
+ * The instructions the phone holds of an agent whose entry came without them, dated by when they were read. A guest's
+ * reduced entry takes them away (adr-018 decision 6).
+ */
+const heldInstructions = (
+  { created_at, instructions }: Agent,
+  had: { readonly agent: Kept; readonly loadedAt: number } | undefined,
+): Partial<Kept> => {
+  if (created_at === '' || typeof instructions === 'string') return {};
+  if (had?.agent.instructions === undefined) return {};
+  return {
+    instructions: had.agent.instructions,
+    instructionsReadAt: had.agent.instructionsReadAt ?? had.loadedAt,
+  };
+};
+
+/** Puts what was read of one agent in its place in the list; nothing for one that has left it. */
+export const withInstructions = (
+  copy: Copy,
+  { agent, instructions, readAt }: { agent: AgentId; instructions: string; readAt: number },
+): Copy => ({
+  ...copy,
+  agents: copy.agents.map((kept) =>
+    kept.id === agent ? { ...kept, instructions, instructionsReadAt: readAt } : kept,
+  ),
+});
+
 /** Whether a list's copy is small enough to be stored whole and read back. */
 export const fits = (copy: unknown) =>
   new TextEncoder().encode(JSON.stringify(copy)).length <= storedCopyLimit;
@@ -195,24 +232,47 @@ export const withoutInstructions = <
     ? item
     : { ...item, instructions: LeftOut.make({}) };
 
-/** The agents of a successful list that could be read, each once. */
-export const toAgents = (entries: ReadonlyArray<Agent | UnreadableItem>): ReadonlyArray<Kept> => {
+/** The entries of a list that could be read, each agent once. */
+const readable = (entries: ReadonlyArray<Agent | UnreadableItem>): ReadonlyArray<Agent> => {
   const seen = new Set<AgentId>();
-  const agents: Array<Kept> = [];
+  const agents: Array<Agent> = [];
   for (const entry of entries) {
     if (isUnreadable(entry) || seen.has(entry.id)) continue;
     seen.add(entry.id);
-    agents.push(keep(entry));
+    agents.push(entry);
   }
   return agents;
 };
 
-/** The rows of a successful list, and how many entries could not be read. */
-export const toCopy = (entries: ReadonlyArray<Agent | UnreadableItem>, loadedAt: number): Copy => ({
-  agents: toAgents(entries),
-  unreadable: entries.filter(isUnreadable).length,
-  loadedAt,
-});
+/** The agents of a successful list that could be read, each once. */
+export const toAgents = (entries: ReadonlyArray<Agent | UnreadableItem>): ReadonlyArray<Kept> =>
+  readable(entries).map(keep);
+
+/**
+ * The rows of a successful list, and how many entries could not be read. What the list does not say of an agent's
+ * instructions stays as the `earlier` copy has it.
+ */
+export const toCopy = (
+  entries: ReadonlyArray<Agent | UnreadableItem>,
+  loadedAt: number,
+  earlier: Option.Option<Copy>,
+): Copy => {
+  const had = new Map(
+    Option.match(earlier, {
+      onNone: () => [],
+      onSome: (copy) =>
+        copy.agents.map((agent) => [agent.id, { agent, loadedAt: copy.loadedAt }] as const),
+    }),
+  );
+  return {
+    agents: readable(entries).map((entry) => ({
+      ...keep(entry),
+      ...heldInstructions(entry, had.get(entry.id)),
+    })),
+    unreadable: entries.filter(isUnreadable).length,
+    loadedAt,
+  };
+};
 
 /**
  * The agents of the chosen workspace (prd-007, "Choose a workspace and read its agents"), kept and kept current as every

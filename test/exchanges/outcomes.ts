@@ -16,6 +16,7 @@ export type RouteId =
   | 'tokens'
   | 'delete-token'
   | 'agents'
+  | 'agent'
   | 'runtimes'
   | 'skills'
   | 'skill'
@@ -60,6 +61,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     tokens: { method: 'GET', path: '/api/tokens' },
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
     agents: { method: 'GET', path: '/api/agents' },
+    agent: { method: 'GET', path: '/api/agents/{id}' },
     runtimes: { method: 'GET', path: '/api/runtimes' },
     skills: { method: 'GET', path: '/api/skills' },
     skill: { method: 'GET', path: '/api/skills/{id}' },
@@ -733,6 +735,14 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // One agent, a route listed here for the same reason, once the agent of OUT-035 has instructions. OUT-135: the list then,
+  // which leaves them out since Multica v0.17.3. OUT-136: the agent, to its owner. OUT-137: the same to the member of OUT-038.
+  // OUT-138: refused to the guest of OUT-004. OUT-139: an agent that is not there.
+  { id: 'OUT-135', route: 'agents', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-136', route: 'agent', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-137', route: 'agent', expected: { decodes: true }, lower: owed, upper: owed },
+  { id: 'OUT-138', route: 'agent', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
+  { id: 'OUT-139', route: 'agent', expected: { kind: 'not-found' }, lower: owed, upper: owed },
 ];
 
 /**
@@ -761,6 +771,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
     expect: 'storedOn',
     routes: [
       'agents',
+      'agent',
       'runtimes',
       'skills',
       'skill',
