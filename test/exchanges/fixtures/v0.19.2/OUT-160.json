@@ -1,0 +1,35 @@
+{
+  "outcome": "OUT-160",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2027-01-01T13:31:04.731Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the request of OUT-158 to wait",
+    "workspace": "f7c1c1f5-de66-422b-85ff-327f9424ecfe"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chat/sessions/01a2d172-63e0-7249-b1e0-30206584afbf/messages",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "f7c1c1f5-de66-422b-85ff-327f9424ecfe"
+    }
+  },
+  "response": {
+    "status": 409,
+    "contentType": "application/json",
+    "body": {
+      "error": "submission_id was already accepted with a different payload"
+    }
+  }
+}

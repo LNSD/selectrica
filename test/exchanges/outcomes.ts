@@ -42,6 +42,9 @@ export type RouteId =
   | 'chat-start'
   | 'chat-delete'
   | 'chat-stop'
+  | 'chat-take-out'
+  | 'chat-drafts'
+  | 'chat-draft-drop'
   | 'chat-steps'
   | 'chat-rename'
   | 'chat-pin'
@@ -94,6 +97,9 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'file-image': { method: 'GET', path: '/api/attachments/{rest}' },
     'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
     'chat-stop': { method: 'POST', path: '/api/tasks/{id}/cancel' },
+    'chat-take-out': { method: 'POST', path: '/api/tasks/{id}/cancel' },
+    'chat-drafts': { method: 'GET', path: '/api/chat/sessions/{id}/draft-restores' },
+    'chat-draft-drop': { method: 'DELETE', path: '/api/chat/sessions/{rest}' },
     'chat-steps': { method: 'GET', path: '/api/tasks/{id}/messages' },
     avatar: { method: 'GET', path: '/api/avatars/{rest}' },
     'agent-picture': { method: 'GET', path: '/api/agent-avatars/v1/{rest}' },
@@ -868,6 +874,132 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // Messages sent while the agent answers. OUT-156: steered before its computer has begun, so it waits. OUT-157: what waits
+  // then. OUT-158: steered once the computer takes one. OUT-159: the same again. OUT-160: under its ID, but to wait.
+  // OUT-161: two that wait, in order. OUT-162: the history, with the steered one and without those. OUT-163: the first is
+  // taken out to edit. OUT-164: the same again. OUT-165: the server keeps it as a draft. OUT-166: the phone has it.
+  // OUT-167: no draft is left. OUT-168: the other is removed. OUT-169: which leaves no draft. OUT-170: the history has
+  // neither. OUT-171: the reply ended without the steered one, which is then answered before one that waits. OUT-172: one
+  // whose turn came is no longer taken out.
+  {
+    id: 'OUT-156',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-157',
+    route: 'chat-work',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-158',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-159',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-160',
+    route: 'chat-send',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-161',
+    route: 'chat-work',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-162',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-163',
+    route: 'chat-take-out',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-164',
+    route: 'chat-take-out',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-165',
+    route: 'chat-drafts',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-166',
+    route: 'chat-draft-drop',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-167',
+    route: 'chat-drafts',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-168',
+    route: 'chat-take-out',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-169',
+    route: 'chat-drafts',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-170',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-171',
+    route: 'chat-work',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-172',
+    route: 'chat-take-out',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -921,6 +1053,9 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chat-start',
       'chat-delete',
       'chat-stop',
+      'chat-take-out',
+      'chat-drafts',
+      'chat-draft-drop',
       'chat-steps',
       'chat-rename',
       'chat-pin',

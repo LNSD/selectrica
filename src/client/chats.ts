@@ -15,7 +15,7 @@ import type { WorkspaceId } from './workspaces';
 
 // Every shape here was read in `server/internal/handler/chat.go` and `server/pkg/db/queries/chat.sql` at Multica v0.15.0
 // (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), and those of the
-// list, title, pin, archive and deletion at v0.19.2 (`88c2c27dfcafa429ed3a039a801a4921a18b630f`) as well. None of these
+// list, title, pin, archive, deletion and messages that wait at v0.19.2 (`88c2c27dfcafa429ed3a039a801a4921a18b630f`) as well. None of these
 // routes answers that a feature is turned off. Their refusals are a 400, 403, 404 and 409, none with a `code`; a send that
 // may not start the agent's work names why in `reason_code`, which is not one.
 
@@ -164,6 +164,21 @@ export const markChatRead = (workspaceId: WorkspaceId, id: ChatId) =>
   );
 
 /**
+ * A turn that waits after the one that runs. That of a message has the message's ID and text, and not its files; one that a
+ * wakeup asked for has `wakeup_id` and no text.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const QueuedTurn = Schema.Struct({
+  task_id: TaskId,
+  message_id: tolerantOptional(Schema.String),
+  content: tolerantOptional(Schema.String),
+  created_at: tolerantOptional(Schema.String),
+  wakeup_id: tolerantOptional(Schema.String),
+});
+export type QueuedTurn = typeof QueuedTurn.Type;
+
+/**
  * The work an agent has in a conversation: the task that answers now, and the messages that wait for their turn after it,
  * which the server leaves out of the conversation until then.
  *
@@ -174,9 +189,12 @@ export const ChatWork = Schema.Struct({
   task_id: tolerantOptional(TaskId),
   /** When that task was made. */
   created_at: tolerantOptional(Schema.String),
-  queued_tasks: tolerantOptional(
-    Schema.Array(Schema.Struct({ message_id: tolerantOptional(Schema.String) })),
-  ),
+  /** Whether the server takes a message during a reply, which then waits. It is sent also when there is no work. */
+  supports_queue: tolerantOptional(Schema.Boolean),
+  /** Whether the reply that runs takes a message into itself. It is false until the agent's computer has begun. */
+  can_supplement: tolerantOptional(Schema.Boolean),
+  /** In the order they are answered. */
+  queued_tasks: tolerantOptional(tolerantArray(QueuedTurn)),
 });
 export type ChatWork = typeof ChatWork.Type;
 
@@ -204,6 +222,10 @@ export const SentChatMessage = Schema.Struct({
   message_created_at: tolerantOptional(Schema.String),
   /** The files of the message that are now part of it. One that was asked for and is not here was left out. */
   attachment_ids: tolerantOptional(Schema.Array(Schema.String)),
+  /** The turn that answers it. */
+  task_id: tolerantOptional(TaskId),
+  /** Whether it waits for another turn to end. */
+  queued: tolerantOptional(Schema.Boolean),
 });
 
 /**
@@ -239,6 +261,9 @@ export const uploadChatImage = (
  * request with the same ID as it did the first, with no second message. It refuses that ID with another text or other files.
  * A message without text is refused, also with a file.
  *
+ * With `steer` it goes into the reply that runs, before any message that waits. Where that reply takes none it waits like
+ * any other, and the answer says so. The server refuses a repeat under the same ID with another `steer`.
+ *
  * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
  */
 export const sendChatMessage = (
@@ -248,10 +273,12 @@ export const sendChatMessage = (
     content,
     submission,
     files = [],
+    steer = false,
   }: {
     readonly content: string;
     readonly submission: string;
     readonly files?: ReadonlyArray<FileId>;
+    readonly steer?: boolean;
   },
 ) =>
   sendSignedIn(
@@ -262,6 +289,7 @@ export const sendChatMessage = (
         content,
         submission_id: submission,
         ...(files.length > 0 && { attachment_ids: files }),
+        ...(steer && { steer }),
       },
     ).pipe(inWorkspace(workspaceId)),
     SentChatMessage,
@@ -300,6 +328,73 @@ export const stopChatWork = (workspaceId: WorkspaceId, task: TaskId) =>
       inWorkspace(workspaceId),
     ),
     StoppedReply,
+  );
+
+/**
+ * Takes a message that waits out of the conversation, once. To `edit` it, the reply has its text and files, and the server
+ * also keeps them as a `DraftRestore`; to `remove` it, neither. It is not accepted once the message no longer waits: its turn
+ * came, or it was taken out before.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const takeOutQueued = (
+  workspaceId: WorkspaceId,
+  id: ChatId,
+  task: TaskId,
+  to: 'edit' | 'remove',
+) =>
+  sendSignedIn(
+    'take out waiting chat message',
+    HttpClientRequest.post(`/api/tasks/${encodeURIComponent(task)}/cancel`, {
+      urlParams: { expected_status: 'queued', chat_session_id: id, queue_action: to },
+    }).pipe(inWorkspace(workspaceId)),
+    StoppedReply,
+  );
+
+/**
+ * A message the server took out of a conversation for the person to edit, until a client says that it has it. Its ID is that
+ * of the message.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const DraftRestore = Schema.Struct({
+  id: Schema.String,
+  content: Schema.String,
+  attachments: tolerantOptional(tolerantArray(MessageFile)),
+});
+
+/**
+ * All of them of one conversation.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const DraftRestores = Schema.Struct({ restores: tolerantArray(DraftRestore) });
+
+/**
+ * The messages taken out of a conversation to edit that no client has said it has.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readDraftRestores = (workspaceId: WorkspaceId, id: ChatId) =>
+  readSignedIn(
+    'load chat drafts',
+    HttpClientRequest.get(`/api/chat/sessions/${encodeURIComponent(id)}/draft-restores`).pipe(
+      inWorkspace(workspaceId),
+    ),
+    DraftRestores,
+  );
+
+/**
+ * Says that the phone has one, so that no other client puts its text in a field too.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const dropDraftRestore = (workspaceId: WorkspaceId, id: ChatId, restore: string) =>
+  sendIgnoringBodySignedIn(
+    'drop chat draft',
+    HttpClientRequest.delete(
+      `/api/chat/sessions/${encodeURIComponent(id)}/draft-restores/${encodeURIComponent(restore)}`,
+    ).pipe(inWorkspace(workspaceId)),
   );
 
 /** What the server writes in place of a reply that was stopped once the agent had begun; no field says that it was. */

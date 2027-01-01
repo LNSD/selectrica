@@ -22,14 +22,17 @@ import {
   ChatId,
   createChat,
   deleteChat,
+  dropDraftRestore,
   markChatRead,
   pinChat,
   readChatMessages,
   readChats,
   readChatWork,
+  readDraftRestores,
   renameChat,
   sendChatMessage,
   stopChatWork,
+  takeOutQueued,
   uploadChatImage,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
@@ -1903,6 +1906,205 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             ['OUT-155', () => upload(withFiles, tooLarge), answers(413), 'one byte over the limit'],
           ] as const) {
             const reply = await sendIt();
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
+
+          // Messages sent while the agent answers, whose computer says as it starts that a reply can take one.
+          const during = ChatId.make(
+            String(
+              (
+                await post(
+                  server.url,
+                  '/api/chat/sessions',
+                  { agent_id: talker, title: 'Recording during a reply' },
+                  signIn,
+                  inFirst,
+                )
+              ).id,
+            ),
+          );
+          const claimUntil = async (task: string) => {
+            const claim = `/api/daemon/runtimes/${talkerRuntime}/tasks/claim`;
+            for (let taken = ''; taken !== task; ) {
+              const { task: next } = await post(server.url, claim, {}, signIn);
+              if (!next) throw new Error('the message was never handed out');
+              taken = String((next as Entry).id);
+            }
+          };
+          const startTaking = (task: string) =>
+            post(
+              server.url,
+              `/api/daemon/tasks/${task}/start`,
+              { capabilities: ['task-supplement-v1'] },
+              signIn,
+            );
+          const askDuring = (content: string) =>
+            post(server.url, `/api/chat/sessions/${during}/messages`, { content }, signIn, inFirst);
+          const say = (content: string, submission: string, steer: boolean) => () =>
+            sendCall(
+              server.url,
+              sendChatMessage(first, during, { content, submission, steer }),
+              signIn,
+            );
+          const answered = await askDuring('The first question');
+          await claimUntil(String(answered.task_id));
+          const steerKey = randomUUID();
+          const waits: Array<Entry> = [];
+          let added: Entry = {};
+          const waitsNow = (reply: Captured) =>
+            (reply.decoded ? ((bodyOf(reply).queued_tasks ?? []) as Array<Entry>) : []).map(
+              ({ content }) => content,
+            );
+          const drafts = () => sendCall(server.url, readDraftRestores(first, during), signIn);
+          const draftsHold =
+            (...ids: ReadonlyArray<unknown>) =>
+            (reply: Captured) =>
+              reply.decoded &&
+              (bodyOf(reply).restores as Array<Entry>).map(({ id }) => id).join() === ids.join();
+          const takeOut = (at: number, to: 'edit' | 'remove') => () =>
+            sendCall(
+              server.url,
+              takeOutQueued(first, during, TaskId.make(String(waits[at]?.task_id)), to),
+              signIn,
+            );
+          const workNow = () => sendCall(server.url, readChatWork(first, during), signIn);
+          const historyOf = (lines: string) => (reply: Captured) =>
+            reply.decoded &&
+            pageIn(reply)
+              .messages.map(({ content }) => content)
+              .join() === lines;
+          let followUp: unknown;
+          const finish = (task: unknown) =>
+            post(server.url, `/api/daemon/tasks/${task}/complete`, { output: 'An answer' }, signIn);
+          const keepsWaiting = (reply: Captured) => {
+            waits.push(bodyOf(reply));
+            return reply.decoded && bodyOf(reply).queued === true && !bodyOf(reply).steered;
+          };
+          const isRefused = (reply: Captured) => reply.response.status === 409;
+          for (const [outcome, send, holds, action] of [
+            [
+              'OUT-156',
+              say('Steered too early', randomUUID(), true),
+              keepsWaiting,
+              'before the computer of OUT-090 has begun the reply',
+            ],
+            [
+              'OUT-157',
+              workNow,
+              (reply: Captured) =>
+                waitsNow(reply).join() === 'Steered too early' &&
+                bodyOf(reply).supports_queue === true &&
+                bodyOf(reply).can_supplement === false,
+              'after OUT-156',
+            ],
+            [
+              'OUT-158',
+              async () => {
+                await startTaking(String(answered.task_id));
+                return say('Steered', steerKey, true)();
+              },
+              (reply: Captured) => {
+                added = bodyOf(reply);
+                return reply.decoded && added.queued === false && added.steered === true;
+              },
+              'once it has begun',
+            ],
+            [
+              'OUT-159',
+              say('Steered', steerKey, true),
+              (reply: Captured) => reply.decoded && bodyOf(reply).message_id === added.message_id,
+              'the request of OUT-158 again',
+            ],
+            [
+              'OUT-160',
+              say('Steered', steerKey, false),
+              isRefused,
+              'the request of OUT-158 to wait',
+            ],
+            [
+              'OUT-161',
+              async () => {
+                waits.push(await askDuring('A second one'));
+                return workNow();
+              },
+              (reply: Captured) =>
+                waitsNow(reply).join() === 'Steered too early,A second one' &&
+                bodyOf(reply).can_supplement === true,
+              'after another message that waits',
+            ],
+            [
+              'OUT-162',
+              () => sendCall(server.url, messagesOf(during), signIn),
+              historyOf('The first question,Steered'),
+              'after OUT-161',
+            ],
+            [
+              'OUT-163',
+              takeOut(0, 'edit'),
+              (reply: Captured) =>
+                reply.decoded &&
+                (bodyOf(reply).cancelled_chat_message as Entry).content === 'Steered too early',
+              'the message of OUT-156',
+            ],
+            ['OUT-164', takeOut(0, 'edit'), isRefused, 'the request of OUT-163 again'],
+            [
+              'OUT-165',
+              drafts,
+              (reply: Captured) => draftsHold(waits[0]?.message_id)(reply),
+              'after OUT-163',
+            ],
+            [
+              'OUT-166',
+              () =>
+                sendCall(
+                  server.url,
+                  dropDraftRestore(first, during, String(waits[0]?.message_id)),
+                  signIn,
+                ),
+              (reply: Captured) => reply.response.status === 204,
+              'the draft of OUT-165',
+            ],
+            ['OUT-167', drafts, draftsHold(), 'after OUT-166'],
+            [
+              'OUT-168',
+              takeOut(1, 'remove'),
+              (reply: Captured) => reply.decoded,
+              'the second message of OUT-161',
+            ],
+            ['OUT-169', drafts, draftsHold(), 'after OUT-168'],
+            [
+              'OUT-170',
+              () => sendCall(server.url, messagesOf(during), signIn),
+              historyOf('The first question,Steered'),
+              'after OUT-168',
+            ],
+            [
+              'OUT-171',
+              async () => {
+                waits.push(await askDuring('Its turn comes'));
+                await finish(answered.task_id);
+                const reply = await workNow();
+                followUp = bodyOf(reply).task_id;
+                return reply;
+              },
+              (reply: Captured) =>
+                waitsNow(reply).join() === 'Its turn comes' && followUp !== answered.task_id,
+              'after the reply ended without taking in the message of OUT-158',
+            ],
+            [
+              'OUT-172',
+              async () => {
+                await claimUntil(String(followUp));
+                await startTaking(String(followUp));
+                await finish(followUp);
+                await claimUntil(String(waits[2]?.task_id));
+                return takeOut(2, 'edit')();
+              },
+              isRefused,
+              'a message whose turn came',
+            ],
+          ] as const) {
+            const reply = await send();
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
 

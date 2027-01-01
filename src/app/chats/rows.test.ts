@@ -24,6 +24,10 @@ const none = {
   delivered: [],
   sending: Option.none(),
   sentAfter: undefined,
+  isSteering: false,
+  waiting: [],
+  steered: new Set<string>(),
+  takeOuts: new Map(),
   returned: new Set<string>(),
   imageNotConfirmed: new Set<string>(),
 };
@@ -132,7 +136,9 @@ describe('the rows of a conversation', () => {
     expect(sources([message('m', 'system')]).filter((source) => source !== undefined)).toEqual([]);
     const task = TaskId.make('t');
     const works = new Map([[task, { ...noWork, answer: 'Being written' }]]);
-    expect(sources([], { ...atWork, now: { task, since: 0 }, works })).toEqual([undefined]);
+    expect(sources([], { ...atWork, now: { task, since: 0, canSteer: false }, works })).toEqual([
+      undefined,
+    ]);
   });
 
   it('leave out a message that is back in the field, though the history was not read since', () => {

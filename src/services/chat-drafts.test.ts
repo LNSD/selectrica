@@ -149,7 +149,7 @@ describe('a message sent', () => {
           delivered: [{ id: 'm1', from: 'person', text: ' Run it\n' }],
         });
 
-        yield* drafts.settle(place, one, ['m1']);
+        yield* drafts.settle(place, one, { known: new Set(['m1']), turns: [] });
         expect((yield* outgoing(one)).delivered).toEqual([]);
       }).pipe(Effect.scoped),
   );
@@ -291,6 +291,21 @@ describe('a message that may have been sent', () => {
     }).pipe(Effect.scoped),
   );
 
+  // The server refuses a known ID with the other choice. Here the message itself waits, its answer lost.
+  it.effect('goes out again to the reply it was for, also once it waits', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, open } = yield* lostOnce();
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one, { steer: true });
+      const turn = { task_id: TaskId.make('t7'), message_id: 'w1', content: 'Run it' };
+      yield* drafts.settle(place, one, { known: new Set(), turns: [turn] });
+      yield* drafts.send(place, one, { steer: false });
+      expect(sent[0]?.body.steer).toBe(true);
+      expect(sent[1]).toEqual(sent[0]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect('goes out changed only once the person was told to check, as another message', () =>
     Effect.gen(function* () {
       const { sent, drafts, draft, open } = yield* lostOnce();
@@ -418,6 +433,76 @@ describe('what is written', () => {
       expect(yield* draft(one)).toMatchObject({ text: 'On its way', standing: { is: 'unknown' } });
       expect(yield* draft(two)).toMatchObject({ text: 'Unsent', standing: { is: 'idle' } });
       expect((yield* outgoing(one)).sending).toEqual(Option.none());
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe('a message that waits', () => {
+  const turn = { task_id: TaskId.make('t7'), message_id: 'w1', content: 'Run it' };
+  const waits = { known: new Set<string>(), turns: [turn] };
+
+  it.effect('is not overtaken by one that was to go into the reply', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, open } = yield* start(taken);
+      yield* open;
+      yield* drafts.write(place, one, 'First');
+      yield* drafts.send(place, one, { steer: true });
+      yield* drafts.settle(place, one, waits);
+      yield* drafts.write(place, one, 'Second');
+      yield* drafts.send(place, one, { steer: true });
+      expect(sent.map(({ body }) => body.steer)).toEqual([true, undefined]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('stays when it was sent while the conversation was read', () =>
+    Effect.gen(function* () {
+      const { drafts, outgoing, open } = yield* start(() =>
+        json(201, { message_id: 'w2', task_id: 't8', queued: true }),
+      );
+      yield* open;
+      yield* drafts.write(place, one, 'Second');
+      yield* drafts.send(place, one);
+      yield* drafts.settle(place, one, waits);
+      expect((yield* outgoing(one)).waiting.map(({ id }) => id)).toEqual(['w1', 'w2']);
+      yield* drafts.settle(place, one, { ...waits, known: new Set(['w1', 'w2']) });
+      expect((yield* outgoing(one)).waiting.map(({ id }) => id)).toEqual(['w1']);
+    }).pipe(Effect.scoped),
+  );
+
+  // Its text may be in the field too, as a send whose answer was lost. Under its first ID the server would answer as if
+  // it still had the message.
+  it.effect('leaves such a text in the field as a new message once it is removed', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open } = yield* start((request) =>
+        request.url.includes('/cancel') ? json(200, {}) : transportFailure(request),
+      );
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one);
+      yield* drafts.settle(place, one, waits);
+      yield* drafts.takeOut(place, one, 'w1', 'remove');
+      yield* settled;
+      expect(yield* draft(one)).toMatchObject({ text: 'Run it', standing: { is: 'idle' } });
+      yield* drafts.send(place, one);
+      const [first, , again] = sent;
+      expect(again?.body.submission_id).not.toBe(first?.body.submission_id);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('is a new message also when the person takes back that they found it', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open } = yield* start((request) =>
+        request.url.includes('/cancel') ? json(200, {}) : transportFailure(request),
+      );
+      yield* open;
+      yield* drafts.write(place, one, 'Run it');
+      yield* drafts.send(place, one);
+      yield* drafts.settle(place, one, waits);
+      yield* drafts.confirm(place, one);
+      yield* drafts.takeOut(place, one, 'w1', 'remove');
+      yield* settled;
+      yield* drafts.undoConfirm(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: 'Run it', standing: { is: 'idle' } });
     }).pipe(Effect.scoped),
   );
 });

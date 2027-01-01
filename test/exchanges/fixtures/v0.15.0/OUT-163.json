@@ -1,0 +1,81 @@
+{
+  "outcome": "OUT-163",
+  "release": {
+    "tag": "v0.15.0",
+    "sha": "2e230d5e40549caa4ccafa71fb444274dfaccfbd"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:f22738e9cd6e813253e019a64897292acdbecd7702f144406c1541fdfb2eb7d3",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2027-01-01T13:30:52.871Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the message of OUT-156",
+    "workspace": "264297d1-0235-44c3-bf1e-fd300783272f"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/01a2d172-360a-7a16-bd32-f80fc1f067a6/cancel",
+    "query": "expected_status=queued&chat_session_id=01a2d172-35e6-7cc0-b1f8-067b31418e4b&queue_action=edit",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "264297d1-0235-44c3-bf1e-fd300783272f"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "cancelled_by": {
+        "type": "member",
+        "id": "e42254fb-3d07-4b6b-8292-c4f5c754602f",
+        "name": "recorder-db643812"
+      },
+      "id": "01a2d172-360a-7a16-bd32-f80fc1f067a6",
+      "agent_id": "32a4c58b-a493-4c44-99f5-ecba3d65a300",
+      "runtime_id": "4f5f1272-a598-44d4-9a82-3f9826f74a86",
+      "issue_id": "",
+      "workspace_id": "264297d1-0235-44c3-bf1e-fd300783272f",
+      "status": "cancelled",
+      "priority": 2,
+      "dispatched_at": null,
+      "started_at": null,
+      "completed_at": "2027-01-01T13:30:52Z",
+      "result": null,
+      "error": null,
+      "attempt": 1,
+      "max_attempts": 2,
+      "created_at": "2027-01-01T13:30:52Z",
+      "delivered_comment_ids": [],
+      "chat_session_id": "01a2d172-35e6-7cc0-b1f8-067b31418e4b",
+      "kind": "chat",
+      "attribution": {
+        "source": "direct_human",
+        "precise": true,
+        "initiator": {
+          "id": "e42254fb-3d07-4b6b-8292-c4f5c754602f",
+          "name": "recorder-db643812",
+          "email": "account at the test server"
+        },
+        "originator": {
+          "id": "e42254fb-3d07-4b6b-8292-c4f5c754602f",
+          "name": "recorder-db643812",
+          "email": "account at the test server"
+        },
+        "evidence": {
+          "kind": "chat",
+          "ref_id": "01a2d172-35e6-7cc0-b1f8-067b31418e4b"
+        }
+      },
+      "cancelled_chat_message": {
+        "chat_session_id": "01a2d172-35e6-7cc0-b1f8-067b31418e4b",
+        "message_id": "01a2d172-360c-71d7-a3e0-c0db1ee97b1a",
+        "content": "Steered too early",
+        "restore_to_input": true
+      }
+    }
+  }
+}

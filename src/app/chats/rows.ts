@@ -4,7 +4,7 @@ import type { TaskId } from '../../client/tasks';
 import { isUnreadable } from '../../client/tolerant';
 import { type Block, blocksOf } from '../../design/markdown-blocks';
 import { aroundImages } from '../../design/markdown-images';
-import type { Outgoing } from '../../services/chat-drafts';
+import type { Outgoing, TakeOut, TakingOut } from '../../services/chat-drafts';
 import type { WorkNow } from '../../services/chat-page';
 import type { Source } from '../../services/chat-quotes';
 import { type HeldWork, noWork, type Step, type Works } from '../../services/chat-steps';
@@ -19,7 +19,7 @@ import type {
 /** The key of the row for a block of a reply. */
 export const rowOf = (message: string, block: number) => `${message} ${block}`;
 
-type Delivery = 'sending' | 'delivered' | undefined;
+type Delivery = 'sending' | 'delivered' | 'waiting' | undefined;
 
 /**
  * One row of an open conversation. A reply is a row for its head and one for each of its steps and blocks, so that only what
@@ -38,9 +38,22 @@ export type ChatPart =
       readonly key: string;
       readonly kind: 'person';
       readonly of: KeptMessage;
-      /** On its way, or the last thing in the conversation; undefined on any other, which the server has too. */
+      /** On its way, waiting for its turn, or the last thing in the conversation; undefined on any other, which the server has too. */
       readonly delivery: Delivery;
     }
+  /** Under a message that waits: what can be done to it, and what became of that. */
+  | {
+      readonly key: string;
+      readonly kind: 'waits';
+      readonly message: string;
+      /** Whether the phone knows its turn, without which nothing can be asked of it. */
+      readonly isKnown: boolean;
+      readonly takeOut: TakeOut | undefined;
+      /** Whether it was to go into a reply that did not take it. */
+      readonly isLateSteer: boolean;
+    }
+  /** That the agent took a message up before it was taken out. */
+  | { readonly key: string; readonly kind: 'too-late'; readonly to: TakingOut }
   /** That a message is back in the field, as its reply was stopped before it began. */
   | { readonly key: 'returned'; readonly kind: 'returned' }
   | { readonly key: string; readonly kind: 'stopped'; readonly isTextKnown: boolean }
@@ -403,13 +416,15 @@ const partsOf = (
  */
 const hasTaken = (
   messages: ReadonlyArray<KeptMessage>,
-  { sending, sentAfter }: Pick<Outgoing, 'sending' | 'sentAfter'>,
+  { sending, sentAfter, waiting }: Pick<Outgoing, 'sending' | 'sentAfter' | 'waiting'>,
 ) => {
   if (Option.isNone(sending) || sentAfter === undefined) return false;
   const { text } = sending.value;
-  return messages
-    .slice(messages.findLastIndex(({ id }) => sentAfter.has(id)) + 1)
-    .some((its) => its.from === 'person' && its.text.trim() === text.trim());
+  // It can be among those that wait as well.
+  return [
+    ...messages.slice(messages.findLastIndex(({ id }) => sentAfter.has(id)) + 1),
+    ...waiting.filter(({ id }) => !sentAfter.has(id)),
+  ].some((its) => its.from === 'person' && its.text.trim() === text.trim());
 };
 
 /**
@@ -449,9 +464,13 @@ export const makeChatRows = () => {
       delivered,
       sending,
       sentAfter,
+      isSteering,
+      waiting,
+      steered,
+      takeOuts,
       returned,
       imageNotConfirmed,
-    }: Pick<Outgoing, 'delivered' | 'sending' | 'sentAfter' | 'returned' | 'imageNotConfirmed'>,
+    }: Omit<Outgoing, 'sends' | 'stop' | 'requestsEnded'>,
     { isWorking, isReturned, now, works, opened, serverUrl }: Going,
   ): ReadonlyArray<ChatPart> => {
     const next: typeof known = new Map();
@@ -464,12 +483,27 @@ export const makeChatRows = () => {
       rows.push(...parts.first, ...workParts(message, works, opened), ...parts.said);
       if (imageNotConfirmed.has(message.id) && message.files.length === 0)
         rows.push({ key: `${message.id} image not sent`, kind: 'image-not-sent' });
+      const takeOut = takeOuts.get(message.id);
+      if (delivery === 'waiting')
+        rows.push({
+          key: `${message.id} waits`,
+          kind: 'waits',
+          message: message.id,
+          isKnown: waiting.some(({ id, task }) => id === message.id && task !== undefined),
+          takeOut,
+          isLateSteer: steered.has(message.id),
+        });
+      else if (takeOut?.state.status === 'too-late')
+        rows.push({ key: `${message.id} too late`, kind: 'too-late', to: takeOut.to });
     };
     // The history can have a delivered message already.
     const held = new Set(messages.map(({ id }) => id));
-    const all = [...messages, ...delivered.filter(({ id }) => !held.has(id))].filter(
-      ({ id }) => !returned.has(id),
-    );
+    const left = waiting.filter(({ id }) => !held.has(id) && !returned.has(id));
+    const isLeft = new Set(left.map(({ id }) => id));
+    const all = [
+      ...messages,
+      ...delivered.filter(({ id }) => !held.has(id) && !isLeft.has(id)),
+    ].filter(({ id }) => !returned.has(id));
     const last = all.at(-1);
     const isAtRest = !isWorking && Option.isNone(sending);
     // What set the agent to work on the last reply: a message of the person, or a wakeup, which holds nothing to send again.
@@ -478,11 +512,15 @@ export const makeChatRows = () => {
     for (const message of all)
       if (message === last) add(message, 'delivered', isAtRest ? asked || undefined : undefined);
       else add(message, undefined);
-    if (Option.isSome(sending) && !hasTaken(all, { sending, sentAfter }))
-      add(sending.value, 'sending');
-    known = next;
+    const isShown = Option.isSome(sending) && !hasTaken(all, { sending, sentAfter, waiting: left });
+    const isToWait = isWorking && !isSteering;
+    if (isShown && !isToWait) add(sending.value, 'sending');
     if (isReturned) rows.push({ key: 'returned', kind: 'returned' });
     if (isWorking) rows.push(...nowParts(now, works, opened));
+    // Under the reply that runs, as the agent takes them up after it.
+    for (const message of left) add(message, 'waiting');
+    if (isShown && isToWait) add(sending.value, 'sending');
+    known = next;
     const followUps = last?.from === 'agent' && isAtRest ? (last.followUps ?? []) : [];
     if (followUps.length > 0)
       rows.push({ key: `${last?.id} follow-ups`, kind: 'follow-ups', followUps });

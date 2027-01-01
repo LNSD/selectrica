@@ -9,7 +9,13 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { type ChatId, type ChatMessage, readChatMessages, readChatWork } from '../client/chats';
+import {
+  type ChatId,
+  type ChatMessage,
+  type QueuedTurn,
+  readChatMessages,
+  readChatWork,
+} from '../client/chats';
 import type { ClientFailure } from '../client/failure';
 import { LiveConnection } from '../client/live';
 import { canTryAgain, heldAt } from '../client/retry';
@@ -18,7 +24,7 @@ import { readWrittenText } from '../client/task-messages';
 import type { TaskId } from '../client/tasks';
 import { isUnreadable } from '../client/tolerant';
 import { timeOf } from './autopilots';
-import { ChatDrafts, type Outgoing, type Standing } from './chat-drafts';
+import { ChatDrafts, isTakingOut, type Outgoing, type Standing } from './chat-drafts';
 import type { Works } from './chat-steps';
 import {
   ChatTranscripts,
@@ -56,8 +62,10 @@ export const isAbout =
     const startsWork = type === 'task:queued';
     // What to write next comes after the reply it is of.
     const suggests = type === 'chat:quick_actions';
-    if ((quietChatTypes.includes(type) && !startsWork && !suggests) || listOnly.includes(type))
-      return false;
+    // The turn of one that waited has come, or the reply can take a message from now on.
+    const moves = type === 'task:dispatch' || type === 'task:running';
+    const isQuiet = quietChatTypes.includes(type) && !startsWork && !suggests && !moves;
+    if (isQuiet || listOnly.includes(type)) return false;
     return Option.match(decodeEvent(frame), {
       onNone: () => type.startsWith('chat:'),
       onSome: ({ payload }) => payload.chat_session_id === id,
@@ -87,7 +95,7 @@ export const standingIn = (part: SentPart, waiting: ReadonlySet<string>) => {
   return ({ id, at }: Pick<KeptMessage, 'id' | 'at'>): Standing => {
     const place = sent.findIndex((item) => item.id === id);
     if (place !== -1) return place < lastReply ? 'answered' : 'open';
-    if (waiting.has(id)) return 'open';
+    if (waiting.has(id)) return 'waiting';
     return Option.exists(oldest, (from) => at === undefined || at < from) ? 'answered' : 'gone';
   };
 };
@@ -100,6 +108,8 @@ const noEarlier: Earlier = { loading: false, failure: Option.none(), heldUntil: 
 export interface WorkNow {
   readonly task: TaskId;
   readonly since: number | undefined;
+  /** Whether the reply takes a message into itself. */
+  readonly canSteer: boolean;
 }
 
 interface Held extends PageLoad {
@@ -108,6 +118,8 @@ interface Held extends PageLoad {
   readonly isCurrent: boolean;
   /** What the agent had to do here when they loaded. */
   readonly working: Option.Option<WorkNow>;
+  /** Whether the server takes a message while the agent works. */
+  readonly takesMore: boolean;
   readonly earlier: Earlier;
 }
 
@@ -117,8 +129,29 @@ interface Held extends PageLoad {
  */
 export const hasWork = (
   { working }: Pick<Held, 'working'>,
-  { delivered }: Pick<Outgoing, 'delivered'>,
-) => Option.isSome(working) || delivered.length > 0;
+  { delivered, waiting }: Pick<Outgoing, 'delivered' | 'waiting'>,
+) => Option.isSome(working) || delivered.length > 0 || waiting.length > 0;
+
+/**
+ * What sending does now: a message starts a reply, goes into the one that runs, or waits for it to end. None is sent during a
+ * reply to a server that takes none then. A message waits also while another does, which it must not overtake.
+ */
+export type SendsTo = 'start' | 'steer' | 'queue' | 'nowhere';
+export const sendsTo = (
+  held: Pick<Held, 'working' | 'takesMore'>,
+  outgoing: Pick<Outgoing, 'delivered' | 'waiting'>,
+): SendsTo => {
+  if (!hasWork(held, outgoing)) return 'start';
+  if (!held.takesMore) return 'nowhere';
+  const canSteer = Option.exists(held.working, (now) => now.canSteer);
+  return canSteer && outgoing.waiting.length === 0 ? 'steer' : 'queue';
+};
+
+const noneYet: Pick<Outgoing, 'delivered' | 'waiting' | 'takeOuts'> = {
+  delivered: [],
+  waiting: [],
+  takeOuts: new Map(),
+};
 
 /** An open conversation. */
 export interface OpenChat extends Held {
@@ -155,6 +188,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       transcript: yield* transcripts.held(place, id),
       isCurrent: false,
       working: Option.none(),
+      takesMore: false,
       earlier: noEarlier,
     });
     const { works, ask, forget } = yield* openWorks(
@@ -202,20 +236,18 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       // ended have its reply. Read together, they could miss it, and nothing would ask again.
       const work = yield* readChatWork(place.workspace, id);
       const part = yield* readChatMessages(place.workspace, id, Option.none());
-      const delivered = Option.match(outgoing, {
-        onNone: () => [],
-        onSome: (its) => its.delivered,
-      });
-      return { part, work, delivered };
+      const { delivered, waiting, takeOuts } = Option.getOrElse(outgoing, () => noneYet);
+      const known = new Set([...delivered, ...waiting].map((message) => message.id));
+      return { part, work, known, takeOuts };
     });
-    /** A send or a stop that ended, however it did: the history then says what the server has. */
+    /** A send, a stop or a taking out that ended, however it did: the history then says what the server has. */
     const sendsEnded = drafts.outgoing(place, id).pipe(
       Stream.filter(({ sending, sends }) => sends > 0 && Option.isNone(sending)),
       Stream.map(({ sends }) => sends),
       Stream.changes,
     );
-    const stopsEnded = drafts.outgoing(place, id).pipe(
-      Stream.map(({ stopsEnded }) => stopsEnded),
+    const requestsEnded = drafts.outgoing(place, id).pipe(
+      Stream.map(({ requestsEnded }) => requestsEnded),
       Stream.filter((ended) => ended > 0),
       Stream.changes,
     );
@@ -252,6 +284,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         (held, outgoing) =>
           hasWork(held, outgoing) ||
           Option.isSome(outgoing.sending) ||
+          [...outgoing.takeOuts.values()].some(isTakingOut) ||
           Option.exists(held.failure, canTryAgain),
       ),
       connection.changes,
@@ -272,7 +305,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         [
           Stream.map(Stream.filter(live.events(...chatKinds), isAbout(id)), () => undefined),
           Stream.map(sendsEnded, () => undefined),
-          Stream.map(stopsEnded, () => undefined),
+          Stream.map(requestsEnded, () => undefined),
           unheardChanges,
           // However short the time away was: a load that ran then may have failed, as Android can keep an app in the
           // background from the network, and a live connection that held tells of nothing again.
@@ -281,7 +314,9 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         { concurrency: 'unbounded' },
       ),
       read: Effect.gen(function* () {
-        const { part, work, delivered } = yield* readNewest.pipe(Effect.tapError(loseIfRefused));
+        const { part, work, known, takeOuts } = yield* readNewest.pipe(
+          Effect.tapError(loseIfRefused),
+        );
         const texts = yield* readWritten(part);
         const loadedAt = yield* Clock.currentTimeMillis;
         // The work is read first, so its reply can be among the messages read after it: it is over then.
@@ -291,31 +326,33 @@ export const openChat = (place: PlaceId, id: ChatId) =>
           );
         const working = Option.map(
           Option.filter(Option.fromNullishOr(work.task_id), (task) => !isOver(task)),
-          (task): WorkNow => ({ task, since: timeOf(work.created_at) }),
+          (task): WorkNow => ({
+            task,
+            since: timeOf(work.created_at),
+            canSteer: work.can_supplement === true,
+          }),
         );
         // In one step with what is held then: earlier messages may have come while this was read.
         yield* change(({ transcript, earlier }) => ({
           transcript: Option.some(withNewest(transcript, part, loadedAt, texts)),
           isCurrent: true,
           working,
+          takesMore: work.supports_queue === true,
           // What kept them from loading may be over.
           earlier: { ...earlier, failure: Option.none(), heldUntil: Option.none() },
         }));
         if (Option.isSome(working)) ask({ task: working.value.task, isOver: false });
-        // The history now stands for them, but for one that waits its turn, which the server leaves out until then.
-        const waiting = new Set(
-          (work.queued_tasks ?? []).flatMap(({ message_id }) => message_id ?? []),
+        const turns = (work.queued_tasks ?? []).filter(
+          (turn): turn is QueuedTurn => !isUnreadable(turn),
         );
-        const settled = delivered.filter((message) => !waiting.has(message.id));
-        yield* drafts.settle(
-          place,
-          id,
-          settled.map((message) => message.id),
-        );
+        const standing = standingIn(part, new Set(turns.flatMap((turn) => turn.message_id ?? [])));
+        // The history and those that wait now stand for them.
+        yield* drafts.settle(place, id, { known, turns });
         yield* drafts.endStop(place, id, {
           task: Option.getOrUndefined(working)?.task,
-          standing: standingIn(part, waiting),
+          standing,
         });
+        yield* drafts.endTakeOuts(place, id, { asked: takeOuts, standing });
         return {};
       }),
     });

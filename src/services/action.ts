@@ -143,6 +143,11 @@ export interface Action<Input>
   readonly undo: (at: ActionAt) => Effect.Effect<void>;
   /** `settle` for those alone whose input `isMade` tells. The others may still have been made. */
   readonly settleOnly: (at: ActionAt, isMade: (input: Input) => boolean) => Effect.Effect<void>;
+  /**
+   * `settleOnly` that leaves what is entered as it is, which is then a new change also where it is the same. `undo` does not
+   * bring back those it forgets.
+   */
+  readonly forget: (at: ActionAt, isMade: (input: Input) => boolean) => Effect.Effect<void>;
   /** Forgets a refusal that what is entered now has answered. What may have been made is never forgotten so. */
   readonly dropRefusal: (at: ActionAt) => Effect.Effect<void>;
   /** The targets in `place` of which the phone keeps something. */
@@ -373,6 +378,16 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
       const after = saved(now, made);
       return open.length === 0 ? after : { ...after, phase: { ...phase, open } };
     };
+    /** The same without what may have been made whose input `isMade` tells. */
+    const without = (now: Kept<Input>, isMade: (input: Input) => boolean): Kept<Input> => {
+      const { phase } = now;
+      if (phase.is === 'settled')
+        return { ...now, phase: { ...phase, before: without(phase.before, isMade) } };
+      if (phase.is !== 'unknown') return now;
+      const open = phase.open.filter(({ input }) => !isMade(input));
+      if (open.length === phase.open.length) return now;
+      return { ...now, phase: open.length === 0 ? { is: 'idle' } : { ...phase, open } };
+    };
     /** Once the one that ran was saved. One that left the field is not in it, even when the same was entered again. */
     const runSaved = (now: Kept<Input>, sent: Sent<Input>): Kept<Input> =>
       leavesField === undefined ? saved(now, [sent]) : { ...now, phase: { is: 'idle' } };
@@ -578,6 +593,7 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
       undo: (at) =>
         Effect.asVoid(change(at, (now) => (now.phase.is === 'settled' ? now.phase.before : now))),
       settleOnly: (at, isMade) => Effect.asVoid(change(at, (now) => madeAfterAll(now, isMade))),
+      forget: (at, isMade) => Effect.asVoid(change(at, (now) => without(now, isMade))),
       dropRefusal: (at) =>
         Effect.asVoid(
           change(at, (now) =>
