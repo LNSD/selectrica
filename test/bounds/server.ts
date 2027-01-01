@@ -48,13 +48,11 @@ export interface BoundServer {
   readonly stop: () => Promise<void>;
 }
 
-export const startServer = async ({
-  tag,
-  sha,
-}: {
-  tag: string;
-  sha: string;
-}): Promise<BoundServer> => {
+/** `extra` holds settings beyond those every run has, each proposed by adr-006 decision 22. */
+export const startServer = async (
+  { tag, sha }: { tag: string; sha: string },
+  extra: Readonly<Record<string, string>> = {},
+): Promise<BoundServer> => {
   const network: StartedNetwork = await new Network().start();
   let database: StartedTestContainer | undefined;
   let backend: StartedTestContainer | undefined;
@@ -90,6 +88,7 @@ export const startServer = async ({
         APP_ENV: 'test',
         DO_NOT_TRACK: '1',
         MULTICA_DEV_VERIFICATION_CODE: code,
+        ...extra,
       })
       .withWaitStrategy(Wait.forHttp('/healthz', 8080).forStatusCode(200))
       .start();

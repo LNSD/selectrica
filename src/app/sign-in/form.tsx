@@ -25,6 +25,7 @@ import {
   useTokenLabel,
 } from './messages';
 import { NotSavedMessage } from './not-saved';
+import { SecondStepEntry } from './second-step';
 import { TokenForm } from './token';
 
 /**
@@ -69,7 +70,14 @@ const ServerForm = ({
   return (
     <View style={styles.form}>
       <NotSavedMessage attempt={attempt} />
-      {codeFor !== undefined ? (
+      {codeFor?.secondStep !== undefined ? (
+        <SecondStepEntry
+          attempt={attempt}
+          step={codeFor.secondStep}
+          email={codeFor.email}
+          onStartAgain={attempt.leaveCode}
+        />
+      ) : codeFor !== undefined ? (
         <CodeStep
           // A code belongs to the email it was sent to.
           key={codeFor.email}

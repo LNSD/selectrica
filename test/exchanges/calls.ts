@@ -1,4 +1,4 @@
-import { Effect, Option, Result } from 'effect';
+import { Effect, Option, Redacted, Result } from 'effect';
 import { readAccountWith } from '../../src/client/account';
 import { readActivity } from '../../src/client/agent-activity';
 import { AgentId, readAgent, readAgents, readAgentsWithArchived } from '../../src/client/agents';
@@ -46,7 +46,7 @@ import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
 import { Server } from '../../src/client/server';
 import { readReadiness } from '../../src/client/server-check';
-import { sendCode, verifyCode } from '../../src/client/sign-in';
+import { passSecondStep, sendCode, verifyCode } from '../../src/client/sign-in';
 import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
 import { readTaskMessages } from '../../src/client/task-messages';
@@ -121,6 +121,9 @@ export const calls: RouteCalls = {
   account: underCredential(readAccountWith),
   'send-code': onServerHere((here) => sendCode(here, recordedEmail)),
   'verify-code': onServerHere((here) => verifyCode(here, recordedEmail, recordedCode)),
+  'second-step': onServerHere((here) =>
+    passSecondStep(here, Redacted.make('recorded-challenge'), 'totp', recordedCode),
+  ),
   tokens: underCredential(listTokens),
   'delete-token': underCredential((credential) => deleteToken(credential, recordedTokenId)),
   // The workspace the exchange was recorded in, as the app names the chosen one.

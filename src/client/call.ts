@@ -6,6 +6,7 @@ import {
   Random,
   type Redacted,
   Ref,
+  Result,
   Schedule,
   Schema,
 } from 'effect';
@@ -21,6 +22,7 @@ import {
   ClientFailure,
   classify,
   type RequestContext,
+  readCode,
   signedOut,
   signInUnreadable,
   tookTooLong,
@@ -68,6 +70,8 @@ interface CallOptions {
   readonly userEntered: boolean;
   /** In place of PAR-001, for a request whose body takes long to send. */
   readonly waitLimit?: Duration.Duration;
+  /** A failure status whose reply is left to `readReply`, since it can be an answer and not a refusal. */
+  readonly answerStatus?: number;
 }
 
 /**
@@ -106,6 +110,33 @@ const decoded =
       Effect.tap(recordEntries),
     );
 
+/** A reply with a failure status that is an answer all the same: the one whose body has this `code`. */
+export interface CodedAnswer<A> {
+  readonly status: number;
+  readonly code: string;
+  readonly schema: Schema.Decoder<A>;
+}
+
+/**
+ * Reads a successful reply as `decoded` does, and `answer` as the failure of the result. Any other reply with the answer's
+ * status is the refusal it is. An answer that does not decode is unreadable, never that refusal.
+ */
+const decodedOr =
+  <A, B>(schema: Schema.Decoder<A>, answer: CodedAnswer<B>) =>
+  (response: HttpClientResponse.HttpClientResponse) =>
+    Effect.gen(function* (): Effect.fn.Return<
+      Result.Result<A, B>,
+      HttpClientError.HttpClientError | Schema.SchemaError
+    > {
+      if (response.status !== answer.status)
+        return Result.succeed(yield* decoded(schema)(response));
+      if (Option.contains(yield* readCode(response), answer.code))
+        return Result.fail(yield* decoded(answer.schema)(response));
+      return yield* new HttpClientError.HttpClientError({
+        reason: new HttpClientError.StatusCodeError({ request: response.request, response }),
+      });
+    });
+
 /** Reads one part of a list: its body as `decoded` does, and the cursor in the reply's header `nextHeader`. */
 const decodedPart =
   <Item>(schema: Schema.Decoder<ReadonlyArray<Item>>, nextHeader: string) =>
@@ -142,7 +173,11 @@ const run = <A, E>(
     // asks before it looks for the key, so it can refuse the repeat of a change it made.
     const isUnsaid = yield* Ref.make(false);
     const clientWith = (noteTries: NoteTries) => {
-      const checked = http.pipe(HttpClient.filterStatusOk);
+      const checked = http.pipe(
+        HttpClient.filterStatus(
+          (status) => (status >= 200 && status < 300) || status === options.answerStatus,
+        ),
+      );
       return (
         options.repeat !== false
           ? checked.pipe(
@@ -224,6 +259,21 @@ export const send = <A>(
   schema: Schema.Decoder<A>,
   { userEntered }: { readonly userEntered: boolean },
 ) => run(session, name, request, decoded(schema), { repeat: false, userEntered });
+
+/** `send` for a route that gives one of its answers with a failure status, which is the failure of the result. */
+export const sendForAnswer = <A, B>(
+  session: ServerSession,
+  name: RequestName,
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Decoder<A>,
+  answer: CodedAnswer<B>,
+  { userEntered }: { readonly userEntered: boolean },
+) =>
+  run(session, name, request, decodedOr(schema, answer), {
+    repeat: false,
+    userEntered,
+    answerStatus: answer.status,
+  });
 
 /** `send` for a request whose successful reply carries nothing to read: its body is ignored, whatever it holds. */
 export const sendIgnoringBody = (

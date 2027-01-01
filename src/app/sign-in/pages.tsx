@@ -37,6 +37,7 @@ import {
   tokenHelper,
 } from './messages';
 import { NotSavedMessage } from './not-saved';
+import { SecondStepEntry } from './second-step';
 import { TokenForm } from './token';
 
 // The pages of a first sign-in (prd-007, "Connect and sign in"): the email or a token on one, the code on the next, so
@@ -114,8 +115,11 @@ export const EmailPage = ({
     if (codeIsNext && focused && method === 'email') openCode();
   }, [codeIsNext, focused, method]);
 
-  // Back from the code: a restart now opens this page, so the phone no longer says that a code is being entered.
+  // Back from the code: a restart now opens this page, so the phone no longer says that a code is being entered. A second
+  // step is given up, as its code is used.
+  const { leaveSecondStep } = attempt;
   const backToEmail = useEffectEvent(() => {
+    leaveSecondStep();
     if (typed.trim() !== '' && arriving === undefined) keep(typed.trim());
   });
   useEffect(() => navigation.addListener('focus', () => backToEmail()), [navigation]);
@@ -212,12 +216,23 @@ const CodeEntry = ({
   const entry = useCodeEntry(attempt, email);
   const change = useToEmailPage(on);
   const { task, notSaved } = attempt;
+  const secondStep = attempt.codeFor?.secondStep;
   const steps = signInSteps(on.url, 'code');
   if (notSaved !== undefined)
     return (
       <FormPage steps={steps}>
         <NotSavedMessage attempt={attempt} />
       </FormPage>
+    );
+  if (secondStep !== undefined)
+    return (
+      <SecondStepEntry
+        attempt={attempt}
+        step={secondStep}
+        email={email}
+        steps={steps}
+        onStartAgain={change}
+      />
     );
   return (
     <FormPage

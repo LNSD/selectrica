@@ -2,9 +2,15 @@ import { RegistryContext, useAtomSet, useAtomValue } from '@effect/atom-react';
 import { DateTime, Duration, Effect, Exit, Option, Redacted, Schema } from 'effect';
 import * as Atom from 'effect/reactivity/Atom';
 import { useContext } from 'react';
-import { readAccountWith } from '../../client/account';
+import { type Account, readAccountWith } from '../../client/account';
 import type { Failure } from '../../client/failure';
-import { sendCode, verifyCode } from '../../client/sign-in';
+import {
+  passSecondStep,
+  type SecondStep,
+  type SecondStepMethod,
+  sendCode,
+  verifyCode,
+} from '../../client/sign-in';
 import { appRuntime } from '../../runtime/runtime';
 import { type Draft, Session } from '../../services/session';
 import type { FailureMessage } from '../request-state/messages';
@@ -55,17 +61,26 @@ const waitAfter = (email: EmailAddress, from: DateTime.Utc): Wait => ({
 export const isOver = ({ from, until }: Wait, now: DateTime.Utc) =>
   DateTime.isLessThan(now, from) || DateTime.isGreaterThanOrEqualTo(now, until);
 
+/** The email a code is entered for. */
+interface CodeFor {
+  readonly email: EmailAddress;
+  /** What to tell where the code is entered. */
+  readonly problem?: FailureMessage;
+  /** The code was right and the account asks for a second step, which is `over` once the server takes no more tries. */
+  readonly secondStep?: SecondStep | 'over';
+}
+
 type NotSaved = Extract<Ending, { readonly kind: 'not-saved' }>;
 
 /**
- * A sign-in under way on one server, as its pages share it. It is in memory only, and holds neither the code nor the
- * token: each is in the page it is entered on, and goes when that page closes.
+ * A sign-in under way on one server, as its pages share it. It is in memory only, the challenge of a second step included,
+ * and holds neither a code nor the token: each is in the page it is entered on, and goes when that page closes.
  */
 interface Attempt {
   /** The request running. One at a time over every page, so none ends after another sign-in and replaces it. */
   readonly task?: 'asking' | 'checking-code' | 'checking-token' | 'saving';
-  /** The email a code is entered for, with what to tell where it is entered; none until the person goes on to that. */
-  readonly codeFor?: { readonly email: EmailAddress; readonly problem?: FailureMessage };
+  /** None until the person goes on to entering a code. */
+  readonly codeFor?: CodeFor;
   /** The code page is to be opened, once the page that leads there is in front. A form with no code page ignores it. */
   readonly codeIsNext: boolean;
   readonly wait?: Wait;
@@ -97,6 +112,16 @@ const askForCode = appRuntime.fn(
     }).pipe(Effect.withSpan('sign-in.ask-for-code')),
 );
 
+const sessionIn = ({
+  kind,
+  token,
+  user,
+}: {
+  readonly kind: 'session';
+  readonly token: Redacted.Redacted<string>;
+  readonly user: Account;
+}) => ({ secret: token, kind, account: user });
+
 const checkCode = appRuntime.fn(
   ({
     form,
@@ -108,12 +133,29 @@ const checkCode = appRuntime.fn(
     readonly code: string;
   }) =>
     completeWith(form, (server) =>
-      Effect.map(verifyCode(server, email, code), ({ token, user }) => ({
-        secret: token,
-        kind: 'session' as const,
-        account: user,
-      })),
+      Effect.map(verifyCode(server, email, code), (reply) =>
+        reply.kind === 'second-step' ? { ...reply, email } : sessionIn(reply),
+      ),
     ).pipe(Effect.withSpan('sign-in.check-code')),
+);
+
+const checkSecondStep = appRuntime.fn(
+  ({
+    form,
+    step,
+    method,
+    code,
+  }: {
+    readonly form: FormServer;
+    readonly step: SecondStep;
+    readonly method: SecondStepMethod;
+    readonly code: string;
+  }) =>
+    completeWith(form, (server) =>
+      Effect.map(passSecondStep(server, step.challenge, method, code), (reply) =>
+        reply.kind === 'second-step-over' ? reply : sessionIn(reply),
+      ),
+    ).pipe(Effect.withSpan('sign-in.check-second-step')),
 );
 
 const checkToken = appRuntime.fn(
@@ -151,6 +193,7 @@ export const useAttempt = (form: FormServer) => {
   const attempt = useAtomValue(atom);
   const ask = useAtomSet(askForCode, { mode: 'promiseExit' });
   const verify = useAtomSet(checkCode, { mode: 'promiseExit' });
+  const pass = useAtomSet(checkSecondStep, { mode: 'promiseExit' });
   const present = useAtomSet(checkToken, { mode: 'promiseExit' });
   const save = useAtomSet(saveAgain, { mode: 'promiseExit' });
   const keep = useAtomSet(saveDraft);
@@ -176,12 +219,37 @@ export const useAttempt = (form: FormServer) => {
     }
   };
 
+  /** Where the second step of the code being entered stands; none gives it up. */
+  const setSecondStep = (secondStep: CodeFor['secondStep']) => {
+    const { codeFor } = now();
+    if (codeFor !== undefined) change({ codeFor: { ...codeFor, secondStep } });
+  };
+
   // A reply for a server that is no longer active saved nothing, so nothing follows it (adr-014 decision 14).
-  const finish = (ending: Ending) =>
-    change({
-      notSaved: ending.kind === 'not-saved' ? ending : undefined,
-      signedInAs: ending.kind === 'signed-in' ? ending.email : undefined,
-    });
+  const finish = (ending: Ending) => {
+    switch (ending.kind) {
+      case 'second-step':
+        // The code is used up, and the server lets a new one be asked for at once.
+        if (now().wait?.email === ending.email) change({ wait: undefined });
+        // The person chose another email meanwhile.
+        if (now().codeFor?.email !== ending.email) return;
+        setSecondStep(ending.step);
+        // The page that takes the step opens again if the person left it meanwhile.
+        return change({ codeIsNext: true });
+      case 'second-step-over':
+        // Not once the person gave the step up.
+        if (now().codeFor?.secondStep !== undefined) setSecondStep('over');
+        return;
+      case 'not-saved':
+        setSecondStep(undefined);
+        return change({ notSaved: ending, signedInAs: undefined });
+      default:
+        return change({
+          notSaved: undefined,
+          signedInAs: ending.kind === 'signed-in' ? ending.email : undefined,
+        });
+    }
+  };
 
   /**
    * Goes on to entering the code just asked for. `refused` is what to tell there when the server sent no new one because
@@ -214,6 +282,8 @@ export const useAttempt = (form: FormServer) => {
     clearCodeNext: () => change({ codeIsNext: false }),
     /** Goes back to the email. The wait for a new code goes on. */
     leaveCode: () => change({ codeFor: undefined }),
+    /** Gives the second step up: the sign-in starts again from the email. */
+    leaveSecondStep: () => setSecondStep(undefined),
     /** Takes over what an earlier run of the app left. */
     resume: (left: Pick<Attempt, 'codeFor' | 'wait'> & Partial<Pick<Attempt, 'codeIsNext'>>) =>
       change(left),
@@ -240,6 +310,8 @@ export const useAttempt = (form: FormServer) => {
     },
     checkCode: (email: EmailAddress, code: string) =>
       complete('checking-code', () => verify({ form, email, code })),
+    checkSecondStep: (step: SecondStep, method: SecondStepMethod, code: string) =>
+      complete('checking-code', () => pass({ form, step, method, code })),
     checkToken: (token: AccessToken) => complete('checking-token', () => present({ form, token })),
     saveAgain: async (unsaved: NotSaved) => {
       const exit = await run('saving', () => save(unsaved));

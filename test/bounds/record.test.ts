@@ -1,7 +1,7 @@
 // Records the exchanges of adr-004 decision 30 at both bounds and stores them as fixtures. It needs a container
 // runtime and is started by hand: `just record-exchanges`. Each request is built by the app's own client code;
 // setting up the test account is a use of the sign-in routes, not a claim on them (adr-006 decision 23).
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { Effect, Exit, Layer, Option, Redacted } from 'effect';
 import { FetchHttpClient } from 'effect/http';
@@ -44,7 +44,7 @@ import { parameters } from '../../src/client/parameters';
 import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
-import { verifyCode } from '../../src/client/sign-in';
+import { passSecondStep, type SecondStepMethod, verifyCode } from '../../src/client/sign-in';
 import { readSkill, readSkills, readSkillVersions, SkillId } from '../../src/client/skills';
 import { readSquadMembers, readSquads, SquadId } from '../../src/client/squads';
 import { readTaskMessages, readWrittenText } from '../../src/client/task-messages';
@@ -663,6 +663,7 @@ const toExchange = (
   credential: Credentials,
   action: string | undefined,
   workspace: string | undefined,
+  withSettings = settings,
 ): Exchange => {
   const url = new URL(captured.request.url);
   const headers = Object.fromEntries(
@@ -675,7 +676,7 @@ const toExchange = (
   return {
     outcome,
     release,
-    server: { image: server.digest, settings },
+    server: { image: server.digest, settings: withSettings },
     recordedAt: new Date().toISOString(),
     inputs: {
       os,
@@ -709,7 +710,7 @@ const bodyOf = ({ body, response }: Captured): unknown => {
 
 /**
  * The reply as recorded, with credentials and personal data replaced (adr-006 decision 4): a session, a token or its
- * prefix, a webhook's token and address, and an email address. Everything else is kept as the server sent it.
+ * prefix, the challenge of a second step, a webhook's token and address, and an email address. Everything else is kept as the server sent it.
  */
 const redact = (value: unknown): unknown => {
   if (typeof value === 'string')
@@ -724,7 +725,9 @@ const redact = (value: unknown): unknown => {
         key,
         /^webhook_(token|path|url)$/.test(key) && inner !== null
           ? 'recorded-webhook'
-          : redact(inner),
+          : key === 'challenge'
+            ? 'recorded-challenge'
+            : redact(inner),
       ]),
     );
   return value;
@@ -2397,6 +2400,7 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
       for (const outcome of outcomes)
         if (
           outcome[bound].status === 'owed' &&
+          !twoStepOutcomes.has(outcome.id) &&
           !stored.has(outcome.id) &&
           !held.some((line) => line.startsWith(outcome.id))
         )
@@ -2404,6 +2408,150 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
       console.log(
         `${release.tag} (${release.sha}) ${server.digest}\nheld:\n  ${held.join('\n  ')}`,
       );
+    },
+    timeout,
+  );
+});
+
+/** Recorded by the run below, on a server of its own. */
+const twoStepOutcomes: ReadonlySet<string> = new Set([
+  'OUT-173',
+  'OUT-174',
+  'OUT-175',
+  'OUT-176',
+  'OUT-177',
+]);
+
+/** The code an authenticator app shows for a Base32 `secret`, `steps` of 30 seconds from now (RFC 6238). */
+const authenticatorCode = (secret: string, steps = 0) => {
+  const bits = [...secret.replace(/=+$/, '')]
+    .map((letter) =>
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0'),
+    )
+    .join('');
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + steps));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  const number = digest.readUInt32BE((digest.at(-1) ?? 0) & 15) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, '0');
+};
+
+describe(`recording two-step verification at ${releases.upper.tag}`, () => {
+  it(
+    'records the challenge and each answer to it',
+    async () => {
+      const release = releases.upper;
+      const server = await startServer(release, {
+        MULTICA_TWO_FACTOR_SECRET_KEY: randomBytes(32).toString('base64'),
+      });
+      try {
+        // Turned on as from the web app: the emailed code starts it, and a code of the authenticator confirms it.
+        const signIn = await signInAs(server, recordedEmail);
+        await post(server.url, '/api/me/two-factor/email-code', {}, signIn);
+        const setup = { email_code: server.code };
+        const secret = String(
+          (await post(server.url, '/api/me/two-factor/totp/setup', setup, signIn)).secret,
+        );
+        // That of the step before, as each step's code is taken once and the sign-in needs a later one.
+        const confirmation = { code: authenticatorCode(secret, -1) };
+        const { recovery_codes: recoveryCodes } = (await post(
+          server.url,
+          '/api/me/two-factor/totp/confirm',
+          confirmation,
+          signIn,
+        )) as { recovery_codes: ReadonlyArray<string> };
+
+        const record = async (
+          outcome: string,
+          captured: Captured,
+          holds: boolean,
+          action: string,
+        ) => {
+          if (!holds)
+            throw new Error(`${outcome}: ${captured.response.status}, without the outcome`);
+          const exchange = toExchange(
+            outcome,
+            release,
+            server,
+            captured,
+            'none',
+            action,
+            undefined,
+            `${settings}, MULTICA_TWO_FACTOR_SECRET_KEY set`,
+          );
+          await writeFile(
+            new URL(`../exchanges/fixtures/${release.tag}/${outcome}.json`, import.meta.url),
+            `${JSON.stringify(exchange, null, 2)}\n`,
+          );
+        };
+        const firstStep = async () => {
+          await post(server.url, '/auth/send-code', { email: recordedEmail });
+          const captured = await sendCall(
+            server.url,
+            onServerHere((here) => verifyCode(here, recordedEmail, server.code)),
+            undefined,
+          );
+          return { captured, reply: JSON.parse(captured.body) as Record<string, unknown> };
+        };
+        const answer = (challenge: unknown, method: SecondStepMethod, code: string) =>
+          sendCall(
+            server.url,
+            onServerHere((here) =>
+              passSecondStep(here, Redacted.make(String(challenge)), method, code),
+            ),
+            undefined,
+          );
+        const codeIn = ({ body }: Captured) => (JSON.parse(body) as { code?: unknown }).code;
+
+        const first = await firstStep();
+        await record(
+          'OUT-173',
+          first.captured,
+          first.captured.response.status === 403 &&
+            first.captured.decoded &&
+            !('token' in first.reply) &&
+            String(first.reply.methods) === 'totp,recovery_code',
+          'the right emailed code for an account with an authenticator app',
+        );
+        const right = authenticatorCode(secret);
+        const wrong = String((Number(right) + 500_000) % 1_000_000).padStart(6, '0');
+        const refused = await answer(first.reply.challenge, 'totp', wrong);
+        await record(
+          'OUT-174',
+          refused,
+          refused.response.status === 400 && codeIn(refused) === 'invalid_code',
+          'a wrong authenticator code for the challenge of OUT-173',
+        );
+        const passed = await answer(first.reply.challenge, 'totp', right);
+        await record(
+          'OUT-175',
+          passed,
+          passed.response.status === 200 && passed.decoded,
+          'the right authenticator code for the challenge of OUT-173',
+        );
+        const over = await answer(first.reply.challenge, 'totp', right);
+        await record(
+          'OUT-176',
+          over,
+          over.response.status === 400 && over.decoded,
+          'the challenge of OUT-173 again, after it was completed',
+        );
+        const second = await firstStep();
+        const recovered = await answer(
+          second.reply.challenge,
+          'recovery_code',
+          recoveryCodes[0]?.toLowerCase() ?? '',
+        );
+        await record(
+          'OUT-177',
+          recovered,
+          recovered.response.status === 200 && recovered.decoded,
+          'a recovery code, in small letters, for a new challenge',
+        );
+      } finally {
+        await server.stop();
+      }
     },
     timeout,
   );

@@ -19,7 +19,24 @@ describe('verifyCode', () => {
 
       //* Then
       expect(JSON.stringify(reply)).not.toContain(session);
-      expect(Redacted.value(reply.token)).toBe(session);
+      expect(reply.kind === 'session' && Redacted.value(reply.token)).toBe(session);
+    }),
+  );
+
+  it.effect('tells a challenge it cannot read as unreadable, not as a refusal', () =>
+    Effect.gen(function* () {
+      //* Given
+      const server = clientLayer(() =>
+        json(403, { code: 'two_factor_required', methods: ['totp', 'recovery_code'] }),
+      );
+
+      //* When
+      const { failure } = yield* onServerHere((here) =>
+        verifyCode(here, 'person@example.test', '123456'),
+      ).pipe(Effect.provide(server), Effect.flip);
+
+      //* Then
+      expect(failure.kind).toBe('unreadable');
     }),
   );
 });

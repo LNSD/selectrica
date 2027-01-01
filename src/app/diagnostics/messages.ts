@@ -14,6 +14,7 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'read server capabilities': 'Read the server’s features',
   'send sign-in code': 'Send a sign-in code',
   'check sign-in code': 'Sign in',
+  'check second step': 'Finish two-step sign-in',
   'check account': 'Check the sign-in',
   'renew session': 'Renew the sign-in',
   'list access tokens': 'List access tokens',

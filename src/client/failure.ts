@@ -87,14 +87,21 @@ export interface RequestContext {
 }
 
 /**
+ * The server cannot check authenticator codes: it has no key for their secrets, or not the one that sealed them (upstream
+ * `server/internal/handler/two_factor.go`, read at `54933bff`).
+ *
+ * @server since Multica v0.17.3
+ */
+export const authenticatorOffCode = 'two_factor_not_available';
+
+/**
  * The feature-off list: the `code` values of a 403 that mean a feature is turned off on the server (FR-020), read
- * from this one place (adr-004 decision 11). The app's own list is empty: no route built so far returns one, and the
- * work that adds a route adds its codes here. A test supplies its own list with `Effect.provideService`.
+ * from this one place (adr-004 decision 11). The work that adds a route adds its codes here. A test supplies its own list with `Effect.provideService`.
  */
 export const FeatureOffCodes = Context.Reference<ReadonlySet<string>>(
   'selectrica/client/FeatureOffCodes',
   {
-    defaultValue: () => new Set(),
+    defaultValue: () => new Set([authenticatorOffCode]),
   },
 );
 
@@ -125,9 +132,11 @@ const ErrorBody = Schema.Struct({
 
 const decodeErrorBody = Schema.decodeUnknownEffect(ErrorBody, { errors: 'all' });
 
-// The body is read as JSON whatever its Content-Type; a body that cannot be read or decoded leaves the status to
-// decide, and what was wrong with it goes no further.
-const readCode = (response: HttpClientResponse.HttpClientResponse) =>
+/**
+ * The `code` of a refusal. The body is read as JSON whatever its Content-Type; a body that cannot be read or decoded leaves
+ * the status to decide, and what was wrong with it goes no further.
+ */
+export const readCode = (response: HttpClientResponse.HttpClientResponse) =>
   response.json.pipe(
     Effect.flatMap(decodeErrorBody),
     Effect.map(({ code }) => Option.fromUndefinedOr(code)),

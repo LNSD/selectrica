@@ -1,0 +1,34 @@
+{
+  "outcome": "OUT-176",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset, MULTICA_TWO_FACTOR_SECRET_KEY set"
+  },
+  "recordedAt": "2027-01-01T10:34:37.599Z",
+  "inputs": {
+    "os": "android",
+    "credential": "none",
+    "action": "the challenge of OUT-173 again, after it was completed"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/auth/two-factor",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 400,
+    "contentType": "application/json",
+    "body": {
+      "code": "two_factor_challenge_expired",
+      "error": "sign-in expired; sign in again"
+    }
+  }
+}
