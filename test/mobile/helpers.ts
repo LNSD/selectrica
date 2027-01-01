@@ -162,6 +162,14 @@ export const scrollsSideways = (inside: Shown) => {
 /** Pulls down the list or page that scrolls `inside`, the refresh gesture, which has no control to press. */
 export const pullToRefresh = (inside: Shown) => userEvent.pullToRefresh(scrollerOf(inside));
 
+/** Whether the indicator of the list or page that scrolls `inside` turns. It has no words or role to find it by. */
+export const isRefreshing = (inside: Shown): boolean => {
+  let view: Shown | null = scrollerOf(inside);
+  while (view !== null && view.props.refreshing === undefined) view = view.parent;
+  if (view === null) throw new Error('Nothing here can be pulled down.');
+  return view.props.refreshing;
+};
+
 /** Where a finger is, and when. */
 export interface Touch {
   readonly x: number;
