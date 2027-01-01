@@ -8,6 +8,7 @@ import { controlledPhone } from './controlled-phone';
 import {
   goTo,
   inBar,
+  isRefreshing,
   menuLine,
   openFromMenu,
   openSwitcher,
@@ -387,6 +388,52 @@ describe('the Autopilots list, kept current', () => {
     await phone.pass('2 seconds');
     expect(requests(autopilots)).toBe(before + 3);
     expect(rows()).toHaveLength(1);
+  });
+
+  describe('the indicator of a pull, which Android hides for good on a screen it takes out of sight', () => {
+    const turns = () =>
+      isRefreshing(screen.getByText('Needs you · 2', { includeHiddenElements: true }));
+    const leaveAndReturn = {
+      Team: [() => goTo(/^Team/), () => goTo(/^Autopilots/)],
+      'the page of an autopilot': [() => press(/^Dependency audit/), back],
+    } as const;
+
+    test.each(Object.entries(leaveAndReturn))(
+      'turns again after a visit to %s, until the load ends',
+      async (_, [leave, comeBack]) => {
+        await open();
+        const held = phone.hold(autopilots);
+        await pullToRefresh(screen.getByText('Needs you · 2'));
+        expect(turns()).toBe(true);
+
+        // Android draws it again only for a change, so it has to be given up while away.
+        await leave();
+        await phone.pass('1 second');
+        expect(turns()).toBe(false);
+        await comeBack();
+        await phone.pass('1 second');
+        expect(turns()).toBe(true);
+
+        await held.release(() => json(200, { autopilots: [failed, stopped], total: 2 }));
+        await phone.pass('1 second');
+        expect(turns()).toBe(false);
+      },
+    );
+
+    test.each([
+      ['ended', () => json(200, { autopilots: [failed, stopped], total: 2 })],
+      ['failed', () => json(500, {})],
+    ])('is gone on return when the load %s meanwhile', async (_, answer) => {
+      await open();
+      const held = phone.hold(autopilots);
+      await pullToRefresh(screen.getByText('Needs you · 2'));
+      await goTo(/^Team/);
+      await held.release(answer);
+      await phone.pass('1 second');
+      await goTo(/^Autopilots/);
+      await phone.pass('1 second');
+      expect(turns()).toBe(false);
+    });
   });
 
   test('says "next was" once the connection is gone, then late after it is back', async () => {
