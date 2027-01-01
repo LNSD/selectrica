@@ -31,7 +31,7 @@ import {
   without,
   writingOf,
 } from './chat-quotes';
-import { accountKey, type KeptMessage, keepFile } from './chat-transcripts';
+import { accountKey, ChatTranscripts, type KeptMessage, keepFile } from './chat-transcripts';
 import { ChatUploads, type ImageUpload } from './chat-uploads';
 import { ChatList, isGoneBy } from './chats';
 import { type DraftImage, filesOf, imageAmong, toStoredImage, UploadedImage } from './draft-image';
@@ -74,9 +74,14 @@ export interface AfterStop {
 export interface Outgoing {
   /** The one message on its way. */
   readonly sending: Option.Option<KeptMessage>;
+  /**
+   * The messages that were there before the one on its way first went out, by ID; undefined until it goes out. The history
+   * can have that one before its send is answered, and gives it no ID the phone knows: it comes after all of these.
+   */
+  readonly sentAfter: ReadonlySet<string> | undefined;
   /** Those the server took, until its history has been read since. */
   readonly delivered: ReadonlyArray<KeptMessage>;
-  /** How many sends were started, which tells a history read across one from one that was not. */
+  /** How many sends were started. */
   readonly sends: number;
   readonly stop: Option.Option<Stop>;
   /** How many requests to stop have ended, however they did. */
@@ -133,8 +138,10 @@ interface Written {
   readonly isReturned: boolean;
   /** The send that was started last, by its ID, and whether the server took it. */
   readonly lastSend: { readonly id: string; readonly isTaken: boolean } | undefined;
-  /** `sending` is what `sendMessage` says instead. */
-  readonly outgoing: Omit<Outgoing, 'sending'>;
+  /** `sending` is what `sendMessage` says instead, and `sentAfter` is that of its send. */
+  readonly outgoing: Omit<Outgoing, 'sending' | 'sentAfter'>;
+  /** `sentAfter` of each send the server is not known to have taken, by its ID, which one sent again keeps. */
+  readonly sentAfter: ReadonlyMap<string, ReadonlySet<string>>;
   /**
    * The messages of stops whose work has ended that had no reply then. The server ends the work before it deletes the
    * message, so a history read in between still has it.
@@ -153,6 +160,7 @@ const nothing: Written = {
     returned: new Set(),
     imageNotConfirmed: new Set(),
   },
+  sentAfter: new Map(),
   unanswered: [],
 };
 
@@ -295,6 +303,7 @@ export const layer = Layer.effect(
     const list = yield* ChatList;
     const environments = yield* Environments;
     const uploads = yield* ChatUploads;
+    const transcripts = yield* ChatTranscripts;
     const client = yield* Effect.context<ClientServices>();
     const scope = yield* Effect.scope;
     const state = yield* SubscriptionRef.make<Held>({ account: undefined, written: new Map() });
@@ -351,11 +360,22 @@ export const layer = Layer.effect(
           const text = contentOf(writing);
           const id = ChatId.make(target);
           const startedAt = yield* Clock.currentTimeMillis;
+          const shown = Option.match(yield* transcripts.held(place, id), {
+            onNone: () => [],
+            onSome: ({ messages }) => messages,
+          });
           yield* change(place, id, (now) => ({
             ...now,
             isReturned: false,
             lastSend: { id: submission, isTaken: false },
             outgoing: { ...now.outgoing, sends: now.outgoing.sends + 1 },
+            // One sent again can be among those shown by now.
+            sentAfter: now.sentAfter.has(submission)
+              ? now.sentAfter
+              : new Map(now.sentAfter).set(
+                  submission,
+                  new Set([...shown, ...now.outgoing.delivered].map((its) => its.id)),
+                ),
           }));
           const files = filesOf(writing.image);
           const { message_id, message_created_at, attachment_ids } = yield* sendChatMessage(
@@ -378,6 +398,7 @@ export const layer = Layer.effect(
               ? {
                   ...now,
                   lastSend: { id: submission, isTaken: true },
+                  sentAfter: new Map([...now.sentAfter].filter(([its]) => its !== submission)),
                   outgoing: {
                     ...now.outgoing,
                     delivered: [...now.outgoing.delivered, taken],
@@ -565,8 +586,9 @@ export const layer = Layer.effect(
         watch(
           place,
           id,
-          ({ standing }, { outgoing, lastSend }): Outgoing => ({
+          ({ standing }, { outgoing, lastSend, sentAfter }): Outgoing => ({
             ...outgoing,
+            sentAfter: standing.is === 'running' ? sentAfter.get(standing.sent.key) : undefined,
             // Delivered already, when the server took it and the send is about to end.
             sending:
               standing.is === 'running' && !(lastSend?.isTaken && lastSend.id === standing.sent.key)

@@ -1,5 +1,12 @@
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef } from 'react';
-import { FlatList, ScrollView, View } from 'react-native';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react';
+import { FlatList, PixelRatio, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../design/space';
 import { useCoveredHeight, useSystemInsets } from './covered-height';
@@ -105,6 +112,15 @@ export const ScreenList = <Row,>({
 /** How long rows that come near the screen take to be laid out, in milliseconds. */
 const layoutDelay = 100;
 
+/** How near its end a list stays there as rows are added. Android counts it in pixels. */
+const endReach = space[12];
+
+/**
+ * When a row is on the screen: for a moment, as rows added under what the person reads pass through before Android puts
+ * that back in its place.
+ */
+const onScreen = { viewAreaCoveragePercentThreshold: 5, minimumViewTime: 250 };
+
 /**
  * A screen's content when it is read from its end, as a conversation is: `rows` from the last one to the first, under an
  * `above` that stays. It ends where its place does, which something under it bounds. It opens at the last row and stays
@@ -119,6 +135,9 @@ export const ScreenTail = <Row,>({
   start,
   onStart,
   goTo,
+  awaited,
+  onReach,
+  over,
 }: {
   readonly above: ReactNode;
   readonly rows: ReadonlyArray<Row>;
@@ -131,11 +150,40 @@ export const ScreenTail = <Row,>({
   readonly onStart: (() => void) | undefined;
   /** The row to bring into view, each time another object is given. One that is not among the rows moves nothing. */
   readonly goTo?: { readonly key: string } | undefined;
+  /** Rows the person has yet to reach, by key, from the first. */
+  readonly awaited: ReadonlyArray<string>;
+  /** The last of those that the person has come to, or has passed: it or a later row is on the screen. */
+  readonly onReach: (key: string) => void;
+  /** Kept in place over the last rows. */
+  readonly over?: ReactNode;
 }) => {
   const { left, right } = useSafeAreaInsets();
   const list = useRef<FlatList<Row>>(null);
-  const latest = useRef({ rows, keyOf });
-  latest.current = { rows, keyOf };
+  const latest = useRef({ rows, keyOf, awaited, onReach });
+  latest.current = { rows, keyOf, awaited, onReach };
+  // Where the person is: at the end, as the list opens there, or else with `last` the last row on the screen.
+  const isAtEnd = useRef(true);
+  const last = useRef<string>(undefined);
+  const tellReached = useCallback(() => {
+    const { rows, keyOf, awaited, onReach } = latest.current;
+    if (awaited.length === 0) return;
+    // Rows count from the end, so one the person has passed has a higher index than the last on the screen.
+    const keys = rows.map(keyOf);
+    const lastShown = isAtEnd.current ? 0 : keys.findIndex((key) => key === last.current);
+    if (lastShown === -1) return;
+    const key = awaited.findLast((its) => keys.indexOf(its) >= lastShown);
+    if (key !== undefined) onReach(key);
+  }, []);
+  // Before the phone draws, so that `over` never shows for a row added where the person is.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what it reads through `latest` are these
+  useLayoutEffect(tellReached, [rows, awaited]);
+  const onViewed = useCallback(
+    ({ viewableItems }: { readonly viewableItems: ReadonlyArray<{ readonly key: string }> }) => {
+      last.current = viewableItems[0]?.key;
+      tellReached();
+    },
+    [tellReached],
+  );
   const showRow = useCallback((key: string) => {
     const { rows, keyOf } = latest.current;
     const index = rows.findIndex((row) => keyOf(row) === key);
@@ -166,14 +214,34 @@ export const ScreenTail = <Row,>({
         onEndReachedThreshold={0.5}
         maintainVisibleContentPosition={{
           minIndexForVisible: 0,
-          autoscrollToTopThreshold: space[12],
+          autoscrollToTopThreshold: endReach,
         }}
+        onScroll={({ nativeEvent: { contentOffset } }) => {
+          isAtEnd.current = contentOffset.y <= endReach / PixelRatio.get();
+          tellReached();
+        }}
+        onViewableItemsChanged={onViewed}
+        viewabilityConfig={onScreen}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={20}
         windowSize={9}
         // The list is drawn upside down, so its top is the bottom of the screen.
         contentContainerStyle={{ paddingVertical: space[4] }}
       />
+      {over === undefined ? null : (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            bottom: space[2],
+            left,
+            right,
+            alignItems: 'center',
+          }}
+        >
+          <View>{over}</View>
+        </View>
+      )}
     </View>
   );
 };

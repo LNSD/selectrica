@@ -18,6 +18,7 @@ import {
   messageLabel,
   messageToLabel,
   newChatTitle,
+  newReplyLabel,
   notStartedText,
   offlineText,
   openChatsLabel,
@@ -68,6 +69,7 @@ const returningTitle = 'Away for a while';
 const stoppingTitle = 'Notes to stop';
 const losingTitle = 'Notes that get lost';
 const otherTitle = 'Another matter';
+const readingTitle = 'Notes to read again';
 /** More than a screen holds and more than one part, so the oldest is neither in sight nor loaded at first. */
 const turns = 30;
 const newest = 'The notes are ready to read.';
@@ -647,6 +649,42 @@ describe('the conversations', { tags: 'functional' }, () => {
         shell('cmd connectivity airplane-mode disable');
         wire.close();
       }
+    }),
+    setupTimeout,
+  );
+
+  it(
+    'chats-above: keeps the reading place as a reply arrives',
+    step({ needs: 'workspace' }, async ({ server, signIn }) => {
+      const { make, talk } = await talker({ server, signIn }, 'Reader');
+      const chat = await make(readingTitle);
+      for (let n = 1; n <= 12; n += 1) await talk(chat, `Question ${n}`, `Answer ${n}`);
+      shell('cmd uimode night no; settings put system user_rotation 0');
+      launch();
+      await tapTile(readingTitle);
+      await waitForText('Answer 12');
+
+      const height = Number(/x(\d+)/.exec(shell('wm size'))?.[1]);
+      for (let n = 0; n < 2; n += 1)
+        shell(`input swipe 540 ${Math.round(height * 0.35)} 540 ${Math.round(height * 0.75)} 300`);
+      await sleep(1500);
+      const tree = await readTree();
+      expect(tree).not.toContain('text="Answer 12"');
+      expect(tree).not.toContain(newReplyLabel);
+      // One away from the edges of the list, so that all of it is drawn.
+      const reading = [
+        ...tree.matchAll(/ text="((?:Question|Answer) \d+)"[^>]*? bounds="\[\d+,(\d+)\]/g),
+      ]
+        .map(([, text = '', top]) => ({ text, top: Number(top) }))
+        .find(({ top }) => top > height * 0.3 && top < height * 0.55);
+      if (!reading) throw new Error('no message in the middle of the screen');
+
+      // One short reply, as the screen does not come to rest after two long ones.
+      await talk(chat, 'One more thing?', 'That was all.');
+      await placeOf(newReplyLabel);
+      const top = Number(/,(\d+)\]/.exec((await boundsOf(reading.text)) ?? '')?.[1]);
+      keep('above-new-reply');
+      expect(Math.abs(top - reading.top)).toBeLessThanOrEqual(2);
     }),
     setupTimeout,
   );

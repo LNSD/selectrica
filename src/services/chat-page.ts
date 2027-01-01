@@ -131,8 +131,8 @@ export interface OpenChat extends Held {
   readonly showEarlier: () => void;
   /** Loads what the agent did for a reply that is over. It does nothing once that is held whole. */
   readonly showSteps: (task: TaskId) => void;
-  /** The newest messages are before the person, so the conversation is read. */
-  readonly seen: () => void;
+  /** The person has reached every reply up to the message `newest`, so the conversation is read if that is the last one. */
+  readonly seen: (newest: string) => void;
   /** Stops the work the agent has now, once, and none that waits after it. */
   readonly stop: () => void;
 }
@@ -194,28 +194,19 @@ export const openChat = (place: PlaceId, id: ChatId) =>
           )
         : Effect.void;
 
-    /**
-     * The newest messages and what the agent does, read while no message is on its way. The server can hold a message it has
-     * not yet answered for, which would then stand beside itself as one being sent.
-     */
-    const readBetweenSends = Effect.gen(function* () {
-      const outgoing = drafts.outgoing(place, id);
-      while (true) {
-        const before = yield* Stream.runHead(
-          Stream.filter(outgoing, ({ sending }) => Option.isNone(sending)),
-        );
-        // The work first: the server saves a reply and ends its work in one step, so the messages read after work that
-        // ended have its reply. Read together, they could miss it, and nothing would ask again.
-        const work = yield* readChatWork(place.workspace, id);
-        const part = yield* readChatMessages(place.workspace, id, Option.none());
-        const after = yield* Stream.runHead(outgoing);
-        if (
-          Option.isSome(before) &&
-          Option.isSome(after) &&
-          before.value.sends === after.value.sends
-        )
-          return { part, work, delivered: before.value.delivered };
-      }
+    /** The newest messages, what the agent does, and the messages the server had taken before both were read. */
+    const readNewest = Effect.gen(function* () {
+      // Before the rest: the history says nothing of a message the server takes while it is read.
+      const outgoing = yield* Stream.runHead(drafts.outgoing(place, id));
+      // The work first: the server saves a reply and ends its work in one step, so the messages read after work that
+      // ended have its reply. Read together, they could miss it, and nothing would ask again.
+      const work = yield* readChatWork(place.workspace, id);
+      const part = yield* readChatMessages(place.workspace, id, Option.none());
+      const delivered = Option.match(outgoing, {
+        onNone: () => [],
+        onSome: (its) => its.delivered,
+      });
+      return { part, work, delivered };
     });
     /** A send or a stop that ended, however it did: the history then says what the server has. */
     const sendsEnded = drafts.outgoing(place, id).pipe(
@@ -250,14 +241,18 @@ export const openChat = (place: PlaceId, id: ChatId) =>
       ).pipe(Effect.as(written));
     };
     /**
-     * While live updates do not run and what is held is known to fall short: the agent works, whose reply nothing would tell
-     * of, or the last load failed. The person may have been asked to check here whether a message was sent.
+     * While live updates do not run and what is held is known to fall short: the agent works or is sent a message, whose
+     * reply nothing would tell of, or the last load failed. The person may have been asked to check here whether a message
+     * was sent.
      */
     const unheardChanges = Stream.zipLatestWith(
       Stream.zipLatestWith(
         SubscriptionRef.changes(state),
         drafts.outgoing(place, id),
-        (held, outgoing) => hasWork(held, outgoing) || Option.exists(held.failure, canTryAgain),
+        (held, outgoing) =>
+          hasWork(held, outgoing) ||
+          Option.isSome(outgoing.sending) ||
+          Option.exists(held.failure, canTryAgain),
       ),
       connection.changes,
       (isBehind, now) => isBehind && !Option.exists(now, ({ state }) => state === 'running'),
@@ -286,9 +281,7 @@ export const openChat = (place: PlaceId, id: ChatId) =>
         { concurrency: 'unbounded' },
       ),
       read: Effect.gen(function* () {
-        const { part, work, delivered } = yield* readBetweenSends.pipe(
-          Effect.tapError(loseIfRefused),
-        );
+        const { part, work, delivered } = yield* readNewest.pipe(Effect.tapError(loseIfRefused));
         const texts = yield* readWritten(part);
         const loadedAt = yield* Clock.currentTimeMillis;
         // The work is read first, so its reply can be among the messages read after it: it is over then.
@@ -353,12 +346,14 @@ export const openChat = (place: PlaceId, id: ChatId) =>
 
     // The newest message the server was told is read. One that failed is told again after the next load.
     let told: string | undefined;
-    const tellRead = Effect.gen(function* () {
-      const { transcript, isCurrent } = yield* SubscriptionRef.get(state);
-      const newest = Option.getOrUndefined(transcript)?.messages.at(-1)?.id;
-      if (!isCurrent || newest === undefined || newest === told) return;
-      if (yield* list.markRead(place, id)) told = newest;
-    });
+    const tellRead = (reached: string) =>
+      Effect.gen(function* () {
+        const { transcript, isCurrent } = yield* SubscriptionRef.get(state);
+        const newest = Option.getOrUndefined(transcript)?.messages.at(-1)?.id;
+        // One that came since may not have been reached, and the server marks all there are.
+        if (!isCurrent || newest !== reached || newest === told) return;
+        if (yield* list.markRead(place, id)) told = newest;
+      });
 
     const stopWork = Effect.gen(function* () {
       const { working, transcript } = yield* SubscriptionRef.get(state);
@@ -373,18 +368,20 @@ export const openChat = (place: PlaceId, id: ChatId) =>
     });
 
     // Each holds one waiting tap at most, and what one starts runs apart from the other's.
-    const starter = (effect: Effect.Effect<void, never, Effect.Services<typeof loadEarlier>>) =>
+    const starter = <A = void>(
+      run: (given: A) => Effect.Effect<void, never, Effect.Services<typeof loadEarlier>>,
+    ) =>
       Effect.gen(function* () {
-        const taps = yield* Queue.sliding<void>(1);
-        yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(taps), effect)));
-        return () => {
-          Queue.offerUnsafe(taps, undefined);
+        const taps = yield* Queue.sliding<A>(1);
+        yield* Effect.forkScoped(Effect.forever(Effect.flatMap(Queue.take(taps), run)));
+        return (given: A) => {
+          Queue.offerUnsafe(taps, given);
         };
       });
-    const tryAgain = yield* starter(askNow);
+    const tryAgain = yield* starter(() => askNow);
     const seen = yield* starter(tellRead);
-    const showEarlier = yield* starter(loadEarlier);
-    const stop = yield* starter(stopWork);
+    const showEarlier = yield* starter(() => loadEarlier);
+    const stop = yield* starter(() => stopWork);
     const showSteps = (task: TaskId) => ask({ task, isOver: true });
     return Stream.zipLatestWith(
       SubscriptionRef.changes(state),

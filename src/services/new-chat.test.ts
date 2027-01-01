@@ -11,6 +11,7 @@ import { type Answer, clientLayer, json, transportFailure } from '../client/test
 import { WorkspaceId } from '../client/workspaces';
 import { ActionNotices, layer as noticesLayer } from './action-notices';
 import { ChatDrafts, layer as draftsLayer, sendName } from './chat-drafts';
+import { layer as transcriptsLayer } from './chat-transcripts';
 import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
 import { layer, NewChat, startName } from './new-chat';
@@ -95,7 +96,7 @@ const begin = (answers: Readonly<Record<string, Answer>>, phone = phoneWith()) =
     const services = yield* Layer.build(
       layer.pipe(
         Layer.provideMerge(draftsLayer),
-        Layer.provide(uploadsOver(phone)),
+        Layer.provide(Layer.merge(uploadsOver(phone), transcriptsLayer)),
         Layer.provideMerge(noticesLayer),
         Layer.provide(Layer.mergeAll(choice, list, client, recordsInMemory)),
       ),

@@ -29,6 +29,7 @@ import {
   messageLabel,
   messagesTexts,
   newerTexts,
+  newReplyLabel,
   noChats,
   noMessages,
   noReplyText,
@@ -87,6 +88,7 @@ import {
   openSwitcher,
   press,
   routes,
+  scrollerOf,
   scrollsSideways,
   signOut,
 } from './helpers';
@@ -482,21 +484,24 @@ describe('a conversation', () => {
   test.each([
     ['a reply', 'chat:done'],
     ['what the server wrote for a stopped reply', 'task:cancelled'],
-  ])('takes in %s while it is open, each message once, and is read again', async (_, event) => {
-    await start();
-    await openChat('one');
-    const asked = count(sessionsPath);
-    conversation('one', messages('one', 1, 6));
-    await phone.event(event, { chat_session_id: 'one' });
-    await phone.pass('10 seconds');
-    expect(shownMessages()).toEqual(
-      upTo(1, 6)
-        .reverse()
-        .map((n) => `one message ${n}`),
-    );
-    expect(count(readOf('one'))).toBe(2);
-    expect(count(sessionsPath)).toBeGreaterThan(asked);
-  });
+  ])(
+    'takes in %s while it is open at its end, each message once, and is read again',
+    async (_, event) => {
+      await start();
+      await openChat('one');
+      const asked = count(sessionsPath);
+      conversation('one', messages('one', 1, 6));
+      await phone.event(event, { chat_session_id: 'one' });
+      await phone.pass('10 seconds');
+      expect(shownMessages()).toEqual(
+        upTo(1, 6)
+          .reverse()
+          .map((n) => `one message ${n}`),
+      );
+      expect(count(readOf('one'))).toBe(2);
+      expect(count(sessionsPath)).toBeGreaterThan(asked);
+    },
+  );
 
   test.each([
     {
@@ -524,6 +529,91 @@ describe('a conversation', () => {
     await come();
     await phone.pass('10 seconds');
     expect(count(readOf('one'))).toBe(2);
+  });
+
+  describe('read above its end', () => {
+    /** Rows of 100 in a screen of 400, as this renderer lays nothing out. The list tells from it what is on the screen. */
+    const layOut = async () => {
+      const list = scrollerOf(screen.getAllByText(/^one message \d+$/)[0]);
+      const box = (y: number, height: number) => ({
+        nativeEvent: { layout: { x: 0, y, width: 400, height } },
+      });
+      const cells = list.queryAll(({ props }) => typeof props.onLayout === 'function');
+      await act(async () => {
+        list.props.onLayout(box(0, 400));
+        for (const [index, cell] of cells.entries()) cell.props.onLayout(box(index * 100, 100));
+      });
+      return { list, height: cells.length * 100 };
+    };
+    /** Scrolls to `y` over the end. */
+    const scrollTo = async (y: number) => {
+      const { list, height } = await layOut();
+      await act(async () =>
+        fireEvent.scroll(list, {
+          nativeEvent: {
+            contentOffset: { x: 0, y },
+            contentSize: { width: 400, height },
+            layoutMeasurement: { width: 400, height: 400 },
+          },
+        }),
+      );
+      await phone.pass('1 second');
+    };
+    const newReply = () => screen.queryByRole('button', { name: newReplyLabel });
+    const replyTo = async (all: number) => {
+      conversation('one', messages('one', 1, all));
+      await phone.event('chat:done', { chat_session_id: 'one' });
+      await phone.pass('3 seconds');
+    };
+
+    beforeEach(async () => {
+      conversation('one', messages('one', 1, 20));
+      await start();
+      await openChat('one');
+      await scrollTo(1500);
+      expect(count(readOf('one'))).toBe(1);
+      expect(newReply()).not.toBeOnTheScreen();
+    });
+
+    test('leaves a reply unread and leads to it, until the end is reached', async () => {
+      await replyTo(22);
+      expect(numbers()).toContain(22);
+      expect(newReply()).toBeOnTheScreen();
+      await scrollTo(1000);
+      expect(count(readOf('one'))).toBe(1);
+
+      await scrollTo(0);
+      expect(newReply()).not.toBeOnTheScreen();
+      expect(count(readOf('one'))).toBe(2);
+
+      // The list stays at its end as the next one comes.
+      await replyTo(24);
+      expect(newReply()).not.toBeOnTheScreen();
+      expect(count(readOf('one'))).toBe(3);
+    });
+
+    test('reads a reply once its start is on the screen, each in its turn', async () => {
+      await replyTo(24);
+      const shows = vi
+        .spyOn(FlatList.prototype, 'scrollToIndex')
+        .mockImplementation(() => undefined);
+      onTestFinished(() => shows.mockRestore());
+      const ledTo = async () => {
+        await press(newReplyLabel);
+        const rows = (shows.mock.contexts.at(-1) as FlatList<{ readonly key: string }>).props.data;
+        return rows?.[shows.mock.calls.at(-1)?.[0].index ?? -1]?.key;
+      };
+      expect(await ledTo()).toBe('one-22');
+
+      // From the end: the words and the head of 24, the message 23, then the words and the head of 22.
+      await scrollTo(300);
+      expect(count(readOf('one'))).toBe(1);
+      expect(await ledTo()).toBe('one-24');
+
+      await scrollTo(100);
+      expect(newReply()).not.toBeOnTheScreen();
+      expect(count(readOf('one'))).toBe(2);
+    });
   });
 
   test('asks for nothing when another conversation changes', async () => {
@@ -1095,7 +1185,8 @@ describe('the message field of a conversation', () => {
 
     //* Then
     expect(numbers()).toEqual(upTo(1, 5));
-    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+    expect(screen.queryByText(sendingLine)).not.toBeOnTheScreen();
+    expect(screen.getByText(/^You · .* · Delivered$/)).toBeOnTheScreen();
 
     //* When
     await held.release(() => reply('one-5'));
@@ -1124,6 +1215,130 @@ describe('the message field of a conversation', () => {
     expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
     expect(sendButton()).toBeEnabled();
     expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test('shows the reply while the send waits for its answer, each message once, also when its words were sent before', async () => {
+    //* Given
+    const again = { content: 'one message 3' };
+    const inOrder = [1, 2, 3, 3, 4];
+    await start();
+    await openChat('one');
+    const held = phone.hold(messagesOf('one'));
+    await type(again.content);
+    await press('Send');
+    await act(() => held.asked);
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('2 seconds');
+    expect(numbers()).toEqual(inOrder);
+    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+
+    //* When the agent is done long before the server answers
+    conversation('one', [...messages('one', 1, 4), message('one', 5, again), message('one', 6)]);
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await phone.pass('3 seconds');
+
+    //* Then
+    expect(numbers()).toEqual([...inOrder, 6]);
+    expect(screen.queryByText(sendingLine)).not.toBeOnTheScreen();
+    await phone.pass('15 seconds');
+    expect(numbers()).toEqual([...inOrder, 6]);
+
+    //* When
+    await held.release(() => reply('one-5'));
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(numbers()).toEqual([...inOrder, 6]);
+    expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test('shows a message once when a read of the history that ran before its send returns with it', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    const read = phone.hold(pageOf('one'));
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('1 second');
+    await act(() => read.asked);
+    const held = phone.hold(messagesOf('one'));
+    await type(instruction);
+    await press('Send');
+    await act(() => held.asked);
+    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+
+    //* When
+    await read.release(pageReply(messages('one', 1, 5)));
+    await phone.pass('100 millis');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.queryByText(sendingLine)).not.toBeOnTheScreen();
+
+    //* When
+    conversation('one', messages('one', 1, 5));
+    await held.release(() => reply('one-5'));
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test('keeps a message that was answered while a read of the history without it ran', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    const read = phone.hold(pageOf('one'));
+    await phone.event('chat:message', { chat_session_id: 'one' });
+    await phone.pass('1 second');
+    await act(() => read.asked);
+    phone.answer(messagesOf('one'), () => reply('one-5'));
+    await type(instruction);
+    await press('Send');
+    await phone.pass('100 millis');
+    expect(numbers()).toEqual(upTo(1, 5));
+
+    //* When
+    const next = phone.hold(pageOf('one'));
+    await read.release(pageReply(messages('one', 1, 4)));
+    await phone.pass('2 seconds');
+    await act(() => next.asked);
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+
+    //* When
+    conversation('one', messages('one', 1, 5));
+    await next.release(pageReply(messages('one', 1, 5)));
+    await phone.pass('3 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(count(messagesOf('one'))).toBe(1);
+  });
+
+  test('shows a message once while it is sent again after its answer was lost', async () => {
+    //* Given
+    await start();
+    await openChat('one');
+    phone.answer(messagesOf('one'), transportFailure);
+    await type(instruction);
+    await press('Send');
+    conversation('one', messages('one', 1, 5));
+    await phone.pass('3 seconds');
+    expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
+    expect(numbers()).toEqual(upTo(1, 5));
+
+    //* When
+    const held = phone.hold(messagesOf('one'));
+    await press('Send');
+    await act(() => held.asked);
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 5));
+    await held.release(() => reply('one-5'));
+    await phone.pass('3 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
   });
 
   test('keeps a message whose acknowledgement is lost, warns, and sends nothing on reconnect', async () => {
@@ -1506,6 +1721,32 @@ describe('the message field of a conversation', () => {
     //* Then
     expect(numbers()).toEqual(upTo(1, 6));
     expect(screen.queryByText(workingText('Scribe'))).not.toBeOnTheScreen();
+  });
+
+  test('shows the reply while the send waits, also while live updates do not run', async () => {
+    //* Given
+    await openWithoutLive();
+    const held = phone.hold(messagesOf('one'));
+    await type(instruction);
+    await press('Send');
+    await act(() => held.asked);
+    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+
+    //* When
+    conversation('one', messages('one', 1, 6));
+    await phone.pass('15 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(screen.queryByText(sendingLine)).not.toBeOnTheScreen();
+
+    //* When
+    await held.release(() => reply('one-5'));
+    await phone.pass('3 seconds');
+
+    //* Then
+    expect(numbers()).toEqual(upTo(1, 6));
+    expect(count(messagesOf('one'))).toBe(1);
   });
 
   test('keeps a delivered message that waits its turn, which the history leaves out until then', async () => {

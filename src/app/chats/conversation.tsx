@@ -66,6 +66,7 @@ import {
   messageLine,
   messagesTexts,
   newerTexts,
+  newReplyLabel,
   noMessages,
   noReplyText,
   noReplyTitle,
@@ -95,7 +96,7 @@ import {
   youText,
 } from './messages';
 import { type ReferenceLinks, useReferences } from './references';
-import { type ChatPart, makeChatRows, type Opened } from './rows';
+import { type ChatPart, makeChatRows, type Opened, repliesAfter } from './rows';
 import {
   useAgentOf,
   useChatsOf,
@@ -250,13 +251,21 @@ const Page = ({
 
   const part = usePart(chat, chat?.tryAgain);
 
+  // The list opens at its end, which reaches all there is; a reply that comes while the person is above it waits.
+  const [reached, setReached] = useState<string>();
+  const newReplies = useMemo(
+    () => repliesAfter(transcript?.messages ?? [], reached),
+    [transcript, reached],
+  );
+  const [nextReply] = newReplies;
+  const newest = transcript?.messages.at(-1)?.id;
   // Told again after each load, for one the server did not take.
-  const isSeen = useIsBeforePerson() && chat?.isCurrent === true;
+  const isSeen = useIsBeforePerson() && chat?.isCurrent === true && nextReply === undefined;
   const loadedAt = transcript?.loadedAt;
   const seen = chat?.seen;
   useEffect(() => {
-    if (isSeen && loadedAt !== undefined) seen?.();
-  }, [isSeen, loadedAt, seen]);
+    if (isSeen && loadedAt !== undefined && newest !== undefined) seen?.(newest);
+  }, [isSeen, loadedAt, newest, seen]);
 
   const drawRow = useCallback(
     (row: ChatPart) => (
@@ -334,6 +343,17 @@ const Page = ({
         keyOf={keyOf}
         drawRow={drawRow}
         goTo={show}
+        awaited={newReplies}
+        onReach={setReached}
+        over={
+          nextReply === undefined ? undefined : (
+            <Button
+              kind="secondary"
+              label={newReplyLabel}
+              onPress={() => navigation.setParams({ show: { key: nextReply } })}
+            />
+          )
+        }
         start={isLoaded ? <Start chat={chat} isEmpty={rows.length === 0} /> : null}
         onStart={
           isLoaded && Option.isSome(transcript.earlier) && Option.isNone(chat.earlier.failure)

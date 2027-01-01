@@ -325,6 +325,8 @@ export const failedText = (reason: string) => {
 /** Puts the message the reply was to back in the field. The server can only be asked again by another message. */
 export const writeAgainLabel = 'Edit and send again';
 export const noReplyTitle = 'No reply';
+/** Leads to a reply that came while the person read what is above it. */
+export const newReplyLabel = 'New reply';
 export const noReplyText = (agent: string) => `${agent} finished without writing an answer.`;
 /** Under a message of a kind that came with a later server. */
 export const unknownKindText =

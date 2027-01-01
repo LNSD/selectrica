@@ -207,6 +207,7 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
 
 const noneOutgoing: Outgoing = {
   sending: Option.none(),
+  sentAfter: undefined,
   delivered: [],
   sends: 0,
   stop: Option.none(),
