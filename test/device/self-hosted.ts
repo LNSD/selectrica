@@ -52,7 +52,7 @@ const animationScales = [
   'transition_animation_scale',
   'animator_duration_scale',
 ];
-const setAnimationScales = (scale: string) => {
+export const setAnimationScales = (scale: string) => {
   for (const setting of animationScales) shell(`settings put global ${setting} ${scale}`);
 };
 
