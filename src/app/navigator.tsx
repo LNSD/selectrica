@@ -67,7 +67,7 @@ import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import FullMenu from './places/menu';
 import { moreTitle } from './places/messages';
 import { Places } from './places/navigator';
-import { currentPlace, keepPlaces, linkState, opensOnce } from './places/rules';
+import { currentPlace, isTeamList, keepPlaces, linkState } from './places/rules';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { settingsTitle } from './settings/messages';
@@ -363,15 +363,16 @@ export const linking = {
   enabled: true,
   prefixes: ['multica://'],
   getStateFromPath: (path, options) => linkState(getStateFromPath(path, options)),
-  // With the app open, a link to a place or to a list Team opens returns to the one under the current screen rather than
-  // adding a second. Any other opens over what the person sees, so only its own screen counts. With no account, the
-  // places hand over to the screen already open (`Replace`).
+  // With the app open, a link to a place returns to the one under the current screen rather than adding a second. Of any
+  // other only its own screen counts, and its path tells the stack's router that a link asks for it (`keepPlaces`). With
+  // no account, the places hand over to the screen already open (`Replace`).
   getActionFromState: (state, options) => {
     const route = state.routes.at(-1);
     if (route === undefined) return undefined;
     if (route.name === 'Places')
       return CommonActions.navigate('Places', { screen: currentPlace(state) }, { pop: true });
-    if (opensOnce(route.name)) return CommonActions.navigate(route.name, undefined, { pop: true });
+    if (isTeamList(route.name))
+      return CommonActions.navigate({ name: route.name, path: route.path, pop: true });
     return getActionFromState({ routes: [route] }, options);
   },
 } satisfies Omit<LinkingOptions<RootParamListOf>, 'config'>;

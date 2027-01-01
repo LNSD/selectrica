@@ -6,6 +6,7 @@ import type {
   Router,
   StackNavigationState,
 } from '@react-navigation/native';
+import { Equal } from 'effect';
 
 // Which place each screen belongs to, and what the root stack may look like (adr-017 decisions 1 and 3). Pure, so that
 // links, the menu and every other way to a screen follow one rule.
@@ -76,8 +77,8 @@ const belongs: Readonly<
 const belongsByName: Readonly<Record<string, Belongs | undefined>> = belongs;
 const belongingOf = (screen: string) => belongsByName[screen] ?? { under: openingPlace };
 
-/** Whether a link to a screen returns to the one already open rather than adding a second. */
-export const opensOnce = (screen: string) => belongingOf(screen).teamList === true;
+/** Whether a screen is a list Team opens, which lies over Team alone when a link opens it. */
+export const isTeamList = (screen: string) => belongingOf(screen).teamList === true;
 
 type Route = NavigationState['routes'][number];
 
@@ -128,7 +129,7 @@ export const settle = <State extends NavigationState>(state: State): State => {
     .filter((route) => route.name !== 'Menu' || route === front);
   // Team is current under a list it opens.
   const [next] = above;
-  const current = next !== undefined && opensOnce(next.name) ? onPlace(places, 'Team') : places;
+  const current = next !== undefined && isTeamList(next.name) ? onPlace(places, 'Team') : places;
 
   const settled = [...beneath, current, ...above];
   if (current === firstPlaces && settled.length === routes.length) return state;
@@ -137,18 +138,60 @@ export const settle = <State extends NavigationState>(state: State): State => {
 
 type RootState = StackNavigationState<ParamListBase>;
 
+type Followed = { readonly name: string; readonly params: object | undefined };
+
+/** The screen a link followed with the app open asks for. Only a link's action carries a path: no tap gives one. */
+const followedLink = ({ type, payload }: NavigationAction): Followed | undefined => {
+  if (type !== 'NAVIGATE' || payload === undefined) return undefined;
+  const { name, path, params } = payload as Partial<Followed> & { readonly path?: string };
+  return name === undefined || path === undefined ? undefined : { name, params };
+};
+
+/**
+ * The stack with nothing between the places and a list of Team's but the list itself, if it is open, so Back from it
+ * leads to Team. The pages of a sign-in stay: with no account the list gives way to them, and to what was typed there.
+ */
+const clearedFor = (list: string, state: RootState): RootState => {
+  const placesAt = state.routes.findIndex(({ name }) => name === 'Places');
+  const open = state.routes.findLast(({ name }) => name === list);
+  const routes = state.routes.filter(
+    (route, at) => at <= placesAt || route === open || belongingOf(route.name).under === undefined,
+  );
+  return { ...state, routes, index: routes.length - 1 };
+};
+
+/** Whether the screen in front already shows what a link asks for. */
+const shows = ({ routes }: RootState, { name, params }: Followed) => {
+  const front = routes.at(-1);
+  return front?.name === name && Equal.equals({ ...front.params, ...params }, { ...front.params });
+};
+
 /** The root stack's router with `settle` after every step, so that it holds however a screen opens. */
 export const keepPlaces = <Action extends NavigationAction>(
   original: Router<RootState, Action>,
-): Partial<Router<RootState, Action>> => ({
-  getInitialState: (options) => settle(original.getInitialState(options)),
-  getRehydratedState: (state, options) => settle(original.getRehydratedState(state, options)),
-  getStateForAction: (state, action, options) => {
-    const next = original.getStateForAction(state, action, options);
-    // A partial one is settled as the navigator reads it, by `getRehydratedState`.
-    return next === null || next.stale !== false ? next : settle(next);
-  },
-});
+): Partial<Router<RootState, Action>> => {
+  const step: typeof original.getStateForAction = (state, action, options) => {
+    const link = followedLink(action);
+    if (link === undefined) return original.getStateForAction(state, action, options);
+    if (isTeamList(link.name))
+      return original.getStateForAction(clearedFor(link.name, state), action, options);
+    // `NAVIGATE` would give the page in front the link's parameters, and the page the person was on would be gone.
+    return original.getStateForAction(
+      state,
+      shows(state, link) ? action : { ...action, type: 'PUSH' },
+      options,
+    );
+  };
+  return {
+    getInitialState: (options) => settle(original.getInitialState(options)),
+    getRehydratedState: (state, options) => settle(original.getRehydratedState(state, options)),
+    getStateForAction: (state, action, options) => {
+      const next = step(state, action, options);
+      // A partial one is settled as the navigator reads it, by `getRehydratedState`.
+      return next === null || next.stale !== false ? next : settle(next);
+    },
+  };
+};
 
 /** What a link opens: the places alone on one of them, or a screen over the place it belongs to. */
 export const linkState = (
