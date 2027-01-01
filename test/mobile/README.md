@@ -56,7 +56,7 @@ goes where no control leads with the `navigation` that `render-app.tsx` exports.
 - [Connection notice](connection-bar.test.tsx): the notice on the signed-in screens over a controlled phone: each form with
   its words and action, one try from any screen, the network lost and back without a tap, which reloads both lists,
   the slide that takes only "Connected" away, "Connected" told once, the screens repeating nothing, the notice under a
-  screen that fails to render, its way to the Connection screen and back, its absence before the first
+  screen that fails to render, on the pages of Settings, its way to the Connection screen and back, its absence before the first
   sign-in, and what is announced. Its place, its wrap at large text and what a screen reader
   speaks are device checks.
 - [Settings](settings.test.tsx): the page opened from the full menu: what each row says and opens, the connection's word in the

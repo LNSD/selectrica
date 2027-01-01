@@ -30,6 +30,9 @@ const hasPillByName: Readonly<Record<string, boolean | undefined>> = {
   Connection: false,
   Diagnostics: false,
   DiagnosticsEntry: false,
+  // Pages of Settings that also open with no account, when the notice has nothing to say.
+  Appearance: true,
+  About: true,
 };
 
 /** A screen with nothing else at its bottom: the notice is a pill alone there, and the screen keeps room for it. */
