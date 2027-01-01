@@ -261,15 +261,18 @@ describe('a hand-over', () => {
 });
 
 describe('a link to a signed-in screen during a first sign-in', () => {
-  test('returns to the sign-in, with Welcome still under it', async () => {
-    await phone.start('/');
-    await press(/^Multica Cloud/);
-    await phone.pass('1 second');
-    const before = navigation.getRootState()?.routes.map(({ key }) => key);
-    expect(routes()).toEqual(['Places:Chats', 'SignIn']);
-    await act(async () => openUrl('/account'));
-    expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(before);
-  });
+  test.each(['/account', '/workspace'])(
+    'to %s returns to the sign-in, with Welcome still under it',
+    async (path) => {
+      await phone.start('/');
+      await press(/^Multica Cloud/);
+      await phone.pass('1 second');
+      const before = navigation.getRootState()?.routes.map(({ key }) => key);
+      expect(routes()).toEqual(['Places:Chats', 'SignIn']);
+      await act(async () => openUrl(path));
+      expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(before);
+    },
+  );
 });
 
 describe.each([
@@ -294,14 +297,14 @@ describe.each([
 });
 
 describe('a link to the agents over a screen that a link opened', () => {
-  test('leads back to that screen, then to the opening place', async () => {
+  test('leads back to Team, then to the opening place', async () => {
     await states['signed in']();
     await phone.start('/about');
     await screen.findByRole('heading', { name: 'About this app' });
     await act(async () => openUrl('/workspace'));
-    expect(routes()).toEqual(['Places:Chats', 'About', 'Agents']);
+    expect(routes()).toEqual(['Places:Team', 'Agents']);
     await act(async () => navigation.goBack());
-    expect(routes()).toEqual(['Places:Chats', 'About']);
+    expect(routes()).toEqual(['Places:Team']);
     await act(async () => navigation.goBack());
     expect(screen.getByRole('heading', { name: 'Chats' })).toBeOnTheScreen();
   });

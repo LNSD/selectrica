@@ -431,6 +431,109 @@ describe('a link', () => {
   });
 });
 
+// Back from a page leads to the screen it was opened on, and from a list of Team's to Team (adr-017 decision 3).
+describe('a link with a page open', () => {
+  const open = async () => {
+    await ready();
+    const instructions = Array.from({ length: 40 }, (_, line) => `Rule ${line}`).join('\n');
+    phone.answer('/api/agents', () =>
+      json(200, [agent('Orion', { ...onAttic, instructions }), agent('Vega', { instructions })]),
+    );
+    phone.answer('/api/agent-task-snapshot', () => json(200, [{ ...waiting, agent_id: 'Orion' }]));
+    await start();
+  };
+  const openOrion = async () => {
+    await open();
+    await goTo(/^Team/);
+    await press(/^Orion, needs attention/);
+    expect(routes()).toEqual(['Places:Team', 'Agent']);
+  };
+
+  test('to another agent leads back to the first, as it was left', async () => {
+    //* Given
+    await openOrion();
+    await press('Show all');
+    expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeOnTheScreen();
+    const before = rootKeys();
+
+    //* When
+    await link('/workspace/agent/Vega');
+    expect(screen.getByRole('heading', { name: /^Vega/ })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Show all' })).toBeOnTheScreen();
+    await back();
+
+    //* Then
+    expect(rootKeys()).toEqual(before);
+    expect(screen.getByRole('heading', { name: /^Orion/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeOnTheScreen();
+  });
+
+  test('to another autopilot leads back to the first', async () => {
+    //* Given
+    await open();
+    await goTo(/^Autopilots/);
+    await press(/^Audit/);
+    const before = rootKeys();
+
+    //* When
+    await link('/workspace/autopilots/Sweep');
+    expect(screen.getByRole('heading', { name: /^Sweep/ })).toBeOnTheScreen();
+    await back();
+
+    //* Then
+    expect(rootKeys()).toEqual(before);
+    expect(screen.getByRole('heading', { name: /^Audit/ })).toBeOnTheScreen();
+  });
+
+  test('to the page itself adds no second one', async () => {
+    await openOrion();
+    const before = rootKeys();
+    await link('/workspace/agent/Orion');
+    expect(rootKeys()).toEqual(before);
+  });
+
+  test.each<[string, () => Promise<unknown>, string, string]>([
+    ['the agents over an agent', openOrion, '/workspace', 'Agents'],
+    [
+      'the runtimes over Appearance',
+      async () => {
+        await open();
+        await openFromMenu(/^Settings/);
+        await press(/^Appearance, /);
+      },
+      '/workspace/runtimes',
+      'Runtimes',
+    ],
+    [
+      'the runtimes already open over an autopilot',
+      async () => {
+        await open();
+        await goTo(/^Autopilots/);
+        await press(/^Audit/);
+        await act(async () => navigation.navigate('Runtimes'));
+      },
+      '/workspace/runtimes',
+      'Runtimes',
+    ],
+  ])('to %s leads back to Team, then the opening place', async (_, given, path, list) => {
+    //* Given
+    await given();
+    const places = keysOfPlaces();
+
+    //* When
+    await link(path);
+    expect(screen.getByRole('heading', { name: list })).toBeOnTheScreen();
+    await back();
+
+    //* Then
+    expect(routes()).toEqual(['Places:Team']);
+    expect(marked()).toEqual(['Team']);
+    expect(keysOfPlaces()).toEqual(places);
+    await back();
+    expect(routes()).toEqual(['Places:Chats']);
+  });
+});
+
 describe('a link to setup, which an account has no use for', () => {
   test.each(['/setup', '/setup/sign-in'])(
     '%s with the app open leaves the place as it was',
