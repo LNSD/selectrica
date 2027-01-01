@@ -4,7 +4,7 @@ import { describe, expect, it } from '@effect/vitest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { Arbitrary, Effect, Schema } from 'effect';
-import { AccessibilityInfo, DeviceEventEmitter, StyleSheet } from 'react-native';
+import { AccessibilityInfo, DeviceEventEmitter, Dimensions, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
@@ -642,6 +642,89 @@ describe('the full menu over a Material bar', () => {
 
     //* Then
     expect(routes()).toEqual(['Places:Chats']);
+  });
+});
+
+describe('a second tap where More was, as the menu opens over a Material bar', () => {
+  // The renderer lays nothing out, so that Android gives the tap to the cover and not to a row is a device check.
+  const insets = { bottom: 48, left: 52, right: 24 };
+  const cover = () => screen.queryByTestId('more-cover');
+  const opened = async () => {
+    phoneInsets(insets);
+    await keptBar('material');
+    await ready();
+    await start();
+    await goTo('More');
+  };
+
+  test.each([
+    ['the default', 1, barHeight],
+    ['twice the', 2, 76],
+  ])(
+    'meets a cover over the sheet, as large as More with the system bar under it, at %s text size',
+    async (_, fontScale, tall) => {
+      //* Given
+      vi.spyOn(Dimensions, 'get').mockReturnValue({ width: 412, height: 915, scale: 2, fontScale });
+      phoneInsets(insets);
+      await keptBar('material');
+      await ready();
+      await start();
+      const [row] = bars()[0].queryAll(({ props }) => props.role === 'tablist');
+      expect(StyleSheet.flatten(row.props.style).minHeight).toBe(tall);
+
+      //* When
+      await goTo('More');
+
+      //* Then
+      const placed = cover()?.parent;
+      const last = placed?.parent?.children.at(-1);
+      expect(last).toBe(placed);
+      expect(StyleSheet.flatten(placed?.props.style)).toMatchObject({
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+        alignItems: 'flex-end',
+      });
+      expect(placed?.props.pointerEvents).toBe('box-none');
+      expect(StyleSheet.flatten(cover()?.props.style)).toEqual({
+        width: '25%',
+        height: tall + insets.bottom,
+      });
+    },
+  );
+
+  test('meets the cover for half a second, and again each time the menu opens', async () => {
+    const covered = async () => {
+      const seen = [cover() !== null];
+      for (const wait of ['450 millis', '100 millis'] as const) {
+        await phone.pass(wait);
+        seen.push(cover() !== null);
+      }
+      return seen;
+    };
+    await opened();
+    expect(await covered()).toEqual([true, true, false]);
+    await back();
+    await goTo('More');
+    expect(await covered()).toEqual([true, true, false]);
+  });
+
+  test.each([
+    ['another row at once', '0 millis', /^Agents/, ['Places:Team', 'Agents']],
+    ['Settings once the cover is gone', '600 millis', /^Settings/, ['Places:Chats', 'Settings']],
+  ] as const)('leaves a tap on %s to open its screen', async (_, wait, row, opens) => {
+    //* Given
+    await opened();
+    await phone.pass(wait);
+
+    //* When
+    await press(row);
+
+    //* Then
+    expect(routes()).toEqual(opens);
   });
 });
 

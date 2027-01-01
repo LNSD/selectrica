@@ -5,7 +5,7 @@ import { Control } from './control';
 import { Icon } from './icon';
 import { Auto, Chat, Menu, SquarePen, Team } from './icons';
 import { radius, space } from './space';
-import { Text } from './text';
+import { Text, useLineHeight } from './text';
 import { useTheme } from './theme';
 
 // The bar (adr-017 decision 1): the app's places, one of them current, and More, which opens the full menu. It is one
@@ -20,6 +20,8 @@ const symbols = { Chats: Chat, Team, Autopilots: Auto, More: Menu } as const sat
 
 /** The height of the bar's items, at the default text size. */
 export const barHeight = 64;
+/** The mark around the symbol of a Material bar's item. */
+const pillHeight = 32;
 
 /** New chat over a Material bar: its size, and the gap under it. */
 const overBar = { size: 56, gap: space[3] } as const;
@@ -79,6 +81,10 @@ const Item = ({
     </Control>
   );
 };
+
+/** How tall the items of a Material bar are: as the current one, whose title is the tallest. */
+const useMaterialHeight = () =>
+  Math.max(barHeight, pillHeight + useLineHeight()('footnoteStrong') + 2 * space[1]);
 
 /** What floats over a screen stands out by its outline and its shadow. */
 export const useFloating = () => {
@@ -157,6 +163,7 @@ export const PlacesBar = ({
   const { colors } = useTheme();
   const floating = useFloating();
   const material = look === 'material';
+  const materialHeight = useMaterialHeight();
   const tab = [
     styles.tab,
     { marginLeft: edges.left + space[3], marginRight: edges.right + space[3] },
@@ -179,7 +186,7 @@ export const PlacesBar = ({
         <View style={material ? surface : undefined}>
           <View
             role="tablist"
-            style={styles.items}
+            style={[styles.items, material ? { minHeight: materialHeight } : undefined]}
             onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
           >
             {items.map((item) => (
@@ -193,7 +200,30 @@ export const PlacesBar = ({
   );
 };
 
+/**
+ * Takes every touch where More is in a Material bar, at the bottom of what it is placed in, and does nothing with it. It is
+ * for what covers that bar as More is tapped: the second tap of a double tap would press whatever arrived there.
+ */
+export const MoreCover = ({ edges }: { readonly edges: Edges }) => {
+  const height = useMaterialHeight();
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.cover, { paddingLeft: edges.left, paddingRight: edges.right }]}
+    >
+      {/* Android leaves out a view that draws nothing, and the touch would pass through. */}
+      <View
+        collapsable={false}
+        testID="more-cover"
+        style={{ width: `${100 / Object.keys(symbols).length}%`, height: height + edges.bottom }}
+      />
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
+  // More is the last item.
+  cover: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'flex-end' },
   // Clips the cap to its corners.
   bar: { flex: 1, borderRadius: radius.bar, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
@@ -220,7 +250,13 @@ const styles = StyleSheet.create({
   },
   item: { flex: 1 },
   content: { alignItems: 'center' },
-  pill: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  pill: {
+    width: 64,
+    height: pillHeight,
+    borderRadius: pillHeight / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   count: {
     position: 'absolute',
     top: -space[1],

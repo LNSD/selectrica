@@ -1,10 +1,11 @@
 import { StackActions, useNavigation, useNavigationState } from '@react-navigation/native';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
 import { NoticeCap, PillShape } from '../../design/connection-notice';
 import { MenuCard, MenuRow, MenuScrim, MenuSheet } from '../../design/menu-card';
+import { MoreCover } from '../../design/places-bar';
 import { space } from '../../design/space';
 import type { Listed } from '../../services/workspace';
 import { useAgentsState } from '../agents/button';
@@ -18,7 +19,7 @@ import { useClose } from '../close';
 import { useRuntimesState } from '../computers/button';
 import { runtimesTitle } from '../computers/messages';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
-import { useFloatingEdge } from '../covered-height';
+import { useFloatingEdge, useSystemInsets } from '../covered-height';
 import { NothingYet } from '../launch-screen';
 import { Replace } from '../replace';
 import { useStateWord } from '../settings/button';
@@ -156,6 +157,9 @@ const Card = ({
   );
 };
 
+/** The longest time between the two taps of a double tap on More, in milliseconds. */
+const doubleTap = 500;
+
 /** Over a Material bar: a sheet that covers the bar, with the notice at its end. */
 const Sheet = ({
   content,
@@ -170,6 +174,12 @@ const Sheet = ({
   const { top, left, right } = useSafeAreaInsets();
   const host = useNoticeHost(onConnection);
   const { edge } = useFloatingEdge();
+  const { bottom } = useSystemInsets();
+  const [justOpened, setJustOpened] = useState(true);
+  useEffect(() => {
+    const opened = setTimeout(() => setJustOpened(false), doubleTap);
+    return () => clearTimeout(opened);
+  }, []);
   return (
     <NoticeRoom host={host} top={host.height === 0 ? 0 : edge + host.height}>
       <View style={styles.screen}>
@@ -189,6 +199,7 @@ const Sheet = ({
             onClose={close}
           />
         </View>
+        {justOpened ? <MoreCover edges={{ bottom, left, right }} /> : null}
       </View>
     </NoticeRoom>
   );
