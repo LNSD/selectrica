@@ -81,7 +81,8 @@ export type ChatPart =
     }
   | {
       readonly key: string;
-      readonly kind: 'no-text' | 'no-reply' | 'unknown-kind';
+      /** `image-not-sent` stands for the image of a person's message that the server took without it. */
+      readonly kind: 'no-text' | 'no-reply' | 'unknown-kind' | 'image-not-sent';
     }
   | {
       readonly key: string;
@@ -416,7 +417,12 @@ export const makeChatRows = () => {
   let known = new Map<string, { readonly of: string; readonly parts: MessageParts }>();
   return (
     { messages }: Pick<Transcript, 'messages'>,
-    { delivered, sending, returned }: Pick<Outgoing, 'delivered' | 'sending' | 'returned'>,
+    {
+      delivered,
+      sending,
+      returned,
+      imageNotConfirmed,
+    }: Pick<Outgoing, 'delivered' | 'sending' | 'returned' | 'imageNotConfirmed'>,
     { isWorking, isReturned, now, works, opened, serverUrl }: Going,
   ): ReadonlyArray<ChatPart> => {
     const next: typeof known = new Map();
@@ -427,6 +433,8 @@ export const makeChatRows = () => {
       const parts = before?.of === of ? before.parts : partsOf(message, delivery, again, serverUrl);
       next.set(message.id, { of, parts });
       rows.push(...parts.first, ...workParts(message, works, opened), ...parts.said);
+      if (imageNotConfirmed.has(message.id) && message.files.length === 0)
+        rows.push({ key: `${message.id} image not sent`, kind: 'image-not-sent' });
     };
     // The history can have a delivered message already.
     const held = new Set(messages.map(({ id }) => id));

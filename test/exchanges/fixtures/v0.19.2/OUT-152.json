@@ -1,0 +1,51 @@
+{
+  "outcome": "OUT-152",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2027-01-01T04:04:31.760Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "for no conversation",
+    "workspace": "6ffb0c07-86b3-4df5-acac-5a76c07eb3b5"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/upload-file",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "6ffb0c07-86b3-4df5-acac-5a76c07eb3b5"
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "id": "01a2cf6b-b38d-7db6-ab9e-d9a1c7cb82b3",
+      "workspace_id": "6ffb0c07-86b3-4df5-acac-5a76c07eb3b5",
+      "issue_id": null,
+      "comment_id": null,
+      "chat_session_id": null,
+      "chat_message_id": null,
+      "uploader_type": "member",
+      "uploader_id": "dbc55d77-2b55-4676-9e04-3c9587885a7c",
+      "filename": "recorded image.png",
+      "url": "/uploads/workspaces/6ffb0c07-86b3-4df5-acac-5a76c07eb3b5/01a2cf6b-b38d-7db6-ab9e-d9a1c7cb82b3.png",
+      "download_url": "/api/attachments/01a2cf6b-b38d-7db6-ab9e-d9a1c7cb82b3/download",
+      "markdown_url": "/api/attachments/01a2cf6b-b38d-7db6-ab9e-d9a1c7cb82b3/download",
+      "content_type": "image/png",
+      "size_bytes": 70,
+      "created_at": "2027-01-01T04:04:31Z",
+      "width": 1,
+      "height": 1
+    }
+  }
+}

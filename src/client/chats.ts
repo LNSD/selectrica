@@ -3,10 +3,13 @@ import * as Effect from 'effect/Effect';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { AgentId } from './agents';
 import { readSignedIn, sendIgnoringBodySignedIn, sendSignedIn } from './call';
-import { MessageFile } from './files';
+import { type FileId, MessageFile } from './files';
+import { formOf, type ImageToUpload } from './form';
 import type { Part } from './paging';
+import { parameters } from './parameters';
 import { TaskId } from './tasks';
 import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
+import { randomHex } from './transport';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
@@ -199,25 +202,67 @@ export const readChatWork = (workspaceId: WorkspaceId, id: ChatId) =>
 export const SentChatMessage = Schema.Struct({
   message_id: Schema.String,
   message_created_at: tolerantOptional(Schema.String),
+  /** The files of the message that are now part of it. One that was asked for and is not here was left out. */
+  attachment_ids: tolerantOptional(Schema.Array(Schema.String)),
 });
+
+/**
+ * Uploads an image for a message about to be sent, once, and yields it as a file of that message. `chat` is undefined for
+ * a conversation that is not made yet, whose first message can hold it all the same. Until a message does, nobody but the
+ * person finds it, and the server keeps it: none of its code removes one that is never sent. It refuses a file over
+ * `parameters.chatUpload.bytes`, and no kind of file.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const uploadChatImage = (
+  workspaceId: WorkspaceId,
+  chat: ChatId | undefined,
+  image: ImageToUpload,
+) =>
+  Effect.flatMap(randomHex, (boundary) => {
+    const form = formOf(chat === undefined ? {} : { chat_session_id: chat }, image, boundary);
+    return sendSignedIn(
+      'upload chat image',
+      HttpClientRequest.bodyUint8Array(
+        HttpClientRequest.post('/api/upload-file'),
+        form.body,
+        form.contentType,
+      ).pipe(inWorkspace(workspaceId)),
+      MessageFile,
+      { userEntered: true, waitLimit: parameters.chatUpload.wait },
+    );
+  });
 
 /**
  * Sends a message to the agent of a conversation, once. `submission` is a UUID for this one attempt: Android's HTTP client
  * can send a request again by itself when a connection it kept turns out to be closed, and the server answers a second
- * request with the same ID as it did the first, with no second message.
+ * request with the same ID as it did the first, with no second message. It refuses that ID with another text or other files.
+ * A message without text is refused, also with a file.
  *
  * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
  */
 export const sendChatMessage = (
   workspaceId: WorkspaceId,
   id: ChatId,
-  { content, submission }: { readonly content: string; readonly submission: string },
+  {
+    content,
+    submission,
+    files = [],
+  }: {
+    readonly content: string;
+    readonly submission: string;
+    readonly files?: ReadonlyArray<FileId>;
+  },
 ) =>
   sendSignedIn(
     'send chat message',
     HttpClientRequest.bodyJsonUnsafe(
       HttpClientRequest.post(`/api/chat/sessions/${encodeURIComponent(id)}/messages`),
-      { content, submission_id: submission },
+      {
+        content,
+        submission_id: submission,
+        ...(files.length > 0 && { attachment_ids: files }),
+      },
     ).pipe(inWorkspace(workspaceId)),
     SentChatMessage,
   );
@@ -235,6 +280,8 @@ export const StoppedReply = Schema.Struct({
       message_id: Schema.String,
       content: Schema.String,
       restore_to_input: Schema.Boolean,
+      /** Its files, which can go with another message again. */
+      attachments: tolerantOptional(tolerantArray(MessageFile)),
     }),
   ),
 });

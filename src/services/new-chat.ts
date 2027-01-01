@@ -1,4 +1,14 @@
-import { Context, Effect, Equal, Layer, Schedule, Schema, Stream, SubscriptionRef } from 'effect';
+import {
+  Context,
+  Effect,
+  Equal,
+  Layer,
+  Schedule,
+  Schema,
+  SchemaTransformation,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 import { AgentId } from '../client/agents';
 import { type ChatId, createChat, deleteChat } from '../client/chats';
 import { ClientFailure, isUnsettled, mayHaveHappened } from '../client/failure';
@@ -6,8 +16,11 @@ import { makeAction, type Standing } from './action';
 import { type ActionAt, ActionNotices, actionKey } from './action-notices';
 import { ChatDrafts } from './chat-drafts';
 import { accountKey } from './chat-transcripts';
+import { ChatUploads, type ImageUpload } from './chat-uploads';
 import { ChatList } from './chats';
+import { DraftImage, isSameImage, toStoredImage, UploadedImage } from './draft-image';
 import { Environments } from './environment/environments';
+import { imageFieldOf } from './image-field';
 import { unsentOf, unsentStore } from './unsent';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
@@ -17,14 +30,30 @@ const Beginning = Schema.Struct({
   /** The agent the person chose; absent until they do. */
   agent: Schema.optionalKey(AgentId),
   text: Schema.String,
+  image: Schema.optionalKey(DraftImage),
 });
 type Beginning = typeof Beginning.Type;
-const StoredBeginnings = unsentOf(Beginning);
+const StoredBeginnings = unsentOf(
+  Schema.Struct({ ...Beginning.fields, image: Schema.optionalKey(UploadedImage) }).pipe(
+    Schema.decodeTo(
+      Schema.toType(Beginning),
+      SchemaTransformation.transform({
+        decode: (stored): Beginning => stored,
+        encode: ({ image, ...rest }) => ({
+          ...rest,
+          ...toStoredImage(image),
+        }),
+      }),
+    ),
+  ),
+);
 
 /** A conversation the person is about to start in one workspace. */
 export interface Unstarted extends Beginning {
   /** How the last start stands. It runs until the conversation is made and its first message sent. */
   readonly standing: Standing<Beginning>;
+  /** How its image stands. While it is uploaded, nothing can be changed. */
+  readonly upload: ImageUpload;
   /** The last one started from here, which the screen that asked for it then opens. */
   readonly started: ChatId | undefined;
   /** Whether it can be seen and changed, as `ActionView` has it. */
@@ -56,9 +85,14 @@ export class NewChat extends Context.Service<
     readonly choose: (place: PlaceId, agent: AgentId) => Effect.Effect<void>;
     /** Changes the text. It does nothing while a conversation is being started with it. */
     readonly write: (place: PlaceId, text: string) => Effect.Effect<void>;
+    /** As those of `ChatDrafts`. */
+    readonly pickImage: (place: PlaceId) => Effect.Effect<void>;
+    readonly removeImage: (place: PlaceId) => Effect.Effect<void>;
+    readonly cancelUpload: (place: PlaceId) => Effect.Effect<void>;
     /**
      * Makes one conversation with `agent` and sends it the text. It does nothing while another is being started or with
-     * nothing written, and it goes on when the caller leaves. Nothing is ever sent again but by the person.
+     * nothing written, and it goes on when the caller leaves. Nothing is ever sent again but by the person. An image is
+     * uploaded before the conversation is made, so an upload that failed or was stopped left none behind.
      *
      * A conversation whose first message the server refused is deleted again, and the text stays here with the reason. When
      * the message may have been taken, or the deletion failed, the conversation counts as started: it holds the text in
@@ -78,11 +112,16 @@ export class NewChat extends Context.Service<
 
 const at = (place: PlaceId): ActionAt => ({ place, target: startTarget });
 
+const isSame = (a: Beginning, b: Beginning) =>
+  a.agent === b.agent && a.text === b.text && isSameImage(a.image, b.image);
+const isReady = ({ agent, text }: Beginning) => agent !== undefined && text.trim() !== '';
+
 export const layer = Layer.effect(
   NewChat,
   Effect.gen(function* () {
     const choice = yield* WorkspaceChoice;
     const drafts = yield* ChatDrafts;
+    const uploads = yield* ChatUploads;
     const list = yield* ChatList;
     const notices = yield* ActionNotices;
     const environments = yield* Environments;
@@ -125,10 +164,10 @@ export const layer = Layer.effect(
       past: 'started',
       initial: { text: '' },
       stored: unsentStore(environments, 'unsent-new-chat', StoredBeginnings),
-      isReady: ({ agent, text }) => agent !== undefined && text.trim() !== '',
-      isSame: (a, b) => a.agent === b.agent && a.text === b.text,
+      isReady,
+      isSame,
       repeats: 'make-another',
-      send: ({ place }, { agent, text }) =>
+      send: ({ place }, { agent, ...first }) =>
         Effect.gen(function* () {
           if (agent === undefined)
             return yield* Effect.die('isReady lets no start without an agent');
@@ -139,11 +178,11 @@ export const layer = Layer.effect(
               isUnsettled(error) ? Effect.forkIn(list.refresh, scope) : Effect.void,
             ),
           );
-          const sent = yield* drafts.sendFirst(place, chat.id, text);
+          const sent = yield* drafts.sendFirst(place, chat.id, first);
           // The account left: what is asked now would go out as the next one.
           if ((yield* SubscriptionRef.get(state)).visit !== visit) return;
           if (sent.is === 'refused' && (yield* isDeleted(place, chat.id))) {
-            yield* drafts.write(place, chat.id, '');
+            yield* drafts.discard(place, chat.id);
             return yield* new ClientFailure({ failure: sent.failure });
           }
           yield* list.add(place, chat);
@@ -158,25 +197,36 @@ export const layer = Layer.effect(
         }),
     });
 
-    /** Changes the agent, unless a conversation is being started. */
-    const setAgent = (place: PlaceId, agent: AgentId) =>
-      startChat.edit(at(place), ({ input, standing, isAvailable }) =>
-        !isAvailable || standing.is === 'running' || input.agent === agent
-          ? input
-          : { ...input, agent },
+    const imageField = imageFieldOf(uploads, startChat, ({ image: _, ...rest }) => rest);
+    /** Changes what is written, unless a conversation is being started with it. */
+    const change = (place: PlaceId, by: (now: Beginning) => Beginning) =>
+      imageField.edit(at(place), ({ input, standing, isAvailable }) =>
+        !isAvailable || standing.is === 'running' ? input : by(input),
       );
+    const setAgent = (place: PlaceId, agent: AgentId) =>
+      change(place, (now) => (now.agent === agent ? now : { ...now, agent }));
     const startWith =
       (go: (at: ActionAt) => Effect.Effect<void>) => (place: PlaceId, agent: AgentId) =>
-        Effect.andThen(setAgent(place, agent), go(at(place)));
+        Effect.andThen(setAgent(place, agent), imageField.send(at(place), undefined, go));
 
     return NewChat.of({
       view: (place) =>
-        Stream.merge(startChat.view(at(place)), SubscriptionRef.changes(state)).pipe(
+        Stream.merge(
+          // By itself, so that a field shows a change of it at once.
+          startChat.view(at(place)),
+          Stream.merge(SubscriptionRef.changes(state), imageField.changes),
+        ).pipe(
           Stream.mapEffect(() =>
             Effect.gen(function* () {
               const { input, standing, isAvailable } = yield* startChat.now(at(place));
               const { started } = yield* SubscriptionRef.get(state);
-              return { ...input, standing, isAvailable, started: started.get(placeKey(place)) };
+              return {
+                ...input,
+                standing,
+                isAvailable,
+                upload: yield* imageField.now(at(place)),
+                started: started.get(placeKey(place)),
+              };
             }),
           ),
           Stream.changesWith((a, b) => Equal.equals(a, b)),
@@ -188,12 +238,10 @@ export const layer = Layer.effect(
           // Why another agent was refused says nothing of this one.
           if (input.agent !== agent) yield* startChat.dropRefusal(at(place));
         }),
-      write: (place, text) =>
-        startChat.edit(at(place), ({ input, standing, isAvailable }) =>
-          !isAvailable || standing.is === 'running' || input.text === text
-            ? input
-            : { ...input, text },
-        ),
+      write: (place, text) => change(place, (now) => (now.text === text ? now : { ...now, text })),
+      pickImage: (place) => imageField.pick(at(place)),
+      removeImage: (place) => imageField.remove(at(place)),
+      cancelUpload: (place) => imageField.cancel(at(place)),
       start: startWith(startChat.start),
       startChecked: startWith(startChat.startChecked),
       confirm: (place) => startChat.settle(at(place)),

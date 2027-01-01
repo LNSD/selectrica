@@ -58,6 +58,7 @@ import {
   failedTitle,
   filesText,
   followUpsTitle,
+  imageNotSentText,
   isArchivedText,
   loadingChatsText,
   loadStepsLabel,
@@ -204,6 +205,8 @@ const Page = ({
   const isWorking = hasWork({ working }, outgoing);
   const { draft, quote } = useDraft(list, id);
   const { isReturned } = draft;
+  // What the field holds goes out as it is.
+  const canQuote = draft.upload.is !== 'uploading';
   useAttending(sendName, { place: list, target: id });
   const stopState = Option.getOrUndefined(outgoing.stop)?.state;
   const isStopping = Option.exists(outgoing.stop, isUnderWay);
@@ -267,10 +270,10 @@ const Page = ({
         id={id}
         onToggle={toggle}
         onLoadSteps={showSteps}
-        onQuote={onQuote}
+        onQuote={canQuote ? onQuote : undefined}
       />
     ),
-    [agent, agentName, now, links, list, id, toggle, showSteps, onQuote],
+    [agent, agentName, now, links, list, id, toggle, showSteps, onQuote, canQuote],
   );
 
   if (chat?.isGone) return <Gone notice={notice} unsent={contentOf(draft)} />;
@@ -417,7 +420,7 @@ const Row = ({
   readonly links: ReferenceLinks;
   readonly onToggle: (key: string, isOpen: boolean) => void;
   readonly onLoadSteps: ((task: TaskId) => void) | undefined;
-  readonly onQuote: (source: Source, passage: Passage) => void;
+  readonly onQuote: ((source: Source, passage: Passage) => void) | undefined;
 }) => {
   switch (row.kind) {
     case 'person':
@@ -494,6 +497,8 @@ const Row = ({
       return <MessageNote text={row.isTextKnown ? stoppedText : stoppedUnknownText} />;
     case 'unknown-kind':
       return <MessageNote text={unknownKindText} />;
+    case 'image-not-sent':
+      return <MessageNote text={imageNotSentText} />;
     case 'no-text':
       return <MessageNote text={noTextText} />;
     case 'wakeup':
@@ -559,11 +564,13 @@ const ReplyBlock = ({
 }: {
   readonly row: Extract<ChatPart, { kind: 'block' }>;
   readonly links: ReferenceLinks;
-  readonly onQuote: (source: Source, passage: Passage) => void;
+  /** Undefined while nothing can be added to the field. */
+  readonly onQuote: ((source: Source, passage: Passage) => void) | undefined;
 }) => {
   const quoting = useMemo(
     () =>
-      source && {
+      source &&
+      onQuote && {
         label: quoteLabel,
         onQuote: (passage: Passage) => onQuote(source, passage),
       },
@@ -586,7 +593,7 @@ const Failed = ({
   agentName,
 }: In & { readonly part: Extract<ChatPart, { kind: 'failed' }>; readonly agentName: string }) => {
   const {
-    draft: { isAvailable },
+    draft: { isAvailable, upload },
     writeAgain,
   } = useDraft(place, id);
   return (
@@ -601,7 +608,7 @@ const Failed = ({
               kind="secondary"
               label={writeAgainLabel}
               onPress={() => writeAgain(again)}
-              disabled={!isAvailable}
+              disabled={!isAvailable || upload.is === 'uploading'}
             />
           )
         }

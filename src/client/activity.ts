@@ -54,6 +54,7 @@ export type RequestName =
   | 'load steps'
   | 'mark chat read'
   | 'send chat message'
+  | 'upload chat image'
   | 'stop chat reply'
   | 'start chat'
   | 'delete chat'

@@ -1,0 +1,42 @@
+{
+  "outcome": "OUT-150",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2027-01-01T04:04:31.752Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the image of OUT-147 in another message",
+    "workspace": "6ffb0c07-86b3-4df5-acac-5a76c07eb3b5"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chat/sessions/01a2cf6b-b201-73be-b425-05973a4df83f/messages",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android",
+      "x-workspace-id": "6ffb0c07-86b3-4df5-acac-5a76c07eb3b5"
+    }
+  },
+  "response": {
+    "status": 201,
+    "contentType": "application/json",
+    "body": {
+      "message_id": "01a2cf6b-b385-7520-8176-261c7d417873",
+      "task_id": "01a2cf6b-b383-7cba-a2b6-a8df6b221ca4",
+      "supports_queue": true,
+      "queued": true,
+      "message_created_at": "2027-01-01T04:04:31Z",
+      "message_task_id": "01a2cf6b-b383-7cba-a2b6-a8df6b221ca4",
+      "attachment_ids": [],
+      "created_at": "2027-01-01T04:04:31Z"
+    }
+  }
+}

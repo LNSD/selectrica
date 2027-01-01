@@ -1,7 +1,7 @@
 // Records the exchanges of adr-004 decision 30 at both bounds and stores them as fixtures. It needs a container
 // runtime and is started by hand: `just record-exchanges`. Each request is built by the app's own client code;
 // setting up the test account is a use of the sign-in routes, not a claim on them (adr-006 decision 23).
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { Effect, Exit, Layer, Option, Redacted } from 'effect';
 import { FetchHttpClient } from 'effect/http';
@@ -30,11 +30,14 @@ import {
   renameChat,
   sendChatMessage,
   stopChatWork,
+  uploadChatImage,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
+import { FileId } from '../../src/client/files';
 import { type ImageClient, overFetch } from '../../src/client/image';
 import { IssueId, readIssue, readSquadIssues } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
+import { parameters } from '../../src/client/parameters';
 import { ProjectId, readProject } from '../../src/client/projects';
 import { readRuns } from '../../src/client/runs';
 import type { ClientServices } from '../../src/client/services';
@@ -57,6 +60,7 @@ import {
   pictureAt,
   recordedCode,
   recordedEmail,
+  recordedImage,
   recordedMessage,
 } from '../exchanges/calls';
 import { nextPageHeader } from '../exchanges/check';
@@ -1836,6 +1840,72 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             await record(outcome, reply, credential, holds(reply), action);
           }
 
+          const upload = (chat: string | undefined, bytes = recordedImage.bytes) =>
+            sendCall(
+              server.url,
+              uploadChatImage(first, chat === undefined ? undefined : ChatId.make(chat), {
+                ...recordedImage,
+                bytes,
+              }),
+              signIn,
+            );
+          /** Sends with the image last uploaded. */
+          const sendImage =
+            (submission: string, { content = 'Look at this', isNamed = true } = {}) =>
+            () =>
+              sendCall(
+                server.url,
+                sendChatMessage(first, ChatId.make(withFiles), {
+                  content,
+                  submission,
+                  files: isNamed ? [FileId.make(image)] : [],
+                }),
+                signIn,
+              );
+          const [attempt, later, last] = [randomUUID(), randomUUID(), randomUUID()];
+          let image = '';
+          let withImage: Entry = {};
+          const isUploaded = (reply: Captured) => {
+            if (!reply.decoded) return false;
+            const { id, filename, content_type } = bodyOf(reply);
+            image = String(id);
+            return filename === recordedImage.name && content_type === recordedImage.type;
+          };
+          const binds = (isBound: boolean) => (reply: Captured) => {
+            const ids = reply.decoded ? bodyOf(reply).attachment_ids : undefined;
+            withImage = bodyOf(reply);
+            return Array.isArray(ids) && (isBound ? ids.join() === image : ids.length === 0);
+          };
+          const tooLarge = new Uint8Array(parameters.chatUpload.bytes + 1);
+          for (const [outcome, sendIt, holds, action] of [
+            ['OUT-146', () => upload(withFiles), isUploaded, 'the conversation of OUT-140'],
+            ['OUT-147', sendImage(attempt), binds(true), 'the image of OUT-146'],
+            [
+              'OUT-148',
+              sendImage(attempt),
+              (reply: Captured) => {
+                const { message_id } = withImage;
+                return binds(true)(reply) && bodyOf(reply).message_id === message_id;
+              },
+              'the request of OUT-147 again',
+            ],
+            [
+              'OUT-149',
+              sendImage(attempt, { isNamed: false }),
+              answers(409),
+              'the request of OUT-147 without its image',
+            ],
+            ['OUT-150', sendImage(later), binds(false), 'the image of OUT-147 in another message'],
+            ['OUT-151', sendImage(last, { content: '' }), answers(400), 'an image without text'],
+            ['OUT-152', () => upload(undefined), isUploaded, 'for no conversation'],
+            ['OUT-153', sendImage(last), binds(true), 'the image of OUT-152'],
+            ['OUT-154', () => upload(agent), answers(404), 'an ID that is no conversation'],
+            ['OUT-155', () => upload(withFiles, tooLarge), answers(413), 'one byte over the limit'],
+          ] as const) {
+            const reply = await sendIt();
+            await record(outcome, reply, 'sign-in token', holds(reply), action, first);
+          }
+
           await post(server.url, `/api/agents/${talker}/archive`, {}, signIn, {
             'x-workspace-id': first,
           });
@@ -2063,6 +2133,16 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-143',
             'OUT-144',
             'OUT-145',
+            'OUT-146',
+            'OUT-147',
+            'OUT-148',
+            'OUT-149',
+            'OUT-150',
+            'OUT-151',
+            'OUT-152',
+            'OUT-153',
+            'OUT-154',
+            'OUT-155',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

@@ -15,8 +15,11 @@ import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
 import { layer, NewChat, startName } from './new-chat';
 import { recordsInMemory } from './test-environments';
+import { phoneWith, photo, uploadsOver } from './test-photos';
 import { WorkspaceChoice, type WorkspaceView } from './workspace';
 import type { PlaceId } from './workspace-list';
+
+const imageId = '00000000-0000-4000-8000-0000000000f1';
 
 const owner = (account: string) => ({
   environment: 'e0' as EnvironmentKey,
@@ -55,11 +58,13 @@ const taken = () =>
 const deleted = () => new Response(null, { status: 204 });
 
 const bodyOf = ({ body }: HttpClientRequest.HttpClientRequest) =>
-  body._tag === 'Uint8Array' ? JSON.parse(new TextDecoder().decode(body.body)) : undefined;
+  body._tag === 'Uint8Array' && body.contentType === 'application/json'
+    ? JSON.parse(new TextDecoder().decode(body.body))
+    : undefined;
 const settled = Effect.repeat(Effect.yieldNow, { times: 100 });
 
 /** The service over a server that answers by method and path, each request held until a test opens the gate. */
-const begin = (answers: Readonly<Record<string, Answer>>) =>
+const begin = (answers: Readonly<Record<string, Answer>>, phone = phoneWith()) =>
   Effect.gen(function* () {
     const sent: Array<string> = [];
     const bodies: Array<unknown> = [];
@@ -90,6 +95,7 @@ const begin = (answers: Readonly<Record<string, Answer>>) =>
     const services = yield* Layer.build(
       layer.pipe(
         Layer.provideMerge(draftsLayer),
+        Layer.provide(uploadsOver(phone)),
         Layer.provideMerge(noticesLayer),
         Layer.provide(Layer.mergeAll(choice, list, client, recordsInMemory)),
       ),
@@ -334,6 +340,7 @@ it.effect(
       yield* show('other');
       expect(yield* now).toEqual({
         text: '',
+        upload: { is: 'idle' },
         standing: { is: 'idle' },
         started: undefined,
         isAvailable: false,
@@ -381,3 +388,80 @@ it.effect('what is written for a new chat stays in its workspace', () =>
     expect((yield* now).text).toBe('For Acme only');
   }).pipe(Effect.scoped),
 );
+
+describe('a conversation started with an image', () => {
+  const upload = 'POST /api/upload-file';
+  const file = () => json(200, { id: imageId, filename: 'plan.png', content_type: 'image/png' });
+  const withImage = (answers: Readonly<Record<string, Answer>>) =>
+    Effect.gen(function* () {
+      const app = yield* begin(answers, phoneWith(photo));
+      yield* app.chat.write(place, 'Look');
+      yield* app.chat.pickImage(place);
+      yield* settled;
+      return app;
+    });
+
+  it.effect('is made once the server has the image, which its first message holds', () =>
+    Effect.gen(function* () {
+      const { chat, sent, bodies, open } = yield* withImage({
+        [upload]: file,
+        [create]: made,
+        [send]: () => json(201, { message_id: 'm1', attachment_ids: [imageId] }),
+      });
+      yield* Effect.all([chat.start(place, scribe), chat.start(place, scribe)], { concurrency: 2 });
+      yield* settled;
+      expect(sent).toEqual([upload]);
+      yield* open;
+      yield* settled;
+      expect(sent).toEqual([upload, create, send]);
+      expect(bodies[2]).toMatchObject({ content: 'Look', attachment_ids: [imageId] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('is not made when the upload fails or is cancelled, and keeps text and image', () =>
+    Effect.gen(function* () {
+      const { chat, sent, open, now, told } = yield* withImage({
+        [upload]: () => json(413, {}),
+      });
+      yield* chat.start(place, scribe);
+      yield* settled;
+      yield* chat.cancelUpload(place);
+      yield* settled;
+      expect(yield* now).toMatchObject({ text: 'Look', upload: { is: 'cancelled' } });
+      yield* open;
+      yield* chat.start(place, scribe);
+      yield* settled;
+      expect(sent).toEqual([upload, upload]);
+      expect(yield* now).toMatchObject({
+        text: 'Look',
+        image: { uri: photo.uri },
+        upload: { is: 'failed' },
+        standing: { is: 'idle' },
+      });
+      // Its sheet was left, so a notice tells.
+      expect(yield* told).toMatchObject([{ name: startName, ended: { is: 'refused' } }]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('whose first message is refused keeps the image for the next try', () =>
+    Effect.gen(function* () {
+      const { chat, sent, open, now } = yield* withImage({
+        [upload]: file,
+        [create]: made,
+        [send]: () => json(409, {}),
+        [remove]: deleted,
+      });
+      yield* open;
+      yield* chat.start(place, scribe);
+      yield* settled;
+      expect(yield* now).toMatchObject({
+        text: 'Look',
+        image: { id: imageId },
+        standing: { is: 'refused' },
+      });
+      yield* chat.start(place, scribe);
+      yield* settled;
+      expect(sent.filter((name) => name === upload)).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+});

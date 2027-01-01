@@ -112,13 +112,15 @@ const formOf = ({ message_kind }: ChatMessage): KeptMessage['form'] => {
  */
 const drawnTypes = /^image\/(?:png|jpeg|gif|webp)\s*(?:;|$)/i;
 
-const keepFile = (file: typeof MessageFile.Type): KeptFile => {
+/** Whether the app draws a file of this media type, which are the images a person can send as well. */
+export const isDrawn = (type: string) => drawnTypes.test(type);
+
+export const keepFile = (file: typeof MessageFile.Type): KeptFile => {
   const { id, filename, content_type, width, height, thumbnail_url } = file;
-  const isDrawn = drawnTypes.test(content_type ?? '');
   return {
     id,
     name: filename?.trim() ?? '',
-    image: isDrawn
+    image: isDrawn(content_type ?? '')
       ? {
           id,
           size: width && height && width > 0 && height > 0 ? { width, height } : undefined,

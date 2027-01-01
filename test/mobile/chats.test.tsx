@@ -10,6 +10,7 @@ import {
   addNoteLabel,
   afterReplyText,
   backToChatsLabel,
+  cancelUploadLabel,
   chatGoneText,
   checkMessagesLabel,
   copyLinkLabel,
@@ -19,6 +20,9 @@ import {
   failedTitle,
   followUpsTitle,
   imageFailedText,
+  imageNeedsTextText,
+  imageNotSentText,
+  imageProblemText,
   loadImageAgainLabel,
   loadingImageText,
   loadStepsLabel,
@@ -38,6 +42,7 @@ import {
   openImageLabel,
   openInBrowserLabel,
   quoteLabel,
+  removeImageLabel,
   removeQuoteLabel,
   returnedText,
   sendAnywayLabel,
@@ -51,8 +56,10 @@ import {
   stoppedText,
   stoppedUnknownText,
   stoppingText,
+  tryImageAgainLabel,
   undoLabel,
   unknownKindText,
+  uploadingImageText,
   wasSentLabel,
   wholeImageFailedText,
   workingText,
@@ -71,6 +78,7 @@ import { sendName } from '../../src/services/chat-drafts';
 import failedReply from '../exchanges/fixtures/v0.19.2/OUT-122.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
 import { controlledPhone } from './controlled-phone';
+import { phoneFiles } from './file-system.setup';
 import {
   goTo,
   heading,
@@ -82,6 +90,7 @@ import {
   scrollsSideways,
   signOut,
 } from './helpers';
+import { picks } from './image-picker.setup';
 import { navigation, openUrl } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -2634,5 +2643,214 @@ describe('a passage of a reply', () => {
     await openChat('one');
     for (const text of ['Both *wait*.', 'Why here?', 'Fix it', '> typed by hand\nand more'])
       expect(screen.getByText(text)).toBeOnTheScreen();
+  });
+});
+
+describe('an image sent with a message', () => {
+  const uploadPath = '/api/upload-file';
+  const imageId = '00000000-0000-4000-8000-0000000000f1';
+  const file = { id: imageId, filename: 'plan.png', content_type: 'image/png' };
+  const addImage = 'Add image';
+  let bodies: Array<Record<string, unknown>> = [];
+
+  beforeEach(async () => {
+    vi.spyOn(AppState, 'addEventListener');
+    bodies = [];
+    picks.push({ name: 'plan.png', type: 'image/png', content: new Uint8Array([1, 2, 3]) });
+    phone.answer(uploadPath, () => json(200, file));
+    phone.answer(messagesOf('one'), (request) => {
+      bodies.push(bodyOf(request));
+      return json(201, {
+        message_id: 'one-5',
+        message_created_at: minutesAgo(0),
+        attachment_ids: [imageId],
+      });
+    });
+    await start();
+    await openChat('one');
+  });
+  const withImage = async () => {
+    await type(instruction);
+    await press(addImage);
+    await phone.pass('100 millis');
+    expect(screen.getByText('plan.png')).toBeOnTheScreen();
+  };
+
+  test('shows in the field, can be taken out, and is not sent without words', async () => {
+    await press(addImage);
+    await phone.pass('100 millis');
+    expect(screen.getByText('plan.png')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: addImage })).toBeNull();
+    expect(sendButton()).toBeDisabled();
+    expect(screen.getByText(imageNeedsTextText)).toBeOnTheScreen();
+
+    await press(removeImageLabel);
+    await phone.pass('100 millis');
+    expect(screen.queryByText('plan.png')).toBeNull();
+    expect(screen.getByRole('button', { name: addImage })).toBeEnabled();
+    expect([...phoneFiles.keys()].filter((uri) => uri.endsWith('plan.png'))).toEqual([]);
+    expect(count(uploadPath)).toBe(0);
+  });
+
+  test('says that it uploads, goes out once on a double tap, and is then in the history', async () => {
+    //* Given
+    const held = phone.hold(uploadPath);
+    await withImage();
+
+    //* When
+    const send = sendButton();
+    await act(async () => {
+      fireEvent.press(send);
+      fireEvent.press(send);
+    });
+    await act(() => held.asked);
+
+    //* Then
+    expect(screen.getByText(uploadingImageText)).toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
+    expect(field()).toBeDisabled();
+    expect(bodies).toEqual([]);
+
+    //* When
+    conversation('one', [
+      ...messages('one', 1, 4),
+      message('one', 5, { attachments: [{ ...file, width: 4, height: 3 }] }),
+    ]);
+    await held.release(() => json(200, file));
+    await phone.pass('5 seconds');
+
+    //* Then
+    expect(bodies).toMatchObject([{ content: instruction, attachment_ids: [imageId] }]);
+    expect(count(uploadPath)).toBe(1);
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.queryByText(uploadingImageText)).toBeNull();
+    expect(screen.queryByText(imageNotSentText)).toBeNull();
+    expect(screen.getByRole('button', { name: addImage })).toBeEnabled();
+  });
+
+  test('whose upload is cancelled stays in the field, also after the conversation was left, with one way to try again', async () => {
+    //* Given
+    const held = phone.hold(uploadPath);
+    await withImage();
+    await press('Send');
+    await act(() => held.asked);
+
+    //* When
+    await press(cancelUploadLabel);
+    await phone.pass('1 second');
+    await back();
+    await openChat('one');
+
+    //* Then
+    const cancelled = imageProblemText({ is: 'cancelled' }) ?? '';
+    expect(screen.getByText(cancelled)).toBeOnTheScreen();
+    expect(screen.getByText('plan.png')).toBeOnTheScreen();
+    expect(field().props.defaultValue).toContain(instruction);
+    expect(bodies).toEqual([]);
+
+    //* When
+    phone.answer(uploadPath, () => json(200, file));
+    await press(tryImageAgainLabel);
+    await phone.pass('2 seconds');
+
+    //* Then
+    expect(bodies).toHaveLength(1);
+    expect(screen.queryByText(cancelled)).toBeNull();
+  });
+
+  test('that fails to upload while the app is away is still in the field with its words, and sends nothing by itself', async () => {
+    const held = phone.hold(uploadPath);
+    await withImage();
+    await press('Send');
+    await act(() => held.asked);
+    await moveApp('background');
+    await held.release(transportFailure);
+    await moveApp('active');
+    await phone.pass('2 minutes');
+    expect(screen.getByText(/^The image did not upload, so nothing was sent\./)).toBeOnTheScreen();
+    expect(screen.getByText('plan.png')).toBeOnTheScreen();
+    expect(bodies).toEqual([]);
+    expect(count(uploadPath)).toBe(1);
+    expect(screen.getAllByRole('button', { name: tryImageAgainLabel })).toHaveLength(1);
+
+    phone.answer(uploadPath, () => json(200, file));
+    await press(tryImageAgainLabel);
+    await phone.pass('2 seconds');
+    expect(bodies).toMatchObject([{ content: instruction, attachment_ids: [imageId] }]);
+  });
+
+  test('that fails to upload goes out with the one tap on its retry, with no other request to find the server again', async () => {
+    phone.answer(uploadPath, transportFailure);
+    await withImage();
+    await press('Send');
+    await phone.pass('2 seconds');
+    expect(screen.getByText(offlineText)).toBeOnTheScreen();
+    expect(sendButton()).toBeDisabled();
+    expect(bodies).toEqual([]);
+
+    phone.answer(uploadPath, () => json(200, file));
+    await press(tryImageAgainLabel);
+    await phone.pass('2 seconds');
+    expect(bodies).toMatchObject([{ content: instruction, attachment_ids: [imageId] }]);
+    expect(screen.queryByText(offlineText)).toBeNull();
+  });
+
+  const refuseImage = async () => {
+    picks.unshift({ name: 'photo.heic', type: 'image/heic', content: new Uint8Array([1]) });
+    await press(addImage);
+    await phone.pass('100 millis');
+    expect(screen.getByText(/^This image was not added\./)).toBeOnTheScreen();
+  };
+  const mayBeSent = /This message may not have been sent\./;
+
+  test('that was refused is not mentioned any more once the message goes, and never hides that it may have been sent', async () => {
+    //* Given
+    phone.answer(messagesOf('one'), transportFailure);
+    await type(instruction);
+    await refuseImage();
+
+    //* When
+    await press('Send');
+    await phone.pass('2 seconds');
+
+    //* Then
+    expect(screen.queryByText(/This image was not added\./)).toBeNull();
+    expect(screen.getByText(mayBeSent)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: wasSentLabel })).toBeEnabled();
+
+    //* When
+    await refuseImage();
+
+    //* Then
+    expect(screen.getByText(mayBeSent)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: wasSentLabel })).toBeEnabled();
+  });
+
+  test('whose upload fails does not hide that an earlier message may have been sent', async () => {
+    phone.answer(messagesOf('one'), transportFailure);
+    await type(instruction);
+    await press('Send');
+    await phone.pass('2 seconds');
+    phone.answer(uploadPath, transportFailure);
+    await press(addImage);
+    await phone.pass('1 minute');
+    await press('Send');
+    await phone.pass('2 seconds');
+    expect(screen.getByText(/^The image did not upload/)).toBeOnTheScreen();
+    expect(screen.getByText(mayBeSent)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: wasSentLabel })).toBeEnabled();
+    expect(screen.getByRole('button', { name: tryImageAgainLabel })).toBeEnabled();
+  });
+
+  test('that the server left out of its message is said to be missing under it', async () => {
+    phone.answer(messagesOf('one'), () =>
+      json(201, { message_id: 'one-5', message_created_at: minutesAgo(0), attachment_ids: [] }),
+    );
+    await withImage();
+    conversation('one', messages('one', 1, 5));
+    await press('Send');
+    await phone.pass('5 seconds');
+    expect(numbers()).toEqual(upTo(1, 5));
+    expect(screen.getByText(imageNotSentText)).toBeOnTheScreen();
   });
 });

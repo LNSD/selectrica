@@ -111,14 +111,14 @@ export interface ActionView<Input> {
 /** How a start ended. `nothing` is that nothing was sent, or that the account left before the end. */
 export type Ended = { readonly is: 'nothing' } | { readonly is: 'saved' } | Refused | Unknown;
 
-export interface Action<Input> {
-  readonly name: string;
+export interface Action<Input>
+  extends Pick<ActionDefinition<Input>, 'name' | 'past' | 'isReady' | 'isSame'> {
   readonly view: (at: ActionAt) => Stream.Stream<ActionView<Input>>;
   readonly now: (at: ActionAt) => Effect.Effect<ActionView<Input>>;
   /** Changes what is entered, while it is available. It is kept while the account stays, whatever screen is shown. */
   readonly write: (at: ActionAt, input: Input) => Effect.Effect<void>;
-  /** Changes it to what `by` makes of what is there then, available or not, in one step. */
-  readonly edit: (at: ActionAt, by: (now: ActionView<Input>) => Input) => Effect.Effect<void>;
+  /** Changes it to what `by` makes of what is there then, available or not, in one step, and says whether it changed. */
+  readonly edit: (at: ActionAt, by: (now: ActionView<Input>) => Input) => Effect.Effect<boolean>;
   /**
    * Sends what is entered, and goes on when the caller leaves. It does nothing while the action runs on that thing, with
    * nothing to send, or before the time a refusal for too many requests stated.
@@ -525,17 +525,21 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
         ? { kept: keptIn(held, at), available: true }
         : { kept: nothing, available: false };
     const edit: Action<Input>['edit'] = (at, by) =>
-      Effect.asVoid(
+      Effect.map(
         change(at, (now, available) => {
           const input = by(viewOf(now, available));
           if (now.input === input) return now;
           // Without `isLeftOut`: what is entered now is new, and the phone keeps it.
           return { input, phase: now.phase.is === 'settled' ? { is: 'idle' } : now.phase };
         }),
+        Option.isSome,
       );
 
     const action: Action<Input> = {
       name,
+      past,
+      isReady,
+      isSame,
       view: (at) =>
         SubscriptionRef.changes(state).pipe(
           Stream.tap(() => read(at.place)),
@@ -551,7 +555,7 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
             return viewOf(kept, available);
           }),
         ),
-      write: (at, input) => edit(at, (now) => (now.isAvailable ? input : now.input)),
+      write: (at, input) => Effect.asVoid(edit(at, (now) => (now.isAvailable ? input : now.input))),
       edit,
       start: (at) => Effect.asVoid(begin(at, send, { tells: true })),
       startAndWait: (at) =>

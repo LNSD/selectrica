@@ -19,6 +19,7 @@ import { contentOf, isSendable, type Quote } from '../../services/chat-quotes';
 import type { PlaceId } from '../../services/workspace-list';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
 import { useCoveredHeight } from '../covered-height';
+import { DraftImageCard, imageHint, withImageProblem } from './draft-image';
 import {
   addNoteLabel,
   checkingMessagesLabel,
@@ -45,8 +46,11 @@ export const lowWindow = 480;
 export interface Problem extends Pick<FieldNote, 'kind' | 'text'> {
   readonly actions?: ReadonlyArray<
     Pick<FieldAction, 'label' | 'onPress'> & {
-      /** Off for as long as no message can be sent, or while it runs. */
-      readonly sends?: boolean;
+      /**
+       * For one that sends: it is off while no message can be sent. `asks-server-first` sends only once the server has
+       * answered another request, so it stays on while the server cannot be reached.
+       */
+      readonly sends?: 'when-connected' | 'asks-server-first';
       readonly isBusy?: boolean;
     }
   >;
@@ -76,7 +80,9 @@ export const problemOf = (
   // something is.
   if (text.trim() === '') return undefined;
   if (standing.is !== 'unknown') return { kind: 'error', text: words };
-  const actions = standing.mustCheck ? [look, taken, { ...again, sends: true }] : [look, taken];
+  const actions = standing.mustCheck
+    ? [look, taken, { ...again, sends: 'when-connected' as const }]
+    : [look, taken];
   return { kind: 'error', text: words, actions };
 };
 
@@ -95,6 +101,8 @@ export const AtBottom = ({
   hint,
   wrong,
   quotes,
+  image,
+  addImage,
   isEmpty,
   isReady,
   disabled,
@@ -115,7 +123,10 @@ export const AtBottom = ({
   readonly wrong: Problem | undefined;
   /** The passages quoted, over the text. */
   readonly quotes?: ReactNode;
-  /** Whether it holds nothing, neither text nor a passage. */
+  readonly image?: ReactNode;
+  /** Opens the phone's photos, where the message can take an image. */
+  readonly addImage?: { readonly onPress: () => void; readonly isOn: boolean } | undefined;
+  /** Whether it holds nothing, neither text, nor a passage, nor an image. */
   readonly isEmpty: boolean;
   /** Whether what it holds can be sent as it is. */
   readonly isReady: boolean;
@@ -138,7 +149,13 @@ export const AtBottom = ({
     stopping === undefined ? [signedOutText, offlineText] : [signedOutStopText, offlineStopText];
   // Stop needs no reason of its own while it can be tapped.
   const whyOff = stop?.isBusy ? stoppingText : stopping === undefined ? hint : undefined;
-  const isOn = canSend && problem === undefined && isReady;
+  const isWritten = canSend && isReady;
+  const isOn = isWritten && problem === undefined;
+  const isServerAway = problem === 'server-unreachable' || problem === 'server-problem';
+  const canRun = {
+    'when-connected': isOn,
+    'asks-server-first': isOn || (isWritten && isServerAway),
+  };
   const cannotSend =
     problem === 'signed-out' ? signedOut : problem === undefined ? undefined : offline;
   return (
@@ -175,12 +192,14 @@ export const AtBottom = ({
                   actions: wrong.actions?.map(({ label, onPress, sends, isBusy }) => ({
                     label,
                     onPress,
-                    disabled: isBusy === true || (sends === true && !isOn),
+                    disabled: isBusy === true || (sends !== undefined && !canRun[sends]),
                   })),
                 }
               }
               cap={<NoticeCap {...host.shown} />}
               quotes={quotes}
+              image={image}
+              addImage={addImage}
               mostLines={windowHeight < lowWindow ? 2 : 6}
               disabled={disabled}
               autoFocus={autoFocus}
@@ -264,22 +283,35 @@ export const WithMessageField = ({
   readonly children: ReactNode;
 }) => {
   const navigation = useNavigation();
-  const { draft, write, removeQuote, send, sendChecked, confirm, undoConfirm } = useDraft(
-    place,
-    id,
-  );
-  const { text, quotes, standing, isAvailable } = draft;
+  const {
+    draft,
+    write,
+    removeQuote,
+    pickImage,
+    removeImage,
+    cancelUpload,
+    send,
+    sendChecked,
+    confirm,
+    undoConfirm,
+  } = useDraft(place, id);
+  const { text, quotes, image, upload, standing, isAvailable } = draft;
+  const isUploading = upload.is === 'uploading';
   const content = contentOf(draft);
   const isReady = isSendable(draft);
   const wrong: Problem | undefined =
     notStopped !== undefined
       ? { kind: 'error', text: notStopped }
-      : problemOf(content, standing, notSentText, {
-          look: { ...check, label: check.isBusy ? checkingMessagesLabel : checkMessagesLabel },
-          taken: { label: wasSentLabel, onPress: confirm },
-          again: { label: sendAnywayLabel, onPress: sendChecked },
-          undo: { label: undoLabel, onPress: undoConfirm },
-        });
+      : withImageProblem(
+          upload,
+          send,
+          problemOf(content, standing, notSentText, {
+            look: { ...check, label: check.isBusy ? checkingMessagesLabel : checkMessagesLabel },
+            taken: { label: wasSentLabel, onPress: confirm },
+            again: { label: sendAnywayLabel, onPress: sendChecked },
+            undo: { label: undoLabel, onPress: undoConfirm },
+          }),
+        );
   return (
     <AtBottom
       label={messageLabel}
@@ -287,26 +319,44 @@ export const WithMessageField = ({
       onChangeText={write}
       onPressReference={onPressReference}
       onSend={send}
-      canSend={canSend}
+      canSend={canSend && !isUploading}
       stop={stop}
       hint={
         whySendIsOff ??
-        (quotes.length > 0 && !isReady ? notesMissingText(quotes.length) : undefined)
+        (quotes.length > 0 && !isReady ? notesMissingText(quotes.length) : undefined) ??
+        imageHint(image, content)
       }
-      isEmpty={content.trim() === ''}
+      isEmpty={content.trim() === '' && image === undefined}
       isReady={isReady}
       quotes={
         quotes.length === 0 ? undefined : (
           <QuoteCards
             quotes={quotes}
-            disabled={!isAvailable}
+            disabled={!isAvailable || isUploading}
             onOpen={(quote) => navigation.navigate('Quote', { conversation: id, quote })}
             onRemove={removeQuote}
           />
         )
       }
+      image={
+        image && (
+          <DraftImageCard
+            place={place}
+            image={image}
+            upload={upload}
+            disabled={!isAvailable}
+            removeImage={removeImage}
+            cancelUpload={cancelUpload}
+          />
+        )
+      }
+      addImage={
+        image === undefined
+          ? { onPress: pickImage, isOn: isAvailable && standing.is !== 'running' }
+          : undefined
+      }
       wrong={wrong}
-      disabled={!isAvailable}
+      disabled={!isAvailable || isUploading}
       instead={instead}
     >
       {children}

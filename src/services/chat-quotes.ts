@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import { DraftImage, isSameImage } from './draft-image';
 
 // What a person writes to an agent: passages of its replies, each with a note, and a message under them. The server has no
 // place for a passage (adr-006), so all of it goes out as one text in Markdown: a block quote with its note under it, for
@@ -28,7 +29,11 @@ const Quote = Schema.Struct({
 export type Quote = typeof Quote.Type;
 
 /** What a message field holds. */
-export const Writing = Schema.Struct({ text: Schema.String, quotes: Schema.Array(Quote) });
+export const Writing = Schema.Struct({
+  text: Schema.String,
+  quotes: Schema.Array(Quote),
+  image: Schema.optionalKey(DraftImage),
+});
 export type Writing = typeof Writing.Type;
 
 export const nothingWritten: Writing = { text: '', quotes: [] };
@@ -49,7 +54,10 @@ export const quoteOf = (source: Source, selected: string, isCode: boolean): Quot
   return { id: `${source.message} ${source.block} ${excerpt}`, excerpt, isCode, note: '', source };
 };
 
-/** Whether there is something to send: words of the person, and with each quote its note. */
+/**
+ * Whether there is something to send: words of the person, and with each quote its note. An image alone is not enough, as
+ * the server refuses a message without text.
+ */
 export const isSendable = ({ text, quotes }: Writing) =>
   quotes.length === 0 ? !isBlank(text) : quotes.every(({ note }) => !isBlank(note));
 
@@ -130,13 +138,21 @@ export const writingOf = (content: string, key: string): Writing => {
     : { text: content, quotes: [] };
 };
 
+/** Whether two send exactly the same. */
+export const isSameWriting = (a: Writing, b: Writing) =>
+  contentOf(a) === contentOf(b) && isSameImage(a.image, b.image);
+
 /** An ID that is none of `taken`, for a quote that came to stand beside one of the same passage. */
 const free = (id: string, taken: ReadonlySet<string>): string =>
   taken.has(id) ? free(`${id}+`, taken) : id;
 
-/** Puts what was written before in front of what is written now. */
+/**
+ * Puts what was written before in front of what is written now. A message takes one image: the one in the field stays, then
+ * the first of those before.
+ */
 export const inFront = (before: ReadonlyArray<Writing>, now: Writing): Writing => {
   const all = [...before, now];
+  const image = now.image ?? before.find((writing) => writing.image !== undefined)?.image;
   const taken = new Set<string>();
   const quotes = all
     .flatMap((writing) => writing.quotes)
@@ -151,6 +167,7 @@ export const inFront = (before: ReadonlyArray<Writing>, now: Writing): Writing =
       .filter((text) => !isBlank(text))
       .join('\n'),
     quotes,
+    ...(image !== undefined && { image }),
   };
 };
 
@@ -165,4 +182,5 @@ export const without = (sent: Writing, now: Writing): Writing => ({
   quotes: now.quotes.filter(
     ({ id, note }) => !sent.quotes.some((quote) => quote.id === id && quote.note === note),
   ),
+  ...(now.image !== undefined && !isSameImage(now.image, sent.image) && { image: now.image }),
 });

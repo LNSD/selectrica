@@ -16,8 +16,11 @@ import type { KeptMessage } from './chat-transcripts';
 import { ChatList } from './chats';
 import type { EnvironmentKey } from './environment/record';
 import { recordsInMemory } from './test-environments';
+import { phoneWith, photo, uploadsOver } from './test-photos';
 import { WorkspaceChoice, type WorkspaceView } from './workspace';
 import type { PlaceId } from './workspace-list';
+
+const imageId = '00000000-0000-4000-8000-0000000000f1';
 
 const owner = (account: string) => ({
   environment: 'e0' as EnvironmentKey,
@@ -41,7 +44,9 @@ const shown = (account: string): WorkspaceView => ({
 const taken = () =>
   json(201, { message_id: 'm1', task_id: 't1', message_created_at: '2026-12-30T09:00:00Z' });
 const bodyOf = ({ body }: HttpClientRequest.HttpClientRequest) =>
-  body._tag === 'Uint8Array' ? JSON.parse(new TextDecoder().decode(body.body)) : undefined;
+  body._tag === 'Uint8Array' && body.contentType === 'application/json'
+    ? JSON.parse(new TextDecoder().decode(body.body))
+    : undefined;
 const answered = (id: string, text: string): KeptMessage => ({
   id,
   from: 'person',
@@ -65,7 +70,7 @@ const settled = Effect.repeat(Effect.yieldNow, { times: 50 });
 const noList = Layer.succeed(ChatList, { view: Stream.empty } as unknown as ChatList['Service']);
 
 /** The service over a server that answers each send with `answer`, which a test holds until it opens `gate`. */
-const start = (answer: Answer) =>
+const start = (answer: Answer, phone = phoneWith()) =>
   Effect.gen(function* () {
     const sent: Array<{ readonly path: string; readonly body: Record<string, unknown> }> = [];
     const gate = yield* Deferred.make<void>();
@@ -82,11 +87,13 @@ const start = (answer: Answer) =>
     });
     const services = yield* Layer.build(
       layer.pipe(
-        Layer.provide(noticesLayer),
+        Layer.provide(uploadsOver(phone)),
+        Layer.provideMerge(noticesLayer),
         Layer.provide(Layer.mergeAll(choice, client, recordsInMemory, noList)),
       ),
     );
     const service = yield* Effect.provide(ChatDrafts, services);
+
     const drafts = {
       ...service,
       send: (...of: Parameters<typeof service.send>) =>
@@ -98,7 +105,7 @@ const start = (answer: Answer) =>
     return {
       sent,
       drafts,
-      end: (id: ChatId, text: string) => service.sendFirst(place, id, text),
+      end: (id: ChatId, text: string) => service.sendFirst(place, id, { text }),
       draft: (id: ChatId) => first(drafts.draft(place, id)),
       outgoing: (id: ChatId) => first(drafts.outgoing(place, id)),
       open: Effect.andThen(Deferred.succeed(gate, undefined), settled),
@@ -158,6 +165,7 @@ describe('a message sent', () => {
       expect(yield* draft(one)).toEqual({
         text: '',
         quotes: [],
+        upload: { is: 'idle' },
         standing: { is: 'idle' },
         isReturned: false,
         isAvailable: true,
@@ -385,6 +393,7 @@ describe('what is written', () => {
       expect(yield* draft(two)).toEqual({
         text: 'For two',
         quotes: [],
+        upload: { is: 'idle' },
         standing: { is: 'idle' },
         isReturned: false,
         isAvailable: true,
@@ -780,6 +789,307 @@ describe('a reply stopped', () => {
       expect((yield* draft(one)).isReturned).toBe(true);
       yield* drafts.send(place, one);
       expect(yield* draft(one)).toMatchObject({ text: '', isReturned: false, isAvailable: true });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe('a message with an image', () => {
+  const uploadPath = '/api/upload-file';
+  const sendPath = '/api/chat/sessions/one/messages';
+  const isUpload = ({ url }: HttpClientRequest.HttpClientRequest) => url.endsWith(uploadPath);
+  const file = {
+    id: imageId,
+    filename: 'plan.png',
+    content_type: 'image/png',
+    width: 4,
+    height: 3,
+    thumbnail_url: '/t',
+  };
+  const uploaded = {
+    id: imageId,
+    name: 'plan.png',
+    size: { width: 4, height: 3 },
+    hasSmaller: true,
+  };
+  const takenWith =
+    (...attachment_ids: ReadonlyArray<string>) =>
+    () =>
+      json(201, { message_id: 'm1', attachment_ids });
+  /** A server that answers uploads by `upload` and everything else by `rest`. */
+  const serving =
+    (rest: Answer, upload: Answer = () => json(200, file)): Answer =>
+    (request) =>
+      isUpload(request) ? upload(request) : rest(request);
+  /** The service with text and a picked image in the field. */
+  const written = (answer: Answer, phone = phoneWith(photo)) =>
+    Effect.gen(function* () {
+      const app = yield* start(answer, phone);
+      yield* app.drafts.write(place, one, 'Look');
+      yield* app.drafts.pickImage(place, one);
+      yield* settled;
+      return { ...app, phone, paths: () => app.sent.map(({ path }) => path) };
+    });
+
+  it.effect('goes out once, after its image and with it, however often Send is tapped', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, outgoing, open, paths, phone } = yield* written(
+        serving(takenWith(imageId)),
+      );
+      yield* Effect.all([drafts.send(place, one), drafts.send(place, one)], { concurrency: 2 });
+      expect(paths()).toEqual([uploadPath]);
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Look',
+        image: { uri: photo.uri },
+        upload: { is: 'uploading' },
+      });
+
+      yield* open;
+      expect(paths()).toEqual([uploadPath, sendPath]);
+      expect(sent[1]?.body).toMatchObject({ content: 'Look', attachment_ids: [imageId] });
+      const after = yield* draft(one);
+      expect(after).toMatchObject({ text: '', upload: { is: 'idle' }, standing: { is: 'idle' } });
+      expect(after.image).toBeUndefined();
+      const { delivered, imageNotConfirmed } = yield* outgoing(one);
+      expect(delivered).toMatchObject([{ id: 'm1', files: [{ id: imageId, name: 'plan.png' }] }]);
+      expect(imageNotConfirmed.size).toBe(0);
+      expect(phone.copies.size).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('whose upload is cancelled stays in the field, and nothing goes out until Send', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, open, paths } = yield* written(serving(takenWith(imageId)));
+      yield* drafts.send(place, one);
+      yield* drafts.cancelUpload(place, one);
+      yield* settled;
+      yield* open;
+      expect(paths()).toEqual([uploadPath]);
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Look',
+        image: { uri: photo.uri },
+        upload: { is: 'cancelled' },
+      });
+
+      yield* drafts.send(place, one);
+      expect(paths()).toEqual([uploadPath, uploadPath, sendPath]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('whose image has arrived goes out, and a late Cancel changes nothing', () =>
+    Effect.gen(function* () {
+      const held = yield* Deferred.make<void>();
+      const { drafts, draft, open, paths } = yield* written(
+        serving(() => Effect.as(Deferred.await(held), takenWith(imageId)())),
+      );
+      yield* open;
+      yield* drafts.send(place, one);
+      yield* drafts.cancelUpload(place, one);
+      expect(yield* draft(one)).toMatchObject({
+        upload: { is: 'idle' },
+        standing: { is: 'running' },
+      });
+      yield* Deferred.succeed(held, undefined);
+      yield* settled;
+      expect(paths()).toEqual([uploadPath, sendPath]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ['is too large for the server', () => json(413, {}), 'not-accepted'],
+    ['is lost on the way', transportFailure, 'unreachable'],
+  ] as const)('whose image %s was not sent, and can be sent again', ([, upload, kind]) =>
+    Effect.gen(function* () {
+      let isBroken = true;
+      const { drafts, draft, open, paths } = yield* written(
+        serving(takenWith(imageId), (request) => (isBroken ? upload(request) : json(200, file))),
+      );
+      yield* open;
+      yield* drafts.send(place, one);
+      expect(paths()).toEqual([uploadPath]);
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Look',
+        image: { uri: photo.uri },
+        upload: { is: 'failed', failure: { kind } },
+        standing: { is: 'idle' },
+      });
+
+      isBroken = false;
+      yield* drafts.send(place, one);
+      expect(paths()).toEqual([uploadPath, uploadPath, sendPath]);
+      expect((yield* draft(one)).text).toBe('');
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('sent anyway after the check takes an image added since with it', () =>
+    Effect.gen(function* () {
+      //* Given
+      let isLost = true;
+      const { sent, drafts, draft, outgoing, open } = yield* start(
+        serving((request) => (isLost ? transportFailure(request) : takenWith(imageId)())),
+        phoneWith(photo),
+      );
+      yield* open;
+      yield* drafts.write(place, one, 'Look');
+      yield* drafts.send(place, one);
+      yield* drafts.write(place, one, 'Look here');
+      yield* drafts.send(place, one);
+      yield* drafts.pickImage(place, one);
+      yield* settled;
+      expect(yield* draft(one)).toMatchObject({
+        image: { uri: photo.uri },
+        standing: { is: 'unknown', mustCheck: true },
+      });
+      expect(sent.map(({ path }) => path)).toEqual([sendPath]);
+
+      //* When
+      isLost = false;
+      yield* drafts.sendChecked(place, one);
+      yield* settled;
+
+      //* Then
+      expect(sent.map(({ path }) => path)).toEqual([sendPath, uploadPath, sendPath]);
+      expect(sent[2]?.body).toMatchObject({ content: 'Look here', attachment_ids: [imageId] });
+      expect((yield* outgoing(one)).delivered).toMatchObject([{ files: [{ id: imageId }] }]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('goes out after an upload that took minutes, longer than other requests may', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open, paths } = yield* written(serving(takenWith(imageId)));
+      yield* drafts.send(place, one);
+      yield* TestClock.adjust('4 minutes');
+      yield* settled;
+      expect((yield* draft(one)).upload).toEqual({ is: 'uploading' });
+      yield* open;
+      expect(paths()).toEqual([uploadPath, sendPath]);
+      expect(sent[1]?.body).toMatchObject({ attachment_ids: [imageId] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('cannot be changed while its image is uploaded', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open } = yield* written(serving(takenWith(imageId)));
+      yield* drafts.send(place, one);
+      yield* drafts.write(place, one, 'Something else');
+      yield* drafts.removeImage(place, one);
+      expect(yield* draft(one)).toMatchObject({ text: 'Look', image: { uri: photo.uri } });
+      yield* open;
+      expect(sent[1]?.body).toMatchObject({ content: 'Look', attachment_ids: [imageId] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('that the server took without the image is told from one that has it', () =>
+    Effect.gen(function* () {
+      const { drafts, outgoing, open } = yield* written(serving(takenWith()));
+      yield* open;
+      yield* drafts.send(place, one);
+      const { delivered, imageNotConfirmed } = yield* outgoing(one);
+      expect(delivered).toMatchObject([{ id: 'm1', files: [] }]);
+      expect([...imageNotConfirmed]).toEqual(['m1']);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('that may have been sent goes out again with the same image under the same ID', () =>
+    Effect.gen(function* () {
+      const { sent, drafts, draft, open, paths } = yield* written(serving(transportFailure));
+      yield* open;
+      yield* drafts.send(place, one);
+      expect(yield* draft(one)).toMatchObject({
+        text: 'Look',
+        image: uploaded,
+        standing: { is: 'unknown' },
+      });
+      yield* drafts.send(place, one);
+      expect(paths()).toEqual([uploadPath, sendPath, sendPath]);
+      expect(sent[2]?.body).toEqual(sent[1]?.body);
+
+      // Without the image it is another message, which the person must first check.
+      yield* drafts.removeImage(place, one);
+      yield* drafts.send(place, one);
+      expect(paths()).toHaveLength(3);
+      expect((yield* draft(one)).standing).toMatchObject({ is: 'unknown', mustCheck: true });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('that a stop hands back has its image again, beside none but its own', () =>
+    Effect.gen(function* () {
+      const handed = () =>
+        json(200, {
+          status: 'cancelled',
+          cancelled_chat_message: {
+            message_id: 'm0',
+            content: 'Look',
+            restore_to_input: true,
+            attachments: [file],
+          },
+        });
+      const { drafts, draft, open } = yield* start(handed, phoneWith(photo));
+      yield* open;
+      const stop = (task: string) =>
+        Effect.andThen(drafts.stop(place, one, { task: TaskId.make(task), answers: [] }), settled);
+      yield* stop('t1');
+      expect(yield* draft(one)).toMatchObject({ text: 'Look', image: uploaded });
+
+      yield* drafts.pickImage(place, two);
+      yield* settled;
+      yield* Effect.andThen(
+        drafts.stop(place, two, { task: TaskId.make('t2'), answers: [] }),
+        settled,
+      );
+      expect(yield* draft(two)).toMatchObject({
+        text: 'Look',
+        image: { uri: photo.uri },
+        upload: { is: 'left-out' },
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ['over the limit', { bytes: parameters.chatUpload.bytes + 1 }, 'too-large'],
+    ['of a kind the app does not draw', { type: 'image/heic' }, 'wrong-kind'],
+  ] as const)('takes no image %s, and keeps its text', ([, over, why]) =>
+    Effect.gen(function* () {
+      const { draft, sent, phone } = yield* written(taken, phoneWith({ ...photo, ...over }));
+      const now = yield* draft(one);
+      expect(now).toMatchObject({ text: 'Look', upload: { is: 'not-added', why } });
+      expect(now.image).toBeUndefined();
+      expect(sent).toEqual([]);
+      expect(phone.copies.size).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('is not uploaded without text', () =>
+    Effect.gen(function* () {
+      const { drafts, draft, sent, open } = yield* written(serving(takenWith(imageId)));
+      yield* open;
+      yield* drafts.write(place, one, ' ');
+      yield* drafts.send(place, one);
+      expect(sent).toEqual([]);
+      expect((yield* draft(one)).image).toEqual({
+        uri: photo.uri,
+        name: photo.name,
+        type: photo.type,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('sends nothing once another account is shown', () =>
+    Effect.gen(function* () {
+      const { drafts, open, show, paths, phone } = yield* written(serving(takenWith(imageId)));
+      yield* drafts.send(place, one);
+      yield* show('someone else');
+      yield* open;
+      expect(paths()).toEqual([uploadPath]);
+      expect(phone.copies.size).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect('leaves no copy of an image only picked once another account is shown', () =>
+    Effect.gen(function* () {
+      const { show, phone } = yield* written(serving(takenWith(imageId)));
+      expect(phone.copies.size).toBe(1);
+      yield* show('someone else');
+      expect(phone.copies.size).toBe(0);
     }).pipe(Effect.scoped),
   );
 });

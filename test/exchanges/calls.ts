@@ -24,6 +24,7 @@ import {
   renameChat,
   sendChatMessage,
   stopChatWork,
+  uploadChatImage,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
@@ -57,6 +58,17 @@ import type { Exchange } from './exchange';
 export const recordedMessage = {
   content: 'A recorded message',
   submission: '5b0f7a52-3c1d-4e7a-8f6b-2d9c41e0a713',
+};
+/** The image the upload calls are built with; the stored exchange keeps none. */
+export const recordedImage = {
+  name: 'recorded image.png',
+  type: 'image/png',
+  bytes: new Uint8Array(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  ),
 };
 /** The email and code the sign-in calls are built with; the stored exchange keeps neither. */
 export const recordedEmail = 'account@example.test';
@@ -208,6 +220,9 @@ export const calls: RouteCalls = {
       since === null ? Option.none() : Option.some(Number(since)),
     );
   },
+  // For which conversation is in the body, which the stored exchange does not keep.
+  'file-upload': ({ inputs }) =>
+    uploadChatImage(WorkspaceId.make(inputs.workspace ?? ''), undefined, recordedImage),
   'file-image': ({ request }) => {
     const [, , , id = '', copy] = request.path.split('/');
     return fileImage(id, copy as FileCopy);

@@ -66,6 +66,8 @@ export const CallRecord = Context.Reference<(session: ServerSession) => Pick<Act
 interface CallOptions {
   readonly repeat: boolean | 'keyed';
   readonly userEntered: boolean;
+  /** In place of PAR-001, for a request whose body takes long to send. */
+  readonly waitLimit?: Duration.Duration;
 }
 
 /**
@@ -175,7 +177,7 @@ const run = <A, E>(
             return yield* new ClientFailure(unsettled ? { failure, unsettled } : { failure });
           }),
         ),
-        Effect.timeout(parameters.waitLimit),
+        Effect.timeout(options.waitLimit ?? parameters.waitLimit),
         Effect.catchTag('TimeoutError', () =>
           Effect.fail(new ClientFailure({ failure: tookTooLong })),
         ),
@@ -311,8 +313,8 @@ export const sendSignedIn = <A>(
   name: RequestName,
   request: HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A>,
-  { userEntered }: { readonly userEntered: boolean } = { userEntered: false },
-) => runSignedIn(name, request, decoded(schema), { repeat: false, userEntered });
+  options: Omit<CallOptions, 'repeat'> = { userEntered: false },
+) => runSignedIn(name, request, decoded(schema), { repeat: false, ...options });
 
 /**
  * Sends a change on a route that recognises its repeat by the `Idempotency-Key` header, so a failed attempt is repeated

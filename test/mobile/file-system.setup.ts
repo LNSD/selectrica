@@ -12,18 +12,44 @@ const { files, folders } = vi.hoisted(() => ({
 
 /** Every file on the phone, by its URI. */
 export const phoneFiles: ReadonlyMap<string, Content> = files;
+/** Puts a file there as another app would, with its folder. */
+export const putOnPhone = (uri: string, content: Content) => {
+  folders.add(uri.slice(0, uri.lastIndexOf('/')));
+  files.set(uri, content);
+};
 
 vi.mock('expo-file-system', () => {
   const uriOf = (parts: ReadonlyArray<string | { readonly uri: string }>) =>
     parts.map((part) => (typeof part === 'string' ? part : part.uri).replace(/\/$/, '')).join('/');
 
   class File {
-    readonly uri: string;
+    uri: string;
     constructor(...parts: ReadonlyArray<string | { readonly uri: string }>) {
       this.uri = uriOf(parts);
     }
     get exists() {
       return files.has(this.uri);
+    }
+    get name() {
+      return this.uri.slice(this.uri.lastIndexOf('/') + 1);
+    }
+    get size() {
+      return files.get(this.uri)?.length ?? 0;
+    }
+    async bytes() {
+      const content = files.get(this.uri);
+      if (content === undefined) throw new Error('no file here');
+      return typeof content === 'string' ? new TextEncoder().encode(content) : content;
+    }
+    delete() {
+      if (!files.delete(this.uri)) throw new Error('nothing to remove');
+    }
+    moveSync(folder: { readonly uri: string }) {
+      const content = files.get(this.uri);
+      if (content === undefined || !folders.has(folder.uri)) throw new Error('nothing to move');
+      files.delete(this.uri);
+      this.uri = uriOf([folder, this.name]);
+      files.set(this.uri, content);
     }
     textSync() {
       const content = files.get(this.uri);

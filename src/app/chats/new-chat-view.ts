@@ -42,6 +42,18 @@ const writeText = appRuntime.fn(
     Effect.flatMap(NewChat, ({ write }) => write(place, text)),
   { concurrent: true },
 );
+const pickImage = appRuntime.fn(
+  (place: PlaceId) => Effect.flatMap(NewChat, (chat) => chat.pickImage(place)),
+  { concurrent: true },
+);
+const removeImage = appRuntime.fn(
+  (place: PlaceId) => Effect.flatMap(NewChat, (chat) => chat.removeImage(place)),
+  { concurrent: true },
+);
+const cancelUpload = appRuntime.fn(
+  (place: PlaceId) => Effect.flatMap(NewChat, (chat) => chat.cancelUpload(place)),
+  { concurrent: true },
+);
 const startChat = appRuntime.fn(
   ({ place, agent }: For) => Effect.flatMap(NewChat, ({ start }) => start(place, agent)),
   { concurrent: true },
@@ -73,6 +85,9 @@ export const useNewChat = (place: PlaceId) => {
   );
   const choose = useAtomSet(chooseAgent);
   const write = useAtomSet(writeText);
+  const pick = useAtomSet(pickImage);
+  const remove = useAtomSet(removeImage);
+  const cancel = useAtomSet(cancelUpload);
   const start = useAtomSet(startChat);
   const startChecked = useAtomSet(startChatChecked);
   const confirm = useAtomSet(confirmStarted);
@@ -81,6 +96,9 @@ export const useNewChat = (place: PlaceId) => {
     unstarted: AsyncResult.isSuccess(result) ? result.value : undefined,
     choose: useCallback((agent: AgentId) => choose({ place, agent }), [choose, place]),
     write: useCallback((text: string) => write({ place, text }), [write, place]),
+    pickImage: useCallback(() => pick(place), [pick, place]),
+    removeImage: useCallback(() => remove(place), [remove, place]),
+    cancelUpload: useCallback(() => cancel(place), [cancel, place]),
     start: useCallback((agent: AgentId) => start({ place, agent }), [start, place]),
     startChecked: useCallback(
       (agent: AgentId) => startChecked({ place, agent }),

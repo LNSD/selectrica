@@ -47,6 +47,7 @@ export type RouteId =
   | 'chat-pin'
   | 'chat-archive'
   | 'file-image'
+  | 'file-upload'
   | 'avatar'
   | 'agent-picture';
 
@@ -89,6 +90,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'chat-rename': { method: 'PATCH', path: '/api/chat/sessions/{id}' },
     'chat-pin': { method: 'PATCH', path: '/api/chat/sessions/{id}/pin' },
     'chat-archive': { method: 'PATCH', path: '/api/chat/sessions/{id}/archive' },
+    'file-upload': { method: 'POST', path: '/api/upload-file' },
     'file-image': { method: 'GET', path: '/api/attachments/{rest}' },
     'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
     'chat-stop': { method: 'POST', path: '/api/tasks/{id}/cancel' },
@@ -791,6 +793,81 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // An image sent with a message, in the conversation of OUT-140. OUT-146: it is uploaded for it. OUT-147: a message is
+  // taken with it. OUT-148: the same request again, answered with the same message and image. OUT-149: the same ID without
+  // the image is refused. OUT-150: another message names it, and is taken without it. OUT-151: a message that is an image
+  // alone is refused. OUT-152: one is uploaded for no conversation. OUT-153: a message is taken with it. OUT-154: a
+  // conversation that is not there. OUT-155: a file over the limit.
+  {
+    id: 'OUT-146',
+    route: 'file-upload',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-147',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-148',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-149',
+    route: 'chat-send',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-150',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-151',
+    route: 'chat-send',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-152',
+    route: 'file-upload',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-153',
+    route: 'chat-send',
+    expected: { decodes: true },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-154',
+    route: 'file-upload',
+    expected: { kind: 'not-found' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-155',
+    route: 'file-upload',
+    expected: { kind: 'not-accepted' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -848,6 +925,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'chat-rename',
       'chat-pin',
       'chat-archive',
+      'file-upload',
     ],
   },
   { name: 'x-workspace-slug', expect: 'absent' },
