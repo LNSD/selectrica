@@ -1,0 +1,37 @@
+{
+  "outcome": "OUT-173",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset, MULTICA_TWO_FACTOR_SECRET_KEY set"
+  },
+  "recordedAt": "2027-01-01T10:34:37.533Z",
+  "inputs": {
+    "os": "android",
+    "credential": "none",
+    "action": "the right emailed code for an account with an authenticator app"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/auth/verify-code",
+    "query": "",
+    "headers": {
+      "x-client-platform": "mobile",
+      "x-client-os": "android"
+    }
+  },
+  "response": {
+    "status": 403,
+    "contentType": "application/json",
+    "body": {
+      "challenge": "recorded-challenge",
+      "code": "two_factor_required",
+      "error": "This account uses two-step verification. Update Multica, or sign in from your browser.",
+      "expires_in": 600,
+      "methods": ["totp", "recovery_code"]
+    }
+  }
+}

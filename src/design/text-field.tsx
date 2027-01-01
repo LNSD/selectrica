@@ -14,7 +14,7 @@ import { Text, useTextStyles } from './text';
 import { useTheme } from './theme';
 
 /** What a field holds, which sets its keyboard and autofill. */
-export type FieldKind = 'text' | 'email' | 'url' | 'token';
+export type FieldKind = 'text' | 'email' | 'url' | 'token' | 'code';
 
 /**
  * A text field (adr-016 decision 6): the label above, a box with a 1-unit control outline that thickens to 2 while
@@ -138,6 +138,8 @@ const kindProps: { readonly [K in FieldKind]: TextInputProps } = {
   },
   url: { keyboardType: 'url', autoCapitalize: 'none', autoCorrect: false, autoComplete: 'url' },
   token: { autoCapitalize: 'none', autoCorrect: false, secureTextEntry: true },
+  // Letters and digits the person copies from paper or a file, in capitals, and never a word.
+  code: { autoCapitalize: 'characters', autoCorrect: false, autoComplete: 'off' },
 };
 
 const styles = StyleSheet.create({

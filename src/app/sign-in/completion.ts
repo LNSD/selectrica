@@ -2,6 +2,7 @@ import { Cause, Effect, type Exit, Option, type Redacted } from 'effect';
 import type { Account } from '../../client/account';
 import { type ClientFailure, type Failure, failureOf } from '../../client/failure';
 import { Server, type ServerSession } from '../../client/server';
+import type { SecondStep } from '../../client/sign-in';
 import type { SignInKind } from '../../services/environment/environments';
 import {
   type Completion,
@@ -17,11 +18,18 @@ interface Accepted {
   readonly account: Account;
 }
 
+/** The server accepted what the person entered so far and opened no session: nothing is saved. */
+type Waiting =
+  | { readonly kind: 'second-step'; readonly email: string; readonly step: SecondStep }
+  /** The second step can no longer be passed, and the sign-in starts again. */
+  | { readonly kind: 'second-step-over' };
+
 /**
  * How a sign-in the server accepted ended, with the email of the account it named; one the phone did not save carries
  * the way to save it again.
  */
 export type Ending =
+  | Waiting
   | { readonly kind: Completion; readonly email: string }
   | {
       readonly kind: 'not-saved';
@@ -52,15 +60,18 @@ export const sessionOn = ({ on, url }: FormServer) =>
 /**
  * Saves the sign-in a method's check was accepted for: the one way every method completes. The server is taken before
  * the check, so what the person entered goes to that server only, and a reply that outlives it is saved nowhere.
- * Only the check fails it, so a phone that could not save is never told as the server's refusal.
+ * A check that only leads to a second step saves nothing. Only the check fails it, so a phone that could not save is never
+ * told as the server's refusal.
  */
 export const completeWith = <R>(
   form: FormServer,
-  check: (server: ServerSession) => Effect.Effect<Accepted, ClientFailure, R>,
+  check: (server: ServerSession) => Effect.Effect<Accepted | Waiting, ClientFailure, R>,
 ) =>
   Effect.gen(function* () {
     const server = yield* sessionOn(form);
-    const { secret, kind, account } = yield* check(server);
+    const reply = yield* check(server);
+    if (reply.kind === 'second-step' || reply.kind === 'second-step-over') return reply;
+    const { secret, kind, account } = reply;
     return yield* endingOf((yield* Session).complete(secret, kind, account, server), account.email);
   });
 

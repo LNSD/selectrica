@@ -409,8 +409,9 @@ Decisions 22 to 25 are the amendment of 2026-12-20. A builder writes the test se
       empty for the run.
     - **Settings.** These are the settings of the test-configured runs, E1, E2, E3 and E5. A server under this
       decision has at least these settings. It has any other setting only where this record proposes it, which today
-      means `RATE_LIMIT_AUTH` under decision 23. The runs E3 and E5 also ran a second backend with
-      `RATE_LIMIT_AUTH=2`. A configuration beyond these is outside what was observed.
+      means `RATE_LIMIT_AUTH` under decision 23 and, only for the run that records two-step verification,
+      `MULTICA_TWO_FACTOR_SECRET_KEY`, a random key of 32 bytes in Base64 that the run generates and never stores.
+      The runs E3 and E5 also ran a second backend with `RATE_LIMIT_AUTH=2`. A configuration beyond these is outside what was observed.
       - `DATABASE_URL` is a PostgreSQL connection string pointing at that database. It is Documented at both
         commits (environment-variables page, line 34, with the `postgres://…` form at line 16). The form
         `postgres://<user>:<password>@<database container>:5432/<database>?sslmode=disable` was Observed to work.

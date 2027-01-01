@@ -13,6 +13,7 @@ export type RouteId =
   | 'account'
   | 'send-code'
   | 'verify-code'
+  | 'second-step'
   | 'tokens'
   | 'delete-token'
   | 'agents'
@@ -63,6 +64,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     account: { method: 'GET', path: '/api/me' },
     'send-code': { method: 'POST', path: '/auth/send-code' },
     'verify-code': { method: 'POST', path: '/auth/verify-code' },
+    'second-step': { method: 'POST', path: '/auth/two-factor' },
     tokens: { method: 'GET', path: '/api/tokens' },
     'delete-token': { method: 'DELETE', path: '/api/tokens/{id}' },
     agents: { method: 'GET', path: '/api/agents' },
@@ -145,6 +147,8 @@ const at = (status: Exclude<AtBound['status'], 'owed'>, reason: string): AtBound
   status,
   reason,
 });
+
+const noSecondStep = at('absent', 'two-step verification came with Multica v0.17.3');
 
 /** Every row of decision 30 that names a reply from these routes. Rows OUT-015 to OUT-021 and OUT-023 have none. */
 export const outcomes: ReadonlyArray<Outcome> = [
@@ -1000,6 +1004,18 @@ export const outcomes: ReadonlyArray<Outcome> = [
     lower: owed,
     upper: owed,
   },
+  // An account with two-step verification, on a server with a key for authenticator secrets. OUT-173: the right emailed code
+  // gets a challenge and no session. OUT-174: a wrong authenticator code. OUT-175: the right one. OUT-176: the same
+  // challenge again, which is over. OUT-177: a recovery code on a new one.
+  ...(
+    [
+      ['OUT-173', 'verify-code', { decodes: true }],
+      ['OUT-174', 'second-step', { kind: 'not-accepted' }],
+      ['OUT-175', 'second-step', { decodes: true }],
+      ['OUT-176', 'second-step', { decodes: true }],
+      ['OUT-177', 'second-step', { decodes: true }],
+    ] as const
+  ).map(([id, route, expected]) => ({ id, route, expected, lower: noSecondStep, upper: owed })),
 ];
 
 /**

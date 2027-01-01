@@ -24,6 +24,7 @@ export type RequestName =
   | 'read server capabilities'
   | 'send sign-in code'
   | 'check sign-in code'
+  | 'check second step'
   | 'check account'
   | 'renew session'
   | 'list access tokens'

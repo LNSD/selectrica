@@ -121,6 +121,40 @@ export const cannotBeReached = {
 /** A code the server refused, told at the code field; "Send a new code" is below it. */
 export const refusedCode = 'This code is wrong or has expired.';
 
+export const secondStepHeading = 'Two-step verification';
+export const authenticatorLabel = 'Code from your authenticator app';
+export const recoveryLabel = 'Recovery code';
+export const useRecoveryLabel = 'Use a recovery code';
+export const useAuthenticatorLabel = 'Use your authenticator app';
+export const startAgainLabel = 'Start again';
+
+export const authenticatorIntro = (email: string) =>
+  `Open your authenticator app and enter the code it shows for ${email}.`;
+export const recoveryIntro = (email: string) =>
+  `Enter one of the recovery codes you saved for ${email}. Each code works once.`;
+/** For an account whose only other way is a passkey. */
+export const passkeyNote =
+  'This app cannot use your passkey. You can also start again and sign in with an access token.';
+
+export const refusedAuthenticatorCode =
+  'This code is wrong or has expired. Enter the one your app shows now.';
+export const refusedRecoveryCode = 'This code is wrong or was used before.';
+
+/** The server takes no more tries for this sign-in. */
+export const secondStepOver: FailureMessage = {
+  what: 'This sign-in has ended.',
+  next: 'It took too long or had too many wrong codes. You are not signed in. Start again with a new emailed code.',
+};
+
+/** A failure of checking the second step, in sign-in's terms. */
+export const secondStepFailure = (failure: Failure, now: DateTime.Utc): FailureMessage =>
+  failure.kind === 'feature-turned-off'
+    ? {
+        what: 'This server cannot check authenticator codes now.',
+        next: 'Use a recovery code instead.',
+      }
+    : signInFailure(failure, now);
+
 /** A failure of checking a pasted token, in sign-in's terms (adr-014 decision 4). */
 export const tokenFailure = (failure: Failure, now: DateTime.Utc): FailureMessage => {
   switch (failure.kind) {
