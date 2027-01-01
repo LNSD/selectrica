@@ -41,10 +41,12 @@ import { runsTitle } from './autopilots/page-messages';
 import ArchivedChats from './chats/archived';
 import ChatMenu from './chats/chat-menu';
 import Conversation from './chats/conversation';
+import ChatImage from './chats/image';
 import LeaveApp from './chats/leave-app';
 import {
   archivedTitle,
   chatsTitle,
+  imageTitle,
   newChatTitle,
   openInBrowserLabel,
   quoteLabel,
@@ -261,6 +263,8 @@ const screens = {
     options: { title: archivedTitle },
     linking: 'workspace/chats/archived',
   },
+  // Over the conversation it is in. No link opens it.
+  ChatImage: { screen: ChatImage, options: { title: imageTitle } },
   Skills: { screen: Skills, options: { title: skillsTitle }, linking: 'workspace/skills' },
   Skill: {
     screen: SkillDetail,

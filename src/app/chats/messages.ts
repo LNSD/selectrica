@@ -1,4 +1,5 @@
 import { type Failure, mayHaveHappened } from '../../client/failure';
+import type { ImageProblem } from '../../client/image';
 import type { Standing } from '../../services/action';
 import type { Kept } from '../../services/agents';
 import { earlierMayBe, lastRefused } from '../actions/messages';
@@ -242,8 +243,38 @@ export const notStartedText = (standing: Standing): string | undefined => {
 };
 export const wasStartedLabel = 'It was started';
 
+/** Files the app could read nothing of, not even their names. */
 export const filesText = (count: number) =>
   `${count} ${count === 1 ? 'file' : 'files'}, to open in the browser`;
+export const unnamedFile = 'File with no name';
+
+export const imageTitle = 'Image';
+export const unnamedImage = 'Image with no name';
+/** What a tap on an image in a message does. */
+export const openImageLabel = (name: string) => `Open image, ${name || unnamedImage}`;
+export const loadingImageText = 'Loading image';
+export const loadImageAgainLabel = 'Try again';
+/** Why an image is not there, in its place. */
+export const imageFailedText: { readonly [P in ImageProblem]: string } = {
+  unreachable: 'This image is not loaded. It needs a connection.',
+  'timed out': 'This image took too long to load.',
+  'error status': 'The server could not send this image.',
+  'signed out': 'Sign in again to see this image.',
+  'not available': 'This image is no longer available to you.',
+  'redirect refused':
+    'The server keeps this image somewhere else, so it is not loaded here. Open Multica in your browser to see it.',
+  'too many redirects': 'The server could not send this image.',
+  'too large': 'This image is too large to show here. Open Multica in your browser to see it.',
+  'not an image': 'This phone cannot show this image.',
+};
+export const loadingWholeImageText = 'Loading the full image';
+/** Under a smaller copy, which is there itself. */
+export const wholeImageFailedText = (problem: ImageProblem) =>
+  `This is a smaller copy. ${
+    problem === 'unreachable'
+      ? 'The full image is not loaded. It needs a connection.'
+      : imageFailedText[problem]
+  }`;
 export const wokenText = (at: number | undefined, now: number) =>
   messageLine('A wakeup set the agent to work', at, now);
 /** That a reply failed. */

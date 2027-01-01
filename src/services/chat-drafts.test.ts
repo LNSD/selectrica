@@ -50,7 +50,7 @@ const answered = (id: string, text: string): KeptMessage => ({
   stopped: undefined,
   text,
   at: 0,
-  files: 0,
+  files: [],
 });
 /** The server stopped the work before the agent had written anything. */
 const handsBack = (id: string, content: string) => () =>

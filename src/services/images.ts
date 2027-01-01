@@ -9,5 +9,6 @@ import * as Pictures from './pictures';
  * decision 8).
  */
 export const layer = Layer.mergeAll(WorkspaceLogos.layer, PersonPicture.layer, Pictures.layer).pipe(
-  Layer.provide(ImageSlots.layer),
+  // The images of conversations load in them too.
+  Layer.provideMerge(ImageSlots.layer),
 );

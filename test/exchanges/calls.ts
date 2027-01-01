@@ -27,7 +27,15 @@ import {
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
 import { Credential } from '../../src/client/credential';
-import { type ImageFailed, type ImageLoad, logoLoad, pictureLoad } from '../../src/client/image';
+import { FileId } from '../../src/client/files';
+import {
+  type FileCopy,
+  fileImageLoad,
+  type ImageFailed,
+  type ImageLoad,
+  logoLoad,
+  pictureLoad,
+} from '../../src/client/image';
 import { IssueId, readIssue, readSquadIssues } from '../../src/client/issues';
 import { readMembers } from '../../src/client/members';
 import { ProjectId, readProject } from '../../src/client/projects';
@@ -65,12 +73,17 @@ const underCredential = <A, E, R>(
     return yield* call(Option.getOrThrow(credential));
   });
 
-/** The load of the image listed at `address`, telling how it ended. */
-const imageAt = (load: ImageLoad) => (address: string) =>
-  onServerHere(({ url }) => Option.getOrThrow(load(url, address))).pipe(
+/** How the load of an image ends. */
+const endOf = <R>(load: Effect.Effect<Uint8Array, ImageFailed, R>) =>
+  load.pipe(
     Effect.as('loaded' as const),
-    Effect.catch(({ problem }: ImageFailed) => Effect.succeed(problem)),
+    Effect.catch(({ problem }) => Effect.succeed(problem)),
   );
+const imageAt = (load: ImageLoad) => (address: string) =>
+  endOf(onServerHere(({ url }) => Option.getOrThrow(load(url, address))));
+/** One copy of an image of a conversation. */
+export const fileImage = (id: string, copy: FileCopy) =>
+  endOf(fileImageLoad(FileId.make(id), copy));
 export const logoAt = imageAt(logoLoad);
 export const pictureAt = imageAt(pictureLoad);
 
@@ -194,6 +207,10 @@ export const calls: RouteCalls = {
       TaskId.make(request.path.split('/')[3] ?? ''),
       since === null ? Option.none() : Option.some(Number(since)),
     );
+  },
+  'file-image': ({ request }) => {
+    const [, , , id = '', copy] = request.path.split('/');
+    return fileImage(id, copy as FileCopy);
   },
   avatar: ({ request }) => logoAt(request.path),
   'agent-picture': ({ request }) => pictureAt(request.path),

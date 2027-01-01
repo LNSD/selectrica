@@ -21,12 +21,15 @@ import {
 import type { HeldImage } from './environment/image-files';
 import { type ImageKind, ImageSlots } from './image-slots';
 
+/** What the images of a list are for. Those of a conversation are held in memory alone, by `ChatImages`. */
+type ListedKind = Exclude<ImageKind, 'conversation'>;
+
 /** The record's entry for the loads of one list, by what the images are for. */
 const entryTag = {
   logo: 'LogosLoaded',
   'person-picture': 'PersonPictureLoaded',
   picture: 'PicturesLoaded',
-} as const satisfies Record<ImageKind, string>;
+} as const satisfies Record<ListedKind, string>;
 
 /** Whose images these are: an account or one of its workspaces, in one life of its data. */
 export type ImageOwner = (AccountOwner | WorkspaceOwner) & { readonly generation: number };
@@ -63,7 +66,7 @@ export interface HeldImages<Id, Of extends ImageOwner> {
 
 /** What tells one kind of image from another. */
 interface Rules<Id, Of> {
-  readonly kind: ImageKind;
+  readonly kind: ListedKind;
   readonly load: ImageLoad;
   readonly images: (environments: Environments['Service'], of: Of) => Images<Id>;
   /** How long an address that failed is not loaded again; without it, each list loads it again. */

@@ -221,7 +221,7 @@ const personMessage = (id: string, text: string, at: number): KeptMessage => ({
   stopped: undefined,
   text,
   at,
-  files: 0,
+  files: [],
 });
 
 const isBlank = (text: string) => text.trim() === '';

@@ -18,6 +18,9 @@ import {
   earlierTexts,
   failedTitle,
   followUpsTitle,
+  imageFailedText,
+  loadImageAgainLabel,
+  loadingImageText,
   loadStepsLabel,
   messageLabel,
   messagesTexts,
@@ -32,6 +35,7 @@ import {
   notStoppedText,
   offlineStopText,
   offlineText,
+  openImageLabel,
   openInBrowserLabel,
   quoteLabel,
   removeQuoteLabel,
@@ -50,12 +54,19 @@ import {
   undoLabel,
   unknownKindText,
   wasSentLabel,
+  wholeImageFailedText,
   workingText,
   writeAgainLabel,
 } from '../../src/app/chats/messages';
 import { nothingSaved } from '../../src/app/connection/messages';
 import { dateDelay } from '../../src/app/request-state/list-view';
-import { type Answer, json, transportFailure } from '../../src/client/test-transport';
+import { imageReply } from '../../src/client/test-images';
+import {
+  type Answer,
+  json,
+  testServerUrl,
+  transportFailure,
+} from '../../src/client/test-transport';
 import { sendName } from '../../src/services/chat-drafts';
 import failedReply from '../exchanges/fixtures/v0.19.2/OUT-122.json' with { type: 'json' };
 import { clipboard } from './clipboard.setup';
@@ -653,6 +664,318 @@ describe('a conversation', () => {
     expect(scrollsSideways(screen.getByText(code))).toBe(true);
     expect(screen.getByText(written[2] ?? '')).toBeOnTheScreen();
     expect(screen.queryAllByRole('image', { name: /pixel/ })).toEqual([]);
+  });
+
+  describe('with images', () => {
+    const [own, sent, sheet] = [
+      '0b9f4a52-7c1e-4d38-9a60-1f2e3d4c5b6a',
+      '5d2c8e10-3f4b-4a79-8c21-9e8d7c6b5a40',
+      '7e1f9d23-6a5b-4c8e-b1d0-2f3e4d5c6b7a',
+    ];
+    const copyOf = (id: string, copy = 'download') => `/api/attachments/${id}/${copy}`;
+    const file = (id: string, filename: string, over: Session = {}) => ({
+      id,
+      filename,
+      content_type: 'image/png',
+      width: 800,
+      height: 600,
+      markdown_url: copyOf(id),
+      ...over,
+    });
+    const image = (name: string) =>
+      screen.queryByRole('button', { name: openImageLabel(name), includeHiddenElements: false });
+    const boxOf = (element: Parameters<typeof within>[0]) => {
+      const { width, height } = StyleSheet.flatten(element.props.style);
+      return { width, height };
+    };
+
+    beforeEach(() => {
+      phone.answer(copyOf(own), () => imageReply());
+      phone.answer(copyOf(sent), () => imageReply());
+      conversation('one', [
+        message('one', 1, {
+          content: 'What is slow here?',
+          attachments: [
+            file(sent, 'run.png'),
+            file(sheet, 'times.csv', { content_type: 'text/csv' }),
+          ],
+        }),
+        message('one', 2, {
+          content: `Here it is.\n\n![chart](${copyOf(own)})\n\n![badge](https://tracker.test/pixel.png)`,
+          attachments: [file(own, 'chart.png')],
+        }),
+      ]);
+    });
+
+    test('draws those of both, names a file that is none, and leads to one on another host', async () => {
+      const asked: Array<string | undefined> = [];
+      phone.answer(copyOf(own), ({ headers }) => {
+        asked.push(headers.authorization);
+        return imageReply();
+      });
+      await start();
+      await openChat('one');
+      expect(image('run.png')).toBeOnTheScreen();
+      expect(image('chart.png')).toBeOnTheScreen();
+      expect(screen.getByText('times.csv')).toBeOnTheScreen();
+      expect(screen.getByRole('link', { name: 'badge' })).toBeOnTheScreen();
+      expect(asked).toEqual([expect.stringMatching(/^Bearer ./)]);
+      expect(
+        phone.sent().filter((path) => /pixel|csv/.test(path) || path === copyOf(sheet)),
+      ).toEqual([]);
+    });
+
+    test('takes the same room before one is there as after', async () => {
+      const held = phone.hold(copyOf(own));
+      await start();
+      await openChat('one');
+      await act(() => held.asked);
+      await phone.pass('2 seconds');
+      const waiting = screen.getByText(loadingImageText).parent;
+      if (waiting === null) throw new Error('the text of a wait has no box');
+      const before = boxOf(waiting);
+      await held.release(() => imageReply());
+      await phone.pass('1 second');
+      const after = image('chart.png');
+      if (after === null) throw new Error('the image is not there');
+      expect(before.height).toBeGreaterThan(0);
+      expect(boxOf(after)).toEqual(before);
+    });
+
+    test('opens one by itself, where the buttons make it larger, and Back returns', async () => {
+      await start();
+      await openChat('one');
+      await press(openImageLabel('chart.png'));
+      await phone.pass('1 second');
+      expect(routes()).toEqual(['Places:Chats', 'Conversation', 'ChatImage']);
+      expect(screen.getByRole('img', { name: 'chart.png' })).toBeOnTheScreen();
+      const zoomOut = () => screen.getByRole('button', { name: 'Zoom out' });
+      expect(zoomOut()).toBeDisabled();
+      await press('Zoom in');
+      expect(zoomOut()).toBeEnabled();
+      await back();
+      expect(routes()).toEqual(['Places:Chats', 'Conversation']);
+      expect(image('chart.png')).toBeOnTheScreen();
+      expect(count(copyOf(own))).toBe(1);
+    });
+
+    test('shows the smaller copy of a large one, which stays when the one as sent does not load', async () => {
+      conversation('one', [
+        message('one', 2, { attachments: [file(own, 'chart.png', { thumbnail_url: '/small' })] }),
+      ]);
+      phone.answer(copyOf(own, 'thumbnail'), () => imageReply());
+      phone.answer(copyOf(own, 'original'), () => json(503, {}));
+      await start();
+      await openChat('one');
+      expect(count(copyOf(own))).toBe(0);
+      await press(openImageLabel('chart.png'));
+      await phone.pass('1 minute');
+      expect(screen.getByRole('img', { name: 'chart.png' })).toBeOnTheScreen();
+      expect(screen.getByText(wholeImageFailedText('error status'))).toBeOnTheScreen();
+      phone.answer(copyOf(own, 'original'), () => imageReply());
+      await press(loadImageAgainLabel);
+      await phone.pass('1 second');
+      expect(screen.queryByText(/smaller copy/)).not.toBeOnTheScreen();
+    });
+
+    test('shows a large one as it was sent when the server cannot make its smaller copy', async () => {
+      //* Given
+      const large = (id: string, name: string) =>
+        file(id, name, { thumbnail_url: copyOf(id, 'thumbnail') });
+      conversation('one', [
+        message('one', 2, { attachments: [large(own, 'photo.png'), large(sent, 'gone.png')] }),
+      ]);
+      for (const id of [own, sent]) phone.answer(copyOf(id, 'thumbnail'), () => json(404, {}));
+      phone.answer(copyOf(own, 'original'), () => imageReply());
+      phone.answer(copyOf(sent, 'original'), () => json(404, {}));
+      await start();
+
+      //* When
+      await openChat('one');
+
+      //* Then
+      expect(screen.getAllByText(imageFailedText['not available'])).toHaveLength(1);
+
+      //* When: nothing more is there to load, so a server that fails now changes nothing
+      phone.answer(copyOf(own, 'original'), () => json(503, {}));
+      await press(openImageLabel('photo.png'));
+      await phone.pass('1 minute');
+
+      //* Then
+      expect(screen.getByRole('img', { name: 'photo.png' })).toBeOnTheScreen();
+      expect(screen.queryByText(/smaller copy/)).not.toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: loadImageAgainLabel })).not.toBeOnTheScreen();
+      expect(count(copyOf(own, 'original'))).toBe(1);
+    });
+
+    test('says offline that the full image is what is not loaded, under the smaller copy', async () => {
+      conversation('one', [
+        message('one', 2, { attachments: [file(own, 'chart.png', { thumbnail_url: '/small' })] }),
+      ]);
+      phone.answer(copyOf(own, 'thumbnail'), () => imageReply());
+      phone.answer(copyOf(own, 'original'), transportFailure);
+      await start();
+      await openChat('one');
+      await press(openImageLabel('chart.png'));
+      await phone.pass('1 minute');
+      expect(
+        screen.getByText(
+          'This is a smaller copy. The full image is not loaded. It needs a connection.',
+        ),
+      ).toBeOnTheScreen();
+    });
+
+    test('draws one that a reply names by the full address of the server', async () => {
+      conversation('one', [
+        message('one', 2, { content: `Here.\n\n![full](${testServerUrl}${copyOf(own)})` }),
+      ]);
+      await start();
+      await openChat('one');
+      expect(image('full')).toBeOnTheScreen();
+      expect(screen.queryByRole('link', { name: 'full' })).not.toBeOnTheScreen();
+    });
+
+    test('says in the same room that the phone cannot draw one, with nothing to try or open', async () => {
+      await start();
+      await openChat('one');
+      const shown = image('chart.png');
+      if (shown === null) throw new Error('the image is not there');
+      const before = boxOf(shown);
+      const [drawn] = shown.queryAll(({ props }) => props.source !== undefined);
+      await fireEvent(drawn, 'error', { nativeEvent: { error: 'not decoded' } });
+      const why = screen.getByText(imageFailedText['not an image']);
+      if (why.parent === null) throw new Error('the reason has no box');
+      expect(boxOf(why.parent)).toEqual(before);
+      expect(image('chart.png')).not.toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Try again/ })).not.toBeOnTheScreen();
+    });
+
+    test('takes the same room when one failed as once it loads again', async () => {
+      phone.answer(copyOf(own), () => json(503, {}));
+      await start();
+      await openChat('one');
+      await phone.pass('1 minute');
+      const again = `${loadImageAgainLabel}, chart.png`;
+      const failed = boxOf(screen.getByRole('button', { name: again }));
+      phone.answer(copyOf(own), () => imageReply());
+      await press(again);
+      await phone.pass('1 second');
+      const loaded = image('chart.png');
+      if (loaded === null) throw new Error('the image is not there');
+      expect(failed.height).toBeGreaterThan(0);
+      expect(boxOf(loaded)).toEqual(failed);
+    });
+
+    describe('under the fingers', () => {
+      type Point = readonly [x: number, y: number];
+      type Element = NonNullable<ReturnType<typeof image>>;
+      const nearest = (is: (element: Element) => boolean) => {
+        let at: Element | null = screen.getByRole('img', { name: 'chart.png' });
+        while (at !== null && !is(at)) at = at.parent;
+        if (at === null) throw new Error('the image page is not as expected');
+        return at;
+      };
+      /** How the image stands: how much larger than at first, and how far from the middle. */
+      const stands = () => {
+        const styled = nearest(({ props }) => StyleSheet.flatten(props.style)?.transform);
+        return Object.assign({}, ...StyleSheet.flatten(styled.props.style).transform);
+      };
+      const frame = () => nearest(({ props }) => props.onResponderGrant !== undefined);
+      /** Tells the page what Android does: which fingers are down, and where in the frame. */
+      const touch = (what: 'Grant' | 'Move' | 'Release', at: number, ...fingers: Array<Point>) =>
+        act(async () =>
+          frame().props[`onResponder${what}`]({
+            nativeEvent: {
+              timestamp: at,
+              locationX: fingers[0]?.[0] ?? 200,
+              locationY: fingers[0]?.[1] ?? 400,
+              touches: fingers.map(([locationX, locationY]) => ({ locationX, locationY })),
+            },
+            touchHistory: {
+              numberActiveTouches: fingers.length,
+              indexOfSingleActiveTouch: 0,
+              mostRecentTimeStamp: at,
+              touchBank: fingers.map(([x, y]) => ({
+                touchActive: true,
+                startPageX: x,
+                startPageY: y,
+                startTimeStamp: 1,
+                currentPageX: x,
+                currentPageY: y,
+                currentTimeStamp: at,
+                previousPageX: x,
+                previousPageY: y,
+                previousTimeStamp: at - 1,
+              })),
+            },
+          }),
+        );
+
+      beforeEach(async () => {
+        await start();
+        await openChat('one');
+        await press(openImageLabel('chart.png'));
+        await phone.pass('1 second');
+        const layout = { x: 0, y: 0, width: 400, height: 800 };
+        await act(async () => frame().props.onLayout({ nativeEvent: { layout } }));
+      });
+
+      test('two make it larger and move it, and one that lifts moves nothing', async () => {
+        await touch('Grant', 10, [150, 400]);
+        await touch('Move', 20, [150, 400], [250, 400]);
+        await touch('Move', 30, [100, 400], [300, 400]);
+        expect(stands()).toEqual({ translateX: 0, translateY: 0, scale: 2 });
+        await touch('Move', 40, [140, 400], [340, 400]);
+        expect(stands()).toEqual({ translateX: 40, translateY: 0, scale: 2 });
+        await touch('Move', 50, [140, 400]);
+        expect(stands()).toEqual({ translateX: 40, translateY: 0, scale: 2 });
+        await touch('Move', 60, [120, 400]);
+        expect(stands()).toEqual({ translateX: 20, translateY: 0, scale: 2 });
+      });
+
+      test('two quick taps make it larger, and two more make it whole again', async () => {
+        const tapAt = async (at: number) => {
+          await touch('Grant', at, [200, 400]);
+          await touch('Release', at + 20);
+        };
+        await tapAt(1000);
+        expect(stands().scale).toBe(1);
+        await tapAt(1150);
+        expect(stands().scale).toBe(3);
+        await tapAt(3000);
+        await tapAt(3150);
+        expect(stands().scale).toBe(1);
+      });
+    });
+
+    test('says offline which are not loaded, beside messages that stay, and loads one again', async () => {
+      //* Given
+      phone.answer(copyOf(own), transportFailure);
+      await start();
+      await openChat('one');
+      await phone.disconnect();
+      await phone.pass('1 minute');
+      expect(screen.getByText(imageFailedText.unreachable)).toBeOnTheScreen();
+      expect(screen.getByText('Here it is.')).toBeOnTheScreen();
+      expect(image('run.png')).toBeOnTheScreen();
+
+      //* When
+      phone.reconnect({ live: false });
+      phone.answer(copyOf(own), () => imageReply());
+      await press(`${loadImageAgainLabel}, chart.png`);
+      await phone.pass('1 second');
+
+      //* Then
+      expect(image('chart.png')).toBeOnTheScreen();
+    });
+
+    test('says of one the person may no longer read that it is not available, with nothing to try', async () => {
+      phone.answer(copyOf(own), () => json(404, {}));
+      await start();
+      await openChat('one');
+      expect(screen.getByText(imageFailedText['not available'])).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Try again/ })).not.toBeOnTheScreen();
+    });
   });
 
   test('opened by its link stands over Chats, and goes with a change of workspace', async () => {

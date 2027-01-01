@@ -52,6 +52,7 @@ import {
 import { deleteToken, TokenId } from '../../src/client/tokens';
 import {
   calls,
+  fileImage,
   logoAt,
   pictureAt,
   recordedCode,
@@ -68,6 +69,7 @@ import {
   makeToken,
   makeWorkspace,
   post,
+  sendFiles,
   setLogo,
   signInAccount,
   signInAs,
@@ -1761,6 +1763,79 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             const reply = await send();
             await record(outcome, reply, 'sign-in token', holds(reply), action, first);
           }
+
+          const withFiles = String(
+            (
+              await post(
+                server.url,
+                '/api/chat/sessions',
+                { agent_id: talker, title: 'Recording with files' },
+                signIn,
+                { 'x-workspace-id': first },
+              )
+            ).id,
+          );
+          const files = await sendFiles(server.url, { workspace: first, chat: withFiles }, signIn);
+          const withThem = await sendCall(server.url, messagesOf(withFiles), signIn);
+          const listedFiles = withThem.decoded
+            ? pageIn(withThem).messages[0]?.attachments
+            : undefined;
+          await record(
+            'OUT-140',
+            withThem,
+            'sign-in token',
+            Array.isArray(listedFiles) &&
+              [files.small, files.large, files.text].every((id) =>
+                (listedFiles as Array<Entry>).some((entry) => entry.id === id),
+              ),
+            'a message sent with two images and a text',
+            first,
+          );
+          const isPicture = ({ response }: Captured) =>
+            response.status === 200 && isImage(response.headers.get('content-type') ?? '');
+          const answers = (status: number) => (reply: Captured) => reply.response.status === status;
+          for (const [outcome, call, who, holds, action] of [
+            [
+              'OUT-141',
+              fileImage(files.small, 'download'),
+              signIn,
+              isPicture,
+              'the small image of OUT-140',
+            ],
+            [
+              'OUT-142',
+              fileImage(files.large, 'thumbnail'),
+              signIn,
+              isPicture,
+              'the smaller copy of the large image of OUT-140',
+            ],
+            [
+              'OUT-143',
+              fileImage(files.large, 'original'),
+              signIn,
+              isPicture,
+              'the large image of OUT-140 as it was sent',
+            ],
+            [
+              'OUT-144',
+              fileImage(withFiles, 'download'),
+              signIn,
+              answers(404),
+              'an ID that is no file',
+            ],
+            [
+              'OUT-145',
+              fileImage(files.small, 'download'),
+              'mul_not-a-token',
+              answers(401),
+              'the small image of OUT-140',
+            ],
+          ] as const) {
+            const reply = await sendCall(server.url, call, who);
+            const credential = who === signIn ? 'sign-in token' : 'invalid mul_ token';
+            await record(outcome, reply, credential, holds(reply), action);
+          }
+
           await post(server.url, `/api/agents/${talker}/archive`, {}, signIn, {
             'x-workspace-id': first,
           });
@@ -1982,6 +2057,12 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             'OUT-137',
             'OUT-138',
             'OUT-139',
+            'OUT-140',
+            'OUT-141',
+            'OUT-142',
+            'OUT-143',
+            'OUT-144',
+            'OUT-145',
           ])
             if (!stored.has(outcome) && !held.some((line) => line.startsWith(outcome)))
               held.push(`${outcome}: the agent setup failed: ${String(error)}`);

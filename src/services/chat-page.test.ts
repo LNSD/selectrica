@@ -13,7 +13,7 @@ const message = (id: string, from: KeptMessage['from'], at = noon): KeptMessage 
   stopped: undefined,
   text: id,
   at,
-  files: 0,
+  files: [],
 });
 const time = new Date(noon).toISOString();
 const partFrom = (next: SentPart['next']): SentPart => ({

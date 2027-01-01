@@ -123,6 +123,15 @@ describe('the catalogue', () => {
     expect(screen.getAllByRole('button', { name: 'Remove quote' })).toHaveLength(2);
   });
 
+  test('opens an image that is there, and offers one that failed again only where that can help', async () => {
+    await renderCatalogue();
+    const open = 'Open image, slowest-tests.png';
+    expect(screen.getAllByRole('button', { name: open })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Try again, slowest-tests.png' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
+  });
+
   test('offers Stop in the place of Send while an agent works, until it is on its way', async () => {
     await renderCatalogue();
     const [working, stopping] = screen.getAllByRole('button', { name: 'Stop' });

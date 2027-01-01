@@ -46,6 +46,7 @@ export type RouteId =
   | 'chat-rename'
   | 'chat-pin'
   | 'chat-archive'
+  | 'file-image'
   | 'avatar'
   | 'agent-picture';
 
@@ -88,6 +89,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     'chat-rename': { method: 'PATCH', path: '/api/chat/sessions/{id}' },
     'chat-pin': { method: 'PATCH', path: '/api/chat/sessions/{id}/pin' },
     'chat-archive': { method: 'PATCH', path: '/api/chat/sessions/{id}/archive' },
+    'file-image': { method: 'GET', path: '/api/attachments/{rest}' },
     'chat-delete': { method: 'DELETE', path: '/api/chat/sessions/{id}' },
     'chat-stop': { method: 'POST', path: '/api/tasks/{id}/cancel' },
     'chat-steps': { method: 'GET', path: '/api/tasks/{id}/messages' },
@@ -107,7 +109,7 @@ export const onRoute = (path: string, template: string) => {
 
 /**
  * What the client must make of the stored reply: the decoded value, the failure kind of decision 11, or for
- * `GET /readyz` the readiness the setup check reads (decision 1), and for an image how the load of a logo or an agent's picture ends.
+ * `GET /readyz` the readiness the setup check reads (decision 1), and for an image how its load ends.
  */
 export type Expected =
   | { readonly decodes: true }
@@ -743,6 +745,52 @@ export const outcomes: ReadonlyArray<Outcome> = [
   { id: 'OUT-137', route: 'agent', expected: { decodes: true }, lower: owed, upper: owed },
   { id: 'OUT-138', route: 'agent', expected: { kind: 'not-allowed' }, lower: owed, upper: owed },
   { id: 'OUT-139', route: 'agent', expected: { kind: 'not-found' }, lower: owed, upper: owed },
+  // The files of a message of the person: a small image, one large enough for the server to keep a smaller copy of, and a
+  // text. OUT-140: the message that holds them. OUT-141: the small image. OUT-142 and OUT-143: the smaller copy of the large
+  // one, and it as sent. OUT-144: a file that is not there, which is how the server answers for one the person may not read
+  // too. OUT-145: the small image with a sign-in that is not valid.
+  {
+    id: 'OUT-140',
+    route: 'chat-messages',
+    expected: { page: 'last' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-141',
+    route: 'file-image',
+    expected: { image: 'loaded' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-142',
+    route: 'file-image',
+    expected: { image: 'loaded' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-143',
+    route: 'file-image',
+    expected: { image: 'loaded' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-144',
+    route: 'file-image',
+    expected: { image: 'not available' },
+    lower: owed,
+    upper: owed,
+  },
+  {
+    id: 'OUT-145',
+    route: 'file-image',
+    expected: { image: 'signed out' },
+    lower: owed,
+    upper: owed,
+  },
 ];
 
 /**
@@ -758,7 +806,7 @@ export type ComparedHeader = { readonly name: string } & (
 
 /**
  * The compared request headers, HDR-001 to HDR-007. An `absent` header fails the check when the request carries it. A
- * logo's request carries none of them (adr-019 decision 1).
+ * logo's request carries none of them (adr-019 decision 1), nor does that of an image of a conversation.
  */
 export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
   { name: 'x-client-platform', expect: 'equals', value: 'mobile' },

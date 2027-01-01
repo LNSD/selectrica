@@ -96,7 +96,7 @@ const replay = (exchange: Exchange, call: Call) =>
   });
 
 const expectedHeader = (exchange: Exchange, route: RouteId, header: ComparedHeader) => {
-  if (route === 'avatar' || route === 'agent-picture') return undefined;
+  if (route === 'avatar' || route === 'agent-picture' || route === 'file-image') return undefined;
   switch (header.expect) {
     case 'storedOn':
       return header.routes.includes(route) ? exchange.request.headers[header.name] : undefined;

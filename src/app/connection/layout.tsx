@@ -9,15 +9,16 @@ import { needsAccount } from '../replace';
 import { NoticeRoom, useNoticeHost } from './notice';
 
 /**
- * Every signed-in screen but the places and the full menu, whose bar holds the notice, a conversation and a new one, whose message
- * field does, and Connection, which tells the same status itself, with the diagnostics behind it. By any name, as the screen
- * tests add screens of their own, which have none.
+ * Every signed-in screen but the places and the full menu, whose bar holds the notice, a conversation and a new one, whose
+ * message field does, an image of one, which says itself what did not load, and Connection, which tells the same status
+ * itself, with the diagnostics behind it. By any name, as the screen tests add screens of their own, which have none.
  */
 const hasPillByName: Readonly<Record<string, boolean | undefined>> = {
   ...needsAccount,
   Places: false,
   // Its message field holds the notice, and it draws the pill itself while it has no field.
   Conversation: false,
+  ChatImage: false,
   // Its message field holds it too.
   NewChat: false,
   // Sheets over a list that shows it.

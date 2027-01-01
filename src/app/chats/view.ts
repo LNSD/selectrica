@@ -8,11 +8,14 @@ import { AppState } from 'react-native';
 import type { AccountId } from '../../client/account';
 import type { AgentId } from '../../client/agents';
 import type { ChatId } from '../../client/chats';
+import type { FileId } from '../../client/files';
+import type { FileCopy } from '../../client/image';
 import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { ChatAgents } from '../../services/chat-agents';
 import { ChatDrafts, type Draft, type Outgoing } from '../../services/chat-drafts';
+import { ChatImages, type ImageNow } from '../../services/chat-images';
 import { openChat } from '../../services/chat-page';
 import type { Quote } from '../../services/chat-quotes';
 import { ChatList } from '../../services/chats';
@@ -195,6 +198,36 @@ const noneOutgoing: Outgoing = {
 export const useOutgoing = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(outgoing(keyOf(place, id)));
   return AsyncResult.isSuccess(result) ? result.value : noneOutgoing;
+};
+
+/** Which copy of an image, and whose. */
+class OfImage extends Data.Class<{
+  readonly environment: Place['owner']['environment'];
+  readonly account: AccountId;
+  readonly id: FileId;
+  readonly copy: FileCopy;
+}> {}
+// Read while its row or its page is there: leaving either stops its load.
+const images = Atom.family(({ environment, account, id, copy }: OfImage) =>
+  appRuntime.atom(
+    Stream.unwrap(
+      Effect.map(ChatImages, ({ image }) => image({ environment, account }, { id, copy })),
+    ),
+  ),
+);
+const loadImagesAgain = appRuntime.fn(() =>
+  Effect.flatMap(ChatImages, ({ loadAgain }) => loadAgain),
+);
+const loadingImage: ImageNow = { is: 'loading' };
+/** An image of a conversation, and what loads it again with every other that failed. */
+export const useImage = ({ owner }: Pick<PlaceId, 'owner'>, id: FileId, copy: FileCopy) => {
+  const { environment, account } = owner;
+  const result = useAtomValue(images(new OfImage({ environment, account, id, copy })));
+  const again = useAtomSet(loadImagesAgain);
+  return {
+    now: AsyncResult.isSuccess(result) ? result.value : loadingImage,
+    loadAgain: useCallback(() => again(), [again]),
+  };
 };
 
 /** Whether the person has this screen before them: nothing over it, and the app in front. */

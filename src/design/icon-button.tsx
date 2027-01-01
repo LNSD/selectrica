@@ -3,7 +3,17 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { BusyIndicator } from './busy';
 import { Control } from './control';
 import { Icon } from './icon';
-import { ArrowLeft, ArrowUp, ChevronLeft, Copy, Ellipsis, RefreshCw, X } from './icons';
+import {
+  ArrowLeft,
+  ArrowUp,
+  ChevronLeft,
+  Copy,
+  Ellipsis,
+  RefreshCw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from './icons';
 import { minimumTarget, space } from './space';
 import { useTheme } from './theme';
 
@@ -13,24 +23,27 @@ const IconButton = ({
   name,
   onPress,
   busy = false,
+  disabled = false,
 }: {
   readonly icon: LucideIcon;
   readonly name: string;
   readonly onPress: () => void;
   readonly busy?: boolean;
+  readonly disabled?: boolean;
 }) => (
   <Control
     role="button"
     name={name}
     onPress={onPress}
     busy={busy}
+    disabled={disabled}
     radius={minimumTarget / 2}
     style={styles.box}
   >
     {busy ? (
       <BusyIndicator size={24} color="textPrimary" />
     ) : (
-      <Icon icon={icon} size={24} color="textPrimary" />
+      <Icon icon={icon} size={24} color={disabled ? 'textDisabled' : 'textPrimary'} />
     )}
   </Control>
 );
@@ -94,6 +107,18 @@ export const MoreButton = ({
   readonly name: string;
   readonly onPress: () => void;
 }) => <IconButton icon={Ellipsis} name={name} onPress={onPress} />;
+
+interface ZoomProps {
+  readonly onPress: () => void;
+  readonly disabled: boolean;
+}
+/** Makes the image on the screen larger, then smaller again. */
+export const ZoomInButton = (props: ZoomProps) => (
+  <IconButton icon={ZoomIn} name="Zoom in" {...props} />
+);
+export const ZoomOutButton = (props: ZoomProps) => (
+  <IconButton icon={ZoomOut} name="Zoom out" {...props} />
+);
 
 /** "Send", a primary button drawn as one symbol on a round fill. Disabled, it loses its fill for a dashed outline. */
 export const SendButton = ({

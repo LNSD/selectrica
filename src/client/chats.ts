@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import { AgentId } from './agents';
 import { readSignedIn, sendIgnoringBodySignedIn, sendSignedIn } from './call';
+import { MessageFile } from './files';
 import type { Part } from './paging';
 import { TaskId } from './tasks';
 import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
@@ -84,7 +85,7 @@ export const ChatMessage = Schema.Struct({
   failure_reason: tolerantOptional(Schema.String),
   /** What it is beside a plain message, one word of an open set. */
   message_kind: tolerantOptional(Schema.String),
-  attachments: tolerantOptional(Schema.Array(Schema.Unknown)),
+  attachments: tolerantOptional(tolerantArray(MessageFile)),
   /** The work the message asked for, or the work it is the reply of. */
   task_id: tolerantOptional(TaskId),
   /** How long the work of a reply took, in milliseconds; null on any other message. */

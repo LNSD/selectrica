@@ -1,8 +1,11 @@
 import { Context, Deferred, Effect, Layer } from 'effect';
 import { parameters } from '../client/parameters';
 
-/** What an image is for, in the order those that wait go: pictures of agents and squads last (adr-020 decision 7). */
-const kinds = ['logo', 'person-picture', 'picture'] as const;
+/**
+ * What an image is for, in the order those that wait go: what a person reads first, and pictures of agents and squads last
+ * (adr-020 decision 7).
+ */
+const kinds = ['conversation', 'logo', 'person-picture', 'picture'] as const;
 export type ImageKind = (typeof kinds)[number];
 
 /**
@@ -23,6 +26,7 @@ export const layer = Layer.sync(ImageSlots, () => {
   // Changed only in single synchronous steps. While a place is free nobody waits.
   let free: number = parameters.imagesAtOnce;
   const waiting: Record<ImageKind, Array<Deferred.Deferred<void>>> = {
+    conversation: [],
     logo: [],
     'person-picture': [],
     picture: [],

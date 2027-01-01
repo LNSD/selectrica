@@ -49,6 +49,7 @@ const belongs: Readonly<
   ArchivedChats: chats,
   ChatMenu: chats,
   RenameChat: chats,
+  ChatImage: chats,
   NewChat: chats,
   LeaveApp: chats,
   Quote: chats,

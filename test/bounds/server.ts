@@ -216,6 +216,50 @@ const pngOf = (side: number, color: readonly [red: number, green: number, blue: 
   ]);
 };
 
+/** Uploads a file as the web app does, with the other fields of its form, and returns what the server says of it. */
+const upload = async (
+  url: string,
+  { name, type, bytes }: { readonly name: string; readonly type: string; readonly bytes: Buffer },
+  fields: Readonly<Record<string, string>>,
+  headers: Readonly<Record<string, string>>,
+) => {
+  const form = new FormData();
+  for (const [field, value] of Object.entries(fields)) form.append(field, value);
+  form.append('file', new Blob([new Uint8Array(bytes)], { type }), name);
+  const uploaded = await fetch(`${url}/api/upload-file`, { method: 'POST', headers, body: form });
+  const file = (await uploaded.json()) as Record<string, unknown>;
+  if (!uploaded.ok) throw new Error(`upload: ${uploaded.status} ${JSON.stringify(file)}`);
+  return file;
+};
+
+/**
+ * Sends a message with files from the person in a conversation: a small image, one of so many pixels that the server keeps a
+ * smaller copy of it, and a text. Returns their IDs in that order.
+ */
+export const sendFiles = async (
+  url: string,
+  { workspace, chat }: { readonly workspace: string; readonly chat: string },
+  signIn: string,
+) => {
+  const headers = { authorization: `Bearer ${signIn}`, 'x-workspace-id': workspace };
+  const ids: Array<string> = [];
+  for (const file of [
+    { name: 'small.png', type: 'image/png', bytes: pngOf(8, [72, 144, 216]) },
+    { name: 'large.png', type: 'image/png', bytes: pngOf(2100, [240, 180, 60]) },
+    { name: 'times.txt', type: 'text/plain', bytes: Buffer.from('one 12 s') },
+  ])
+    ids.push(String((await upload(url, file, { chat_session_id: chat }, headers)).id));
+  await post(
+    url,
+    `/api/chat/sessions/${chat}/messages`,
+    { content: 'A message with files', attachment_ids: ids },
+    signIn,
+    { 'x-workspace-id': workspace },
+  );
+  const [small = '', large = '', text = ''] = ids;
+  return { small, large, text };
+};
+
 /** Gives a workspace a logo of one colour, uploaded as from the web app, and returns the address it is listed at. */
 export const setLogo = async (
   url: string,
@@ -224,19 +268,8 @@ export const setLogo = async (
   signIn: string,
 ) => {
   const authorization = `Bearer ${signIn}`;
-  const form = new FormData();
-  form.append(
-    'file',
-    new Blob([new Uint8Array(pngOf(8, color))], { type: 'image/png' }),
-    'logo.png',
-  );
-  const uploaded = await fetch(`${url}/api/upload-file`, {
-    method: 'POST',
-    headers: { authorization },
-    body: form,
-  });
-  const file = (await uploaded.json()) as Record<string, unknown>;
-  if (!uploaded.ok) throw new Error(`upload: ${uploaded.status} ${JSON.stringify(file)}`);
+  const logo = { name: 'logo.png', type: 'image/png', bytes: pngOf(8, color) };
+  const file = await upload(url, logo, {}, { authorization });
   const updated = await fetch(`${url}/api/workspaces/${workspace}`, {
     method: 'PUT',
     headers: { authorization, 'content-type': 'application/json' },

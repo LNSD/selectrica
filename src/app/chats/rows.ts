@@ -1,11 +1,20 @@
 import { Option } from 'effect';
+import { type FileId, fileAt } from '../../client/files';
 import type { TaskId } from '../../client/tasks';
+import { isUnreadable } from '../../client/tolerant';
 import { type Block, blocksOf } from '../../design/markdown-blocks';
+import { aroundImages } from '../../design/markdown-images';
 import type { Outgoing } from '../../services/chat-drafts';
 import type { WorkNow } from '../../services/chat-page';
 import type { Source } from '../../services/chat-quotes';
 import { type HeldWork, noWork, type Step, type Works } from '../../services/chat-steps';
-import type { FollowUp, KeptMessage, Transcript } from '../../services/chat-transcripts';
+import type {
+  FollowUp,
+  KeptFile,
+  KeptImage,
+  KeptMessage,
+  Transcript,
+} from '../../services/chat-transcripts';
 
 /** The key of the row for a block of a reply. */
 export const rowOf = (message: string, block: number) => `${message} ${block}`;
@@ -45,6 +54,23 @@ export type ChatPart =
       /** Where a passage of it is from; undefined where none can be quoted, as only finished replies of agents can. */
       readonly source: Source | undefined;
     }
+  | {
+      readonly key: string;
+      readonly kind: 'image';
+      readonly image: KeptImage;
+      /** What it is called, empty when nothing says. */
+      readonly name: string;
+      readonly from: KeptMessage['from'];
+    }
+  /** A file that is no image the app draws, by its name. */
+  | {
+      readonly key: string;
+      readonly kind: 'file';
+      readonly id: FileId;
+      readonly name: string;
+      readonly from: KeptMessage['from'];
+    }
+  /** The files of which the app could read nothing. */
   | { readonly key: string; readonly kind: 'files'; readonly count: number }
   | {
       readonly key: string;
@@ -228,11 +254,75 @@ const nowParts = (now: WorkNow | undefined, works: Works, opened: Opened) => {
   ];
 };
 
-/** What a message says, without its head and its work. */
-const saidParts = (message: KeptMessage, again: string | undefined): ReadonlyArray<ChatPart> => {
-  const { id, text, files, failure, form, stopped } = message;
+/** The row of a file of a message. */
+const filePart = (
+  key: string,
+  { id, name, image }: KeptFile,
+  from: KeptMessage['from'],
+): ChatPart =>
+  image === undefined
+    ? { key, kind: 'file', id, name, from }
+    : { key, kind: 'image', image, name, from };
+
+/**
+ * The file an image in a text of `message` shows, from the address it is written with: undefined when that is not one of the
+ * server's files, and nothing is ever loaded for it then.
+ */
+const readsFilesOf =
+  ({ files }: KeptMessage, serverUrl: string | undefined) =>
+  (address: string, alt: string): KeptFile | undefined => {
+    const id = Option.getOrUndefined(fileAt(serverUrl, address));
+    if (id === undefined) return undefined;
+    const file = files.find((its): its is KeptFile => !isUnreadable(its) && its.id === id);
+    // One of another message, of which only this is known.
+    return file ?? { id, name: alt, image: { id, size: undefined, hasSmaller: false } };
+  };
+
+/**
+ * A block of a reply as rows, each image of the server's in its place between the words around it. The first words keep the
+ * key of the block, which a quote of it names.
+ */
+const blockParts = (
+  block: Block,
+  key: string,
+  { from, fileOf }: { readonly from: KeptMessage['from']; readonly fileOf: FileOf },
+  source: Source | undefined,
+): ReadonlyArray<ChatPart> => {
+  const whole = { kind: 'block', isWhole: true, source } as const;
+  if (block.kind !== 'paragraph' && block.kind !== 'item' && block.kind !== 'heading')
+    return [{ ...whole, key, block }];
+  let words = 0;
+  return aroundImages(block.text, fileOf).map((piece, index): ChatPart => {
+    if (piece.kind === 'image') return filePart(`${key} image ${index}`, piece.of, from);
+    const isFirst = words === 0;
+    words += 1;
+    return {
+      ...whole,
+      key: isFirst ? key : `${key} words ${index}`,
+      block: {
+        ...block,
+        text: piece.text,
+        ...(block.kind === 'item' && !isFirst && { marker: '' }),
+      },
+    };
+  });
+};
+type FileOf = ReturnType<typeof readsFilesOf>;
+
+/** What a message says, without its head and its work. `placed` are the files that stand in its text already. */
+const saidParts = (
+  message: KeptMessage,
+  again: string | undefined,
+  placed: ReadonlySet<string>,
+): ReadonlyArray<ChatPart> => {
+  const { id, from, text, files, failure, form, stopped } = message;
+  const readable = new Map(
+    files.flatMap((file) => (isUnreadable(file) || placed.has(file.id) ? [] : [[file.id, file]])),
+  );
+  const unreadable = files.filter(isUnreadable).length;
   const ends: ReadonlyArray<ChatPart> = [
-    ...(files > 0 ? [{ key: `${id} files`, kind: 'files' as const, count: files }] : []),
+    ...[...readable.values()].map((file) => filePart(`${id} file ${file.id}`, file, from)),
+    ...(unreadable > 0 ? [{ key: `${id} files`, kind: 'files' as const, count: unreadable }] : []),
     ...(failure === undefined
       ? []
       : [{ key: `${id} failed`, kind: 'failed' as const, reason: failure, again }]),
@@ -254,32 +344,54 @@ interface MessageParts {
 const isQuotable = ({ from, form, failure, stopped }: KeptMessage) =>
   from === 'agent' && form === 'message' && failure === undefined && stopped === undefined;
 
+/** A person's message with the images of its text under it, with its other files, as the text is shown as they wrote it. */
+const withImagesUnder = (message: KeptMessage, fileOf: FileOf): KeptMessage => {
+  const pieces = aroundImages(message.text, fileOf, { asWritten: true });
+  const images = new Map(
+    pieces.flatMap((piece) => (piece.kind === 'image' ? [[piece.of.id, piece.of]] : [])),
+  );
+  if (images.size === 0) return message;
+  const text = pieces.flatMap((piece) => (piece.kind === 'text' ? [piece.text] : [])).join('\n');
+  const listed = new Set(message.files.flatMap((file) => (isUnreadable(file) ? [] : [file.id])));
+  const added = [...images.values()].filter(({ id }) => !listed.has(id));
+  return { ...message, text, files: [...message.files, ...added] };
+};
+
 const partsOf = (
   message: KeptMessage,
   delivery: Delivery,
   again: string | undefined,
+  serverUrl: string | undefined,
 ): MessageParts => {
   const { id, from, text, at } = message;
   if (message.form === 'wakeup') return { first: [{ key: id, kind: 'wakeup', at }], said: [] };
-  const said = saidParts(message, again);
-  if (from === 'person')
-    return { first: [{ key: id, kind: 'person', of: message, delivery }], said };
+  const fileOf = readsFilesOf(message, serverUrl);
+  if (from === 'person') {
+    const shown = withImagesUnder(message, fileOf);
+    return {
+      first: [{ key: id, kind: 'person', of: shown, delivery }],
+      said: saidParts(shown, again, new Set()),
+    };
+  }
+  const blocks = (text === '' ? [] : blocksOf(text)).flatMap((block, index) =>
+    blockParts(
+      block,
+      rowOf(id, index),
+      { from, fileOf },
+      isQuotable(message)
+        ? { message: id, block: index, ...(at !== undefined && { at }) }
+        : undefined,
+    ),
+  );
+  const placed = new Set(
+    blocks.flatMap((part) => {
+      if (part.kind === 'image') return [part.image.id];
+      return part.kind === 'file' ? [part.id] : [];
+    }),
+  );
   return {
     first: [{ key: id, kind: 'head', from, at }],
-    said: [
-      ...(text === '' ? [] : blocksOf(text)).map(
-        (block, index): ChatPart => ({
-          key: rowOf(id, index),
-          kind: 'block',
-          block,
-          isWhole: true,
-          source: isQuotable(message)
-            ? { message: id, block: index, ...(at !== undefined && { at }) }
-            : undefined,
-        }),
-      ),
-      ...said,
-    ],
+    said: [...blocks, ...saidParts(message, again, placed)],
   };
 };
 
@@ -292,6 +404,8 @@ export interface Going {
   readonly now: WorkNow | undefined;
   readonly works: Works;
   readonly opened: Opened;
+  /** The server the conversation is on, which tells its files from what is elsewhere; undefined while that is not read. */
+  readonly serverUrl: string | undefined;
 }
 
 /**
@@ -303,14 +417,14 @@ export const makeChatRows = () => {
   return (
     { messages }: Pick<Transcript, 'messages'>,
     { delivered, sending, returned }: Pick<Outgoing, 'delivered' | 'sending' | 'returned'>,
-    { isWorking, isReturned, now, works, opened }: Going,
+    { isWorking, isReturned, now, works, opened, serverUrl }: Going,
   ): ReadonlyArray<ChatPart> => {
     const next: typeof known = new Map();
     const rows: Array<ChatPart> = [];
     const add = (message: KeptMessage, delivery: Delivery, again?: string) => {
-      const of = JSON.stringify([message, delivery, again]);
+      const of = JSON.stringify([message, delivery, again, serverUrl]);
       const before = known.get(message.id);
-      const parts = before?.of === of ? before.parts : partsOf(message, delivery, again);
+      const parts = before?.of === of ? before.parts : partsOf(message, delivery, again, serverUrl);
       next.set(message.id, { of, parts });
       rows.push(...parts.first, ...workParts(message, works, opened), ...parts.said);
     };

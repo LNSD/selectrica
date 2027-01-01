@@ -1,0 +1,28 @@
+{
+  "outcome": "OUT-141",
+  "release": {
+    "tag": "v0.19.2",
+    "sha": "88c2c27dfcafa429ed3a039a801a4921a18b630f"
+  },
+  "server": {
+    "image": "ghcr.io/multica-ai/multica-backend@sha256:ca50a278a86a8cb43a5669ef64dafdef15f57c21719e0da0a490e28cd3bfc4ac",
+    "settings": "adr-006 decision 22: DATABASE_URL set, APP_ENV=test, DO_NOT_TRACK=1, MULTICA_DEV_VERIFICATION_CODE set, no JWT_SECRET, no email service, PORT unset"
+  },
+  "recordedAt": "2026-12-31T23:27:07.391Z",
+  "inputs": {
+    "os": "android",
+    "credential": "sign-in token",
+    "action": "the small image of OUT-140"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/attachments/01a2ce6d-ba68-7d22-9ece-5e7bcf200b2f/download",
+    "query": "",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "image/png",
+    "body": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPwmHADK2IYWhIADz5sAUxlOfcAAAAASUVORK5CYII="
+  }
+}

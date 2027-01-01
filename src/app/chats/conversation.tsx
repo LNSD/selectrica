@@ -2,16 +2,18 @@ import { useAtomSet } from '@effect/atom-react';
 import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ChatId } from '../../client/chats';
 import type { TaskId } from '../../client/tasks';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-message';
 import { FollowUps } from '../../design/follow-ups';
+import { imageBox } from '../../design/image-box';
 import { TextAction } from '../../design/link';
 import { MarkdownBlock, type Passage } from '../../design/markdown';
 import { Message } from '../../design/message';
+import { MessageFile, MessageImage } from '../../design/message-image';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { StepsNote } from '../../design/work-steps';
@@ -33,14 +35,15 @@ import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { PartNotLoaded, PartNotUpdated } from '../request-state/part-not-loaded';
 import { SavedDate } from '../request-state/saved-data';
 import { ScreenScroll, ScreenTail } from '../screen-scroll';
-import { openPrompt } from '../session';
+import { openPrompt, useActiveUrl } from '../session';
 import { SignedIn } from '../signed-in';
 import { savedText } from '../workspace/messages';
-import { useChosen } from '../workspace/page';
+import { useChosen, useContentWidth } from '../workspace/page';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { ChatAvatar } from './avatar';
 import { WithMessageField } from './composer';
 import { useDo } from './do';
+import { copyInMessage, shownOf } from './images';
 import {
   actionRunningText,
   afterReplyText,
@@ -68,6 +71,7 @@ import {
   noTextText,
   notLoadedText,
   notStoppedText,
+  openImageLabel,
   quoteLabel,
   returnedText,
   sendingLine,
@@ -80,6 +84,8 @@ import {
   systemText,
   unknownKindText,
   unnamedAgent,
+  unnamedFile,
+  unnamedImage,
   unreadableText,
   unsentTitle,
   untitled,
@@ -93,6 +99,7 @@ import {
   useAgentOf,
   useChatsOf,
   useDraft,
+  useImage,
   useIsBeforePerson,
   useOpenChat,
   useOutgoing,
@@ -209,6 +216,7 @@ const Page = ({
     [],
   );
   const works = chat?.works ?? noWorks;
+  const serverUrl = useActiveUrl();
   const rows = useMemo(
     () =>
       transcript === undefined
@@ -219,8 +227,9 @@ const Page = ({
             now: work,
             works,
             opened,
+            serverUrl,
           }),
-    [transcript, outgoing, showsWork, isReturned, work, works, opened, rowsOf],
+    [transcript, outgoing, showsWork, isReturned, work, works, opened, serverUrl, rowsOf],
   );
   const showSteps = chat?.showSteps;
   const { links, openReference } = useReferences(list, workspace);
@@ -458,6 +467,15 @@ const Row = ({
       );
     case 'block':
       return <ReplyBlock row={row} links={links} onQuote={onQuote} />;
+    case 'image':
+      return <SentImage row={row} place={place} />;
+    case 'file':
+      return (
+        <MessageFile
+          name={row.name || unnamedFile}
+          side={row.from === 'person' ? 'end' : 'start'}
+        />
+      );
     case 'files':
       return <MessageNote text={filesText(row.count)} />;
     case 'failed':
@@ -501,6 +519,34 @@ const Said = ({
       text={said.text === '' ? undefined : said.text}
       quotes={said.quotes}
       nameOf={links.nameOf}
+    />
+  );
+};
+
+/** An image of a message, in the room it takes whether or not it is there yet. */
+const SentImage = ({
+  row: { image, name, from },
+  place,
+}: {
+  readonly row: Extract<ChatPart, { kind: 'image' }>;
+  readonly place: PlaceId;
+}) => {
+  const navigation = useNavigation();
+  const isPersons = from === 'person';
+  // A person's message leaves the start of its lines free.
+  const width = useContentWidth() - (isPersons ? space[8] : 0);
+  const { height: screenHeight } = useWindowDimensions();
+  const { now, loadAgain } = useImage(place, image.id, copyInMessage(image));
+  const [isBroken, setIsBroken] = useState(false);
+  return (
+    <MessageImage
+      {...imageBox(image.size, { width, screenHeight })}
+      name={name || unnamedImage}
+      openLabel={openImageLabel(name)}
+      shown={shownOf(now, { isBroken, loadAgain })}
+      side={isPersons ? 'end' : 'start'}
+      onOpen={() => navigation.navigate('ChatImage', { image, name })}
+      onBroken={() => setIsBroken(true)}
     />
   );
 };
