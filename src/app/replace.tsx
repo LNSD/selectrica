@@ -7,9 +7,8 @@ import { NothingYet } from './launch-screen';
 import { sessionView } from './session';
 
 /**
- * Whether each screen shows an account, so that with none it cannot be filled. The places do unless they hold Welcome. All
- * but Connection and the diagnostics have the connection notice too, as they show saved data; the others tell a failure
- * where it happened.
+ * Whether each screen shows an account, so that with none it cannot be filled. The places do unless they hold Welcome.
+ * Which screens have the connection notice is in `connection/layout.tsx`.
  */
 export const needsAccount: Readonly<Record<keyof ReactNavigation.RootParamList, boolean>> = {
   Places: true,

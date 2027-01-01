@@ -3,6 +3,7 @@ import { act, fireEvent, screen, userEvent, waitFor, within } from '@testing-lib
 import { Effect } from 'effect';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { nothingChangedText } from '../../src/app/appearance/messages';
 import { notLoadedYetText } from '../../src/app/workspace/messages';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
@@ -13,9 +14,18 @@ import configReply from '../exchanges/fixtures/v0.19.2/OUT-001.json' with { type
 import workspacesReply from '../exchanges/fixtures/v0.19.2/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.19.2/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, listLoaded, menuLine, openSwitcher, press, routes, touchEvent } from './helpers';
+import {
+  inBar,
+  listLoaded,
+  menuLine,
+  openSwitcher,
+  press,
+  routes,
+  scrollerOf,
+  touchEvent,
+} from './helpers';
 import { navigation } from './render-app';
-import { signedIn, testAccount } from './signed-in';
+import { remembered, signedIn, testAccount } from './signed-in';
 
 // The connection bar over the app's own services: what it says, for how long, and what the screen then leaves to it.
 // The renderer lays nothing out, so where the bar sits and what a screen reader speaks aloud are device checks.
@@ -425,6 +435,87 @@ describe('the connection bar with the phone offline', () => {
     expect(screen.getByText('Nothing saved for this screen')).toBeOnTheScreen();
     expect(inBar('Phone offline')).toBeOnTheScreen();
     expect(tryAgainControls()).toHaveLength(1);
+  });
+});
+
+describe('the connection bar on the pages of Settings with the phone offline', () => {
+  const offline = 'Phone offline. Saved copies only.';
+  /** The room a page keeps under its last row, which the one with these words is on. */
+  const roomUnder = (words: string) =>
+    StyleSheet.flatten(scrollerOf(screen.getByText(words)).props.contentContainerStyle)
+      .paddingBottom;
+  /** Loses the network, for as long as the app takes to say so to someone signed in. */
+  const cutOff = async () => {
+    await phone.disconnect();
+    await phone.network('none');
+    await phone.pass(offlineDelay);
+  };
+  /** A signed-in phone started on `at`, which then loses its network. */
+  const cutOffOn = async (at: string, words: string) => {
+    await signedIn();
+    phone.answer(workspaces, () => json(200, workspacesReply.response.body));
+    phone.answer(agents, () => json(200, agentsReply.response.body));
+    await phone.start(at);
+    await phone.pass('1 second');
+    expect(screen.queryByTestId('connection-bar')).not.toBeOnTheScreen();
+    const room = roomUnder(words);
+    await cutOff();
+    return room;
+  };
+
+  test.each([
+    ['Appearance', '/settings/appearance', nothingChangedText],
+    ['About', '/about', 'Version'],
+  ])('shows on %s, which can be scrolled clear of it', async (_, at, words) => {
+    const before = await cutOffOn(at, words);
+
+    expect(screen.getByLabelText(offline)).toBeOnTheScreen();
+    await fireEvent.layout(screen.getByTestId('connection-bar'), { width: 336, height: 40 });
+    expect(roomUnder(words)).toBeGreaterThanOrEqual(before + 40);
+  });
+
+  test('stays on Appearance through a change of the style', async () => {
+    await cutOffOn('/settings/appearance', nothingChangedText);
+
+    for (const style of ['Material', 'Floating']) {
+      await userEvent.press(screen.getByRole('radio', { name: style }));
+      expect(screen.getByRole('radio', { name: style })).toBeChecked();
+      expect(screen.getByLabelText(offline)).toBeOnTheScreen();
+    }
+  });
+
+  test.each([
+    ['Appearance', 'a fresh phone', '/settings/appearance', undefined],
+    ['About', 'a fresh phone', '/about', undefined],
+    ['Appearance', 'a server never signed in to', '/settings/appearance', remembered],
+    ['About', 'a server never signed in to', '/about', remembered],
+  ])('stays away from %s on %s, where no copy is saved', async (name, _, at, prepare) => {
+    //* Given
+    await prepare?.();
+    await phone.start(at);
+    await phone.pass('1 second');
+
+    //* When
+    await cutOff();
+
+    //* Then
+    expect(routes()?.slice(-1)).toEqual([name]);
+    expect(screen.queryByTestId('connection-bar')).not.toBeOnTheScreen();
+  });
+
+  test('is on none of Connection, the diagnostics and an entry of theirs', async () => {
+    await cutOffOn('/about', 'Version');
+    expect(screen.getByLabelText(offline)).toBeOnTheScreen();
+
+    for (const [name, open] of [
+      ['Connection', () => navigation.navigate('Connection')],
+      ['Diagnostics', () => navigation.navigate('Diagnostics')],
+      ['DiagnosticsEntry', () => navigation.navigate('DiagnosticsEntry', { entry: '0' })],
+    ] as const) {
+      await act(async () => open());
+      expect(routes()?.slice(-1)).toEqual([name]);
+      expect(screen.queryByTestId('connection-bar')).not.toBeOnTheScreen();
+    }
   });
 });
 
