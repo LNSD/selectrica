@@ -1,11 +1,25 @@
-import { Context, Effect, Fiber, Layer } from 'effect';
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Queue,
+  Stream,
+} from 'effect';
 import type { AgentId } from '../client/agents';
-import { type Chat, type ChatId, markChatRead, readChats } from '../client/chats';
+import { type Chat, type ChatId, markChatRead, readChats, readWorkingChats } from '../client/chats';
 import type { Failure } from '../client/failure';
+import { LiveConnection } from '../client/live';
+import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
 import { isUnreadable, type UnreadableItem } from '../client/tolerant';
 import type { WorkspaceId } from '../client/workspaces';
 import { timeOf } from './autopilots';
+import { loadPolicy, retryDelay } from './load-policy';
 import { makeWorkspaceList, type PlaceId, placeKey, type WorkspaceList } from './workspace-list';
 
 /** A conversation as the list shows it. Nothing of it is stored on the phone. */
@@ -30,7 +44,11 @@ export interface ChatCopy {
   readonly chats: ReadonlyArray<KeptChat>;
   readonly unreadable: number;
   readonly loadedAt: number;
+  /** Those an agent had work in when the server last said. A screen reads it from `useChatsOf`, which knows whether it still holds. */
+  readonly working: ReadonlySet<ChatId>;
 }
+
+const nobodyWorks: ReadonlySet<ChatId> = new Set();
 
 const keep = (chat: Chat): KeptChat => ({
   id: chat.id,
@@ -47,12 +65,14 @@ const keep = (chat: Chat): KeptChat => ({
 export const toCopy = (
   entries: ReadonlyArray<Chat | UnreadableItem>,
   loadedAt: number,
+  working: ReadonlySet<ChatId> = nobodyWorks,
 ): ChatCopy => {
   const readable = entries.flatMap((entry) => (isUnreadable(entry) ? [] : [entry]));
   return {
     chats: [...new Map(readable.map((chat) => [chat.id, keep(chat)])).values()],
     unreadable: entries.length - readable.length,
     loadedAt,
+    working,
   };
 };
 
@@ -85,6 +105,12 @@ const withoutChat = (copy: ChatCopy, id: ChatId): ChatCopy =>
   copy.chats.some((chat) => chat.id === id)
     ? { ...copy, chats: copy.chats.filter((chat) => chat.id !== id) }
     : copy;
+
+/** A list that loads, for which the server is asked where the agents work. */
+interface Asking {
+  readonly of: PlaceId;
+  readonly arrived: Deferred.Deferred<void>;
+}
 
 /** A change made here, which a list asked for before it does not have. */
 interface LocalChange {
@@ -155,16 +181,26 @@ export const layer = Layer.effect(
     // none is ever removed, as a load counts how many there were when it began. Read and added to in one step with the
     // copy they change, so none falls between a list that arrives and the copy it replaces.
     const localChanges: Array<LocalChange> = [];
-    const list = yield* makeWorkspaceList({
+    // Where the agents work, as last heard, and in which place. Kept beside the copy too, as an answer may come before
+    // the first list, when there is no copy to put it in.
+    let known: { readonly place: string; readonly working: ReadonlySet<ChatId> } | undefined;
+    // Only the newest list is asked for, and another one that loads stops the asking for the one before.
+    const askings = yield* Queue.sliding<Asking>(1);
+    const list: WorkspaceList<ChatCopy> = yield* makeWorkspaceList({
       name: 'chat',
       remembers: true,
-      read: (workspace) =>
-        Effect.suspend(() => {
+      read: (workspace, of) =>
+        Effect.gen(function* () {
           const before = localChanges.length;
-          return Effect.map(readChats(workspace), (entries) => ({ workspace, before, entries }));
+          const arrived = yield* Deferred.make<void>();
+          yield* Queue.offer(askings, { of, arrived });
+          const entries = yield* readChats(workspace);
+          yield* Deferred.succeed(arrived, undefined);
+          return { workspace, place: placeKey(of), before, entries };
         }),
-      toCopy: ({ workspace, before, entries }, loadedAt) => {
-        const listed = toCopy(entries, loadedAt);
+      toCopy: ({ workspace, place, before, entries }, loadedAt) => {
+        const working = known?.place === place ? known.working : nobodyWorks;
+        const listed = toCopy(entries, loadedAt, working);
         const byId = new Map(listed.chats.map((chat) => [chat.id, chat]));
         return localChanges
           .filter(
@@ -177,6 +213,68 @@ export const layer = Layer.effect(
       quietTypes: quietChatTypes,
       retriesFirstLoad: true,
     });
+    const hear = (of: PlaceId, working: ReadonlySet<ChatId>) =>
+      Effect.suspend(() => {
+        known = { place: placeKey(of), working };
+        return list.amend(known.place, (copy) => ({ ...copy, working }));
+      });
+    // Work can have ended while nothing was connected. The list loads again for each connection, and until that is done
+    // what it said before is no longer known.
+    const connection = yield* LiveConnection;
+    yield* Effect.forkScoped(
+      Stream.runForEach(connection.accepted, () =>
+        Effect.flatMap(
+          Stream.runHead(list.view),
+          Option.match({
+            onNone: () => Effect.void,
+            onSome: (view) => (view.status === 'ready' ? hear(view, nobodyWorks) : Effect.void),
+          }),
+        ),
+      ),
+    );
+    const isConnected = Stream.filter(connection.changes, (live) =>
+      Option.exists(live, ({ state }) => state === 'running'),
+    );
+    const ask = (of: PlaceId) => Effect.result(readWorkingChats(of.workspace));
+    /**
+     * The first ask for a list that loads. What was known before is forgotten `loadPolicy.workingLimit` after the list
+     * arrived, unless the answer comes first: that ends the race, and the wait to forget with it.
+     */
+    const askForList = ({ of, arrived }: Asking) =>
+      Effect.raceFirst(
+        ask(of),
+        Deferred.await(arrived).pipe(
+          Effect.andThen(Effect.sleep(loadPolicy.workingLimit)),
+          Effect.andThen(hear(of, nobodyWorks)),
+          Effect.andThen(Effect.never),
+        ),
+      );
+    /**
+     * Asks where the agents work, one request whatever the number of conversations, and after a failure again with the
+     * waits of `loadPolicy.retry`, only while connected: no event may come that loads the list again.
+     */
+    const askWorking = (asking: Asking) =>
+      Effect.gen(function* () {
+        const { of } = asking;
+        let answer = yield* askForList(asking);
+        let wait: Duration.Duration = loadPolicy.retry.first;
+        while (answer._tag === 'Failure') {
+          const { failure } = answer.failure;
+          yield* hear(of, nobodyWorks);
+          if (!canTryAgain(failure)) return;
+          yield* Effect.sleep(retryDelay(failure, wait, yield* DateTime.now));
+          yield* Stream.runHead(isConnected);
+          wait = Duration.min(Duration.times(wait, 2), loadPolicy.retry.cap);
+          answer = yield* ask(of);
+        }
+        yield* hear(of, answer.success);
+      }).pipe(Effect.provide(client));
+    yield* Effect.forkScoped(
+      Stream.fromQueue(askings).pipe(
+        Stream.switchMap((asking) => Stream.fromEffect(askWorking(asking))),
+        Stream.runDrain,
+      ),
+    );
     const record = (place: PlaceId, its: Omit<LocalChange, 'workspace'>) =>
       Effect.suspend(() => {
         localChanges.push({ workspace: place.workspace, ...its });

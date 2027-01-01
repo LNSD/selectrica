@@ -8,14 +8,14 @@ import { formOf, type ImageToUpload } from './form';
 import type { Part } from './paging';
 import { parameters } from './parameters';
 import { TaskId } from './tasks';
-import { tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
+import { isUnreadable, tolerantArray, tolerantOptional, type UnreadableItem } from './tolerant';
 import { randomHex } from './transport';
 import { inWorkspace } from './workspace';
 import type { WorkspaceId } from './workspaces';
 
 // Every shape here was read in `server/internal/handler/chat.go` and `server/pkg/db/queries/chat.sql` at Multica v0.15.0
 // (`2e230d5e40549caa4ccafa71fb444274dfaccfbd`) and v0.17.0 (`1d0a81802feb37dd60091fd7c365a6035c1ed99e`), and those of the
-// list, title, pin, archive, deletion and messages that wait at v0.19.2 (`88c2c27dfcafa429ed3a039a801a4921a18b630f`) as well. None of these
+// list, work, title, pin, archive, deletion and messages that wait at v0.19.2 (`88c2c27dfcafa429ed3a039a801a4921a18b630f`) as well. None of these
 // routes answers that a feature is turned off. Their refusals are a 400, 403, 404 and 409, none with a `code`; a send that
 // may not start the agent's work names why in `reason_code`, which is not one.
 
@@ -63,6 +63,38 @@ export const readChats = (workspaceId: WorkspaceId) =>
       inWorkspace(workspaceId),
     ),
     tolerantArray(Chat),
+  );
+
+/**
+ * One piece of work an agent has in a conversation of the person, whether it runs or waits for its turn.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const PendingChatTask = Schema.Struct({ chat_session_id: ChatId });
+
+/**
+ * The work that has not ended in any of the person's conversations in a workspace.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const PendingChatTasks = Schema.Struct({ tasks: tolerantArray(PendingChatTask) });
+
+/**
+ * The conversations in which an agent has work, all of them in one request however many there are. The server leaves out
+ * those with an agent the person may not use, and at v0.19.2 also work that is held for two-step verification.
+ *
+ * @server present by Multica v0.15.0, unconfirmed (no release before it was searched)
+ */
+export const readWorkingChats = (workspaceId: WorkspaceId) =>
+  readSignedIn(
+    'load working chats',
+    HttpClientRequest.get('/api/chat/pending-tasks').pipe(inWorkspace(workspaceId)),
+    PendingChatTasks,
+  ).pipe(
+    Effect.map(
+      ({ tasks }): ReadonlySet<ChatId> =>
+        new Set(tasks.flatMap((task) => (isUnreadable(task) ? [] : [task.chat_session_id]))),
+    ),
   );
 
 /**

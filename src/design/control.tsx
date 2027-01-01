@@ -25,6 +25,12 @@ export interface ControlProps {
   readonly onPress: () => void;
   /** What touch and hold does instead, and what a screen reader calls it. */
   readonly hold?: { readonly label: string; readonly onHold: () => void } | undefined;
+  /** What else a screen reader offers to do with it, where others do so by a gesture. */
+  readonly actions?: ReadonlyArray<{
+    readonly name: string;
+    readonly label: string;
+    readonly onAction: () => void;
+  }>;
   /** Told when a keyboard's focus arrives and leaves, for a surface that draws the ring itself. */
   readonly onFocusChange?: (focused: boolean) => void;
   readonly disabled?: boolean;
@@ -55,6 +61,7 @@ export const Control = ({
   name,
   onPress,
   hold,
+  actions = [],
   onFocusChange,
   disabled = false,
   busy = false,
@@ -72,6 +79,10 @@ export const Control = ({
   children,
 }: ControlProps) => {
   const { colors } = useTheme();
+  const spoken = [
+    ...(hold ? [{ name: 'longpress', label: hold.label, onAction: hold.onHold }] : []),
+    ...actions,
+  ];
   return (
     <Pressable
       ref={ref}
@@ -91,9 +102,12 @@ export const Control = ({
         onLongPress: () => {
           if (!busy) hold.onHold();
         },
-        accessibilityActions: [{ name: 'longpress', label: hold.label }],
+      })}
+      {...(spoken.length > 0 && {
+        accessibilityActions: spoken.map(({ name, label }) => ({ name, label })),
         onAccessibilityAction: ({ nativeEvent }) => {
-          if (nativeEvent.actionName === 'longpress' && !busy && !disabled) hold.onHold();
+          if (!busy && !disabled)
+            spoken.find((action) => action.name === nativeEvent.actionName)?.onAction();
         },
       })}
       style={[styles.target, { borderRadius: radius }, style]}

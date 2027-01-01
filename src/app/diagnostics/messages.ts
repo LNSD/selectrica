@@ -40,6 +40,7 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'load project': 'Load project',
   'load squad work': 'Load a squad’s recent work',
   'load chats': 'Load conversations',
+  'load working chats': 'Load where agents work',
   'load chat messages': 'Load a conversation’s messages',
   'load chat work': 'Load the work in a conversation',
   'load steps': 'Load the steps of a reply',

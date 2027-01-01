@@ -50,6 +50,7 @@ export type RequestName =
   | 'load project'
   | 'load squad work'
   | 'load chats'
+  | 'load working chats'
   | 'load chat messages'
   | 'load chat work'
   | 'load steps'

@@ -13,10 +13,10 @@ import {
   deletedText,
   deleteText,
   deleteTitle,
+  holdLabel,
   isArchivedText,
   keepChatLabel,
   messageLabel,
-  moreName,
   noTitleText,
   noteDoneLabel,
   openChatLabel,
@@ -189,7 +189,7 @@ const across = (...at: ReadonlyArray<number>) =>
 const openRow = (id: string) => drag(id, across(20, 160));
 const longSwipe = (id: string) => drag(id, across(20, 280));
 const menu = async (id: string) => {
-  await press(moreName(`About ${id}`));
+  await userEvent.longPress(row(id));
   await phone.pass('500 millis');
 };
 const choose = async (label: string) => {
@@ -330,6 +330,50 @@ describe('a list that changes under an action', () => {
     expect(changes).toEqual(['PATCH two/pin {"pinned":false}']);
     expect(titles()).toEqual(['About one', 'About two', 'About three']);
     expect(screen.queryByText(pinnedTitle)).toBeNull();
+  });
+
+  test('opens by a long press the menu of that conversation, also once the list has another order', async () => {
+    await start();
+    server = [chat('three', 0), chat('two', 90), chat('one', 95)];
+    await phone.event('chat:done', { chat_session_id: 'three' });
+    await phone.pass('3 seconds');
+    expect(titles()).toEqual(['About three', 'About two', 'About one']);
+    await menu('one');
+    expect(routes()).toEqual(['Places:Chats', 'ChatMenu']);
+    await choose(chatActionLabel.archive);
+    expect(changes).toEqual(['PATCH one/archive {"archived":true}']);
+  });
+
+  test('only closes the row that lies open by a long press on any', async () => {
+    await start();
+    await openRow('two');
+    await menu('one');
+    expect(aside('two')).toBe(0);
+    expect(routes()).toEqual(['Places:Chats']);
+    await menu('one');
+    expect(routes()).toEqual(['Places:Chats', 'ChatMenu']);
+  });
+
+  test('has what a swipe and the menu do as actions of the row, each of that conversation', async () => {
+    serve(chat('one', 5), chat('two', 90));
+    await start();
+    const does = async (id: string, actionName: string) => {
+      await fireEvent(row(id), 'accessibilityAction', { nativeEvent: { actionName } });
+      await phone.pass('1 second');
+    };
+    expect(row('two').props.accessibilityActions).toEqual([
+      { name: 'longpress', label: holdLabel },
+      { name: 'pin', label: chatActionLabel.pin },
+      { name: 'rename', label: chatActionLabel.rename },
+      { name: 'archive', label: chatActionLabel.archive },
+    ]);
+    await does('two', 'pin');
+    expect(changes).toEqual(['PATCH two/pin {"pinned":true}']);
+    await does('one', 'archive');
+    expect(changes.slice(1)).toEqual(['PATCH one/archive {"archived":true}']);
+    await does('two', 'rename');
+    expect(routes()).toEqual(['Places:Chats', 'RenameChat']);
+    expect(screen.getByLabelText(titleLabel)).toHaveDisplayValue('About two');
   });
 
   test('keeps the menu on the conversation it was opened for', async () => {

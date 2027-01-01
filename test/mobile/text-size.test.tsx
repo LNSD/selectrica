@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import { AnswerPanel } from '../../src/design/answer-panel';
 import { AutopilotRow } from '../../src/design/autopilot-row';
 import { MarkedRow } from '../../src/design/card-rows';
+import { ChatRow } from '../../src/design/chat-row';
 import { History } from '../../src/design/history';
 import { Message } from '../../src/design/message';
 import { NoteLine } from '../../src/design/note-line';
@@ -136,5 +137,36 @@ test.each(beside.map(([place, part, line]) => ({ place, part, line })))(
       for (const box of boxes) expect(box).toBeCloseTo((line * size) / 100);
       await unmount();
     }
+  },
+);
+
+test.each([
+  [100, ['Builder', ' · Working', '09:38']],
+  [130, ['Builder · Working · 09:38']],
+] as const)(
+  'a conversation at %s percent has its time where there is room for it',
+  async (size, words) => {
+    await renderApp({
+      initialUrl: '/fixtures/row',
+      routes: {
+        'fixtures/row': () => (
+          <TextProvider size={size}>
+            <ChatRow
+              picture={null}
+              title="Words"
+              who="Builder"
+              state={{ mark: 'working', words: 'Working' }}
+              when="09:38"
+              unread={undefined}
+              onPress={nothing}
+            />
+          </TextProvider>
+        ),
+      },
+    });
+    for (const its of words) expect(screen.getByText(its)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Words/ })).toHaveAccessibleName(
+      'Words, Builder, Working, 09:38',
+    );
   },
 );

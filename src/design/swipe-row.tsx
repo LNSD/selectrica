@@ -258,7 +258,7 @@ export const SwipeRow = ({
       <Animated.View
         testID="swipe-row"
         {...pan.panHandlers}
-        style={{ backgroundColor: colors.raised, transform: [{ translateX: offset }] }}
+        style={{ backgroundColor: colors.background, transform: [{ translateX: offset }] }}
       >
         {children}
       </Animated.View>
