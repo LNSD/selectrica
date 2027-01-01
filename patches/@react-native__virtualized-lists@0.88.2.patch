@@ -1,0 +1,30 @@
+diff --git a/Lists/VirtualizedList.js b/Lists/VirtualizedList.js
+index 413d14d53d29e73cde6f00baf067052af190c03f..19c35de349e7f18e40d424b73c466b24d9e0e53a 100644
+--- a/Lists/VirtualizedList.js
++++ b/Lists/VirtualizedList.js
+@@ -1034,16 +1034,15 @@ class VirtualizedList extends StateSafePureComponent<
+               )
+             : section.last;
+ 
+-          const firstMetrics = this._listMetrics.getCellMetricsApprox(
+-            section.first,
+-            this.props,
+-          );
+-          const lastMetrics = this._listMetrics.getCellMetricsApprox(
+-            last,
+-            this.props,
+-          );
+-          const spacerSize =
+-            lastMetrics.offset + lastMetrics.length - firstMetrics.offset;
++          // Lengths, not the distance between two offsets: the offset of a cell that was never laid out is a guess, so that
++          // distance, and with it the content, would change with which cells are rendered.
++          let spacerSize = 0;
++          for (let ii = section.first; ii <= last; ii++) {
++            spacerSize += this._listMetrics.getCellMetricsApprox(
++              ii,
++              this.props,
++            ).length;
++          }
+           cells.push(
+             <View
+               key={`$spacer-${section.first}`}
