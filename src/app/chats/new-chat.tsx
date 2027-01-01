@@ -27,6 +27,7 @@ import { SignedIn } from '../signed-in';
 import { closeLabel } from '../workspace/messages';
 import { useChosen } from '../workspace/page';
 import { AtBottom, lowWindow, problemOf } from './composer';
+import { DraftImageCard, imageHint, withImageProblem } from './draft-image';
 import {
   agentStandingText,
   chatWithLabel,
@@ -81,7 +82,17 @@ const OnSheet = ({
   list,
   notice,
   unstarted,
-  change: { choose, write, start, startChecked, confirm, undoConfirm },
+  change: {
+    choose,
+    write,
+    pickImage,
+    removeImage,
+    cancelUpload,
+    start,
+    startChecked,
+    confirm,
+    undoConfirm,
+  },
 }: Shown & {
   readonly unstarted: Unstarted;
   readonly change: Omit<ReturnType<typeof useNewChat>, 'unstarted'>;
@@ -104,24 +115,33 @@ const OnSheet = ({
   const copy = Option.getOrUndefined(list.copy);
   const suggested = useSuggested(list);
   const agent = copy?.agents.find(({ id }) => id === (unstarted.agent ?? suggested));
-  const { standing, text, isAvailable } = unstarted;
+  const { standing, text, image, upload, isAvailable } = unstarted;
   const isEmpty = text.trim() === '';
   const isStarting = standing.is === 'running';
+  const isUploading = upload.is === 'uploading';
+  const isHeld = isStarting || isUploading || !isAvailable;
+  const send = () => {
+    if (agent !== undefined) start(agent.id);
+  };
   useAttending(startName, { place: list, target: startTarget });
-  const wrong = problemOf(text, standing, notStartedText, {
-    look: {
-      label: openChatsLabel,
-      onPress: () => navigation.navigate('Places', { screen: 'Chats' }, { pop: true }),
-    },
-    taken: { label: wasStartedLabel, onPress: confirm },
-    again: {
-      label: sendAgainLabel,
-      onPress: () => {
-        if (agent !== undefined) startChecked(agent.id);
+  const wrong = withImageProblem(
+    upload,
+    send,
+    problemOf(text, standing, notStartedText, {
+      look: {
+        label: openChatsLabel,
+        onPress: () => navigation.navigate('Places', { screen: 'Chats' }, { pop: true }),
       },
-    },
-    undo: { label: undoLabel, onPress: undoConfirm },
-  });
+      taken: { label: wasStartedLabel, onPress: confirm },
+      again: {
+        label: sendAgainLabel,
+        onPress: () => {
+          if (agent !== undefined) startChecked(agent.id);
+        },
+      },
+      undo: { label: undoLabel, onPress: undoConfirm },
+    }),
+  );
 
   return (
     <View style={styles.screen}>
@@ -132,15 +152,26 @@ const OnSheet = ({
             label={agent === undefined ? messageLabel : messageToLabel(agent.name)}
             text={text}
             onChangeText={write}
-            onSend={() => {
-              if (agent !== undefined) start(agent.id);
-            }}
-            canSend={agent !== undefined && !cannotRun(agent) && !isStarting}
-            hint={isStarting ? startingText : undefined}
+            onSend={send}
+            canSend={agent !== undefined && !cannotRun(agent) && !isHeld}
+            hint={isStarting ? startingText : imageHint(image, text)}
             wrong={wrong}
+            image={
+              image && (
+                <DraftImageCard
+                  place={list}
+                  image={image}
+                  upload={upload}
+                  disabled={isStarting || !isAvailable}
+                  removeImage={removeImage}
+                  cancelUpload={cancelUpload}
+                />
+              )
+            }
+            addImage={image === undefined ? { onPress: pickImage, isOn: !isHeld } : undefined}
             isEmpty={isEmpty}
             isReady={!isEmpty}
-            disabled={isStarting || !isAvailable}
+            disabled={isHeld}
             autoFocus
           >
             <ScrollView
@@ -152,12 +183,7 @@ const OnSheet = ({
               ]}
             >
               {notice}
-              <ChooseAgent
-                list={list}
-                agent={agent}
-                disabled={isStarting || !isAvailable}
-                onChoose={choose}
-              />
+              <ChooseAgent list={list} agent={agent} disabled={isHeld} onChoose={choose} />
             </ScrollView>
           </AtBottom>
         </Sheet>

@@ -15,6 +15,7 @@ import { openChat } from './chat-page';
 import { type Quote, Writing } from './chat-quotes';
 import * as Transcripts from './chat-transcripts';
 import * as Chats from './chats';
+import { isUploaded } from './draft-image';
 import * as Environments from './environment/environments';
 import { layerMemory as imagesInMemory } from './environment/image-files';
 import { layerMemory as secretsInMemory } from './environment/secrets';
@@ -22,9 +23,12 @@ import { layer as imagesLayer } from './images';
 import { layer as liveEventsLayer } from './live-events';
 import * as NewChats from './new-chat';
 import { Session, layer as sessionLayer } from './session';
+import { phoneWith, photo, uploadsOver } from './test-photos';
 import { signInHere } from './test-sign-in';
 import { layer as choiceLayer, WorkspaceChoice } from './workspace';
 import type { PlaceId } from './workspace-list';
+
+const imageId = '00000000-0000-4000-8000-0000000000f1';
 
 const alice = { id: AccountId.make('account-alice'), name: 'Alice', email: 'alice@example.test' };
 const bob = { id: AccountId.make('account-bob'), name: 'Bob', email: 'bob@example.test' };
@@ -64,6 +68,7 @@ const phone = Effect.gen(function* () {
     /** What a request that changes something meets. */
     reply: 'taken' as 'taken' | 'lost',
     gate: Effect.void as Effect.Effect<void>,
+    uploads: 0,
     sent: [] as Array<{ readonly path: string; readonly body: Record<string, string> }>,
     /** What was stored as each of them arrived. */
     storedThen: [] as Array<string>,
@@ -75,6 +80,7 @@ const phone = Effect.gen(function* () {
     return values.join('\n');
   }).pipe(Effect.orDie);
 
+  const picked = phoneWith(photo);
   const start = Effect.gen(function* () {
     const scope = yield* Scope.make();
     const signals = yield* fakeSignals;
@@ -90,6 +96,10 @@ const phone = Effect.gen(function* () {
               ['a', 'b'].map((id) => ({ id, name: id, slug: id })),
             );
           if (pathname.startsWith('/api/tokens')) return json(401, { error: 'invalid token' });
+          if (pathname === '/api/upload-file') {
+            server.uploads += 1;
+            return json(200, { id: imageId, filename: 'plan.png', content_type: 'image/png' });
+          }
           const change = /^\/api\/chat\/sessions(\/[^/]+\/messages)?$/.test(pathname);
           if (request.method === 'POST' && change) {
             server.sent.push({
@@ -125,6 +135,7 @@ const phone = Effect.gen(function* () {
     const services = yield* Layer.build(
       NewChats.layer.pipe(
         Layer.provideMerge(Drafts.layer),
+        Layer.provide(uploadsOver(picked)),
         Layer.provideMerge(Layer.merge(Chats.layer, Transcripts.layer)),
         Layer.provideMerge(Notices.layer),
         Layer.provideMerge(choiceLayer),
@@ -181,6 +192,8 @@ const phone = Effect.gen(function* () {
         Effect.flatMap(place, (its) => Effect.andThen(drafts.write(its, id, text), settle)),
       quote: (id: ChatId, quote: Quote) =>
         Effect.flatMap(place, (its) => Effect.andThen(drafts.quote(its, id, quote), settle)),
+      pickImage: (id: ChatId) =>
+        Effect.flatMap(place, (its) => Effect.andThen(drafts.pickImage(its, id), settle)),
       send: (id: ChatId) =>
         Effect.flatMap(place, (its) => Effect.andThen(drafts.send(its, id), settle)),
       draft: (id: ChatId) => Effect.flatMap(place, (its) => now(drafts.draft(its, id))),
@@ -230,6 +243,7 @@ describe('unsent text', () => {
       expect(yield* again.draft(one)).toEqual({
         text: 'For one',
         quotes: [],
+        upload: { is: 'idle' },
         standing: { is: 'idle' },
         isReturned: false,
         isAvailable: true,
@@ -403,6 +417,31 @@ it.effect('text stored by a version without quotes is read as it was', () =>
 );
 
 describe('a message that may have been sent', () => {
+  it.live('goes out again after a restart with the image it had, which is not uploaded twice', () =>
+    Effect.gen(function* () {
+      const { app, server, restart, stored } = yield* begin;
+      server.reply = 'lost';
+      yield* app.write(one, 'Look');
+      yield* app.pickImage(one);
+      // The copy on the phone goes with the app, so nothing of it is stored.
+      expect(yield* stored).not.toContain('file:');
+      yield* app.send(one);
+      expect(server.sent[0]?.body).toMatchObject({ content: 'Look', attachment_ids: [imageId] });
+
+      const again = yield* restart(app);
+      expect(yield* again.draft(one)).toMatchObject({
+        text: 'Look',
+        image: { id: imageId, name: 'plan.png' },
+        standing: { is: 'unknown' },
+      });
+      server.reply = 'taken';
+      yield* again.send(one);
+      expect(server.sent).toHaveLength(2);
+      expect(server.sent[1]).toEqual(server.sent[0]);
+      expect(server.uploads).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
   it.live.each([
     ['its answer was lost', false],
     ['the app ended before its answer', true],
@@ -568,10 +607,17 @@ describe('the text of a conversation that is gone', () => {
   );
 });
 
-it.effect.prop('a message is read back as it was stored', [Writing], ([input]) =>
-  Effect.gen(function* () {
-    const all = [{ target: 'one', input, open: [{ key: 'k', input, at: 1 }] }];
-    const stored = yield* Schema.encodeEffect(Drafts.StoredMessages)(all);
-    expect(yield* Schema.decodeUnknownEffect(Drafts.StoredMessages)(stored)).toEqual(all);
-  }),
+it.effect.prop(
+  'a message is read back as it was stored, but for an image not uploaded',
+  [Writing],
+  ([input]) =>
+    Effect.gen(function* () {
+      const allOf = (input: Writing) => [
+        { target: 'one', input, open: [{ key: 'k', input, at: 1 }] },
+      ];
+      const { image, ...words } = input;
+      const kept = image !== undefined && isUploaded(image) ? input : words;
+      const stored = yield* Schema.encodeEffect(Drafts.StoredMessages)(allOf(input));
+      expect(yield* Schema.decodeUnknownEffect(Drafts.StoredMessages)(stored)).toEqual(allOf(kept));
+    }),
 );

@@ -6,6 +6,7 @@ import { goBackLabel, sendAgainLabel } from '../../src/app/actions/messages';
 import {
   agentStandingText,
   chooseAgentText,
+  imageProblemText,
   messageLabel,
   messageToLabel,
   newChatTitle,
@@ -22,6 +23,7 @@ import { type Answer, json, transportFailure } from '../../src/client/test-trans
 import { startName } from '../../src/services/new-chat';
 import { controlledPhone } from './controlled-phone';
 import { goTo, openMenu, press, routes } from './helpers';
+import { picks } from './image-picker.setup';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -428,4 +430,45 @@ describe('a new chat that does not start', () => {
     await goTo(/^Chats/);
     expect(await screen.findByRole('button', { name: /^Run it\b/ })).toBeOnTheScreen();
   });
+});
+
+test('a chat whose image does not upload is not started, and starts with both on the next try', async () => {
+  //* Given
+  const upload = '/api/upload-file';
+  picks.push({ name: 'plan.png', type: 'image/png', content: new Uint8Array([1]) });
+  phone.answer(upload, () => json(413, {}));
+  await start();
+  await openSheet();
+  await choose('Atlas');
+  await typeIn(messageToLabel('Atlas'), 'Run it');
+  await press('Add image');
+  await phone.pass('100 millis');
+
+  //* When
+  await press('Send');
+  await phone.pass('1 second');
+
+  //* Then
+  const failed = imageProblemText({
+    is: 'failed',
+    failure: { kind: 'not-accepted', nextStep: 'none' },
+  });
+  expect(screen.getByText(failed ?? '')).toBeOnTheScreen();
+  expect(creations).toEqual([]);
+
+  //* When
+  phone.answer(upload, () =>
+    json(200, {
+      id: '00000000-0000-4000-8000-0000000000f1',
+      filename: 'plan.png',
+      content_type: 'image/png',
+    }),
+  );
+  await press('Send');
+  await phone.pass('2 seconds');
+
+  //* Then
+  expect(creations).toHaveLength(1);
+  expect(count(messagesPath)).toBe(1);
+  expect(routes()).toContain('Conversation');
 });

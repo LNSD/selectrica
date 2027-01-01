@@ -33,6 +33,8 @@ import GitPullRequestModule from 'lucide-react-native/icons/git-pull-request';
 import GitPullRequestClosedModule from 'lucide-react-native/icons/git-pull-request-closed';
 import GitPullRequestDraftModule from 'lucide-react-native/icons/git-pull-request-draft';
 import HourglassModule from 'lucide-react-native/icons/hourglass';
+import ImageModule from 'lucide-react-native/icons/image';
+import ImagePlusModule from 'lucide-react-native/icons/image-plus';
 import InfoModule from 'lucide-react-native/icons/info';
 import LoaderCircleModule from 'lucide-react-native/icons/loader-circle';
 import LockModule from 'lucide-react-native/icons/lock';
@@ -109,6 +111,9 @@ export const GitPullRequest = icon(GitPullRequestModule);
 export const GitPullRequestClosed = icon(GitPullRequestClosedModule);
 export const GitPullRequestDraft = icon(GitPullRequestDraftModule);
 export const Hourglass = icon(HourglassModule);
+/** Not `Image`, which is React Native's. */
+export const ImageIcon = icon(ImageModule);
+export const ImagePlus = icon(ImagePlusModule);
 export const Info = icon(InfoModule);
 export const LoaderCircle = icon(LoaderCircleModule);
 export const Lock = icon(LockModule);

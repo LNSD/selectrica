@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
-import { SendButton, StopButton } from './icon-button';
+import { AddImageButton, SendButton, StopButton } from './icon-button';
 import { CircleCheck, OctagonX } from './icons';
 import { LineBox } from './line-box';
 import { TextAction } from './link';
@@ -54,6 +54,8 @@ export const MessageField = ({
   note,
   cap,
   quotes,
+  image,
+  addImage,
   mostLines = 6,
   disabled = false,
   autoFocus = false,
@@ -76,6 +78,10 @@ export const MessageField = ({
   readonly cap?: ReactNode;
   /** The passages the message is about, over its text. */
   readonly quotes?: ReactNode;
+  /** The image that goes with it, over its text too. */
+  readonly image?: ReactNode;
+  /** Adds one; absent where the message takes none, or no more. */
+  readonly addImage?: { readonly onPress: () => void; readonly isOn: boolean } | undefined;
   readonly mostLines?: number;
   /** While the message is on its way and its text must stay as it is. */
   readonly disabled?: boolean;
@@ -99,6 +105,7 @@ export const MessageField = ({
       <>
         {cap}
         {quotes}
+        {image}
       </>
     }
     bar={
@@ -120,7 +127,8 @@ export const MessageField = ({
             </View>
           </View>
         )}
-        <View style={styles.bar}>
+        <View style={[styles.bar, addImage === undefined && styles.barStart]}>
+          {addImage && <AddImageButton onPress={addImage.onPress} disabled={!addImage.isOn} />}
           <View style={styles.hint}>
             {hint === undefined ? null : (
               <Text variant="footnote" color="textSecondary">
@@ -143,6 +151,7 @@ const styles = StyleSheet.create({
   note: { flexDirection: 'row', gap: space[1], paddingHorizontal: space[3] },
   words: { flexShrink: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space[3] },
-  bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: space[3] },
+  bar: { flexDirection: 'row', alignItems: 'center' },
+  barStart: { paddingLeft: space[3] },
   hint: { flex: 1 },
 });

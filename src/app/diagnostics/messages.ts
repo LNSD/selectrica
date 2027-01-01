@@ -44,6 +44,7 @@ export const requestTitles: { readonly [N in RequestName]: string } = {
   'load steps': 'Load the steps of a reply',
   'mark chat read': 'Mark a conversation read',
   'send chat message': 'Send a message',
+  'upload chat image': 'Upload an image',
   'stop chat reply': 'Stop a reply',
   'start chat': 'Start a conversation',
   'delete chat': 'Delete a conversation',

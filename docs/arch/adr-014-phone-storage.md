@@ -249,6 +249,12 @@ The implementation and server evidence remain open.
     - Whatever removes the agents copy removes both records, one set aside as unreadable included, and nothing is saved after
       that (decision 14). The formats are version 1, and a build without these records ignores them. A message is stored as
       an object with its text, so that what else a message comes to hold can be added to it.
+    - **The image of a message is kept only once the server has it**, as its ID there with its name and size, and never the
+      image itself. A message that may have been sent names the same image when it goes out again, since the server refuses
+      its ID with other files. The copy of an image not uploaded yet is in the app's cache, and is removed as it was
+      uploaded, as the person takes it out, as another account or none is shown, and as the app starts. The picker makes a
+      copy of its own first, which the app moves to its folder: if the app ends before that, or the move fails, that copy
+      stays in the cache until the system clears it.
     - A message the server hands back, as its reply was stopped before it began, goes to the field in front of what is
       written there. If the app ends while such a stop is on its way, that message is lost.
 

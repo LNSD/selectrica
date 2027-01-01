@@ -33,6 +33,7 @@ import { History, type HistoryEntry, HistoryLoading } from '../../design/history
 import { BackButton, RefreshButton } from '../../design/icon-button';
 import { Archive, Info, Pin, Server, Trash } from '../../design/icons';
 import { imageBox } from '../../design/image-box';
+import { ImageCard } from '../../design/image-card';
 import { IssueStatusMark } from '../../design/issue-status-mark';
 import { Link, TextAction } from '../../design/link';
 import { LongText } from '../../design/long-text';
@@ -768,6 +769,53 @@ const MessageFields = () => {
               ))}
             </View>
           }
+        />
+        <MessageField
+          {...still}
+          label="Message with an image"
+          value="Does this match the plan?"
+          canSend
+          image={
+            <View style={{ padding: space[2] }}>
+              <ImageCard
+                uri={undefined}
+                name="A photo of the plan on the wall.jpg"
+                removeLabel="Remove image"
+                onRemove={() => {}}
+                onBroken={() => {}}
+              />
+            </View>
+          }
+        />
+        <MessageField
+          {...still}
+          label="Message whose image uploads"
+          value="Does this match the plan?"
+          canSend={false}
+          disabled
+          image={
+            <View style={{ padding: space[2] }}>
+              <ImageCard
+                uri={undefined}
+                name="plan.png"
+                removeLabel="Remove image"
+                upload={{
+                  text: 'Uploading image',
+                  cancelLabel: 'Cancel upload',
+                  onCancel: () => {},
+                }}
+                onRemove={() => {}}
+                onBroken={() => {}}
+              />
+            </View>
+          }
+        />
+        <MessageField
+          {...still}
+          label="Message that takes an image"
+          value=""
+          canSend={false}
+          addImage={{ onPress: () => {}, isOn: true }}
         />
         <QuoteCard
           excerpt="A quote that cannot be changed now"

@@ -6,6 +6,7 @@ import { appClientLayer, json, recordWith } from '../../src/client/test-transpor
 import { appServices } from '../../src/runtime/runtime';
 import { layerMemory as imagesInMemory } from '../../src/services/environment/image-files';
 import { layerMemory as secretsInMemory } from '../../src/services/environment/secrets';
+import { phoneWith } from '../../src/services/test-photos';
 import { writeTo } from '../../src/trace/trace';
 
 // The app's runtime brings the recording itself: this test clears what the client's test layers record with, as the
@@ -25,6 +26,7 @@ describe("the app's runtime", () => {
         KeyValueStore.layerMemory,
         secretsInMemory,
         imagesInMemory,
+        phoneWith().layer,
       );
 
       //* When

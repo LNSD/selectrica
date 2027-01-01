@@ -2,6 +2,7 @@ import { type Failure, mayHaveHappened } from '../../client/failure';
 import type { ImageProblem } from '../../client/image';
 import type { Standing } from '../../services/action';
 import type { Kept } from '../../services/agents';
+import type { ImageUpload } from '../../services/chat-uploads';
 import { earlierMayBe, lastRefused } from '../actions/messages';
 import { whyFailed } from '../agents/run-messages';
 import { cannotRun } from '../agents/word';
@@ -267,6 +268,43 @@ export const imageFailedText: { readonly [P in ImageProblem]: string } = {
   'too large': 'This image is too large to show here. Open Multica in your browser to see it.',
   'not an image': 'This phone cannot show this image.',
 };
+
+export const removeImageLabel = 'Remove image';
+export const uploadingImageText = 'Uploading image';
+export const cancelUploadLabel = 'Cancel upload';
+export const tryImageAgainLabel = 'Try sending again';
+/** Why Send is off: the server takes no message without text. */
+export const imageNeedsTextText = 'Write a message to send with the image.';
+const notAddedText = {
+  'too-large': 'This image was not added. It is larger than 100 MB.',
+  'wrong-kind': 'This image was not added. It must be a JPEG, PNG, GIF or WebP.',
+  unreadable: 'The image was not added. This phone could not open it.',
+} as const;
+/** What became of the image of a message, and that nothing was sent; undefined when nothing went wrong. */
+export const imageProblemText = (upload: ImageUpload): string | undefined => {
+  switch (upload.is) {
+    case 'idle':
+    case 'uploading':
+      return undefined;
+    case 'cancelled':
+      return 'Upload cancelled. Nothing was sent.';
+    case 'failed':
+      return `The image did not upload, so nothing was sent. ${uploadRefusalText(upload.failure)}`;
+    case 'unreadable':
+      return 'Nothing was sent. This phone can no longer open the image. Remove it, then add it again.';
+    case 'not-added':
+      return notAddedText[upload.why];
+    case 'left-out':
+      return 'The message that came back also had an image. A message takes one, so that image was left out.';
+  }
+};
+const uploadRefusalText = (failure: Failure) =>
+  failure.kind === 'not-accepted'
+    ? 'The server did not accept it. It may be too large.'
+    : refusalText(failure);
+/** Under a message the server took without its image. */
+export const imageNotSentText = 'The image was not sent with this message.';
+
 export const loadingWholeImageText = 'Loading the full image';
 /** Under a smaller copy, which is there itself. */
 export const wholeImageFailedText = (problem: ImageProblem) =>

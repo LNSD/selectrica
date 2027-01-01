@@ -126,6 +126,18 @@ const writeInDraftAgain = appRuntime.fn(
     Effect.flatMap(ChatDrafts, (drafts) => drafts.writeAgain(place, id, content)),
   { concurrent: true },
 );
+const pickImage = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, (drafts) => drafts.pickImage(place, id)),
+  { concurrent: true },
+);
+const removeImage = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, (drafts) => drafts.removeImage(place, id)),
+  { concurrent: true },
+);
+const cancelUpload = appRuntime.fn(
+  ({ place, id }: In) => Effect.flatMap(ChatDrafts, (drafts) => drafts.cancelUpload(place, id)),
+  { concurrent: true },
+);
 const sendDraft = appRuntime.fn(
   ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ send }) => send(place, id)),
   { concurrent: true },
@@ -147,6 +159,7 @@ const undoSent = appRuntime.fn(
 const noDraft: Draft = {
   text: '',
   quotes: [],
+  upload: { is: 'idle' },
   standing: { is: 'idle' },
   isReturned: false,
   isAvailable: false,
@@ -159,6 +172,9 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
   const noteQuote = useAtomSet(noteInDraft);
   const removeQuote = useAtomSet(removeFromDraft);
   const writeAgain = useAtomSet(writeInDraftAgain);
+  const pick = useAtomSet(pickImage);
+  const remove = useAtomSet(removeImage);
+  const cancel = useAtomSet(cancelUpload);
   const send = useAtomSet(sendDraft);
   const sendChecked = useAtomSet(sendDraftChecked);
   const confirm = useAtomSet(confirmSent);
@@ -179,6 +195,9 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
       (content: string) => writeAgain({ place, id, content }),
       [writeAgain, place, id],
     ),
+    pickImage: useCallback(() => pick({ place, id }), [pick, place, id]),
+    removeImage: useCallback(() => remove({ place, id }), [remove, place, id]),
+    cancelUpload: useCallback(() => cancel({ place, id }), [cancel, place, id]),
     send: useCallback(() => send({ place, id }), [send, place, id]),
     sendChecked: useCallback(() => sendChecked({ place, id }), [sendChecked, place, id]),
     confirm: useCallback(() => confirm({ place, id }), [confirm, place, id]),
@@ -193,6 +212,7 @@ const noneOutgoing: Outgoing = {
   stop: Option.none(),
   stopsEnded: 0,
   returned: new Set(),
+  imageNotConfirmed: new Set(),
 };
 /** The messages of a conversation that the server's history does not show yet. */
 export const useOutgoing = (place: PlaceId, id: ChatId) => {

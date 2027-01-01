@@ -10,6 +10,7 @@ import { signalsLayer } from '../../src/runtime/device';
 import { appServices } from '../../src/runtime/runtime';
 import { layerMemory as imagesInMemory } from '../../src/services/environment/image-files';
 import { layerMemory as secretsInMemory } from '../../src/services/environment/secrets';
+import { phoneWith } from '../../src/services/test-photos';
 
 // The phone's network module is native; the test speaks for it.
 const phone = vi.hoisted(() => ({
@@ -41,7 +42,13 @@ describe('the app’s record', () => {
           signalsLayer,
         );
         const services = yield* Layer.build(
-          appServices(client, KeyValueStore.layerMemory, secretsInMemory, imagesInMemory),
+          appServices(
+            client,
+            KeyValueStore.layerMemory,
+            secretsInMemory,
+            imagesInMemory,
+            phoneWith().layer,
+          ),
         );
         yield* Effect.promise(() =>
           vi.waitFor(() => expect(phone.network.size).toBe(networkReaders)),

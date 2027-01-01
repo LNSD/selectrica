@@ -111,6 +111,10 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
    does not show it. An error between the text and the bar says why a message came back. While the agent works and the
    field is empty, Stop is in the place of Send, outlined where Send is filled, and off once the stop is on its way.
 
+   "Add image" starts the bar, across from Send, until the message has an image, as it takes one. The image then stands over
+   the text as a small picture with its name and the control that removes it. While it is uploaded, the text cannot be
+   changed and the control cancels the upload.
+
    The code field draws one box per digit over a single input. Its digits have no holes, so the active box is always the
    first empty one. A paste or a suggested code replaces everything, and a selection covers every digit or none.
    It reports what was entered, and its caller checks a code once, with no further tap, as soon as the last digit is

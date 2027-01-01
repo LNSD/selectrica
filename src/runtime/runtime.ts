@@ -16,11 +16,13 @@ import * as ChatAgents from '../services/chat-agents';
 import * as ChatDrafts from '../services/chat-drafts';
 import * as ChatImages from '../services/chat-images';
 import * as ChatTranscripts from '../services/chat-transcripts';
+import * as ChatUploads from '../services/chat-uploads';
 import * as ChatList from '../services/chats';
 import * as ComputerList from '../services/computers';
 import * as ConnectionStatus from '../services/connection-status';
 import * as Environments from '../services/environment/environments';
 import type { ImageFiles } from '../services/environment/image-files';
+import type { PhonePhotos } from '../services/environment/phone-photos';
 import type { StorageFailure } from '../services/environment/record';
 import type { SecretStore } from '../services/environment/secrets';
 import * as Images from '../services/images';
@@ -44,6 +46,7 @@ import * as WorkspaceChoice from '../services/workspace';
 import * as Trace from '../trace/trace';
 import { identityLayer, imageLayer, signalsLayer, transportLayer } from './device';
 import * as DeviceImages from './device-images';
+import * as DevicePhotos from './device-photos';
 import * as DeviceSecrets from './device-secrets';
 import * as DeviceStore from './device-store';
 
@@ -96,7 +99,7 @@ export const liveClient: Layer.Layer<AppClient> = Layer.mergeAll(
 );
 
 /**
- * The app's services from the client's, app storage, the protected store and the image files: the servers kept on the
+ * The app's services from the client's, app storage, the protected store, the image files and the phone's photo picker: the servers kept on the
  * phone, the session on the active one, which supplies the credential (adr-014 decision 1), the person signed in and
  * their picture, the workspace chosen, the logos of its list, the live connection held open for it, its agents with
  * their pictures, tasks, week and owners, its squads, its computers, its skills with the texts of those opened, its
@@ -109,6 +112,7 @@ export const appServices = (
   store: Layer.Layer<KeyValueStore.KeyValueStore>,
   secrets: Layer.Layer<SecretStore>,
   imageFiles: Layer.Layer<ImageFiles>,
+  photos: Layer.Layer<PhonePhotos>,
 ): Layer.Layer<AppServices> => {
   // The type names the failures a start can have, which `StartupGate` tells the person: another must not join them
   // unseen.
@@ -128,6 +132,7 @@ export const appServices = (
         ),
       ),
       Layer.provideMerge(ChatDrafts.layer),
+      Layer.provide(ChatUploads.layer),
       Layer.provideMerge(
         Layer.mergeAll(
           AgentList.layer,
@@ -151,7 +156,7 @@ export const appServices = (
       Layer.provideMerge(Images.layer),
       Layer.provideMerge(Session.layer),
       Layer.provideMerge(Environments.layer),
-      Layer.provideMerge(Layer.mergeAll(client, store, secrets, imageFiles, Trace.layer)),
+      Layer.provideMerge(Layer.mergeAll(client, store, secrets, imageFiles, photos, Trace.layer)),
     );
   // `StartupGate` alone answers them. The screens below it run once this has started, so none of their
   // atoms carries a failure in its type.
@@ -174,5 +179,11 @@ export const storesRuntime = Atom.runtime(phoneStores(DeviceSecrets.layer));
  * reads stop when it leaves.
  */
 export const appRuntime = Atom.runtime(
-  appServices(liveClient, DeviceStore.layer, DeviceSecrets.layer, DeviceImages.layer),
+  appServices(
+    liveClient,
+    DeviceStore.layer,
+    DeviceSecrets.layer,
+    DeviceImages.layer,
+    DevicePhotos.layer,
+  ),
 ).pipe(Atom.keepAlive);

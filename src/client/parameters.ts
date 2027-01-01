@@ -58,6 +58,14 @@ export const parameters = {
     redirects: 0,
     held: 24 * 1024 * 1024,
   },
+  /**
+   * The limits of an image sent with a message.
+   * - `bytes`: what the server takes, 100 MiB at both bounds (upstream `server/internal/handler/file_upload_limits.go`, read at
+   *   `2e230d5e` and `88c2c27d`).
+   * - `wait`: in place of PAR-001. A photo of 8 MB needs over two minutes at half a megabit a second, and the person can
+   *   cancel all the while.
+   */
+  chatUpload: { bytes: 100 * 1024 * 1024, wait: Duration.minutes(5) },
   /** How many logos, pictures and images of conversations load at once, together, so a long list leaves the connection to what is waited for. */
   imagesAtOnce: 3,
   /** How long a picture that failed to load is not asked for again (adr-020 decision 5). */

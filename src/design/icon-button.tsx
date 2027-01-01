@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   Copy,
   Ellipsis,
+  ImagePlus,
   RefreshCw,
   X,
   ZoomIn,
@@ -107,6 +108,15 @@ export const MoreButton = ({
   readonly name: string;
   readonly onPress: () => void;
 }) => <IconButton icon={Ellipsis} name={name} onPress={onPress} />;
+
+/** "Add image", at the start of the bar of a message field. */
+export const AddImageButton = ({
+  onPress,
+  disabled,
+}: {
+  readonly onPress: () => void;
+  readonly disabled: boolean;
+}) => <IconButton icon={ImagePlus} name="Add image" onPress={onPress} disabled={disabled} />;
 
 interface ZoomProps {
   readonly onPress: () => void;

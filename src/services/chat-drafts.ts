@@ -15,6 +15,7 @@ import { ChatId, readChatMessages, sendChatMessage, stopChatWork } from '../clie
 import { type Failure, failureOf } from '../client/failure';
 import type { ClientServices } from '../client/services';
 import type { TaskId } from '../client/tasks';
+import { isUnreadable } from '../client/tolerant';
 import { randomUuid } from '../client/transport';
 import { type Ended, makeAction, type Standing as SendStanding } from './action';
 import type { ActionAt } from './action-notices';
@@ -22,6 +23,7 @@ import { timeOf } from './autopilots';
 import {
   contentOf,
   inFront,
+  isSameWriting,
   isSendable,
   nothingWritten,
   type Quote,
@@ -29,9 +31,12 @@ import {
   without,
   writingOf,
 } from './chat-quotes';
-import { accountKey, type KeptMessage } from './chat-transcripts';
+import { accountKey, type KeptMessage, keepFile } from './chat-transcripts';
+import { ChatUploads, type ImageUpload } from './chat-uploads';
 import { ChatList, isGoneBy } from './chats';
+import { type DraftImage, filesOf, imageAmong, toStoredImage, UploadedImage } from './draft-image';
 import { Environments } from './environment/environments';
+import { imageFieldOf } from './image-field';
 import { unsentOf, unsentStore } from './unsent';
 import { WorkspaceChoice } from './workspace';
 import { type PlaceId, placeKey } from './workspace-list';
@@ -78,6 +83,11 @@ export interface Outgoing {
   readonly stopsEnded: number;
   /** The messages a stop has put back in the field, by ID: none is put there twice, nor shown in the conversation too. */
   readonly returned: ReadonlySet<string>;
+  /**
+   * Those sent with an image that the server took without saying that it has the image, by ID. The history tells: one that
+   * is there without the image never got it.
+   */
+  readonly imageNotConfirmed: ReadonlySet<string>;
 }
 
 /** The message field of one conversation. */
@@ -85,6 +95,9 @@ export interface Draft {
   readonly text: string;
   /** The passages quoted over it, each with its note. */
   readonly quotes: ReadonlyArray<Quote>;
+  readonly image?: DraftImage;
+  /** How that image stands. While it is uploaded, nothing in the field can be changed. */
+  readonly upload: ImageUpload;
   /** How the last send stands. One that was refused, or may have been taken, is back in the field. */
   readonly standing: SendStanding<Writing>;
   /** Whether it holds a message that came back as its reply was stopped. */
@@ -93,16 +106,21 @@ export interface Draft {
   readonly isAvailable: boolean;
 }
 
-/** A message as the phone keeps it. One without quotes is stored as before there were any. */
+/** A message as the phone keeps it. One without quotes or an image is stored as before there were any. */
 const StoredWriting = Schema.Struct({
   text: Writing.fields.text,
   quotes: Schema.optionalKey(Writing.fields.quotes),
+  image: Schema.optionalKey(UploadedImage),
 }).pipe(
   Schema.decodeTo(
-    Writing,
+    Schema.toType(Writing),
     SchemaTransformation.transform({
-      decode: ({ text, quotes = [] }) => ({ text, quotes }),
-      encode: ({ text, quotes }) => (quotes.length === 0 ? { text } : { text, quotes }),
+      decode: ({ quotes = [], ...rest }): Writing => ({ ...rest, quotes }),
+      encode: (writing) => ({
+        text: writing.text,
+        ...(writing.quotes.length > 0 && { quotes: writing.quotes }),
+        ...toStoredImage(writing.image),
+      }),
     }),
   ),
 );
@@ -133,6 +151,7 @@ const nothing: Written = {
     stop: Option.none(),
     stopsEnded: 0,
     returned: new Set(),
+    imageNotConfirmed: new Set(),
   },
   unanswered: [],
 };
@@ -163,12 +182,23 @@ export class ChatDrafts extends Context.Service<
       note: string,
     ) => Effect.Effect<void>;
     readonly removeQuote: (place: PlaceId, id: ChatId, quote: string) => Effect.Effect<void>;
-    /** Puts a message sent before into the field again, in front of what is written there, unless it is there already. */
+    /**
+     * Opens the phone's picker and puts the image in the field, which takes one. It does nothing with one there, or while
+     * a message is on its way, as that one may come back with its own.
+     */
+    readonly pickImage: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    readonly removeImage: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    /** Stops the upload of a message about to be sent: nothing goes out, and all of it stays in the field. */
+    readonly cancelUpload: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
+    /** Puts the words of a message sent before into the field again, in front of what is written there, unless it is there already. */
     readonly writeAgain: (place: PlaceId, id: ChatId, content: string) => Effect.Effect<void>;
     /**
      * Sends what the field holds, once, and empties it. It does nothing while a message is on its way or with nothing
      * written, and goes on when the caller leaves. A message that was not taken, or may not have been, goes back into the
      * field, before what was typed since, and is never sent again but by the person.
+     *
+     * Its image is uploaded first, with all of it still in the field. The message goes out once the server has the image,
+     * so an upload that failed or was stopped sent nothing.
      *
      * The server recognises a message that may have been taken when it is sent again unchanged, so that goes out at once.
      * After a change the person must first check, which the standing says, and `sendChecked` then sends.
@@ -180,10 +210,14 @@ export class ChatDrafts extends Context.Service<
     /** Takes `confirm` back, until something else is written or handed back. */
     readonly undoConfirm: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
     /**
-     * Sends `text` in a conversation no screen shows yet, and gives how that ended. It posts no notice; `tell` does. Once
+     * Sends `text`, with an image the server has, in a conversation no screen shows yet, and gives how that ended. It posts no notice; `tell` does. Once
      * the server ended the session nothing is sent, and the text waits in the field for the account to sign in again.
      */
-    readonly sendFirst: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<Ended>;
+    readonly sendFirst: (
+      place: PlaceId,
+      id: ChatId,
+      first: Pick<Writing, 'text' | 'image'>,
+    ) => Effect.Effect<Ended>;
     readonly tell: (place: PlaceId, id: ChatId) => Effect.Effect<void>;
     /** The history read since has what became of these delivered messages, by ID. */
     readonly settle: (
@@ -213,7 +247,12 @@ export class ChatDrafts extends Context.Service<
   }
 >()('chats/ChatDrafts') {}
 
-const personMessage = (id: string, text: string, at: number): KeptMessage => ({
+const personMessage = (
+  id: string,
+  text: string,
+  at: number,
+  files: KeptMessage['files'],
+): KeptMessage => ({
   id,
   from: 'person',
   form: 'message',
@@ -221,15 +260,18 @@ const personMessage = (id: string, text: string, at: number): KeptMessage => ({
   stopped: undefined,
   text,
   at,
-  files: [],
+  files,
 });
+
+/** A message as it goes back into the field. */
+type Returning = Pick<KeptMessage, 'id' | 'text' | 'files'>;
 
 const isBlank = (text: string) => text.trim() === '';
 /** Notes messages as handed back, but those that are blank or were before, and gives the rest. For `handBack` alone. */
 const noteReturned = (
   now: Written,
-  messages: ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>,
-): readonly [ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>, Written] => {
+  messages: ReadonlyArray<Returning>,
+): readonly [ReadonlyArray<Returning>, Written] => {
   const { returned } = now.outgoing;
   const back = messages.filter(({ id, text }) => !returned.has(id) && !isBlank(text));
   if (back.length === 0) return [[], now];
@@ -252,6 +294,7 @@ export const layer = Layer.effect(
     const choice = yield* WorkspaceChoice;
     const list = yield* ChatList;
     const environments = yield* Environments;
+    const uploads = yield* ChatUploads;
     const client = yield* Effect.context<ClientServices>();
     const scope = yield* Effect.scope;
     const state = yield* SubscriptionRef.make<Held>({ account: undefined, written: new Map() });
@@ -292,14 +335,14 @@ export const layer = Layer.effect(
       });
 
     // The server answers a second request with the same ID, text and conversation as it did the first, with no second
-    // message, and refuses another text under that ID (upstream `server/internal/service/chat_submission.go`, read at
+    // message, and refuses another text or other files under that ID (upstream `server/internal/service/chat_submission.go`, read at
     // Multica v0.15.0 `2e230d5e` and v0.19.2).
     const sendMessage = yield* makeAction<Writing>({
       name: sendName,
       past: 'sent',
       initial: nothingWritten,
       isReady: isSendable,
-      isSame: (a, b) => contentOf(a) === contentOf(b),
+      isSame: isSameWriting,
       leavesField: { restore: (sent, now) => inFront([sent], now), without },
       stored: unsentStore(environments, 'unsent-messages', StoredMessages),
       repeats: 'recognised-by-key',
@@ -314,11 +357,20 @@ export const layer = Layer.effect(
             lastSend: { id: submission, isTaken: false },
             outgoing: { ...now.outgoing, sends: now.outgoing.sends + 1 },
           }));
-          const { message_id, message_created_at } = yield* sendChatMessage(place.workspace, id, {
-            content: text,
-            submission,
-          });
-          const taken = personMessage(message_id, text, timeOf(message_created_at) ?? startedAt);
+          const files = filesOf(writing.image);
+          const { message_id, message_created_at, attachment_ids } = yield* sendChatMessage(
+            place.workspace,
+            id,
+            { content: text, submission, files: files.map((file) => file.id) },
+          );
+          const isConfirmed = files.every((file) => attachment_ids?.includes(file.id));
+          const taken = personMessage(
+            message_id,
+            text,
+            timeOf(message_created_at) ?? startedAt,
+            // Without an answer to it, the history tells.
+            isConfirmed || attachment_ids == null ? files : [],
+          );
           // Before the action ends, so that at no moment is the message neither on its way nor delivered.
           yield* change(place, id, (now) =>
             // The account may have left and come back.
@@ -326,13 +378,20 @@ export const layer = Layer.effect(
               ? {
                   ...now,
                   lastSend: { id: submission, isTaken: true },
-                  outgoing: { ...now.outgoing, delivered: [...now.outgoing.delivered, taken] },
+                  outgoing: {
+                    ...now.outgoing,
+                    delivered: [...now.outgoing.delivered, taken],
+                    imageNotConfirmed: isConfirmed
+                      ? now.outgoing.imageNotConfirmed
+                      : new Set([...now.outgoing.imageNotConfirmed, message_id]),
+                  },
                 }
               : now,
           );
         }),
     });
     const at = (place: PlaceId, id: ChatId): ActionAt => ({ place, target: id });
+    const imageField = imageFieldOf(uploads, sendMessage, ({ image: _, ...rest }) => rest);
 
     /** Whether the server has the conversation no more, or not for this person. */
     const isGone = (place: PlaceId, id: ChatId) =>
@@ -370,24 +429,35 @@ export const layer = Layer.effect(
     const watch = <A>(
       place: PlaceId,
       id: ChatId,
-      part: (
-        field: Pick<Draft, 'text' | 'quotes' | 'standing' | 'isAvailable'>,
-        written: Written,
-      ) => A,
+      part: (field: Omit<Draft, 'isReturned'>, written: Written) => A,
     ) =>
-      Stream.merge(sendMessage.view(at(place, id)), SubscriptionRef.changes(state)).pipe(
+      Stream.merge(
+        // By itself, so that a field shows a change of it at once.
+        sendMessage.view(at(place, id)),
+        Stream.merge(SubscriptionRef.changes(state), imageField.changes),
+      ).pipe(
         Stream.mapEffect(() =>
           Effect.gen(function* () {
             // The send first: what it changes here, it changes before it ends.
             const { input, standing, isAvailable } = yield* sendMessage.now(at(place, id));
             return part(
-              { ...input, standing, isAvailable },
+              { ...input, standing, isAvailable, upload: yield* imageField.now(at(place, id)) },
               writtenIn(yield* SubscriptionRef.get(state), place, id),
             );
           }),
         ),
         Stream.changesWith((a, b) => Equal.equals(a, b)),
       );
+    /** Puts messages in front of what the field holds, and says so where more than its one image came together. */
+    const putBack = (place: PlaceId, id: ChatId, messages: ReadonlyArray<Writing>) =>
+      Effect.gen(function* () {
+        let images = 0;
+        yield* sendMessage.edit(at(place, id), ({ input }) => {
+          images = [...messages, input].filter(({ image }) => image !== undefined).length;
+          return inFront(messages, input);
+        });
+        if (images > 1) yield* imageField.leftOut(at(place, id));
+      });
     /**
      * Hands messages back to the field, before what is written there, each once. `by` says which, and what else changes.
      *
@@ -403,9 +473,9 @@ export const layer = Layer.effect(
     const handBack = (
       place: PlaceId,
       id: ChatId,
-      by: (now: Written) => readonly [ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>, Written],
+      by: (now: Written) => readonly [ReadonlyArray<Returning>, Written],
     ) =>
-      modify<ReadonlyArray<Pick<KeptMessage, 'id' | 'text'>>>(place, id, [], (now) => {
+      modify<ReadonlyArray<Returning>>(place, id, [], (now) => {
         const [messages, after] = by(now);
         return noteReturned(after, messages);
       }).pipe(
@@ -417,21 +487,26 @@ export const layer = Layer.effect(
                 sendMessage.settleOnly(at(place, id), (sent) =>
                   messages.some(({ text }) => text.trim() === contentOf(sent).trim()),
                 ),
-                sendMessage.edit(at(place, id), ({ input }) =>
-                  inFront(
-                    messages.map(({ id, text }) => writingOf(text, id)),
-                    input,
-                  ),
+                putBack(
+                  place,
+                  id,
+                  messages.map(({ id, text, files }) => {
+                    const its = imageAmong(files);
+                    return { ...writingOf(text, id), ...(its !== undefined && { image: its }) };
+                  }),
                 ),
               ),
         ),
         Effect.uninterruptible,
       );
 
-    /** Changes what the person can see in a field. Once that is empty, nothing handed back is in it any more. */
+    /**
+     * Changes what the person can see in a field, unless its image is uploaded, as what goes out is what they sent. Once
+     * that is empty, nothing handed back is in it any more.
+     */
     const editWriting = (place: PlaceId, id: ChatId, by: (now: Writing) => Writing) =>
       Effect.gen(function* () {
-        yield* sendMessage.edit(at(place, id), ({ input, isAvailable }) =>
+        yield* imageField.edit(at(place, id), ({ input, isAvailable }) =>
           isAvailable ? by(input) : input,
         );
         const { input, isAvailable } = yield* sendMessage.now(at(place, id));
@@ -460,7 +535,17 @@ export const layer = Layer.effect(
             },
           };
           return [
-            handed?.restore_to_input ? [{ id: handed.message_id, text: handed.content }] : [],
+            handed?.restore_to_input
+              ? [
+                  {
+                    id: handed.message_id,
+                    text: handed.content,
+                    files: (handed.attachments ?? []).map((file) =>
+                      isUnreadable(file) ? file : keepFile(file),
+                    ),
+                  },
+                ]
+              : [],
             ended,
           ];
         });
@@ -490,6 +575,7 @@ export const layer = Layer.effect(
                       standing.sent.key,
                       contentOf(standing.sent.input),
                       standing.sent.at,
+                      filesOf(standing.sent.input.image),
                     ),
                   )
                 : Option.none(),
@@ -532,14 +618,17 @@ export const layer = Layer.effect(
             return isThere ? now : inFront([again], now);
           }),
         ),
-      send: (place, id) => sendMessage.start(at(place, id)),
-      sendChecked: (place, id) => sendMessage.startChecked(at(place, id)),
+      pickImage: (place, id) => imageField.pick(at(place, id)),
+      removeImage: (place, id) => imageField.remove(at(place, id)),
+      cancelUpload: (place, id) => imageField.cancel(at(place, id)),
+      send: (place, id) => imageField.send(at(place, id), id, sendMessage.start),
+      sendChecked: (place, id) => imageField.send(at(place, id), id, sendMessage.startChecked),
       confirm: (place, id) => sendMessage.settle(at(place, id)),
       undoConfirm: (place, id) => sendMessage.undo(at(place, id)),
-      sendFirst: (place, id, text) =>
+      sendFirst: (place, id, first) =>
         Effect.andThen(
           // Not `write`, which does nothing once the server ended the session.
-          sendMessage.edit(at(place, id), () => ({ text, quotes: [] })),
+          sendMessage.edit(at(place, id), () => ({ ...first, quotes: [] })),
           sendMessage.startAndWait(at(place, id)),
         ),
       tell: (place, id) => sendMessage.tell(at(place, id)),
@@ -589,10 +678,11 @@ export const layer = Layer.effect(
         }),
       removeStored: (place, id) => sendMessage.removeStored(at(place, id)),
       discard: (place, id) =>
-        Effect.andThen(
-          editWriting(place, id, () => nothingWritten),
-          sendMessage.removeStored(at(place, id)),
-        ),
+        Effect.gen(function* () {
+          yield* imageField.forget(at(place, id));
+          yield* editWriting(place, id, () => nothingWritten);
+          yield* sendMessage.removeStored(at(place, id));
+        }),
     });
   }),
 );

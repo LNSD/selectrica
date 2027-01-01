@@ -7,6 +7,8 @@ import { addEntries, noWork } from '../../services/chat-steps';
 import type { KeptFile, KeptMessage } from '../../services/chat-transcripts';
 import { type ChatPart, type Going, makeChatRows } from './rows';
 
+const imageId = '00000000-0000-4000-8000-0000000000f1';
+
 const message = (id: string, from: KeptMessage['from'], text = `text of ${id}`): KeptMessage => ({
   id,
   from,
@@ -18,7 +20,12 @@ const message = (id: string, from: KeptMessage['from'], text = `text of ${id}`):
   files: [],
 });
 const history = { messages: [message('m1', 'person'), message('m2', 'agent')] };
-const none = { delivered: [], sending: Option.none(), returned: new Set<string>() };
+const none = {
+  delivered: [],
+  sending: Option.none(),
+  returned: new Set<string>(),
+  imageNotConfirmed: new Set<string>(),
+};
 /** Each row from the first to the last, with how the person's messages stand. */
 const told = (rows: ReadonlyArray<ChatPart>) =>
   [...rows]
@@ -55,6 +62,23 @@ describe('the rows of a conversation', () => {
     const grown = { messages: [...history.messages, sent] };
     expect(told(rowsOf(grown, outgoing, atWork))).toEqual(once);
     expect(told(rowsOf(grown, none, atWork))).toEqual(once);
+  });
+
+  it('say that an image was not sent with a message, unless the history has it', () => {
+    const sent = { ...message('m3', 'person'), files: [] };
+    const outgoing = { ...none, delivered: [sent], imageNotConfirmed: new Set(['m3']) };
+    const note = [...before, 'm3 delivered', 'm3 image not sent image-not-sent'];
+    const rowsOf = makeChatRows();
+    expect(told(rowsOf(history, outgoing, atRest))).toEqual(note);
+    expect(told(rowsOf({ messages: [...history.messages, sent] }, outgoing, atRest))).toEqual(note);
+
+    const image = { id: FileId.make(imageId), size: undefined, hasSmaller: false };
+    const whole = { ...sent, files: [{ id: image.id, name: 'plan.png', image }] };
+    expect(told(rowsOf({ messages: [...history.messages, whole] }, outgoing, atRest))).toEqual([
+      ...before,
+      'm3 delivered',
+      `m3 file ${imageId} image`,
+    ]);
   });
 
   it('say under what the agent had written that its reply was stopped, or that this is not known', () => {
