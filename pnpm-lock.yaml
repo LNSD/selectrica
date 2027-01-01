@@ -182,6 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@react-native/virtualized-lists@0.88.2': 7d399312457d50f44d73d1f3682d61aa308c5ae529e1edee263ca7aa1b158825
   react-native-screens@4.31.0: caf83323b687910582af613e6002044758deb3b637a3493269837cf75a399732
   typegraph-mcp@0.9.56: 748bb18ae8882ec2692b226feaa3aa5fcf1df1a4dd2316d857892370d55c97c9
 
@@ -6531,7 +6532,7 @@ snapshots:
 
   '@react-native/normalize-colors@0.88.2': {}
 
-  '@react-native/virtualized-lists@0.88.2(@types/react@19.3.4)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+  '@react-native/virtualized-lists@0.88.2(patch_hash=7d399312457d50f44d73d1f3682d61aa308c5ae529e1edee263ca7aa1b158825)(@types/react@19.3.4)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
     dependencies:
       invariant: 2.2.4
       nullthrows: 1.1.1
@@ -9080,7 +9081,7 @@ snapshots:
       '@react-native/community-cli-plugin': 0.88.2(supports-color@8.1.1)
       '@react-native/gradle-plugin': 0.88.2
       '@react-native/normalize-colors': 0.88.2
-      '@react-native/virtualized-lists': 0.88.2(@types/react@19.3.4)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      '@react-native/virtualized-lists': 0.88.2(patch_hash=7d399312457d50f44d73d1f3682d61aa308c5ae529e1edee263ca7aa1b158825)(@types/react@19.3.4)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       anser: 1.4.10
       ansi-regex: 5.0.1
       base64-js: 1.5.1

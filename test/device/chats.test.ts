@@ -654,22 +654,22 @@ describe('the conversations', { tags: 'functional' }, () => {
   );
 
   it(
-    'chats-above: keeps the reading place as a reply arrives',
+    'chats-above: keeps the reading place and comes to rest as replies arrive, and goes to the start of each new one',
     step({ needs: 'workspace' }, async ({ server, signIn }) => {
       const { make, talk } = await talker({ server, signIn }, 'Reader');
       const chat = await make(readingTitle);
-      for (let n = 1; n <= 12; n += 1) await talk(chat, `Question ${n}`, `Answer ${n}`);
+      for (let n = 1; n <= 24; n += 1) await talk(chat, `Question ${n}`, `Answer ${n}`);
       shell('cmd uimode night no; settings put system user_rotation 0');
       launch();
       await tapTile(readingTitle);
-      await waitForText('Answer 12');
+      await waitForText('Answer 24');
 
       const height = Number(/x(\d+)/.exec(shell('wm size'))?.[1]);
       for (let n = 0; n < 2; n += 1)
         shell(`input swipe 540 ${Math.round(height * 0.35)} 540 ${Math.round(height * 0.75)} 300`);
       await sleep(1500);
       const tree = await readTree();
-      expect(tree).not.toContain('text="Answer 12"');
+      expect(tree).not.toContain('text="Answer 24"');
       expect(tree).not.toContain(newReplyLabel);
       // One away from the edges of the list, so that all of it is drawn.
       const reading = [
@@ -679,12 +679,40 @@ describe('the conversations', { tags: 'functional' }, () => {
         .find(({ top }) => top > height * 0.3 && top < height * 0.55);
       if (!reading) throw new Error('no message in the middle of the screen');
 
-      // One short reply, as the screen does not come to rest after two long ones.
+      const moved = async () =>
+        Math.abs(Number(/,(\d+)\]/.exec((await boundsOf(reading.text)) ?? '')?.[1]) - reading.top);
       await talk(chat, 'One more thing?', 'That was all.');
       await placeOf(newReplyLabel);
-      const top = Number(/,(\d+)\]/.exec((await boundsOf(reading.text)) ?? '')?.[1]);
       keep('above-new-reply');
-      expect(Math.abs(top - reading.top)).toBeLessThanOrEqual(2);
+      expect(await moved()).toBeLessThanOrEqual(2);
+
+      // Long enough that some of their rows are never drawn.
+      const paragraphs = (name: string) =>
+        Array.from({ length: 40 }, (_, at) => `${name} ${at + 1}`).join('\n\n');
+      await talk(chat, 'Go on', paragraphs('Morning'));
+      await talk(chat, 'And more', paragraphs('Evening'));
+      const framesIn5s = async () => {
+        shell(`dumpsys gfxinfo ${appId} reset`);
+        await sleep(5000);
+        return Number(/Total frames rendered: (\d+)/.exec(shell(`dumpsys gfxinfo ${appId}`))?.[1]);
+      };
+      // For the last reply to reach the app, as nothing on the screen tells that it has: the button came with the first one.
+      await sleep(6000);
+      await expect.poll(framesIn5s, { timeout: 40_000 }).toBe(0);
+      keep('above-long-replies');
+      expect(await moved()).toBeLessThanOrEqual(2);
+
+      // The short reply, with the start of the one after it, which is then reached too.
+      await tapHere(newReplyLabel);
+      await expect.poll(framesIn5s, { timeout: 40_000 }).toBe(0);
+      keep('above-first-tap');
+      const first = await readTree();
+      expect(first).toContain('text="That was all."');
+      expect(first).not.toContain('text="Evening 1"');
+      await tapHere(newReplyLabel);
+      await expect.poll(framesIn5s, { timeout: 40_000 }).toBe(0);
+      keep('above-second-tap');
+      expect(await readTree()).toContain('text="Evening 1"');
     }),
     setupTimeout,
   );
