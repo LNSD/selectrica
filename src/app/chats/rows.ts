@@ -396,6 +396,34 @@ const partsOf = (
   };
 };
 
+/**
+ * Whether the history has the message on its way already, as the server can take one long before it answers the send. It is
+ * the person's with the same words, after all that was there before it went out: no ID tells, as the server gives the one it
+ * was sent under nowhere (upstream `server/internal/handler/chat.go`, read at Multica v0.15.0 `2e230d5e` and v0.19.2).
+ */
+const hasTaken = (
+  messages: ReadonlyArray<KeptMessage>,
+  { sending, sentAfter }: Pick<Outgoing, 'sending' | 'sentAfter'>,
+) => {
+  if (Option.isNone(sending) || sentAfter === undefined) return false;
+  const { text } = sending.value;
+  return messages
+    .slice(messages.findLastIndex(({ id }) => sentAfter.has(id)) + 1)
+    .some((its) => its.from === 'person' && its.text.trim() === text.trim());
+};
+
+/**
+ * The replies among the messages after `reached`, from the oldest: all of them when that is not among them. Each is named
+ * by its message, which is also the key of the row of its head.
+ */
+export const repliesAfter = (
+  messages: ReadonlyArray<KeptMessage>,
+  reached: string | undefined,
+): ReadonlyArray<string> =>
+  messages
+    .slice(messages.findIndex(({ id }) => id === reached) + 1)
+    .flatMap(({ id, from }) => (from === 'agent' ? [id] : []));
+
 /** What the rows are made of beside the messages. */
 export interface Going {
   readonly isWorking: boolean;
@@ -420,9 +448,10 @@ export const makeChatRows = () => {
     {
       delivered,
       sending,
+      sentAfter,
       returned,
       imageNotConfirmed,
-    }: Pick<Outgoing, 'delivered' | 'sending' | 'returned' | 'imageNotConfirmed'>,
+    }: Pick<Outgoing, 'delivered' | 'sending' | 'sentAfter' | 'returned' | 'imageNotConfirmed'>,
     { isWorking, isReturned, now, works, opened, serverUrl }: Going,
   ): ReadonlyArray<ChatPart> => {
     const next: typeof known = new Map();
@@ -449,7 +478,8 @@ export const makeChatRows = () => {
     for (const message of all)
       if (message === last) add(message, 'delivered', isAtRest ? asked || undefined : undefined);
       else add(message, undefined);
-    if (Option.isSome(sending)) add(sending.value, 'sending');
+    if (Option.isSome(sending) && !hasTaken(all, { sending, sentAfter }))
+      add(sending.value, 'sending');
     known = next;
     if (isReturned) rows.push({ key: 'returned', kind: 'returned' });
     if (isWorking) rows.push(...nowParts(now, works, opened));

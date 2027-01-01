@@ -5,7 +5,7 @@ import { FileId } from '../../client/files';
 import { TaskId } from '../../client/tasks';
 import { addEntries, noWork } from '../../services/chat-steps';
 import type { KeptFile, KeptMessage } from '../../services/chat-transcripts';
-import { type ChatPart, type Going, makeChatRows } from './rows';
+import { type ChatPart, type Going, makeChatRows, repliesAfter } from './rows';
 
 const imageId = '00000000-0000-4000-8000-0000000000f1';
 
@@ -23,6 +23,7 @@ const history = { messages: [message('m1', 'person'), message('m2', 'agent')] };
 const none = {
   delivered: [],
   sending: Option.none(),
+  sentAfter: undefined,
   returned: new Set<string>(),
   imageNotConfirmed: new Set<string>(),
 };
@@ -51,6 +52,27 @@ describe('the rows of a conversation', () => {
       ...before,
       'attempt sending',
     ]);
+  });
+
+  it.each([
+    ['is not there yet', [], true],
+    ['is there', [message('m3', 'person', 'Go on')], false],
+    ['is there with its reply', [message('m3', 'person', 'Go on'), message('m4', 'agent')], false],
+    ['has other words from elsewhere', [message('m3', 'person', 'Stop')], true],
+  ] as const)('show a message on its way once when one in the history %s', (_, added, shows) => {
+    // The same words were sent before, and the space around them is not in the history.
+    const earlier = [message('m0', 'person', 'Go on'), ...history.messages];
+    const outgoing = {
+      ...none,
+      sending: Option.some(message('attempt', 'person', ' Go on\n')),
+      sentAfter: new Set(earlier.map(({ id }) => id)),
+    };
+    const rows = told(makeChatRows()({ messages: [...earlier, ...added] }, outgoing, atRest));
+    expect(rows.includes('attempt sending')).toBe(shows);
+    // Earlier messages loaded meanwhile are not it either.
+    const more = [message('m-1', 'person', 'Go on'), ...earlier, ...added];
+    const grown = told(makeChatRows()({ messages: more }, outgoing, atRest));
+    expect(grown.includes('attempt sending')).toBe(shows);
   });
 
   it('show a delivered message once, before and after the history has it, over the working line', () => {
@@ -230,5 +252,23 @@ describe('the files of a message', () => {
       files: [picture(one), { id: two, name: 'times.csv', image: undefined }],
     };
     expect(shown(sent)).toEqual(['person Look at this', `image ${one}`, 'file times.csv']);
+  });
+});
+
+describe('the replies yet to be reached', () => {
+  const messages = [
+    ...history.messages,
+    message('m3', 'agent'),
+    message('m4', 'person'),
+    message('m5', 'agent'),
+  ];
+  it.each([
+    ['m2', ['m3', 'm5']],
+    ['m3', ['m5']],
+    ['m5', []],
+    [undefined, ['m2', 'm3', 'm5']],
+    ['one no longer held', ['m2', 'm3', 'm5']],
+  ])('after %s are %o', (reached, expected) => {
+    expect(repliesAfter(messages, reached)).toEqual(expected);
   });
 });
