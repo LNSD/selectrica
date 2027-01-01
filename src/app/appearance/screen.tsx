@@ -1,4 +1,4 @@
-import { type ComponentRef, type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -62,7 +62,8 @@ export default function Appearance() {
   const textChanged = textSize !== defaultAppearance.textSize || font !== defaultAppearance.font;
   const barChanged = bar !== defaultAppearance.bar;
   return (
-    <ScreenScroll gap={space[6]} ref={held.page} onScroll={held.onScroll}>
+    // Each heading brings space of its own. With more here, the Navigation cards open below the fold of a common phone.
+    <ScreenScroll gap={space[3]} ref={held.page} onScroll={held.onScroll}>
       <Section
         title={modeTitle}
         line={modeLine(mode, shown)}
@@ -78,6 +79,14 @@ export default function Appearance() {
         onReset={themeChanged ? () => chooseThemes(themesOf(defaultAppearance)) : undefined}
       >
         <ThemePicker names={themeNames} value={themes} onChange={chooseThemes} />
+      </Section>
+      <Section
+        title={barTitle}
+        line={barNote}
+        resetName={resetBarName}
+        onReset={barChanged ? () => chooseBar(defaultAppearance.bar) : undefined}
+      >
+        <BarCards names={barNames} lines={barLines} value={bar} onChange={chooseBar} />
       </Section>
       <Section
         title={textTitle}
@@ -103,28 +112,22 @@ export default function Appearance() {
           }}
         />
       </Section>
-      <Section
-        title={barTitle}
-        line={barNote}
-        resetName={resetBarName}
-        onReset={barChanged ? () => chooseBar(defaultAppearance.bar) : undefined}
-      >
-        <BarCards names={barNames} lines={barLines} value={bar} onChange={chooseBar} />
-      </Section>
-      {modeChanged || themeChanged || textChanged || barChanged ? (
-        <Button
-          kind="secondary"
-          label={resetAllLabel}
-          onPress={() => {
-            void choose(defaultAppearance);
-            toast(resetDoneText);
-          }}
-        />
-      ) : (
-        <Text variant="footnote" color="textSecondary" style={styles.unchanged}>
-          {nothingChangedText}
-        </Text>
-      )}
+      <View ref={held.end} style={{ paddingBottom: held.room }}>
+        {modeChanged || themeChanged || textChanged || barChanged ? (
+          <Button
+            kind="secondary"
+            label={resetAllLabel}
+            onPress={() => {
+              void choose(defaultAppearance);
+              toast(resetDoneText);
+            }}
+          />
+        ) : (
+          <Text variant="footnote" color="textSecondary" style={styles.unchanged}>
+            {nothingChangedText}
+          </Text>
+        )}
+      </View>
     </ScreenScroll>
   );
 }
@@ -134,19 +137,32 @@ export default function Appearance() {
  * tap must still meet the button under the finger. `hold` is called just before the change, and the render that brings it
  * puts the view back. `measureInWindow` calls back before it returns, so `hold` has the place before anything changes and
  * the page scrolls before the new text is drawn.
+ *
+ * What is under the view can shrink too, and at the end of the page that leaves too little to scroll. `room` is the space
+ * to add at the page's `end` to make up for it.
  */
 const useHeldInPlace = () => {
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const view = useRef<ComponentRef<typeof View>>(null);
   const scrolled = useRef(0);
-  const heldAt = useRef<number>(undefined);
+  const end = useRef<ComponentRef<typeof View>>(null);
+  const [room, setRoom] = useState(0);
+  const heldAt = useRef<{ readonly y: number; readonly under: number }>(undefined);
+  /** Where the view is, and how far under it the page ends. */
+  const measure = (then: (place: { readonly y: number; readonly under: number }) => void) =>
+    view.current?.measureInWindow((_x, y) =>
+      end.current?.measureInWindow((_endX, endY, _width, height) =>
+        then({ y, under: endY + height - y }),
+      ),
+    );
   useLayoutEffect(() => {
     const from = heldAt.current;
     heldAt.current = undefined;
     if (from === undefined) return;
-    view.current?.measureInWindow((_x, y) => {
-      if (y === from) return;
-      const to = Math.max(0, scrolled.current + y - from);
+    measure(({ y, under }) => {
+      setRoom((room) => Math.max(0, room + from.under - under));
+      if (y === from.y) return;
+      const to = Math.max(0, scrolled.current + y - from.y);
       const scroll = () => {
         scrolled.current = to;
         page.current?.scrollTo({ y: to, animated: false });
@@ -161,12 +177,14 @@ const useHeldInPlace = () => {
   return {
     page,
     view,
+    end,
+    room,
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       scrolled.current = nativeEvent.contentOffset.y;
     },
     hold: () =>
-      view.current?.measureInWindow((_x, y) => {
-        heldAt.current = y;
+      measure((place) => {
+        heldAt.current = place;
       }),
   };
 };

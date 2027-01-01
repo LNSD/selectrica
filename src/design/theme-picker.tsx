@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   name: { flex: 1, paddingHorizontal: space[3] },
   key: { width: keyWidth, padding: space[1], borderWidth: 2, borderRadius: radius.control },
   face: {
-    height: 44,
+    height: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

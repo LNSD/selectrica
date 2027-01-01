@@ -171,6 +171,18 @@ describe('Appearance', () => {
     expect(screen.getByRole('button', { name: 'Appearance, Light · Selectric' })).toBeOnTheScreen();
   });
 
+  test('asks for the mode, the theme, the navigation and then the text', async () => {
+    await open();
+
+    const titles = screen.getAllByText(/^(Mode|Theme|Navigation|Text)$/);
+    expect(titles.map((title) => title.props.children)).toEqual([
+      'Mode',
+      'Theme',
+      'Navigation',
+      'Text',
+    ]);
+  });
+
   test('follows the phone live with System, and ignores it with a choice', async () => {
     await open();
     await phoneTurns('dark');
