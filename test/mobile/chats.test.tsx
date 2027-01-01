@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import { goBackLabel } from '../../src/app/actions/messages';
 import {
   addNoteLabel,
+  afterReplyLabel,
   afterReplyText,
   backToChatsLabel,
   cancelUploadLabel,
@@ -23,6 +24,8 @@ import {
   imageNeedsTextText,
   imageNotSentText,
   imageProblemText,
+  keptWaitingText,
+  lateSteerText,
   loadImageAgainLabel,
   loadingImageText,
   loadStepsLabel,
@@ -42,9 +45,11 @@ import {
   offlineText,
   openImageLabel,
   openInBrowserLabel,
+  queueText,
   quoteLabel,
   removeImageLabel,
   removeQuoteLabel,
+  removeWaitingLabel,
   returnedText,
   sendAnywayLabel,
   sendingLine,
@@ -57,10 +62,14 @@ import {
   stoppedText,
   stoppedUnknownText,
   stoppingText,
+  stopReplyLabel,
+  takeBackLabel,
+  tooLateText,
   tryImageAgainLabel,
   undoLabel,
   unknownKindText,
   uploadingImageText,
+  waitingText,
   wasSentLabel,
   wholeImageFailedText,
   workingText,
@@ -1150,9 +1159,11 @@ const answerField = (requestId: number, held: string) =>
   fireEvent(field(), 'requestHtmlResult', {
     nativeEvent: { requestId, html: `<html>\n<p>${held}</p>\n</html>` },
   });
+const duringButton = (name: 'Steer' | 'Queue') => screen.getByRole('button', { name });
 const sendButton = () => screen.getByRole('button', { name: 'Send' });
 const instruction = 'one message 5';
 const reply = (id: string) => json(201, { message_id: id, message_created_at: minutesAgo(0) });
+const waitingLine = new RegExp(`^You · .* · ${waitingText}$`);
 const mayNotBeSent = /^This message may not have been sent\. Check the conversation/;
 
 describe('the message field of a conversation', () => {
@@ -1200,8 +1211,8 @@ describe('the message field of a conversation', () => {
     await phone.pass('5 seconds');
     expect(numbers()).toEqual(upTo(1, 5));
     await type('Next');
-    expect(sendButton()).toBeDisabled();
-    expect(screen.getByText(afterReplyText)).toBeOnTheScreen();
+    expect(duringButton('Queue')).toBeEnabled();
+    expect(screen.getByText(queueText)).toBeOnTheScreen();
 
     //* When
     conversation('one', messages('one', 1, 6));
@@ -1772,7 +1783,7 @@ describe('the message field of a conversation', () => {
     //* Then
     expect(count(pageOf('one'))).toBeGreaterThan(read);
     expect(numbers()).toEqual(upTo(1, 5));
-    expect(screen.getByText(/^You · .* · Delivered$/)).toBeOnTheScreen();
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
 
     //* When its turn has come and it is answered
     conversation('one', messages('one', 1, 6));
@@ -1953,10 +1964,10 @@ describe('the message field of a conversation', () => {
     await press('Send');
     await phone.pass('5 seconds');
     expect(numbers()).toEqual(upTo(1, 5));
-    expect(screen.getByText(/^You · .* · Delivered$/)).toBeOnTheScreen();
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
     expect(screen.getByText(workingText('Scribe'))).toBeOnTheScreen();
     await type('Next');
-    expect(sendButton()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
 
     //* When it is cancelled elsewhere, and is then in neither the history nor the waiting list
     works('one', false);
@@ -2005,7 +2016,7 @@ describe('Stop in a conversation', () => {
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     await type('Next');
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-    expect(sendButton()).toBeDisabled();
+    expect(duringButton('Queue')).toBeEnabled();
     await type('');
     expect(stopButton()).toBeEnabled();
   });
@@ -2225,6 +2236,455 @@ describe('Stop in a conversation', () => {
     await press('Stop');
     await phone.pass('3 seconds');
     expect(count(stopPath)).toBe(2);
+  });
+});
+
+/** What a server holds of conversation `one` while its agent works, which a test changes as the server would. */
+const atWork = ({
+  history = messages('one', 1, 5),
+  canSteer = true,
+}: {
+  readonly history?: ReadonlyArray<Session>;
+  readonly canSteer?: boolean;
+} = {}) => {
+  const server = {
+    history: [...history],
+    waiting: [] as Array<{ readonly id: string; readonly content: string }>,
+    /** The messages taken back that no client has said it has. */
+    kept: [] as Array<{ readonly id: string; readonly content: string }>,
+    canSteer,
+    isWorking: true,
+  };
+  const sent: Array<Record<string, unknown>> = [];
+  const asked: Array<string> = [];
+  const added = (at: number, content: string) => message('one', at, { role: 'user', content });
+  phone.answer(pageOf('one'), (request) => pageReply(server.history)(request));
+  phone.answer(workOf('one'), () =>
+    json(200, {
+      supports_queue: true,
+      ...(server.isWorking && {
+        task_id: 't1',
+        status: 'running',
+        can_supplement: server.canSteer,
+        queued_tasks: server.waiting.map(({ id, content }) => ({
+          task_id: `turn-${id}`,
+          status: 'queued',
+          created_at: minutesAgo(0),
+          message_id: id,
+          content,
+        })),
+      }),
+    }),
+  );
+  phone.answer(messagesOf('one'), (request) => {
+    const body = bodyOf(request);
+    sent.push(body);
+    const at = 10 + sent.length;
+    const id = `one-${at}`;
+    const steered = body.steer === true && server.canSteer;
+    if (steered) server.history.push(added(at, body.content));
+    else waits(id, body.content);
+    return json(201, {
+      message_id: id,
+      message_created_at: minutesAgo(0),
+      task_id: steered ? 't1' : `turn-${id}`,
+      queued: !steered,
+      ...(steered && { steered }),
+    });
+  });
+  const draftsPath = `${sessionsPath}/one/draft-restores`;
+  phone.answer(draftsPath, () => json(200, { restores: server.kept }));
+  /** What the server does as it is asked to take a message out. */
+  const takes = (id: string) => (request: Parameters<Answer>[0]) => {
+    const query = new URLSearchParams(UrlParams.toString(request.urlParams));
+    asked.push(`${query.get('queue_action')} ${id}`);
+    expect(query.get('expected_status')).toBe('queued');
+    expect(query.get('chat_session_id')).toBe('one');
+    const its = server.waiting.find((one) => one.id === id);
+    if (its === undefined) return json(409, { error: 'task is no longer queued' });
+    server.waiting = server.waiting.filter((one) => one.id !== id);
+    if (query.get('queue_action') === 'remove') return json(200, { status: 'cancelled' });
+    server.kept.push(its);
+    phone.answer(`${draftsPath}/${id}`, () => {
+      server.kept = server.kept.filter((one) => one.id !== id);
+      return new Response(null, { status: 204 });
+    });
+    const { content } = its;
+    return json(200, {
+      status: 'cancelled',
+      cancelled_chat_message: { message_id: id, content, restore_to_input: true },
+    });
+  };
+  const cancelOf = (id: string) => `/api/tasks/turn-${id}/cancel`;
+  /** A message waits from now on, last. */
+  const waits = (id: string, content: string) => {
+    server.waiting.push({ id, content });
+    phone.answer(cancelOf(id), takes(id));
+  };
+  /** The turn of the first that waits comes, and the reply before it is there. */
+  const nextTurn = () => {
+    const [next, ...rest] = server.waiting;
+    if (next === undefined) throw new Error('none waits');
+    server.waiting = rest;
+    server.history.push(
+      message('one', 30, { role: 'assistant', content: 'one message 30' }),
+      message('one', 31, { id: next.id, content: next.content }),
+    );
+  };
+  return { server, sent, asked, waits, takes, cancelOf, nextTurn };
+};
+const openOne = async () => {
+  await start();
+  await openChat('one');
+};
+const told = async (type = 'task:queued') => {
+  await phone.event(type, { chat_session_id: 'one' });
+  await phone.pass('3 seconds');
+};
+/** The texts of those that wait, from the first. */
+const waitingTexts = (texts: ReadonlyArray<string>) => {
+  const all = screen.getAllByText(new RegExp(`^(${texts.join('|')})$`));
+  return all.map(({ props }) => [props.children].flat().join('')).reverse();
+};
+/** What the field holds, which the phone keeps as it is written. */
+const inField = async () => {
+  const keys = await AsyncStorage.getAllKeys();
+  const key = keys.find((its) => its.endsWith('unsent-messages'));
+  const stored = key === undefined ? null : await AsyncStorage.getItem(key);
+  return stored ?? '';
+};
+
+describe('a message sent while the agent works', () => {
+  test('goes into the reply once on a double tap, and the button is then Stop again', async () => {
+    const { sent } = atWork();
+    await openOne();
+    expect(stopButton()).toBeEnabled();
+    await type('Skip the slow ones');
+    const steer = duringButton('Steer');
+    await act(async () => {
+      fireEvent.press(steer);
+      fireEvent.press(steer);
+    });
+    await phone.pass('3 seconds');
+    expect(sent).toMatchObject([{ content: 'Skip the slow ones', steer: true }]);
+    expect(screen.getAllByText('Skip the slow ones')).toHaveLength(1);
+    expect(screen.queryByText(waitingLine)).toBeNull();
+    expect(stopButton()).toBeEnabled();
+  });
+
+  test('waits when touch and hold says so, and the next one cannot overtake it', async () => {
+    const { server, sent } = atWork();
+    await openOne();
+    await type('Then run them');
+    await userEvent.longPress(duringButton('Steer'));
+    expect(sent).toEqual([]);
+    await press(afterReplyLabel);
+    await phone.pass('3 seconds');
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
+
+    await type('And report');
+    expect(screen.getByText(queueText)).toBeOnTheScreen();
+    await press('Queue');
+    await phone.pass('3 seconds');
+    expect(sent.map(({ content, steer }) => [content, steer])).toEqual([
+      ['Then run them', undefined],
+      ['And report', undefined],
+    ]);
+    expect(waitingTexts(['Then run them', 'And report'])).toEqual(['Then run them', 'And report']);
+    expect(server.waiting).toHaveLength(2);
+  });
+
+  test('waits until the server says that the reply takes one, as the agent begins', async () => {
+    const { server } = atWork({ canSteer: false });
+    await openOne();
+    await type('Skip the slow ones');
+    expect(duringButton('Queue')).toBeEnabled();
+    server.canSteer = true;
+    await told('task:running');
+    expect(duringButton('Steer')).toBeEnabled();
+  });
+
+  test('shows once while its send waits for the answer', async () => {
+    const { server } = atWork({ canSteer: false });
+    await openOne();
+    const held = phone.hold(messagesOf('one'));
+    await type('Then run them');
+    await press('Queue');
+    await act(() => held.asked);
+    expect(screen.getByText(sendingLine)).toBeOnTheScreen();
+
+    //* When the server lists it before it has answered
+    server.waiting.push({ id: 'w5', content: 'Then run them' });
+    await told();
+    expect(screen.getAllByText('Then run them')).toHaveLength(1);
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
+    expect(screen.queryByText(sendingLine)).toBeNull();
+
+    //* When it answers
+    await held.release(() =>
+      json(201, {
+        message_id: 'w5',
+        message_created_at: minutesAgo(0),
+        task_id: 'turn-w5',
+        queued: true,
+      }),
+    );
+    await phone.pass('3 seconds');
+    expect(screen.getAllByText('Then run them')).toHaveLength(1);
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
+  });
+
+  test('is said to wait when the reply could not take it in any more', async () => {
+    const { server } = atWork();
+    await openOne();
+    await type('Skip the slow ones');
+    server.canSteer = false;
+    await press('Steer');
+    await phone.pass('3 seconds');
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
+    expect(screen.getByText(lateSteerText)).toBeOnTheScreen();
+  });
+
+  test('cannot be sent to a server that takes none then, which offers only Stop', async () => {
+    atWork();
+    phone.answer(workOf('one'), () => json(200, { task_id: 't1', status: 'running' }));
+    await openOne();
+    await type('Next');
+    expect(stopButton()).toBeEnabled();
+    expect(screen.getByText(afterReplyText)).toBeOnTheScreen();
+    for (const name of ['Send', 'Steer', 'Queue'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  test('that may have been sent goes out again after a restart as what it was first asked', async () => {
+    const { server, sent } = atWork();
+    await openOne();
+    phone.answer(messagesOf('one'), (request) => {
+      sent.push(bodyOf(request));
+      return transportFailure(request);
+    });
+    await type('Skip the slow ones');
+    await press('Steer');
+    await phone.pass('3 seconds');
+    server.canSteer = false;
+    await phone.restart();
+    await phone.pass('3 seconds');
+    await openChat('one');
+    await press('Queue');
+    await phone.pass('3 seconds');
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[0]).toMatchObject({ steer: true });
+  });
+
+  test('leaves the reply to be stopped from the menu of the conversation', async () => {
+    atWork();
+    phone.answer(stopPath, () => json(200, { status: 'cancelled' }));
+    await openOne();
+    await type('Next');
+    await press('More for About one');
+    await press(stopReplyLabel);
+    await phone.pass('3 seconds');
+    expect(count(stopPath)).toBe(1);
+  });
+});
+
+describe('a message that waits', () => {
+  /** Conversation `one` open with `Run them` waiting, and `Mine` written in the field. */
+  const openWaiting = async () => {
+    const its = atWork();
+    its.waits('w1', 'Run them');
+    await openOne();
+    await type('Mine');
+    return its;
+  };
+
+  test('shows as the server has it after a start, in its order, and follows each change made elsewhere', async () => {
+    const { server, waits } = atWork();
+    waits('w1', 'First');
+    waits('w2', 'Second');
+    await openOne();
+    expect(waitingTexts(['First', 'Second'])).toEqual(['First', 'Second']);
+    await phone.restart();
+    await phone.pass('3 seconds');
+    await openChat('one');
+    expect(screen.getAllByText(waitingLine)).toHaveLength(2);
+
+    server.waiting.reverse();
+    await told();
+    expect(waitingTexts(['First', 'Second'])).toEqual(['Second', 'First']);
+    server.waiting = [{ id: 'w1', content: 'Changed' }];
+    await told('task:cancelled');
+    expect(screen.getAllByText(waitingLine)).toHaveLength(1);
+    expect(screen.getByText('Changed')).toBeOnTheScreen();
+  });
+
+  test('is not shown for a turn that a wakeup asked for, which a steer may go before', async () => {
+    atWork();
+    phone.answer(workOf('one'), () =>
+      json(200, {
+        task_id: 't1',
+        supports_queue: true,
+        can_supplement: true,
+        queued_tasks: [{ task_id: 't2', message_id: 'w', wakeup_id: 'w9' }],
+      }),
+    );
+    await openOne();
+    await type('Next');
+    expect(screen.queryByText(waitingLine)).toBeNull();
+    expect(duringButton('Steer')).toBeEnabled();
+  });
+
+  test('comes back before what is written, once on a double tap, and waits after the others once sent', async () => {
+    const { server, sent, asked, waits } = await openWaiting();
+    waits('w2', 'Other');
+    await told();
+    const [edit] = screen.getAllByRole('button', { name: takeBackLabel }).slice(-1);
+    await act(async () => {
+      fireEvent.press(edit);
+      fireEvent.press(edit);
+    });
+    await phone.pass('3 seconds');
+    expect(asked).toEqual(['edit w1']);
+    expect(server.kept).toEqual([]);
+    expect(screen.queryByText('Run them')).toBeNull();
+    expect(screen.queryByText(returnedText('Scribe'))).toBeNull();
+    await press('Queue');
+    await phone.pass('3 seconds');
+    expect(sent).toMatchObject([{ content: 'Run them\nMine' }]);
+    expect(server.waiting.map(({ content }) => content)).toEqual(['Other', 'Run them\nMine']);
+  });
+
+  test('is removed, and the field stays as it is', async () => {
+    const { server, asked } = await openWaiting();
+    await press(removeWaitingLabel);
+    await phone.pass('3 seconds');
+    expect(asked).toEqual(['remove w1']);
+    expect(server.waiting).toEqual([]);
+    expect(screen.queryByText('Run them')).toBeNull();
+    expect(await inField()).not.toContain('Run them');
+    expect(await inField()).toContain('Mine');
+  });
+
+  test.each([
+    ['edit', takeBackLabel],
+    ['remove', removeWaitingLabel],
+  ] as const)(
+    'whose turn came first stays as sent, and the phone says so, to %s it',
+    async (to, label) => {
+      const { nextTurn } = await openWaiting();
+      nextTurn();
+      await press(label);
+      await phone.pass('3 seconds');
+      expect(screen.getAllByText('Run them')).toHaveLength(1);
+      expect(screen.queryByText(waitingLine)).toBeNull();
+      expect(screen.getByText(tooLateText('Scribe', to))).toBeOnTheScreen();
+      expect(await inField()).not.toContain('Run them');
+      expect(await inField()).toContain('Mine');
+    },
+  );
+
+  test('is put back once when the answer is lost after the server took it', async () => {
+    const { server, sent, takes, cancelOf } = await openWaiting();
+    phone.answer(cancelOf('w1'), (request) => {
+      takes('w1')(request);
+      return transportFailure(request);
+    });
+    await press(takeBackLabel);
+    await phone.pass('10 seconds');
+    expect(server.kept).toEqual([]);
+    expect(screen.queryByText('Run them')).toBeNull();
+    await told();
+    await press('Steer');
+    await phone.pass('3 seconds');
+    expect(sent).toMatchObject([{ content: 'Run them\nMine' }]);
+  });
+
+  test('is put back once when its kept draft could not be read the first time', async () => {
+    const { server, sent, takes, cancelOf } = await openWaiting();
+    phone.answer(cancelOf('w1'), (request) => {
+      takes('w1')(request);
+      return transportFailure(request);
+    });
+    let isAway = true;
+    let failed = 0;
+    phone.answer(`${sessionsPath}/one/draft-restores`, (request) => {
+      if (!isAway) return json(200, { restores: server.kept });
+      failed += 1;
+      return transportFailure(request);
+    });
+    await press(takeBackLabel);
+    await phone.pass('15 seconds');
+    // The client asks again by itself, twice, before the read has failed.
+    expect(failed).toBeGreaterThanOrEqual(3);
+    expect(await inField()).not.toContain('Run them');
+
+    //* When the next one succeeds
+    isAway = false;
+    await told();
+    expect(server.kept).toEqual([]);
+    expect(screen.queryByText('Run them')).toBeNull();
+    expect(await inField()).toMatch(/Run them.*Mine/);
+    await press('Steer');
+    await phone.pass('3 seconds');
+    expect(sent).toMatchObject([{ content: 'Run them\nMine' }]);
+  });
+
+  test('still waits when the answer is lost and the server has not taken it, and comes back once it has', async () => {
+    const { sent, takes, cancelOf } = await openWaiting();
+    let late: Parameters<Answer>[0] | undefined;
+    phone.answer(cancelOf('w1'), (request) => {
+      late = request;
+      return transportFailure(request);
+    });
+    await press(takeBackLabel);
+    await phone.pass('10 seconds');
+    expect(
+      screen.getByText(keptWaitingText('edit', { failure: undefined, mayYet: true })),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(waitingLine)).toBeOnTheScreen();
+    expect(await inField()).not.toContain('Run them');
+
+    //* When the request arrives after all
+    if (late === undefined) throw new Error('nothing was asked');
+    takes('w1')(late);
+    await told('task:cancelled');
+    expect(screen.queryByText('Run them')).toBeNull();
+    await press('Steer');
+    await phone.pass('3 seconds');
+    expect(sent).toMatchObject([{ content: 'Run them\nMine' }]);
+  });
+
+  test.each([
+    ['edit', takeBackLabel],
+    ['remove', removeWaitingLabel],
+  ] as const)(
+    'that was removed elsewhere first is gone, with nothing in the field, to %s it',
+    async (_, label) => {
+      const { server } = await openWaiting();
+      server.waiting = [];
+      await press(label);
+      await phone.pass('5 seconds');
+      expect(screen.queryByText('Run them')).toBeNull();
+      expect(await inField()).not.toContain('Run them');
+      expect(await inField()).toContain('Mine');
+    },
+  );
+
+  test('is not handed back by a stop, also when it is removed after that', async () => {
+    const { server } = await openWaiting();
+    phone.answer(stopPath, () => {
+      server.history.push(message('one', 6, { content: 'Stopped.', task_id: 't1' }));
+      return json(200, { status: 'cancelled' });
+    });
+    await type('');
+    await press('Stop');
+    await phone.pass('3 seconds');
+    server.waiting = [];
+    server.isWorking = false;
+    await told('task:cancelled');
+    expect(screen.queryByText('Run them')).toBeNull();
+    expect(await inField()).not.toContain('Run them');
   });
 });
 

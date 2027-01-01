@@ -33,6 +33,11 @@ export const Writing = Schema.Struct({
   text: Schema.String,
   quotes: Schema.Array(Quote),
   image: Schema.optionalKey(DraftImage),
+  /**
+   * That it was sent to go into the reply that runs, and not to wait. No part of what was written: it stays with a message
+   * that went out, as the server refuses a repeat that asks for the other.
+   */
+  steer: Schema.optionalKey(Schema.Boolean),
 });
 export type Writing = typeof Writing.Type;
 
@@ -138,7 +143,10 @@ export const writingOf = (content: string, key: string): Writing => {
     : { text: content, quotes: [] };
 };
 
-/** Whether two send exactly the same. */
+/**
+ * Whether two send the same message. `steer` is left out on purpose: one sent again must be recognised as the first, and go
+ * out as that was asked, since the server refuses its ID with the other choice.
+ */
 export const isSameWriting = (a: Writing, b: Writing) =>
   contentOf(a) === contentOf(b) && isSameImage(a.image, b.image);
 

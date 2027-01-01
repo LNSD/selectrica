@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Platform, StyleSheet, View } from 'react-native';
 import { BusyIndicator } from './busy';
-import { Control } from './control';
+import { Control, type ControlProps } from './control';
 import { Icon } from './icon';
 import {
   ArrowLeft,
@@ -10,12 +10,14 @@ import {
   Copy,
   Ellipsis,
   ImagePlus,
+  ListEnd,
   RefreshCw,
   X,
   ZoomIn,
   ZoomOut,
 } from './icons';
 import { minimumTarget, space } from './space';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 /** A control drawn as one 24 icon with `space-3` round it, at least 48 square (adr-016 decisions 5, 6). */
@@ -165,6 +167,60 @@ export const SendButton = ({
   );
 };
 
+/** What the button of a message sent during a reply does, and its symbol. */
+const during = {
+  steer: { label: 'Steer', icon: ArrowUp },
+  queue: { label: 'Queue', icon: ListEnd },
+} as const;
+
+/**
+ * "Steer" or "Queue", in the place of Send while an agent works: its word beside its symbol, as a message does not start a
+ * reply of its own then. Touch and hold can offer something else.
+ */
+export const SendDuringButton = ({
+  kind,
+  onPress,
+  hold,
+  disabled = false,
+}: {
+  readonly kind: keyof typeof during;
+  readonly onPress: () => void;
+  readonly hold?: ControlProps['hold'];
+  readonly disabled?: boolean;
+}) => {
+  const { colors } = useTheme();
+  const { label, icon } = during[kind];
+  const ink = disabled ? 'textDisabled' : 'primaryLabel';
+  return (
+    <Control
+      role="button"
+      name={label}
+      onPress={onPress}
+      hold={hold}
+      disabled={disabled}
+      radius={minimumTarget / 2}
+      style={styles.send}
+    >
+      <View
+        style={[
+          styles.pill,
+          {
+            backgroundColor: disabled ? undefined : colors.primaryFill,
+            borderColor: colors.controlOutline,
+            borderStyle: disabled ? 'dashed' : 'solid',
+            borderWidth: disabled ? 1 : 0,
+          },
+        ]}
+      >
+        <Icon icon={icon} size={20} color={ink} />
+        <Text variant="label" color={ink}>
+          {label}
+        </Text>
+      </View>
+    </Control>
+  );
+};
+
 /** "Stop", in the place of Send: a square on an outlined round. Busy, its indicator replaces the square. */
 export const StopButton = ({
   onPress,
@@ -220,6 +276,14 @@ const styles = StyleSheet.create({
     borderRadius: minimumTarget / 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pill: {
+    minHeight: minimumTarget - 2 * space[1],
+    borderRadius: minimumTarget / 2,
+    paddingHorizontal: space[3],
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[1],
   },
   box: { padding: space[3], alignItems: 'center', alignSelf: 'flex-start' },
 });

@@ -153,6 +153,12 @@ describe('the catalogue', () => {
     expect(stopping).toBeDisabled();
   });
 
+  test('offers Steer or Queue in the place of Send for a message written while an agent works', async () => {
+    await renderCatalogue();
+    expect(screen.getByRole('button', { name: 'Steer' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Queue' })).toBeEnabled();
+  });
+
   test('checks the one agent chosen for a new chat, and moves the check with a tap', async () => {
     //* Given
     await renderCatalogue();

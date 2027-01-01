@@ -9,7 +9,12 @@ import { BarCards } from '../../design/bar-cards';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
 import { ActionRow, LabelledRow, MarkedRow, RowCard } from '../../design/card-rows';
-import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-message';
+import {
+  AgentMessageHead,
+  MessageNote,
+  PersonMessage,
+  WaitingFoot,
+} from '../../design/chat-message';
 import { ChatRow } from '../../design/chat-row';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
@@ -848,6 +853,21 @@ const MessageFields = () => {
           value=""
           canSend={false}
           stop={{ onPress: () => {}, isOn: true, isBusy: false }}
+        />
+        <MessageField
+          {...still}
+          label="Message that goes into a reply"
+          value="Skip the slow ones"
+          canSend
+          during="steer"
+        />
+        <MessageField
+          {...still}
+          label="Message that waits for a reply"
+          value="Then run them again"
+          canSend
+          during="queue"
+          hint="Waits for this reply to end."
         />
         <MessageField
           {...still}
@@ -2085,6 +2105,19 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
             nameOf={({ text }) => ({ name: text })}
           />
           <MessageNote text="Builder is working" status="working" />
+          <PersonMessage
+            line="You · 09:42 · Waiting its turn"
+            text="Then run them again"
+            isWaiting
+            nameOf={({ text }) => ({ name: text })}
+          />
+          <WaitingFoot
+            note="Not removed. It still waits."
+            actions={[
+              { label: 'Take back to edit', onPress: () => {}, disabled: false },
+              { label: 'Remove', onPress: () => {}, disabled: true },
+            ]}
+          />
         </View>
       </Section>
       <MessageItems />

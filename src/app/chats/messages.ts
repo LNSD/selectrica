@@ -2,6 +2,7 @@ import { type Failure, mayHaveHappened } from '../../client/failure';
 import type { ImageProblem } from '../../client/image';
 import type { Standing } from '../../services/action';
 import type { Kept } from '../../services/agents';
+import type { TakingOut } from '../../services/chat-drafts';
 import type { ImageUpload } from '../../services/chat-uploads';
 import { earlierMayBe, lastRefused } from '../actions/messages';
 import { whyFailed } from '../agents/run-messages';
@@ -75,6 +76,9 @@ export const keepChatLabel = 'Keep chat';
 export const stillWorkingTitle = (agent: string) => `${agent} is still working`;
 export const stillWorkingText =
   'The chat was not archived. Wait for the reply, or open the chat to stop it.';
+/** The same, from inside the chat. */
+export const stillWorkingHereText =
+  'The chat was not archived. Wait for the reply, or stop it first.';
 export const openChatLabel = 'Open chat';
 
 export const renameTitle = 'Rename chat';
@@ -110,6 +114,35 @@ export const youText = 'You';
 /** The person's last message, until something follows it. */
 export const deliveredText = 'Delivered';
 export const sendingLine = `${youText} · Sending`;
+/** A message sent during a reply, until the agent takes it up. */
+export const waitingText = 'Waiting its turn';
+/** Takes a waiting message out of the conversation and into the field, so that the agent does not get it. */
+export const takeBackLabel = 'Take back to edit';
+export const removeWaitingLabel = 'Remove';
+export const takingOutText = {
+  edit: 'Taking the message back',
+  remove: 'Removing the message',
+} as const;
+const takenOut = { edit: 'taken back', remove: 'removed' } as const;
+/** While the phone reads the conversation to learn whether a message was taken out. */
+export const takeOutUnsureText = (to: TakingOut) =>
+  `The message may not have been ${takenOut[to]}. Checking the conversation.`;
+/** Why a message still waits after it was asked to be taken out. */
+export const keptWaitingText = (
+  to: TakingOut,
+  { failure, mayYet }: { readonly failure: Failure | undefined; readonly mayYet: boolean },
+) => {
+  if (failure === undefined || mayYet)
+    return `Not ${takenOut[to]} so far. It may still be. Until then it waits.`;
+  return failure.kind === 'not-accepted'
+    ? `Not ${takenOut[to]}. It still waits.`
+    : `Not ${takenOut[to]}. ${failureMessage(failure).what}`;
+};
+/** Under a message whose turn came before it was taken out. */
+export const tooLateText = (agent: string, to: TakingOut) =>
+  `${agent} already has this message, so it was not ${takenOut[to]}.`;
+/** Under a message sent to go into a reply that did not take it. */
+export const lateSteerText = 'This reply could not take it in, so it waits for the next one.';
 export const workingText = (agent: string) => `${agent} is working`;
 
 export const messageLabel = 'Message';
@@ -134,6 +167,11 @@ export const offlineStopText = 'Stopping needs a connection.';
 export const signedOutStopText = 'Sign in again to stop the reply.';
 export const stoppingText = 'Stopping the reply';
 export const afterReplyText = 'You can send again after the reply.';
+/** What becomes of a message sent now, while the button says Queue. */
+export const queueText = 'Waits for this reply to end.';
+/** Offered by touch and hold on Steer, for one message. */
+export const afterReplyLabel = 'After this reply';
+export const stopReplyLabel = 'Stop the reply';
 
 const refusalText = (failure: Failure) => {
   switch (failure.kind) {

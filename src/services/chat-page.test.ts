@@ -40,7 +40,7 @@ describe('how a message stands on the server', () => {
   it.each([
     ['with a reply after it', whole, message('answered', 'person'), 'answered'],
     ['with no reply after it', whole, message('last', 'person'), 'open'],
-    ['that waits for its turn', whole, message('waits', 'person'), 'open'],
+    ['that waits for its turn', whole, message('waits', 'person'), 'waiting'],
     ['not in the whole history', whole, message('lost', 'person', noon - 1), 'gone'],
     ['newer than the part read', newestOnly, message('lost', 'person', noon + 1), 'gone'],
     ['older than the part read', newestOnly, message('early', 'person', noon - 1), 'answered'],

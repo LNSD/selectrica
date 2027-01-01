@@ -1,14 +1,20 @@
 import { useAtomSet } from '@effect/atom-react';
 import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ChatId } from '../../client/chats';
 import type { TaskId } from '../../client/tasks';
 import { Waiting } from '../../design/busy';
 import { Button } from '../../design/button';
-import { AgentMessageHead, MessageNote, PersonMessage } from '../../design/chat-message';
+import {
+  AgentMessageHead,
+  MessageNote,
+  PersonMessage,
+  WaitingFoot,
+} from '../../design/chat-message';
 import { FollowUps } from '../../design/follow-ups';
+import { MoreButton } from '../../design/icon-button';
 import { imageBox } from '../../design/image-box';
 import { TextAction } from '../../design/link';
 import { MarkdownBlock, type Passage } from '../../design/markdown';
@@ -18,8 +24,8 @@ import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { StepsNote } from '../../design/work-steps';
 import type { Kept } from '../../services/agents';
-import { isUnderWay, sendName } from '../../services/chat-drafts';
-import { hasWork, type OpenChat } from '../../services/chat-page';
+import { isTakingOut, isUnderWay, sendName, type TakeOut } from '../../services/chat-drafts';
+import { hasWork, type OpenChat, sendsTo } from '../../services/chat-page';
 import { contentOf, quoteOf, type Source, writingOf } from '../../services/chat-quotes';
 import type { Works } from '../../services/chat-steps';
 import type { FollowUp } from '../../services/chat-transcripts';
@@ -46,7 +52,6 @@ import { useDo } from './do';
 import { copyInMessage, shownOf } from './images';
 import {
   actionRunningText,
-  afterReplyText,
   backToChatsLabel,
   chatActionLabel,
   chatGoneText,
@@ -60,11 +65,14 @@ import {
   followUpsTitle,
   imageNotSentText,
   isArchivedText,
+  keptWaitingText,
+  lateSteerText,
   loadingChatsText,
   loadStepsLabel,
   messageCopiedText,
   messageLine,
   messagesTexts,
+  moreName,
   newerTexts,
   newReplyLabel,
   noMessages,
@@ -75,6 +83,7 @@ import {
   notStoppedText,
   openImageLabel,
   quoteLabel,
+  removeWaitingLabel,
   returnedText,
   sendingLine,
   showEarlierLabel,
@@ -84,6 +93,10 @@ import {
   stoppedText,
   stoppedUnknownText,
   systemText,
+  takeBackLabel,
+  takeOutUnsureText,
+  takingOutText,
+  tooLateText,
   unknownKindText,
   unnamedAgent,
   unnamedFile,
@@ -91,6 +104,7 @@ import {
   unreadableText,
   unsentTitle,
   untitled,
+  waitingText,
   wokenText,
   writeAgainLabel,
   youText,
@@ -98,6 +112,7 @@ import {
 import { type ReferenceLinks, useReferences } from './references';
 import { type ChatPart, makeChatRows, type Opened, repliesAfter } from './rows';
 import {
+  stopOf,
   useAgentOf,
   useChatsOf,
   useDraft,
@@ -105,6 +120,7 @@ import {
   useIsBeforePerson,
   useOpenChat,
   useOutgoing,
+  useTakeOut,
 } from './view';
 import { EarlierSteps, Work, WorkStep } from './work';
 
@@ -210,7 +226,6 @@ const Page = ({
   const canQuote = draft.upload.is !== 'uploading';
   useAttending(sendName, { place: list, target: id });
   const stopState = Option.getOrUndefined(outgoing.stop)?.state;
-  const isStopping = Option.exists(outgoing.stop, isUnderWay);
   // Once the stop is taken that work is over, and the next history says whether more waits.
   const showsWork = isWorking && stopState?.status !== 'taken';
   const [rowsOf] = useState(makeChatRows);
@@ -239,6 +254,20 @@ const Page = ({
   const { links, openReference } = useReferences(list, workspace);
 
   const navigation = useNavigation();
+  const title = listed?.title || untitled;
+  const isListed = listed !== undefined;
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: isListed
+        ? () => (
+            <MoreButton
+              name={moreName(title)}
+              onPress={() => navigation.navigate('ChatMenu', { conversation: id, isInChat: true })}
+            />
+          )
+        : undefined,
+    });
+  }, [navigation, isListed, title, id]);
   const onQuote = useCallback(
     (source: Source, { text, isCode }: Passage) => {
       const quoted = quoteOf(source, text, isCode);
@@ -291,7 +320,7 @@ const Page = ({
       {notice}
       <View>
         <Text variant="headline" role="heading" numberOfLines={2}>
-          {listed?.title || untitled}
+          {title}
         </Text>
         <Text variant="footnote" color="textSecondary">
           {agentName}
@@ -305,14 +334,16 @@ const Page = ({
     <WithMessageField
       place={list}
       id={id}
-      whySendIsOff={isWorking ? afterReplyText : undefined}
-      onPressReference={openReference}
-      canSend={chat?.isCurrent === true && !isWorking && Option.isNone(outgoing.sending)}
-      stop={
-        chat === undefined || work === undefined || Option.isSome(outgoing.sending)
-          ? undefined
-          : { onPress: chat.stop, isOn: chat.isCurrent && !isStopping, isBusy: isStopping }
+      sendsTo={
+        showsWork ? sendsTo({ working, takesMore: chat?.takesMore === true }, outgoing) : 'start'
       }
+      onPressReference={openReference}
+      canSend={
+        chat?.isCurrent === true &&
+        Option.isNone(outgoing.sending) &&
+        !Option.exists(outgoing.stop, isUnderWay)
+      }
+      stop={stopOf(chat, outgoing)}
       check={{ onPress: part.onTryAgain, isBusy: part.loading }}
       instead={listed?.isArchived ? <Archived place={list} id={id} /> : undefined}
       notStopped={stopState?.status === 'failed' ? notStoppedText(stopState.failure) : undefined}
@@ -503,6 +534,10 @@ const Row = ({
       return <MessageNote text={filesText(row.count)} />;
     case 'failed':
       return <Failed place={place} id={id} part={row} agentName={agentName} />;
+    case 'waits':
+      return <Waits place={place} id={id} row={row} />;
+    case 'too-late':
+      return <MessageNote text={tooLateText(agentName, row.to)} />;
     case 'returned':
       return <MessageNote text={returnedText(agentName)} />;
     case 'follow-ups':
@@ -543,6 +578,7 @@ const Said = ({
       line={personLine(row, now)}
       text={said.text === '' ? undefined : said.text}
       quotes={said.quotes}
+      isWaiting={row.delivery === 'waiting'}
       nameOf={links.nameOf}
     />
   );
@@ -663,7 +699,50 @@ const Suggested = ({
 const personLine = ({ of, delivery }: Extract<ChatPart, { kind: 'person' }>, now: number) => {
   if (delivery === 'sending') return sendingLine;
   const line = messageLine(youText, of.at, now);
-  return delivery === 'delivered' ? `${line} · ${deliveredText}` : line;
+  if (delivery === undefined) return line;
+  return `${line} · ${delivery === 'waiting' ? waitingText : deliveredText}`;
+};
+
+/** What the person can do to a message of theirs that waits, and why it waits still. */
+const Waits = ({
+  place,
+  id,
+  row: { message, isKnown, takeOut, isLateSteer },
+}: In & { readonly row: Extract<ChatPart, { kind: 'waits' }> }) => {
+  const {
+    draft: { isAvailable, upload },
+  } = useDraft(place, id);
+  const ask = useTakeOut(place, id);
+  const isOff = !isKnown || isTakingOut(takeOut);
+  return (
+    <WaitingFoot
+      note={
+        takeOut === undefined ? (isLateSteer ? lateSteerText : undefined) : takeOutText(takeOut)
+      }
+      actions={[
+        {
+          label: takeBackLabel,
+          onPress: () => ask(message, 'edit'),
+          // What goes out with an image is what the person sent.
+          disabled: isOff || !isAvailable || upload.is === 'uploading',
+        },
+        { label: removeWaitingLabel, onPress: () => ask(message, 'remove'), disabled: isOff },
+      ]}
+    />
+  );
+};
+
+const takeOutText = ({ to, state }: TakeOut) => {
+  switch (state.status) {
+    case 'asked':
+      return takingOutText[to];
+    case 'unsure':
+      return takeOutUnsureText(to);
+    case 'kept':
+      return keptWaitingText(to, state);
+    case 'too-late':
+      return undefined;
+  }
 };
 
 /**

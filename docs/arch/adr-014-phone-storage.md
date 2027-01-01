@@ -257,6 +257,10 @@ The implementation and server evidence remain open.
       stays in the cache until the system clears it.
     - A message the server hands back, as its reply was stopped before it began, goes to the field in front of what is
       written there. If the app ends while such a stop is on its way, that message is lost.
+    - **A message that may have been sent keeps whether it goes into the reply in progress**, since the server refuses its ID
+      with the other choice. Messages that wait on the server are not kept here: they are read from it again.
+    - A waiting message taken back to edit is in no record until the server has answered. If the app ends before that, its
+      text stays on the server, and not in the field.
 
     Keep one dated copy of the autopilots and one of the triggers of the autopilots the person opened, per workspace
     beside them, by the same rules, each in a record of its own. The squads copy names who runs an autopilot. Another

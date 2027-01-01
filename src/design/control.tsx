@@ -23,6 +23,8 @@ export interface ControlProps {
    */
   readonly name: string;
   readonly onPress: () => void;
+  /** What touch and hold does instead, and what a screen reader calls it. */
+  readonly hold?: { readonly label: string; readonly onHold: () => void } | undefined;
   /** Told when a keyboard's focus arrives and leaves, for a surface that draws the ring itself. */
   readonly onFocusChange?: (focused: boolean) => void;
   readonly disabled?: boolean;
@@ -52,6 +54,7 @@ export const Control = ({
   role,
   name,
   onPress,
+  hold,
   onFocusChange,
   disabled = false,
   busy = false,
@@ -84,6 +87,15 @@ export const Control = ({
       onPress={() => {
         if (!busy) onPress();
       }}
+      {...(hold && {
+        onLongPress: () => {
+          if (!busy) hold.onHold();
+        },
+        accessibilityActions: [{ name: 'longpress', label: hold.label }],
+        onAccessibilityAction: ({ nativeEvent }) => {
+          if (nativeEvent.actionName === 'longpress' && !busy && !disabled) hold.onHold();
+        },
+      })}
       style={[styles.target, { borderRadius: radius }, style]}
     >
       {({ pressed }) => (

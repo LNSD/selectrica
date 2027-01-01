@@ -16,14 +16,17 @@ import {
   ChatId,
   createChat,
   deleteChat,
+  dropDraftRestore,
   markChatRead,
   pinChat,
   readChatMessages,
   readChats,
   readChatWork,
+  readDraftRestores,
   renameChat,
   sendChatMessage,
   stopChatWork,
+  takeOutQueued,
   uploadChatImage,
 } from '../../src/client/chats';
 import { readRuntimes } from '../../src/client/computers';
@@ -212,6 +215,23 @@ export const calls: RouteCalls = {
     archiveChat(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request), { archived: true }),
   'chat-stop': (exchange) =>
     stopChatWork(WorkspaceId.make(exchange.inputs.workspace ?? ''), TaskId.make(named(exchange))),
+  'chat-take-out': ({ inputs, request }) => {
+    const query = new URLSearchParams(request.query);
+    return takeOutQueued(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      ChatId.make(query.get('chat_session_id') ?? ''),
+      TaskId.make(request.path.split('/')[3] ?? ''),
+      query.get('queue_action') === 'edit' ? 'edit' : 'remove',
+    );
+  },
+  'chat-drafts': ({ inputs, request }) =>
+    readDraftRestores(WorkspaceId.make(inputs.workspace ?? ''), chatIn(request)),
+  'chat-draft-drop': ({ inputs, request }) =>
+    dropDraftRestore(
+      WorkspaceId.make(inputs.workspace ?? ''),
+      chatIn(request),
+      request.path.split('/')[6] ?? '',
+    ),
   'chat-steps': ({ inputs, request }) => {
     const since = new URLSearchParams(request.query).get('since');
     return readTaskMessages(

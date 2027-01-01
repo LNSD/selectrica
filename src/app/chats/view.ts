@@ -14,9 +14,15 @@ import { LiveConnection } from '../../client/live';
 import type { WorkspaceId } from '../../client/workspaces';
 import { appRuntime } from '../../runtime/runtime';
 import { ChatAgents } from '../../services/chat-agents';
-import { ChatDrafts, type Draft, type Outgoing } from '../../services/chat-drafts';
+import {
+  ChatDrafts,
+  type Draft,
+  isUnderWay,
+  type Outgoing,
+  type TakingOut,
+} from '../../services/chat-drafts';
 import { ChatImages, type ImageNow } from '../../services/chat-images';
-import { openChat } from '../../services/chat-page';
+import { type OpenChat, openChat } from '../../services/chat-page';
 import type { Quote } from '../../services/chat-quotes';
 import { ChatList } from '../../services/chats';
 import type { Place, PlaceId } from '../../services/workspace-list';
@@ -138,13 +144,19 @@ const cancelUpload = appRuntime.fn(
   ({ place, id }: In) => Effect.flatMap(ChatDrafts, (drafts) => drafts.cancelUpload(place, id)),
   { concurrent: true },
 );
+/** `steer` is whether the message goes into the reply that runs. */
+interface As extends In {
+  readonly steer: boolean;
+}
 const sendDraft = appRuntime.fn(
-  ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ send }) => send(place, id)),
+  ({ place, id, steer }: As) =>
+    Effect.flatMap(ChatDrafts, ({ send }) => send(place, id, { steer })),
   { concurrent: true },
 );
 
 const sendDraftChecked = appRuntime.fn(
-  ({ place, id }: In) => Effect.flatMap(ChatDrafts, ({ sendChecked }) => sendChecked(place, id)),
+  ({ place, id, steer }: As) =>
+    Effect.flatMap(ChatDrafts, ({ sendChecked }) => sendChecked(place, id, { steer })),
   { concurrent: true },
 );
 const confirmSent = appRuntime.fn(
@@ -198,8 +210,11 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
     pickImage: useCallback(() => pick({ place, id }), [pick, place, id]),
     removeImage: useCallback(() => remove({ place, id }), [remove, place, id]),
     cancelUpload: useCallback(() => cancel({ place, id }), [cancel, place, id]),
-    send: useCallback(() => send({ place, id }), [send, place, id]),
-    sendChecked: useCallback(() => sendChecked({ place, id }), [sendChecked, place, id]),
+    send: useCallback((steer: boolean) => send({ place, id, steer }), [send, place, id]),
+    sendChecked: useCallback(
+      (steer: boolean) => sendChecked({ place, id, steer }),
+      [sendChecked, place, id],
+    ),
     confirm: useCallback(() => confirm({ place, id }), [confirm, place, id]),
     undoConfirm: useCallback(() => undoConfirm({ place, id }), [undoConfirm, place, id]),
   };
@@ -208,10 +223,14 @@ export const useDraft = (place: PlaceId, id: ChatId) => {
 const noneOutgoing: Outgoing = {
   sending: Option.none(),
   sentAfter: undefined,
+  isSteering: false,
   delivered: [],
+  waiting: [],
+  steered: new Set(),
+  takeOuts: new Map(),
   sends: 0,
   stop: Option.none(),
-  stopsEnded: 0,
+  requestsEnded: 0,
   returned: new Set(),
   imageNotConfirmed: new Set(),
 };
@@ -219,6 +238,32 @@ const noneOutgoing: Outgoing = {
 export const useOutgoing = (place: PlaceId, id: ChatId) => {
   const result = useAtomValue(outgoing(keyOf(place, id)));
   return AsyncResult.isSuccess(result) ? result.value : noneOutgoing;
+};
+
+const takeOutWaiting = appRuntime.fn(
+  ({ place, id, message, to }: In & { readonly message: string; readonly to: TakingOut }) =>
+    Effect.flatMap(ChatDrafts, ({ takeOut }) => takeOut(place, id, message, to)),
+  { concurrent: true },
+);
+/** Takes a message that waits out of a conversation. */
+export const useTakeOut = (place: PlaceId, id: ChatId) => {
+  const takeOut = useAtomSet(takeOutWaiting);
+  return useCallback(
+    (message: string, to: TakingOut) => takeOut({ place, id, message, to }),
+    [takeOut, place, id],
+  );
+};
+
+/** What stops the reply that runs in an open conversation; undefined while none does, as far as the phone knows. */
+export const stopOf = (chat: OpenChat | undefined, { sending, stop }: Outgoing) => {
+  if (chat === undefined || Option.isNone(chat.working)) return undefined;
+  const isBusy = Option.exists(stop, isUnderWay);
+  // A message on its way is not among those the stop would give back.
+  return {
+    onPress: chat.stop,
+    isOn: chat.isCurrent && !isBusy && Option.isNone(sending),
+    isBusy,
+  };
 };
 
 /** Which copy of an image, and whose. */

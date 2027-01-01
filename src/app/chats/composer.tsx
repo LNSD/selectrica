@@ -1,5 +1,5 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatId } from '../../client/chats';
@@ -15,6 +15,7 @@ import { QuoteCard } from '../../design/quote';
 import type { OpenReference } from '../../design/reference-address';
 import { space } from '../../design/space';
 import type { Standing } from '../../services/action';
+import type { SendsTo } from '../../services/chat-page';
 import { contentOf, isSendable, type Quote } from '../../services/chat-quotes';
 import type { PlaceId } from '../../services/workspace-list';
 import { NoticeRoom, useNoticeHost } from '../connection/notice';
@@ -22,6 +23,8 @@ import { useCoveredHeight } from '../covered-height';
 import { DraftImageCard, imageHint, withImageProblem } from './draft-image';
 import {
   addNoteLabel,
+  afterReplyLabel,
+  afterReplyText,
   checkingMessagesLabel,
   checkMessagesLabel,
   messageLabel,
@@ -29,6 +32,7 @@ import {
   notSentText,
   offlineStopText,
   offlineText,
+  queueText,
   removeQuoteLabel,
   sendAnywayLabel,
   signedOutStopText,
@@ -86,6 +90,9 @@ export const problemOf = (
   return { kind: 'error', text: words, actions };
 };
 
+/** What sending does while an agent works. */
+type SendsDuring = Exclude<SendsTo, 'start'>;
+
 /**
  * What is above a message field, over that field, which owns the bottom of the screen: it stays above the keyboard and the
  * system bar, with the connection notice as its cap. `canSend` says whether a message is taken now, whatever is written.
@@ -97,6 +104,8 @@ export const AtBottom = ({
   onPressReference,
   onSend,
   canSend,
+  during,
+  onSendLater,
   stop,
   hint,
   wrong,
@@ -116,7 +125,11 @@ export const AtBottom = ({
   readonly onPressReference?: ((reference: OpenReference) => void) | undefined;
   readonly onSend: () => void;
   readonly canSend: boolean;
-  /** Stops the agent, while the field is empty. */
+  /** What sending does while the agent works; undefined while it starts a reply. */
+  readonly during?: SendsDuring | undefined;
+  /** Sends a message that would go into the reply after it instead. */
+  readonly onSendLater?: (() => void) | undefined;
+  /** Stops the agent, while the field is empty or nothing can be sent during a reply. */
   readonly stop?: StopControl | undefined;
   /** Why Send is off, unless the connection is what keeps it off. */
   readonly hint?: string | undefined;
@@ -144,11 +157,15 @@ export const AtBottom = ({
   const [height, setHeight] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
   const { problem } = host;
-  const stopping = isEmpty ? stop : undefined;
+  const stopping = isEmpty || during === 'nowhere' ? stop : undefined;
   const [signedOut, offline] =
     stopping === undefined ? [signedOutText, offlineText] : [signedOutStopText, offlineStopText];
   // Stop needs no reason of its own while it can be tapped.
-  const whyOff = stop?.isBusy ? stoppingText : stopping === undefined ? hint : undefined;
+  const whyOff = stop?.isBusy
+    ? stoppingText
+    : stopping === undefined || !isEmpty
+      ? hint
+      : undefined;
   const isWritten = canSend && isReady;
   const isOn = isWritten && problem === undefined;
   const isServerAway = problem === 'server-unreachable' || problem === 'server-problem';
@@ -184,6 +201,8 @@ export const AtBottom = ({
               onPressReference={onPressReference}
               onSend={onSend}
               canSend={isOn}
+              during={isEmpty || during === 'nowhere' ? undefined : during}
+              later={onSendLater && { label: afterReplyLabel, onPress: onSendLater }}
               stop={stopping && { ...stopping, isOn: stopping.isOn && problem === undefined }}
               hint={cannotSend ?? whyOff}
               note={
@@ -259,7 +278,7 @@ const styles = StyleSheet.create({
 export const WithMessageField = ({
   place,
   id,
-  whySendIsOff,
+  sendsTo,
   canSend,
   stop,
   notStopped,
@@ -270,7 +289,7 @@ export const WithMessageField = ({
 }: {
   readonly place: PlaceId;
   readonly id: ChatId;
-  readonly whySendIsOff: string | undefined;
+  readonly sendsTo: SendsTo;
   readonly canSend: boolean;
   readonly stop: StopControl | undefined;
   /** Why the reply was not stopped, or may not have been. */
@@ -299,16 +318,22 @@ export const WithMessageField = ({
   const isUploading = upload.is === 'uploading';
   const content = contentOf(draft);
   const isReady = isSendable(draft);
+  // Kept for a message whose image did not upload, which goes out as it was first asked.
+  const steers = useRef(false);
+  const sendNow = (steer: boolean) => {
+    steers.current = steer;
+    send(steer);
+  };
   const wrong: Problem | undefined =
     notStopped !== undefined
       ? { kind: 'error', text: notStopped }
       : withImageProblem(
           upload,
-          send,
+          () => send(steers.current),
           problemOf(content, standing, notSentText, {
             look: { ...check, label: check.isBusy ? checkingMessagesLabel : checkMessagesLabel },
             taken: { label: wasSentLabel, onPress: confirm },
-            again: { label: sendAnywayLabel, onPress: sendChecked },
+            again: { label: sendAnywayLabel, onPress: () => sendChecked(sendsTo === 'steer') },
             undo: { label: undoLabel, onPress: undoConfirm },
           }),
         );
@@ -318,13 +343,16 @@ export const WithMessageField = ({
       text={text}
       onChangeText={write}
       onPressReference={onPressReference}
-      onSend={send}
-      canSend={canSend && !isUploading}
+      onSend={() => sendNow(sendsTo === 'steer')}
+      during={sendsTo === 'start' ? undefined : sendsTo}
+      onSendLater={sendsTo === 'steer' ? () => sendNow(false) : undefined}
+      canSend={canSend && sendsTo !== 'nowhere' && !isUploading}
       stop={stop}
       hint={
-        whySendIsOff ??
+        (sendsTo === 'nowhere' ? afterReplyText : undefined) ??
         (quotes.length > 0 && !isReady ? notesMissingText(quotes.length) : undefined) ??
-        imageHint(image, content)
+        imageHint(image, content) ??
+        (sendsTo === 'queue' && isReady ? queueText : undefined)
       }
       isEmpty={content.trim() === '' && image === undefined}
       isReady={isReady}
