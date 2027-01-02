@@ -24,7 +24,7 @@ const signedInWithWorkspace = async () => {
   );
 };
 
-const openAt = (initialUrl: string) => renderApp({ initialUrl, client: offline });
+const openAt = (initialUrl: string | Promise<string>) => renderApp({ initialUrl, client: offline });
 
 afterEach(async () => {
   await cleanup();
@@ -45,6 +45,16 @@ describe('a multica:// link', () => {
     expect(await screen.findByRole('heading', { name: title })).toBeOnTheScreen();
     expect(titleBarShows(title)).toBe(true);
     expect(navigation.getCurrentRoute()?.name).toBe(route);
+  });
+
+  test('opens its screen however long Android takes to hand it over', async () => {
+    const link = Promise.withResolvers<string>();
+    await openAt(link.promise);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(navigation.isReady()).toBe(false);
+    await act(async () => link.resolve('/about'));
+    expect(await screen.findByRole('heading', { name: 'About this app' })).toBeOnTheScreen();
+    expect(routes()).toEqual(['Places:Chats', 'About']);
   });
 
   test('to / opens Welcome in the places, with no account', async () => {

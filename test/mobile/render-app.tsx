@@ -1,6 +1,7 @@
 import { createNavigationContainerRef, createStaticNavigation } from '@react-navigation/native';
 import { act, cleanup, render } from '@testing-library/react-native';
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { Linking } from 'react-native';
 import { vi } from 'vitest';
 import { linking, NavigationRoot, rootStack } from '../../src/app/navigator';
 import { ClientServicesContext } from '../../src/runtime/provider';
@@ -55,6 +56,9 @@ export const renderApp = ({
 }: RenderAppOptions = {}) => {
   // Screens wait on timers (the short delay, a stated wait), which a test moves with vi.advanceTimersByTimeAsync.
   vi.useFakeTimers();
+  // A link still being read goes through the app's own reading of it. One that is known opens in the first render.
+  if (typeof initialUrl !== 'string')
+    vi.spyOn(Linking, 'getInitialURL').mockImplementation(() => initialUrl.then(appLink));
   const Navigation = createStaticNavigation(
     rootStack(
       Object.fromEntries(
@@ -68,8 +72,7 @@ export const renderApp = ({
       navigationRef={navigation}
       linking={{
         ...linking,
-        getInitialURL: () =>
-          typeof initialUrl === 'string' ? appLink(initialUrl) : initialUrl.then(appLink),
+        ...(typeof initialUrl === 'string' && { getInitialURL: () => appLink(initialUrl) }),
         subscribe: (listener) => {
           linkListener = listener;
           return () => {

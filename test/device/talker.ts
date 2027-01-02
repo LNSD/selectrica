@@ -65,6 +65,19 @@ export const talker = async ({ server, signIn }: Of, name = 'Scribe') => {
       });
       expect(reply.ok).toBe(true);
     },
+    /** Archives a conversation, as in the browser. */
+    archive: async (chat: string) => {
+      const reply = await fetch(`${server.url}/api/chat/sessions/${chat}/archive`, {
+        method: 'PATCH',
+        headers: {
+          authorization: `Bearer ${signIn}`,
+          'content-type': 'application/json',
+          ...inside,
+        },
+        body: JSON.stringify({ archived: true }),
+      });
+      expect(reply.ok).toBe(true);
+    },
     /** Puts the agent away, after which it takes no message, or brings it back. */
     setAway: (isAway: boolean) => send(`/api/agents/${agent.id}/${isAway ? 'archive' : 'restore'}`),
     /** What the server holds of a conversation, from the oldest. */

@@ -20,7 +20,7 @@ import {
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, type ComponentType, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '../design/text';
 import { type Theme, useTheme } from '../design/theme';
@@ -351,6 +351,9 @@ type RootParamListOf = StaticParamList<typeof RootStack>;
 export const linking = {
   enabled: true,
   prefixes: ['multica://'],
+  // React Navigation's own reading gives up after 150 ms, and a slow start then opens the places and loses the link.
+  // Android answers once the app is in front, with or without a link, so this wait ends.
+  getInitialURL: () => Linking.getInitialURL(),
   getStateFromPath: (path, options) => linkState(getStateFromPath(path, options)),
   // With the app open, a link to a place or a list returns to the one under the current screen rather than adding a second. Of any
   // other only its own screen counts, and its path tells the stack's router that a link asks for it (`keepPlaces`). With
