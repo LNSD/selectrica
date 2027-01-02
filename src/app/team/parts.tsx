@@ -148,21 +148,27 @@ export const Summary = ({ view, now }: { readonly view: TeamView; readonly now: 
         title={groupTitle.attention}
         items={attention}
         limit={limits.attention}
-        onAll={() => navigation.navigate('Agents', { group: 'attention' })}
+        onAll={() =>
+          navigation.navigate('Places', { screen: 'Agents', params: { group: 'attention' } })
+        }
         row={agentRow}
       />
       <LimitedGroup
         title={groupTitle.working}
         items={working}
         limit={limits.working}
-        onAll={() => navigation.navigate('Agents', { group: 'working' })}
+        onAll={() =>
+          navigation.navigate('Places', { screen: 'Agents', params: { group: 'working' } })
+        }
         row={agentRow}
       />
       <LimitedGroup
         title={computersOfflineTitle}
         items={offline}
         limit={limits.offline}
-        onAll={() => navigation.navigate('Runtimes', { at: 'offline' })}
+        onAll={() =>
+          navigation.navigate('Places', { screen: 'Runtimes', params: { at: 'offline' } })
+        }
         row={(computer, last) => (
           <ComputerItem
             key={computer.key}

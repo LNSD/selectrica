@@ -2,9 +2,7 @@
 // Whether Team fits a small phone, and where a list lands when it opens one at a group. The renderer of the screen
 // tests measures neither.
 import { afterAll, expect, it } from 'vitest';
-import { agentsTitle } from '../../src/app/agents/messages';
 import { groupTitle } from '../../src/app/agents/work-messages';
-import { runtimesTitle } from '../../src/app/computers/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { get, post } from '../bounds/server';
 import {
@@ -30,12 +28,14 @@ afterAll(() => {
 });
 
 const cornersOf = (bounds = '') => (bounds.match(/\d+/g) ?? []).map(Number);
-/** How far under the words of the screen's `title` it draws `text`, in the units of the layout. */
-const underTheTitle = async (title: string, text: string) => {
-  const [, , , titleEnd = 0] = cornersOf(await boundsOf(title));
+/** How far under the top of the list in front it draws `text`, in the units of the layout. The list's title scrolls with it. */
+const underTheTop = async (text: string) => {
+  const [, listTop = 0] = cornersOf(
+    /class="android.widget.ScrollView"[^>]* bounds="([^"]*)"/.exec(await readTree())?.[1],
+  );
   const [, top = 0] = cornersOf(await boundsOf(text));
   const density = Number(/(\d+)\s*$/.exec(shell('wm density'))?.[1]);
-  return ((top - titleEnd) * 160) / density;
+  return ((top - listTop) * 160) / density;
 };
 
 it(
@@ -95,14 +95,14 @@ it(
     await tap(`All 5, ${groupTitle.working}`);
     await waitForText('Hal');
     keep('agents-at-working');
-    await expect.poll(() => underTheTitle(agentsTitle, groupTitle.working)).toBeLessThan(60);
+    await expect.poll(() => underTheTop(groupTitle.working)).toBeLessThan(60);
 
     shell('input keyevent KEYCODE_BACK');
     await tap('All 4, Computers offline');
     await waitForText('Whiskey');
     keep('runtimes-at-offline');
     // The name stands in the padding of its card.
-    await expect.poll(() => underTheTitle(runtimesTitle, 'Victor')).toBeLessThan(120);
+    await expect.poll(() => underTheTop('Victor')).toBeLessThan(120);
   }),
   setupTimeout,
 );

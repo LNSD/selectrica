@@ -498,7 +498,7 @@ describe('an agent’s detail', () => {
     expect(detail().getAllByText('This agent is no longer in the workspace.')).toHaveLength(1);
 
     await press('Back to agents');
-    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
   });
 
   test('opened by a link with no workspace says so instead of nothing', async () => {

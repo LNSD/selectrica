@@ -9,9 +9,9 @@ import {
   goTo,
   inBar,
   isRefreshing,
-  menuLine,
   openFromMenu,
   openSwitcher,
+  placeLine,
   press,
   pullToRefresh,
   routes,
@@ -82,7 +82,7 @@ const plain = (text: string) =>
       return `${String(inDay).padStart(2, '0')}:${minute}`;
     })
     .replace(/\b(Jan|Dec) (\d+)/g, '$2 $1');
-const tile = async () => plain(await menuLine(/^Autopilots/));
+const tile = async () => plain(await placeLine(/^Autopilots/));
 /** Each group drawn, with what its rows say, in order. */
 const groups = () =>
   screen.queryAllByTestId(/^group /).map((group) => [
@@ -133,7 +133,7 @@ beforeEach(async () => {
 });
 afterEach(() => phone.reset());
 
-describe('the Autopilots row of the full menu', () => {
+describe('the line under the title of Autopilots', () => {
   test.each([
     ['needs the person', [failed, stopped, skipped], 'Autopilots, 1 failed · 1 stopped'],
     [
@@ -183,6 +183,8 @@ describe('the Autopilots row of the full menu', () => {
 
   test('asks for nothing of its own when it is drawn again', async () => {
     await start();
+    await goTo(/^Autopilots/);
+    await phone.pass('1 second');
     const before = phone.sent().length;
     await openFromMenu(/^Settings/);
     await back();

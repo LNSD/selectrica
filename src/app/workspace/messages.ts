@@ -1,17 +1,10 @@
-import { timeOrDay, timeOrDayAndTime } from '../when';
+import { timeOrDayAndTime } from '../when';
 
 // Every text of workspace selection, in one place so a later change can revise the wording at once.
 
 /** When a copy that may be out of date was loaded: "Saved 09:10", "Saved yesterday, 18:02" or "Saved 14 Dec, 18:02". */
 export const savedText = (loadedAt: number, now: number) =>
   `Saved ${timeOrDayAndTime(loadedAt, now)}`;
-
-/**
- * The same as the state of the team in the full menu, short enough for the room it keeps: "Updated 09:10", "Updated yesterday" or
- * "Updated 14 Dec".
- */
-export const tileLoadedText = (loadedAt: number, now: number) =>
-  `Updated ${timeOrDay(loadedAt, now)}`;
 
 export const loadingWorkspacesText = 'Loading your workspaces…';
 

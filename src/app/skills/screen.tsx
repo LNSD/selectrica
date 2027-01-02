@@ -1,20 +1,18 @@
 import { useAtomSet } from '@effect/atom-react';
+import type { WorkspaceId } from '../../client/workspaces';
+import { PlaceHeading, PlacePage } from '../places/page';
 import { openPrompt } from '../session';
-import { SignedIn, type SignedInShown } from '../signed-in';
-import { WorkspaceScreen } from '../workspace/screen';
 import { tryWorkspacesAgain } from '../workspace/view';
+import { skillsTitle } from './messages';
 import { SkillsSection } from './parts';
+import { useSkillsState } from './state';
 import { refreshSkills } from './view';
 
 /**
- * The skills of the chosen workspace, opened from Team home (prd-007, "Read what the skills are for"). It only reads:
+ * The skills of the chosen workspace, a list with the bar (prd-007, "Read what the skills are for"). It only reads:
  * nothing here changes a skill.
  */
 export default function Skills() {
-  return <SignedIn>{(shown) => <ChosenSkills {...shown} />}</SignedIn>;
-}
-
-const ChosenSkills = ({ notice, now }: SignedInShown) => {
   const refreshList = useAtomSet(tryWorkspacesAgain);
   const reloadSkills = useAtomSet(refreshSkills);
   const prompt = useAtomSet(openPrompt);
@@ -24,8 +22,8 @@ const ChosenSkills = ({ notice, now }: SignedInShown) => {
     reloadSkills();
   };
   return (
-    <WorkspaceScreen notice={notice}>
-      {({ id }) => (
+    <PlacePage heading={({ id }) => <Heading workspace={id} />}>
+      {({ id }, { now }) => (
         <SkillsSection
           workspace={id}
           now={now}
@@ -33,6 +31,10 @@ const ChosenSkills = ({ notice, now }: SignedInShown) => {
           onSignInAgain={() => prompt()}
         />
       )}
-    </WorkspaceScreen>
+    </PlacePage>
   );
-};
+}
+
+const Heading = ({ workspace }: { readonly workspace: WorkspaceId }) => (
+  <PlaceHeading title={skillsTitle} state={useSkillsState(workspace)} />
+);

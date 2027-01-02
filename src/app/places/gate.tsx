@@ -1,5 +1,10 @@
 import { useAtomValue } from '@effect/atom-react';
-import { CommonActions, useIsFocused, useNavigation } from '@react-navigation/native';
+import {
+  CommonActions,
+  useIsFocused,
+  useNavigation,
+  useNavigationState,
+} from '@react-navigation/native';
 import { Effect } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
@@ -16,6 +21,7 @@ import { pagesOf } from '../sign-in/pages';
 import { SignedIn, type SignedInShown } from '../signed-in';
 import { useChosen } from '../workspace/page';
 import { NoWorkspace } from './no-workspace';
+import { openingPlace } from './rules';
 
 /**
  * Holds the places, and so their bar, back until there is an account and a workspace to show. With no account, a start
@@ -78,6 +84,28 @@ const pagesLeft = (left: LeftOff, connected: boolean) => {
 const nothingLeft: Effect.Effect<LeftOff> = Effect.succeed({ at: 'welcome' });
 
 /**
+ * Puts the opening place under Welcome while it `isShown`, when a link asked for another: Back would go through those, with
+ * Welcome on each. In the layout of the places the state read is their own, and what is dispatched goes to the root stack.
+ */
+const useOpeningPlaceUnder = (isShown: boolean) => {
+  const navigation = useNavigation();
+  const asked = useNavigationState(({ routes, index }) => routes[index]?.name);
+  useEffect(() => {
+    if (!isShown || asked === openingPlace) return;
+    navigation.dispatch((state) =>
+      CommonActions.reset({
+        ...state,
+        routes: state.routes.map((route) =>
+          route.name === 'Places'
+            ? { name: route.name, key: route.key, state: { routes: [{ name: openingPlace }] } }
+            : route,
+        ),
+      }),
+    );
+  }, [navigation, isShown, asked]);
+};
+
+/**
  * Welcome, in place; or the page left before a restart, over the ones that lead to it. Read once: a server chosen from
  * Welcome leaves this under the pages it opens, and Welcome stays as it is when a sign-out ends.
  */
@@ -118,6 +146,7 @@ const Resume = ({
         }),
       );
   }, [navigation, left, atOpening, focused]);
+  useOpeningPlaceUnder(left?.at === 'welcome' && focused);
   if (left?.at === 'welcome') return <WelcomeScreen />;
   // Under a screen a link opened, it waits its turn, and must not keep the launch screen over that one.
   return focused ? <NothingYet /> : null;

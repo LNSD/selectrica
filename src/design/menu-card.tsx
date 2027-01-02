@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
-import { Check, ChevronRight, ChevronsUpDown } from './icons';
+import { ChevronRight, ChevronsUpDown } from './icons';
 import { menuName, menuSymbols, StateLine, type TileState } from './menu-tile';
 import { useFloating } from './places-bar';
 import { SheetHandle, useSheetDrag } from './sheet';
@@ -123,29 +123,25 @@ export const MenuSheet = ({
   );
 };
 
-/** A view the menu opens, with its state. The one shown now is selected and has a check; the others a chevron. */
+/** A view the menu opens, with its state. */
 export const MenuRow = ({
   symbol,
   title,
   state,
-  current = false,
   onPress,
 }: {
   readonly symbol: keyof typeof menuSymbols;
   readonly title: string;
   readonly state: TileState;
-  readonly current?: boolean;
   readonly onPress: () => void;
 }) => {
-  const { colors } = useTheme();
   return (
     <Control
       role="button"
       name={menuName(title, state)}
-      selected={current}
       onPress={onPress}
       radius={radius.control}
-      style={[styles.row, current ? { backgroundColor: colors.selected } : undefined]}
+      style={styles.row}
     >
       <View style={styles.line}>
         <Icon icon={menuSymbols[symbol]} size={24} color="textPrimary" />
@@ -153,11 +149,7 @@ export const MenuRow = ({
           <Text variant="headline">{title}</Text>
           <StateLine state={state} lines={1} />
         </View>
-        <Icon
-          icon={current ? Check : ChevronRight}
-          size={20}
-          color={current ? 'accent' : 'textSecondary'}
-        />
+        <Icon icon={ChevronRight} size={20} color="textSecondary" />
       </View>
     </Control>
   );

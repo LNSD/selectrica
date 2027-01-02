@@ -99,8 +99,8 @@ describe('the launch screen', () => {
     //* Then
     expect(shown()).toEqual(['Kept workspace', 'Team']);
     expect(hide).toHaveBeenCalledTimes(1);
-    // The state of the agents needs the other copies too, whose reads may end a frame later.
-    expect(screen.getByRole('button', { name: `Agents, ${noAgents.title}` })).toBeOnTheScreen();
+    // The state of the team needs the other copies too, whose reads may end a frame later.
+    expect(screen.getByText(noAgents.title)).toBeOnTheScreen();
   });
 
   test("stays while the phone's copy of the agents is still being read", async () => {

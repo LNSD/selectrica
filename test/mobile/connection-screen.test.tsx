@@ -58,7 +58,7 @@ const signedInPhone = async (url?: string) => {
 const showingHome = async (url?: string) => {
   await signedInPhone(url);
   await phone.start('/workspace/team');
-  await screen.findByRole('button', { name: /^Agents, / });
+  await screen.findAllByTestId('places-bar');
   // The start's own requests are over, the read of the account among them.
   await phone.pass('1 second');
 };
@@ -118,7 +118,7 @@ describe('the Connection screen with the server out of reach', () => {
     expect(step('Sign-in')).toBe(`Accepted. ${testAccount.name}`);
     await back();
     await back();
-    await press(/^Agents, /);
+    await openFromMenu(/^Agents, /);
     expect(await screen.findByTestId('agent Renamed')).toBeOnTheScreen();
   });
 
@@ -317,7 +317,7 @@ describe('the sign-in step', () => {
       throw new Error('locked');
     });
     await phone.start('/workspace/team');
-    await screen.findByRole('button', { name: /^Agents, / });
+    await screen.findAllByTestId('places-bar');
 
     //* When
     await openedFromSettings();
@@ -546,7 +546,7 @@ describe('the Connection screen', () => {
 
     //* When
     await phone.start('/workspace/team');
-    await screen.findByRole('button', { name: /^Agents, / });
+    await screen.findAllByTestId('places-bar');
     await openedFromSettings();
 
     //* Then

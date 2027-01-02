@@ -1493,9 +1493,15 @@ const Navigation = () => {
       </PillShape>
       {(['floating', 'material'] as const).map((look) => (
         <Fragment key={look}>
-          <PlacesBar look={look} items={barItems('Team')} newChat={sampleNewChat} />
           <PlacesBar
             look={look}
+            isNewChatOver={look === 'material'}
+            items={barItems('Team')}
+            newChat={sampleNewChat}
+          />
+          <PlacesBar
+            look={look}
+            isNewChatOver
             items={barItems('Autopilots')}
             newChat={sampleNewChat}
             cap={
@@ -1520,10 +1526,9 @@ const Navigation = () => {
         onSwitch={() => {}}
       >
         <MenuRow
-          symbol="team"
-          title="Team"
-          state={{ parts: ['2 need attention', '1 computer offline'], mark: 'attention' }}
-          current
+          symbol="runtimes"
+          title="Runtimes"
+          state={{ parts: ['1 offline', '4 computers'], mark: 'offline' }}
           onPress={() => {}}
         />
         <MenuRow symbol="agents" title="Agents" state="unknown" onPress={() => {}} />
@@ -1551,7 +1556,7 @@ const Navigation = () => {
           </PillShape>
         }
       >
-        <MenuRow symbol="skills" title="Skills" state="unknown" current onPress={() => {}} />
+        <MenuRow symbol="skills" title="Skills" state="unknown" onPress={() => {}} />
       </MenuSheet>
     </Section>
   );

@@ -1,12 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterAll, beforeAll, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
+import { afterAll, beforeAll, expect, type RunnerTestCase, type RunnerTestSuite } from 'vitest';
 import releases from '../../multica-releases.json' with { type: 'json' };
 import { agentsTitle, noAgents } from '../../src/app/agents/messages';
 import { noChats } from '../../src/app/chats/messages';
 import { moreTitle } from '../../src/app/places/messages';
-import { squadsTitle } from '../../src/app/squads/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { closeLabel, noWorkspace, switchText } from '../../src/app/workspace/messages';
 import {
@@ -25,6 +24,7 @@ import {
   appId,
   evidence,
   launch,
+  readTree,
   results,
   shell,
   step,
@@ -115,15 +115,28 @@ export const openMenu = async () => {
   await waitForText(switchText);
 };
 
-/** Opens Team from any place, by the bar. */
+/** Waits until the bar marks the item `title` as current. */
+export const waitForCurrent = (title: string) =>
+  expect
+    .poll(
+      async () =>
+        (await readTree())
+          .match(/<node [^>]*>/g)
+          ?.filter((node) => node.includes('selected="true"'))
+          .map((node) => /content-desc="([^",]*)/.exec(node)?.[1]) ?? [],
+      { timeout: 60_000, interval: 500 },
+    )
+    .toContain(title);
+
+/** Opens Team from any place or list, by the bar. */
 export const openTeam = async () => {
   await tapTile(teamTitle);
-  await waitForText(squadsTitle);
+  await waitForCurrent(teamTitle);
 };
 
-/** Opens the agents from any place, by way of Team. */
+/** Opens the agents over the place the person is on, from the full menu. */
 export const openAgents = async () => {
-  await openTeam();
+  await openMenu();
   await tapTile(agentsTitle);
   await waitForText(noAgents.body);
 };

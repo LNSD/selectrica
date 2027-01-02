@@ -32,14 +32,7 @@ import {
   waitForNoText,
   waitForText,
 } from './screen';
-import {
-  openMenu,
-  openSignIn,
-  openTeam,
-  selfHosted,
-  setupTimeout,
-  stepTimeout,
-} from './self-hosted';
+import { openMenu, openSignIn, selfHosted, setupTimeout, stepTimeout } from './self-hosted';
 
 /** The title of the sign-in pages of a self-hosted server. */
 const titleBar = 'Self-hosted';
@@ -267,7 +260,7 @@ describe('native input', { tags: 'functional' }, () => {
         await openMenu();
         await tap(switchText);
         await tap('Beta');
-        await openTeam();
+        await openMenu();
         await tapTile(agentsTitle);
         await waitForText(tryAgainLabel, 120_000);
         const before = await readTree();

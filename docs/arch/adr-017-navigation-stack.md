@@ -68,19 +68,27 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    and another needs a new record.
    - **A place** is a screen with the bar under it: Chats, where the app opens, Team and Autopilots. The bar is the app's
      own component and also holds More, which opens the full menu. New chat is a control of its own beside it, not a
-     place. Exactly one place is current. The opening place is one
+     place. Exactly one item of the bar is current. The opening place is one
      named setting in the module that says which place each screen belongs to.
+   - **A list** of agents, squads, skills or runtimes is a screen of the same navigator. It has the bar, New chat and a
+     place's header, no Back arrow, and More is the current item. The full menu opens it, over the place the person is on.
+   - **The full menu holds only what the bar does not**: the workspace, the four lists and Settings, in both styles. It
+     marks none of them as current.
    - **The bar has two styles**, Floating, the default, and Material, chosen on the Appearance page. Both hold the same
      places in the same order and open the same menu. The style is only how the one component draws the navigator's state:
      it is no part of that state, and a change of it builds no screen again and moves the person nowhere.
+   - **New chat stands beside a Floating bar while the titles fit**, and above a Material one. Where large text or a narrow
+     screen leaves the titles too little room, a Floating bar takes the full width and New chat moves above it.
    - **There is one set of places, at the bottom of the stack**, however a screen was opened. Only the pages of a sign-in
      left unfinished may lie beneath, which the places hand over to again. The rule is kept by the stack's router, after
      every step, and by no screen.
    - **A detail or a sheet is a screen of the root stack**, over the places, so it cannot have the bar.
    - **Without an account or a workspace there is no bar.** The places then hold Welcome, hand over to setup or sign-in,
      or say that there is no workspace.
-   - **A tap on a place** switches to it and adds nothing to Back. A tap on the current one scrolls it to its top. A place
-     stays as it was left while another is current.
+   - **A tap on a place** switches to it and adds nothing to Back, from a list too. A tap on the current one scrolls it to
+     its top. A place or a list stays as it was left while another is current.
+   - **Opening a list adds one step to Back**, which leads to the place the person was on. Another list opened from there
+     takes the first one's step. The places' router keeps the rule, as the library's own Back would pass that place over.
 2. **A wrong route is a type error.** A navigation call to a route that does not exist, or with the wrong
    parameters, fails `tsc`. How the types are produced is the build's to choose.
 3. **Links keep their paths.** A linking configuration for the `multica://` scheme states each path
@@ -108,27 +116,31 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | A sheet: the full menu, New chat, what can be done to a chat, its new title, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
    | A conversation, an agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
    | A skill's file, the runs of an autopilot, the archived chats | The screen that opened it |
-   | The lists of agents, runtimes, squads and skills | Team, then the opening place |
+   | The lists of agents, runtimes, squads and skills | The place the person was on, then the opening place |
    | A place other than the opening one | The opening place |
    | The opening place | Out of the app |
    | A detail opened by a cold link | Its own place, then as above |
    | A place opened by a cold link | The opening place, though the person has not visited it |
+   | A list opened by a cold link | Team, then the opening place |
 
    The full menu closes as a screen opens over it, so Back never returns to it. A conversation started from New chat takes
    that sheet's place, so Back from it leads to the screen New chat was opened on.
 
-   Signed in, `/` is the opening place. `/workspace/chats`, `/workspace/team` and `/workspace/autopilots` open a place. The
+   Signed in, `/` is the opening place. `/workspace/chats`, `/workspace/team` and `/workspace/autopilots` open a place.
+   `/workspace` opens the list of agents, `/workspace/squads` the squads, `/workspace/runtimes` the runtimes and
+   `/workspace/skills` the skills. The
    rest open a screen over its own place: `/workspace/chats/<id>` one conversation and `/workspace/chats/archived` the
    archived ones, over Chats,
    `/workspace/autopilots/<id>` one autopilot and `/workspace/autopilots/<id>/runs` its runs, over
-   Autopilots, and over Team `/workspace` the agents, `/workspace/squads` the squads, `/workspace/runtimes` the runtimes
-   and `/workspace/skills` the skills, and a page of one of them. `/workspace/runtimes/<computer>` names a computer by the
+   Autopilots, and over Team the page of an agent, a squad, a runtime or a skill. `/workspace/runtimes/<computer>` names a computer by the
    key the app groups its tools under. `/workspace/squads/<squad>` and `/workspace/skills/<skill>` name theirs by ID.
    `/workspace/skills/<skill>/file/<path>` opens one of a skill's files, whose path is one encoded segment. The workspace
    switcher and the pages of Settings belong to no place's subject, so they open over the opening place.
 
-   With the app open, a link to a place switches to it and closes what is over it, and a link to one of Team's four lists
-   opens it over Team. A link to any other screen opens over what the person sees. No link adds a second set of places.
+   With the app open, a link to a place or a list switches to it and closes what is over the places. Back from the list
+   leads to the place the person was on. A link to any other screen opens over what the person sees. No link adds a second
+   set of places. While a sign-in page is in front, a link to a place or a list changes nothing, as it would close the
+   page and lose what was typed.
 
    Signing in has two pages. `/sign-in` takes an email or a personal access token, which are two sides of one
    page, and `/sign-in/code` takes the emailed code. Signing in to a server chosen while another is in use has
@@ -160,10 +172,11 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
 
 ## How the places work
 
-The drawings show the design as accepted. The bar holds Chats, Team, Autopilots and More, with New chat beside a Floating
-bar and above a Material one.
+The drawings show the design as first accepted. The bar holds Chats, Team, Autopilots and More, with New chat beside a
+Floating bar and above a Material one. Three things have changed since: the lists have the bar and no Back arrow, the full
+menu has no row for a place, and Team has no tiles that lead to the lists. Decision 1 holds where a drawing differs.
 
-![Navigation map. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
+![Navigation map, as first accepted. The places carry the bar, a tap moves between them, and Back from any but the opening one leads to the opening one, from which it leaves the app. The lists, and below them the details, have a Back arrow and no bar. Sheets open over any place.](../assets/navigation/map.png)
 
 ![Frames F1 to F5. F1: Team with its groups and tiles, the floating bar under it. F2: the full menu as a card over the dimmed place, above the bar, with the workspace, Switch and a row for each view. F3: Chats. F4: the New chat sheet. F5: a conversation with Back and no bar.](../assets/navigation/frames-f1-f5.png)
 
@@ -178,11 +191,11 @@ bar and above a Material one.
 2. **A place is tapped** in the bar (storyboard B, frames 1 to 3). It takes the current one's place, as it was left.
 3. **Back** from it shows the opening place in one step, whatever was tapped before (B, frame 4). Back again leaves the
    app (B, frame 5).
-4. **A row or a tile is tapped** on a place. The detail covers the place and its bar (F5 has the shape). Back uncovers the
-   place where the person left it (A, frame 5).
+4. **A row is tapped** on a place or a list. The detail covers the place and its bar (F5 has the shape). Back uncovers
+   the screen where the person left it (A, frame 5).
 5. **More is tapped** (C, frame 1). The full menu opens over the place and dims it; the bar stays in reach (F2).
-6. **A row of the menu is tapped.** A place becomes current. A screen takes the menu's place, so Back from it leads to
-   the place (C, frames 2 to 5). A tap outside, More again or Back closes the menu.
+6. **A row of the menu is tapped.** A list becomes current, with the bar under it and More marked. Settings and the
+   switcher take the menu's place. Back from any of them leads to the place (C, frames 2 to 5). A tap outside, More again or Back closes the menu.
 7. **The other style is tapped** on Appearance (C, frames 3 and 4). The check moves at once. Back leads through the same
    screens to the same place, whose bar now has that style (C, frame 5). Over a Material bar the full menu is a sheet that
    covers the bar, so there a drag of its handle closes it in place of More.
@@ -193,6 +206,8 @@ bar and above a Material one.
   and taps Team. Team is where she left it. She taps Team again and it scrolls to its top.
 - **Opening and leaving a detail.** She taps an agent on Team. The agent's page has a Back arrow and no bar. Back returns
   to the same row. Had she opened the list of agents first, Back would lead to the list and then to Team.
+- **Opening a list.** On Autopilots she taps More, then Agents. The list has the bar, with More marked. One tap on Team
+  takes her there, and Back then shows Chats. Had she pressed Back on the list, she would be on Autopilots again.
 - **Opening and closing a sheet.** On Autopilots she taps More, then Switch. The switcher takes the menu's place. She
   presses Back and is on Autopilots, with the same workspace.
 - **Changing the bar's style.** On Autopilots, with a filter chosen, she opens Settings and then Appearance, and taps
@@ -243,10 +258,13 @@ bar and above a Material one.
   promises, `multica://` links and Android back, cannot be checked there.
 - **Reason 4 is not built.** No wide layout ships with this change. It is one reason the stack is declared; it is
   not delivered by it.
-- **The launcher is gone.** What it reached is in the bar, in the full menu or on Team, with the same line of state. A
+- **The launcher is gone.** What it reached is in the bar or in the full menu, with the same line of state. A
   screen needs no code of its own to have the right screens beneath.
+- **A list has no page under it to return to.** A control on a detail that opens a list, such as the one for the runtimes on
+  an autopilot's page, closes that detail. Back from the list leads to the place.
 - **A second navigator to keep in step.** The tab navigator and the stack share one version of React Navigation's core,
-  and the rule of one set of places relies on a hook of the stack's router that the library marks as unstable. The screen
+  and the rules of one set of places and of the place under a list rely on a hook of both routers that the library marks as
+  unstable. The screen
   tests hold it over random taps, links and Back.
 - **What stays true.** The same screens, titles and app bar look. Every path listed in decision 3, in the build
   it exists in, opens the same screen with the same back behaviour.

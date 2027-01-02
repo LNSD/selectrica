@@ -17,7 +17,6 @@ import {
   heading,
   inBar,
   inPlaces,
-  menuLine,
   openFromMenu,
   openMenu,
   press,
@@ -81,6 +80,17 @@ const autopilot = (id: string, over: object = {}) => ({
   trigger_kinds: ['schedule'],
   ...over,
 });
+const squad = {
+  id: 'Dev',
+  name: 'Dev',
+  description: '',
+  instructions: '',
+  handoff_mode: 'leader',
+  avatar_url: null,
+  leader_id: 'Builder',
+  member_count: 1,
+};
+const skill = { id: 'commit', name: 'commit', description: '', config: {}, updated_at: time(9) };
 const failing = { last_run_status: 'failed' };
 
 /** Signed in, to a workspace where one agent and two autopilots need the person. */
@@ -93,6 +103,11 @@ const ready = async () => {
     json(200, [computer('studio', 'online'), computer('attic', 'offline')]),
   );
   phone.answer('/api/agent-task-snapshot', () => json(200, [waiting]));
+  phone.answer('/api/squads', () => json(200, [squad]));
+  phone.answer('/api/squads/Dev/members', () =>
+    json(200, [{ member_type: 'agent', member_id: 'Builder', role: 'leader' }]),
+  );
+  phone.answer('/api/skills', () => json(200, [skill]));
   const listed = [autopilot('Audit', failing), autopilot('Sweep', failing), autopilot('Triage')];
   phone.answer('/api/autopilots', () => json(200, { autopilots: listed, total: listed.length }));
 };
@@ -131,6 +146,9 @@ afterEach(async () => {
 });
 
 describe('the places', () => {
+  /** The place the person was on last, which a list is over. A link to one opens it over Team. */
+  let lastPlace = 'Places:Team';
+  const isList = (route: string) => /^Places:(Agents|Squads|Skills|Runtimes)$/.test(route);
   /** The style the walk chose last. */
   let chosen: 'Floating' | 'Material' = 'Floating';
   const steps = {
@@ -140,7 +158,9 @@ describe('the places', () => {
     'tap More': () => tapPlace('More'),
     'open Agents from the menu': () => pick(/^Agents/),
     'open Settings from the menu': () => pick(/^Settings/),
-    'open Team from the menu': () => pick(/^Team/),
+    'open Squads from the menu': () => pick(/^Squads/),
+    'open Skills from the menu': () => pick(/^Skills/),
+    'open Runtimes from the menu': () => pick(/^Runtimes/),
     'open the switcher from the menu': () => pick(/^Workspace: /),
     'open New chat': async () => {
       // Over a place, and beside the menu over a floating bar.
@@ -152,7 +172,15 @@ describe('the places', () => {
       if (row !== null) await userEvent.press(row);
     },
     Back: async () => {
-      if (navigation.canGoBack()) await back();
+      const before = routes() ?? [];
+      if (!navigation.canGoBack()) {
+        expect(before).toEqual(['Places:Chats']);
+        return;
+      }
+      await back();
+      // From a list, to the place the person was on; from a place, to the opening one.
+      if (before.length === 1)
+        expect(routes()).toEqual([isList(before[0] ?? '') ? lastPlace : 'Places:Chats']);
     },
     'link to /': () => link('/'),
     'link to a path of no screen': () => link('/nowhere'),
@@ -161,6 +189,9 @@ describe('the places', () => {
     'link to Team': () => link('/workspace/team'),
     'link to Autopilots': () => link('/workspace/autopilots'),
     'link to the agents': () => link('/workspace'),
+    'link to the squads': () => link('/workspace/squads'),
+    'link to the skills': () => link('/workspace/skills'),
+    'link to the runtimes': () => link('/workspace/runtimes'),
     'link to an agent': () => link('/workspace/agent/Critic'),
     'link to an autopilot': () => link('/workspace/autopilots/Audit'),
     'link to the switcher': () => link('/workspace/switch'),
@@ -190,7 +221,7 @@ describe('the places', () => {
   const holds = () => {
     const open = routes() ?? [];
     expect(open.filter((name) => name.startsWith('Places'))).toEqual([open[0]]);
-    expect(open[0]).toMatch(/^Places:(Chats|Team|Autopilots)$/);
+    expect(open[0]).toMatch(/^Places:(Chats|Team|Autopilots|Agents|Squads|Skills|Runtimes)$/);
     const front = open.at(-1) ?? '';
     expect(open.slice(0, -1)).not.toContain('Menu');
     // Over a Material bar the menu is a sheet that covers it.
@@ -200,8 +231,9 @@ describe('the places', () => {
       else expect(marked()).toEqual(['More']);
     } else if (front === open[0]) {
       expect(bars()).toHaveLength(1);
-      expect(marked()).toEqual([front.replace('Places:', '')]);
+      expect(marked()).toEqual([isList(front) ? 'More' : front.replace('Places:', '')]);
     } else expect(bars()).toEqual([]);
+    if (!isList(open[0] ?? '')) lastPlace = open[0] ?? '';
   };
 
   const Walk = Arbitrary.array(
@@ -211,11 +243,15 @@ describe('the places', () => {
 
   it.effect.prop(
     'are open once and never built again, under everything, with one current and its bar in no detail or sheet, wherever taps, links and Back lead',
-    { from: Arbitrary.schema(Schema.Literals(['/', '/workspace/autopilots'])), walk: Walk },
+    {
+      from: Arbitrary.schema(Schema.Literals(['/', '/workspace/autopilots', '/workspace'])),
+      walk: Walk,
+    },
     ({ from, walk }) =>
       Effect.tryPromise(async () => {
         try {
           chosen = 'Floating';
+          lastPlace = 'Places:Team';
           await ready();
           await start(from);
           holds();
@@ -254,11 +290,11 @@ describe('Back', () => {
       'an agent opened from its list',
       async () => {
         await goTo(/^Team/);
-        await press(/^Agents, /);
+        await openFromMenu(/^Agents/);
         await userEvent.press(await screen.findByTestId('agent Critic'));
       },
-      ['Places:Team', 'Agents', 'Agent'],
-      ['Places:Team', 'Agents'],
+      ['Places:Agents', 'Agent'],
+      ['Places:Agents'],
     ],
     [
       'an agent opened from Team',
@@ -273,11 +309,11 @@ describe('Back', () => {
       'a runtime opened from its list',
       async () => {
         await goTo(/^Team/);
-        await press(/^Runtimes, /);
+        await openFromMenu(/^Runtimes/);
         await press(/^studio/);
       },
-      ['Places:Team', 'Runtimes', 'Runtime'],
-      ['Places:Team', 'Runtimes'],
+      ['Places:Runtimes', 'Runtime'],
+      ['Places:Runtimes'],
     ],
     [
       'an autopilot',
@@ -312,8 +348,8 @@ describe('Back', () => {
         await goTo(/^Autopilots/);
         await openFromMenu(/^Agents/);
       },
-      ['Places:Team', 'Agents'],
-      ['Places:Team'],
+      ['Places:Agents'],
+      ['Places:Autopilots'],
     ],
     [
       'the runtimes opened from the menu on another place',
@@ -321,8 +357,8 @@ describe('Back', () => {
         await goTo(/^Autopilots/);
         await openFromMenu(/^Runtimes/);
       },
-      ['Places:Team', 'Runtimes'],
-      ['Places:Team'],
+      ['Places:Runtimes'],
+      ['Places:Autopilots'],
     ],
     ['Autopilots', () => goTo(/^Autopilots/), ['Places:Autopilots'], ['Places:Chats']],
     ['Team', () => goTo(/^Team/), ['Places:Team'], ['Places:Chats']],
@@ -335,24 +371,40 @@ describe('Back', () => {
     expect(routes()).toEqual(after);
   });
 
-  test('from a list Team opens leads to Team, also when a link opened the app on another place', async () => {
+  test('from a list leads to the place it was opened on, then to the opening one, then out', async () => {
     await ready();
     await start('/workspace/autopilots');
     await openFromMenu(/^Agents/);
-    expect(routes()).toEqual(['Places:Team', 'Agents']);
+    await openFromMenu(/^Squads/);
+    expect(routes()).toEqual(['Places:Squads']);
+    expect(marked()).toEqual(['More']);
     await back();
-    expect(routes()).toEqual(['Places:Team']);
+    expect(routes()).toEqual(['Places:Autopilots']);
     await back();
     expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
   });
 
-  test('from the first list opened finds Team as it was left', async () => {
+  test('from a place tapped on a list leads to the opening one, also once the app was away', async () => {
     await ready();
-    await start('/workspace/team');
+    await start();
     const built = keysOfPlaces();
-    await press(/^Agents, /);
-    await back();
+    for (const isAway of [false, true]) {
+      await goTo(/^Team/);
+      await openFromMenu(/^Agents/);
+      if (isAway) {
+        await phone.app('background');
+        await phone.pass('10 minutes');
+        await phone.app('active');
+        await phone.pass('1 second');
+      }
+      expect(routes()).toEqual(['Places:Agents']);
+      await goTo(/^Autopilots/);
+      expect(routes()).toEqual(['Places:Autopilots']);
+      await back();
+      expect(routes()).toEqual(['Places:Chats']);
+      expect(navigation.canGoBack()).toBe(false);
+    }
     expect(keysOfPlaces()).toEqual(built);
   });
 
@@ -370,6 +422,7 @@ describe('Back', () => {
 });
 
 describe('a link', () => {
+  const isList = (place: string) => /:(Agents|Squads|Skills|Runtimes)$/.test(place);
   const runtime = encodeURIComponent('["local","studio"]');
   const links = [
     ['/', 'Places:Chats', undefined],
@@ -377,13 +430,13 @@ describe('a link', () => {
     ['/workspace/chats/c1', 'Places:Chats', 'Conversation'],
     ['/workspace/team', 'Places:Team', undefined],
     ['/workspace/autopilots', 'Places:Autopilots', undefined],
-    ['/workspace', 'Places:Team', 'Agents'],
+    ['/workspace', 'Places:Agents', undefined],
     ['/workspace/agent/Critic', 'Places:Team', 'Agent'],
-    ['/workspace/runtimes', 'Places:Team', 'Runtimes'],
+    ['/workspace/runtimes', 'Places:Runtimes', undefined],
     [`/workspace/runtimes/${runtime}`, 'Places:Team', 'Runtime'],
-    ['/workspace/squads', 'Places:Team', 'Squads'],
+    ['/workspace/squads', 'Places:Squads', undefined],
     ['/workspace/squads/Dev', 'Places:Team', 'Squad'],
-    ['/workspace/skills', 'Places:Team', 'Skills'],
+    ['/workspace/skills', 'Places:Skills', undefined],
     ['/workspace/skills/commit', 'Places:Team', 'Skill'],
     ['/workspace/skills/commit/file/notes.md', 'Places:Team', 'SkillFile'],
     ['/workspace/autopilots/Audit', 'Places:Autopilots', 'Autopilot'],
@@ -407,13 +460,17 @@ describe('a link', () => {
     }
     expect(routes()).toEqual([place]);
     expect(bars()).toHaveLength(1);
+    if (isList(place)) {
+      expect(marked()).toEqual(['More']);
+      await back();
+      expect(routes()).toEqual(['Places:Team']);
+    }
     if (place !== 'Places:Chats') await back();
     expect(routes()).toEqual(['Places:Chats']);
     expect(navigation.canGoBack()).toBe(false);
   });
 
-  // A place or a list of Team's returns to the one there is; any other screen opens over what the person sees.
-  const lists = ['Agents', 'Runtimes', 'Skills', 'Squads'];
+  // A place or a list is among those there are; any other screen opens over what the person sees.
   test.each(links)('to %s with the app open keeps the one set of places', async (...row) => {
     const [path, place, opened] = row;
     await ready();
@@ -421,17 +478,16 @@ describe('a link', () => {
     await goTo(/^Autopilots/);
     const [{ key } = { key: '' }] = navigation.getRootState()?.routes ?? [];
     await link(path);
-    const under = opened === undefined || lists.includes(opened) ? place : 'Places:Autopilots';
+    const under = opened === undefined ? place : 'Places:Autopilots';
     expect(routes()).toEqual(opened === undefined ? [under] : [under, opened]);
     expect(navigation.getRootState()?.routes[0]?.key).toBe(key);
     await back();
-    expect(routes()).toEqual(
-      opened === undefined ? ['Places:Chats'] : [lists.includes(opened) ? 'Places:Team' : under],
-    );
+    const isOver = opened !== undefined || isList(place);
+    expect(routes()).toEqual([isOver ? 'Places:Autopilots' : 'Places:Chats']);
   });
 });
 
-// Back from a page leads to the screen it was opened on, and from a list of Team's to Team (adr-017 decision 3).
+// Back from a page leads to the screen it was opened on, and from a list to the place it was opened on (adr-017 decision 3).
 describe('a link with a page open', () => {
   const open = async () => {
     await ready();
@@ -492,8 +548,8 @@ describe('a link with a page open', () => {
     expect(rootKeys()).toEqual(before);
   });
 
-  test.each<[string, () => Promise<unknown>, string, string]>([
-    ['the agents over an agent', openOrion, '/workspace', 'Agents'],
+  test.each<[string, () => Promise<unknown>, string, string, string]>([
+    ['the agents over an agent', openOrion, '/workspace', 'Agents', 'Team'],
     [
       'the runtimes over Appearance',
       async () => {
@@ -503,19 +559,21 @@ describe('a link with a page open', () => {
       },
       '/workspace/runtimes',
       'Runtimes',
+      'Chats',
     ],
     [
-      'the runtimes already open over an autopilot',
+      'the runtimes already open under a runtime',
       async () => {
         await open();
         await goTo(/^Autopilots/);
-        await press(/^Audit/);
-        await act(async () => navigation.navigate('Runtimes'));
+        await openFromMenu(/^Runtimes/);
+        await press(/^studio/);
       },
       '/workspace/runtimes',
       'Runtimes',
+      'Autopilots',
     ],
-  ])('to %s leads back to Team, then the opening place', async (_, given, path, list) => {
+  ])('to %s closes it, and leads back to the place', async (_, given, path, list, place) => {
     //* Given
     await given();
     const places = keysOfPlaces();
@@ -526,11 +584,9 @@ describe('a link with a page open', () => {
     await back();
 
     //* Then
-    expect(routes()).toEqual(['Places:Team']);
-    expect(marked()).toEqual(['Team']);
+    expect(routes()).toEqual([`Places:${place}`]);
+    expect(marked()).toEqual([place]);
     expect(keysOfPlaces()).toEqual(places);
-    await back();
-    expect(routes()).toEqual(['Places:Chats']);
   });
 });
 
@@ -605,6 +661,35 @@ describe('a change of the bar’s style', () => {
   });
 });
 
+describe('New chat with a floating bar', () => {
+  /** How the two stand, and the room kept under the last row. */
+  const stands = async (width: number, fontScale: number) => {
+    vi.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 800, scale: 2, fontScale });
+    await ready();
+    await start('/workspace/team');
+    const { flexDirection } = StyleSheet.flatten(bars()[0].parent?.props.style);
+    const list = scrollerOf(screen.getByRole('button', { name: /^attic/ }));
+    return [
+      flexDirection,
+      StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom,
+    ] as const;
+  };
+
+  test.each([
+    ['360', 360, 1.3],
+    ['412', 412, 1.3],
+    ['320', 320, 1],
+  ])(
+    'stands over it, with room under the last row, once the titles need the width: %s',
+    async (_, width, fontScale) => {
+      const [beside, room] = await stands(360, 1);
+      expect(beside).toBe('row');
+      await phone.reset();
+      expect(await stands(width, fontScale)).toEqual(['column-reverse', room + newChatRoom]);
+    },
+  );
+});
+
 describe('the full menu over a Material bar', () => {
   /** Drags the handle of the sheet down this far, and lifts the finger. */
   const drag = async (distance: number) => {
@@ -627,8 +712,15 @@ describe('the full menu over a Material bar', () => {
     await ready();
     await start();
     const menu = await openMenu();
-    expect(menu.getAllByRole('button')).toHaveLength(9);
-    expect(menu.getByRole('button', { selected: true })).toHaveAccessibleName(/^Chats/);
+    const names = menu.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
+    expect(names.map((name: string) => name.replace(/[:,].*/, ''))).toEqual([
+      'Workspace',
+      'Agents',
+      'Squads',
+      'Skills',
+      'Runtimes',
+      'Settings',
+    ]);
     expect(bars()).toEqual([]);
 
     //* When
@@ -713,7 +805,7 @@ describe('a second tap where More was, as the menu opens over a Material bar', (
   });
 
   test.each([
-    ['another row at once', '0 millis', /^Agents/, ['Places:Team', 'Agents']],
+    ['another row at once', '0 millis', /^Agents/, ['Places:Agents']],
     ['Settings once the cover is gone', '600 millis', /^Settings/, ['Places:Chats', 'Settings']],
   ] as const)('leaves a tap on %s to open its screen', async (_, wait, row, opens) => {
     //* Given
@@ -854,7 +946,6 @@ describe('the bar and the full menu', () => {
     ['outside it', () => press('Close')],
     ['on More again', () => goTo('More')],
     ['on the current place in the bar', () => goTo(/^Chats/)],
-    ['on the current place in the card', () => press(/^Chats, /)],
   ])('close the menu on a tap %s', async (_, tap) => {
     await ready();
     await start();
@@ -875,29 +966,29 @@ describe('the bar and the full menu', () => {
     expect(inPlaces('Team, 1 needs attention')).toBeOnTheScreen();
     expect(inPlaces('Autopilots, 2 need attention')).toBeOnTheScreen();
     expect(within(inPlaces(/^Autopilots/)).getByText('2')).toBeOnTheScreen();
-    expect(await menuLine(/^Autopilots/)).toBe('Autopilots, 2 failed');
     expect(phone.sent()).toHaveLength(before);
   });
 
-  test('name the views, each with its state, and mark the one shown', async () => {
+  test('name the five views the bar does not hold, each with its state, in the same words on a list', async () => {
     await ready();
     await start();
     await goTo(/^Autopilots/);
     const menu = await openMenu();
+    await phone.pass('1 second');
     expect(menu.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
       'Workspace: Acme. Switch workspace',
-      'Chats, No conversations yet',
-      'Team, 1 needs attention · 1 computer offline',
       'Agents, 2 agents · 1 idle',
-      'Squads, No squads',
-      'Skills, No skills',
+      'Squads, 1 squad · 1 needs attention',
+      'Skills, 1 skill',
       'Runtimes, 1 offline · 2 computers',
-      'Autopilots, 2 failed',
       'Settings, Connected',
     ]);
-    expect(menu.getByRole('button', { selected: true })).toHaveAccessibleName(/^Autopilots/);
-    await userEvent.press(menu.getByRole('button', { name: /^Team/ }));
-    expect(routes()).toEqual(['Places:Team']);
+    await userEvent.press(menu.getByRole('button', { name: /^Agents/ }));
+    expect(routes()).toEqual(['Places:Agents']);
+    const again = await openMenu();
+    expect(again.queryByRole('button', { selected: true })).toBeNull();
+    await userEvent.press(again.getByRole('button', { name: /^Agents/ }));
+    expect(routes()).toEqual(['Places:Agents']);
   });
 
   test('show the workspace as text on a place, with no way to switch it there', async () => {
@@ -968,6 +1059,7 @@ describe('the connection notice', () => {
   };
   const hosts = [
     ['a place', '/', true],
+    ['a list', '/workspace', true],
     ['a detail', '/workspace/agent/Critic', false],
   ] as const;
   const cases = Object.entries(notices).flatMap(([name, told]) =>
@@ -1018,10 +1110,18 @@ describe('the connection notice', () => {
   });
 
   test.each([
-    ['Team', 'floating', /^Runtimes, /],
+    ['Team', 'floating', /^attic/],
     ['Autopilots', 'floating', /^Triage/],
-    ['Team', 'material', /^Runtimes, /],
+    ['Agents', 'floating', /^Critic/],
+    ['Squads', 'floating', /^Dev/],
+    ['Skills', 'floating', /^commit/],
+    ['Runtimes', 'floating', /^studio/],
+    ['Team', 'material', /^attic/],
     ['Autopilots', 'material', /^Triage/],
+    ['Agents', 'material', /^Critic/],
+    ['Squads', 'material', /^Dev/],
+    ['Skills', 'material', /^commit/],
+    ['Runtimes', 'material', /^studio/],
   ] as const)(
     'leaves room under the last row of %s for the %s bar, and for itself as its cap',
     async (place, style, row) => {
@@ -1030,7 +1130,8 @@ describe('the connection notice', () => {
       await keptBar(style);
       await ready();
       await start();
-      await goTo(new RegExp(`^${place}`));
+      const name = new RegExp(`^${place}`);
+      await (place === 'Team' || place === 'Autopilots' ? goTo(name) : openFromMenu(name));
       await phone.pass('1 second');
       const room = () => {
         const list = scrollerOf(screen.getByRole('button', { name: row }));
@@ -1044,7 +1145,9 @@ describe('the connection notice', () => {
       // A floating bar keeps clear of the system bar. A Material one fills it, and holds its places above it.
       if (style === 'floating') expect(bottom).toBeGreaterThan(48);
       else expect(bottom).toBe(0);
-      expect(before).toBeGreaterThanOrEqual(Math.max(bottom, 48) + barHeight + newChatRoom[style]);
+      expect(before).toBeGreaterThanOrEqual(
+        Math.max(bottom, 48) + barHeight + (style === 'material' ? newChatRoom : 0),
+      );
 
       //* When
       await notices['server problem']?.tell();

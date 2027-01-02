@@ -4,7 +4,16 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openSwitcher, press, routes, scrollerOf, textsIn } from './helpers';
+import {
+  menuLine,
+  openFromMenu,
+  openMenu,
+  openSwitcher,
+  press,
+  routes,
+  scrollerOf,
+  textsIn,
+} from './helpers';
 import { navigation } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -61,12 +70,12 @@ const counts = () =>
   );
 const date = () => screen.queryByText(/^Saved /);
 
-const line = () => screen.getByRole('button', { name: /^Runtimes/ }).props.accessibilityLabel;
+const line = () => menuLine(/^Runtimes/);
 
 const open = async () => {
   await phone.start('/workspace/team');
   await phone.pass('1 second');
-  await press(/^Runtimes/);
+  await openFromMenu(/^Runtimes/);
 };
 
 beforeEach(async () => {
@@ -87,13 +96,13 @@ const offlineBox =
 const onlineBox = 'build-box, You, Online, Claude, Codex, 0 working · 2 agents';
 const studioCard = 'studio-mac, Online, Claude, 1 working · 2 agents';
 
-describe('Runtimes, opened from Team', () => {
+describe('Runtimes, opened from the menu', () => {
   test('shows which computer is down, and Back returns to Team', async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
     const home = navigation.getRootState()?.routes[0]?.key;
     const before = phone.sent().length;
-    await press(/^Runtimes/);
+    await openFromMenu(/^Runtimes/);
 
     expect(screen.getByRole('heading', { name: 'Runtimes' })).toBeOnTheScreen();
     expect(screen.getByText('Acme')).toBeOnTheScreen();
@@ -109,21 +118,10 @@ describe('Runtimes, opened from Team', () => {
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual([home]);
   });
 
-  test('draws the state as a word, and the button after those of Agents, Squads and Skills', async () => {
+  test('draws the state as a word', async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    const names = screen
-      .getAllByRole('button')
-      .map(({ props }) => props.accessibilityLabel as string);
-    expect(names.slice(-5)).toEqual([
-      expect.stringMatching(/^Agents, /),
-      expect.stringMatching(/^Squads, /),
-      expect.stringMatching(/^Skills, /),
-      expect.stringMatching(/^Runtimes, /),
-      'New chat',
-    ]);
-
-    await press(/^Runtimes/);
+    await openFromMenu(/^Runtimes/);
     const box = within(screen.getByTestId('computer build-box'));
     expect(box.getByText('Offline')).toBeOnTheScreen();
     expect(box.getByText('You · Claude, Codex')).toBeOnTheScreen();
@@ -253,7 +251,7 @@ describe('Runtimes without the network or a list', () => {
     expect(cards()).toEqual([expect.stringMatching(offlineBox), studioCard]);
     await phone.pass(dateDelay);
     expect(date()).toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team', 'Runtimes']);
+    expect(routes()).toEqual(['Places:Runtimes']);
   });
 
   test('dates the saved list when its first load after a restart is refused', async () => {
@@ -322,7 +320,7 @@ describe('Runtimes without the network or a list', () => {
     await openSwitcher();
     await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
-    expect(routes()).toEqual(['Places:Team', 'Runtimes']);
+    expect(routes()).toEqual(['Places:Runtimes']);
     expect(cards()).toEqual([]);
     await list.release(() => json(200, [studio]));
     await phone.pass('1 second');
@@ -330,7 +328,7 @@ describe('Runtimes without the network or a list', () => {
   });
 });
 
-describe('the line on Team’s Runtimes button', () => {
+describe('the line on the Runtimes row of the menu', () => {
   const start = async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
@@ -346,9 +344,9 @@ describe('the line on Team’s Runtimes button', () => {
   ])('says what %s means', async (_name, list, said) => {
     answer(runtimes, list);
     await start();
-    expect(line()).toBe(`Runtimes, ${said}`);
-    const button = within(screen.getByRole('button', { name: /^Runtimes/ }));
-    // Drawn part by part, so a narrow tile can wrap between them.
+    expect(await line()).toBe(`Runtimes, ${said}`);
+    const button = within((await openMenu()).getByRole('button', { name: /^Runtimes/ }));
+    // Drawn part by part, so a narrow row can wrap between them.
     const parts = said.split(' · ');
     const [first, ...rest] = parts.map((part, index) =>
       button.getByText(index < parts.length - 1 ? `${part} ·` : part),
@@ -367,17 +365,17 @@ describe('the line on Team’s Runtimes button', () => {
     answer(runtimes, [studio, ...buildBox('offline')]);
     await phone.event('daemon:register');
     await phone.pass('1 second');
-    expect(line()).toBe('Runtimes, 1 offline · 2 computers');
+    expect(await line()).toBe('Runtimes, 1 offline · 2 computers');
     // The one reload the event asks for serves the line and the screen.
     expect(requests(runtimes)).toBe(before + 1);
-    await press(/^Runtimes/);
+    await openFromMenu(/^Runtimes/);
     expect(counts()).toEqual(['Online, 1', 'Offline, 1']);
     await act(async () => navigation.goBack());
 
     answer(runtimes, [studio, ...buildBox('online')]);
     await phone.event('daemon:register');
     await phone.pass('10 seconds');
-    expect(line()).toBe('Runtimes, 2 computers online');
+    expect(await line()).toBe('Runtimes, 2 computers online');
     expect(requests(runtimes)).toBe(before + 2);
   });
 
@@ -385,20 +383,20 @@ describe('the line on Team’s Runtimes button', () => {
     await start();
     await phone.disconnect();
     await phone.pass('30 seconds');
-    expect(line()).toBe('Runtimes, 1 offline · 2 computers');
+    expect(await line()).toBe('Runtimes, 1 offline · 2 computers');
   });
 
   test('keeps the count once a load is refused while live updates run', async () => {
     await phone.start('/workspace/team');
     await phone.pass('5 minutes');
-    expect(line()).toBe('Runtimes, 1 offline · 2 computers');
+    expect(await line()).toBe('Runtimes, 1 offline · 2 computers');
     const before = requests(runtimes);
     phone.answer(runtimes, () => json(403, {}));
     await phone.event('daemon:register');
     await phone.pass('10 seconds');
 
     expect(requests(runtimes)).toBeGreaterThan(before);
-    expect(line()).toBe('Runtimes, 1 offline · 2 computers');
+    expect(await line()).toBe('Runtimes, 1 offline · 2 computers');
     // Team says it once, for all it shows.
     expect(screen.getAllByText(/^Saved \d\d:41/)).toHaveLength(1);
   });
@@ -407,11 +405,11 @@ describe('the line on Team’s Runtimes button', () => {
     const list = phone.hold(runtimes);
     await phone.start('/workspace/team');
     await act(() => list.asked);
-    expect(line()).toBe('Runtimes, Loading runtimes…');
+    expect(await line()).toBe('Runtimes, Loading runtimes…');
     phone.answer(runtimes, () => json(503, {}));
     await list.release(() => json(503, {}));
     await phone.pass('5 seconds');
-    expect(line()).toBe('Runtimes, Not loaded yet');
+    expect(await line()).toBe('Runtimes, Not loaded yet');
   });
 });
 
@@ -502,7 +500,7 @@ describe('One computer, opened from its card', () => {
     await phone.pass('1 second');
     expect(screen.getByText('This computer is no longer in this workspace.')).toBeOnTheScreen();
     await press('Back to runtimes');
-    expect(routes()).toEqual(['Places:Team', 'Runtimes']);
+    expect(routes()).toEqual(['Places:Runtimes']);
   });
 
   test('leaves out what it cannot say, and tells a tool that is down from its computer', async () => {
@@ -599,7 +597,7 @@ describe('One computer, opened from its card', () => {
     expect(screen.getByText('build-box is no longer in this workspace.')).toBeOnTheScreen();
     expect(status()).toEqual([]);
     await press('Back to runtimes');
-    expect(routes()).toEqual(['Places:Team', 'Runtimes']);
+    expect(routes()).toEqual(['Places:Runtimes']);
     expect(cards()).toEqual([studioCard]);
   });
 
@@ -656,7 +654,7 @@ describe('One computer, opened from its card', () => {
   test('opens an agent of the computer, and Back returns to it', async () => {
     await opened();
     await press('Nightly QA, Claude');
-    expect(routes()).toEqual(['Places:Team', 'Runtimes', 'Runtime', 'Agent']);
+    expect(routes()).toEqual(['Places:Runtimes', 'Runtime', 'Agent']);
     expect(screen.getByRole('heading', { name: /^Nightly QA/ })).toBeOnTheScreen();
     await act(async () => navigation.goBack());
     expect(status()).toEqual([expect.stringMatching(heldBack)]);

@@ -5,11 +5,12 @@ import type {
   PartialState,
   Router,
   StackNavigationState,
+  TabNavigationState,
 } from '@react-navigation/native';
 import { Equal } from 'effect';
 
-// Which place each screen belongs to, and what the root stack may look like (adr-017 decisions 1 and 3). Pure, so that
-// links, the menu and every other way to a screen follow one rule.
+// Which place each screen belongs to, where Back leads from a list, and what the root stack may look like (adr-017
+// decisions 1 and 3). Pure, so that links, the menu and every other way to a screen follow one rule.
 
 /** The place the app opens on, and the one Back passes last. */
 export const openingPlace = 'Chats' satisfies PlaceName;
@@ -17,17 +18,29 @@ export const openingPlace = 'Chats' satisfies PlaceName;
 const placeNames = ['Chats', 'Team', 'Autopilots'] as const;
 export type PlaceName = (typeof placeNames)[number];
 
-export const isPlace = (name: string): name is PlaceName =>
-  placeNames.some((place) => place === name);
+/** The lists the full menu opens. Each has the bar as a place does, with More current, and is one step of Back over a place. */
+const listNames = ['Agents', 'Squads', 'Skills', 'Runtimes'] as const;
+export type ListName = (typeof listNames)[number];
+
+const isIn =
+  <Name extends string>(names: ReadonlyArray<Name>) =>
+  (name: string): name is Name =>
+    names.some((one) => one === name);
+export const isPlace = isIn(placeNames);
+const isList = isIn(listNames);
+
+/** Every screen with the bar under it. */
+const barNames = [...placeNames, ...listNames];
+const hasBar = isIn(barNames);
+
+/** The place under a list that a link opens before the person has been on any. */
+const placeUnderList = 'Team' satisfies PlaceName;
 
 type Belongs = {
   /** The place a link opens under the screen; undefined for one that comes before an account, which opens over nothing. */
   readonly under: PlaceName | undefined;
-  /** Whether it is a list Team opens: Back leads to Team, whichever place was current, and a link adds no second one. */
-  readonly teamList?: true;
 };
 const team: Belongs = { under: 'Team' };
-const listOfTeam: Belongs = { under: 'Team', teamList: true };
 const autopilots: Belongs = { under: 'Autopilots' };
 const chats: Belongs = { under: 'Chats' };
 /** About the app and no place's own. */
@@ -53,14 +66,10 @@ const belongs: Readonly<
   NewChat: chats,
   LeaveApp: chats,
   Quote: chats,
-  Agents: listOfTeam,
   Agent: team,
-  Runtimes: listOfTeam,
   Runtime: team,
-  Skills: listOfTeam,
   Skill: team,
   SkillFile: team,
-  Squads: listOfTeam,
   Squad: team,
   Autopilot: autopilots,
   AutopilotRuns: autopilots,
@@ -78,35 +87,55 @@ const belongs: Readonly<
 const belongsByName: Readonly<Record<string, Belongs | undefined>> = belongs;
 const belongingOf = (screen: string) => belongsByName[screen] ?? { under: openingPlace };
 
-/** Whether a screen is a list Team opens, which lies over Team alone when a link opens it. */
-export const isTeamList = (screen: string) => belongingOf(screen).teamList === true;
-
 type Route = NavigationState['routes'][number];
 
-/** The places with `current` the one that is current, from which Back leads to the opening one and then out of the app. */
-const onPlace = (route: Route, current: PlaceName): Route => {
-  const { state } = route;
-  if (state === undefined) return route;
-  const at = state.routes.findIndex(({ name }) => name === current);
-  const place = state.routes[at];
-  if (place === undefined || at === state.index) return route;
-  // A state its navigator has not read yet has no history: that is worked out as it is read.
-  if (state.stale !== false) return { ...route, state: { ...state, index: at } };
-  const opening = state.routes.filter(({ name }) => name === openingPlace && name !== current);
-  const history = [...opening, place].map(({ key }) => ({ type: 'route', key }));
-  return { ...route, state: { ...state, index: at, history } as NavigationState };
-};
-
-/** The place that is current in a state of the root stack. */
-export const currentPlace = ({
+/** The place or the list that is current in a state of the root stack. */
+export const currentScreen = ({
   routes,
-}: Pick<NavigationState | PartialState<NavigationState>, 'routes'>): PlaceName => {
+}: Pick<NavigationState | PartialState<NavigationState>, 'routes'>): PlaceName | ListName => {
   const state = routes.find(({ name }) => name === 'Places')?.state;
   const name = state?.routes[state.index ?? 0]?.name;
-  return name !== undefined && isPlace(name) ? name : openingPlace;
+  return name !== undefined && hasBar(name) ? name : openingPlace;
 };
 
-/** The root stack as it may be: one `Places`, over nothing but a sign-in left unfinished, and the right one current. */
+type PlacesState = TabNavigationState<ParamListBase>;
+
+/** The place the person is on, or was on before the list that is current. */
+const lastPlace = ({ history, routes }: PlacesState) =>
+  history
+    .map(({ key }) => routes.find((route) => route.key === key)?.name)
+    .findLast((name) => name !== undefined && isPlace(name));
+
+/** With a list current, Back leads to the place `from`, then to the opening one. The library alone would pass `from` over. */
+const overPlace = (state: PlacesState, from: string): PlacesState => {
+  const current = state.routes[state.index];
+  if (current === undefined || !isList(current.name)) return state;
+  const steps = new Set<string>([openingPlace, from, current.name]);
+  const history = [...steps].flatMap((step) =>
+    state.routes
+      .filter(({ name }) => name === step)
+      .map(({ key }) => ({ type: 'route' as const, key })),
+  );
+  return { ...state, history };
+};
+
+/** The router of the places, with the place a list was opened on kept under it. */
+export const keepPlaceUnderList = <Action extends NavigationAction>(
+  original: Router<PlacesState, Action>,
+): Partial<Router<PlacesState, Action>> => ({
+  getRehydratedState: (state, options) =>
+    state.stale === false
+      ? original.getRehydratedState(state, options)
+      : overPlace(original.getRehydratedState(state, options), placeUnderList),
+  getStateForAction: (state, action, options) => {
+    const next = original.getStateForAction(state, action, options);
+    return next === null || next.stale !== false
+      ? next
+      : overPlace(next, lastPlace(state) ?? openingPlace);
+  },
+});
+
+/** The root stack as it may be: one `Places`, over nothing but a sign-in left unfinished. */
 export const settle = <State extends NavigationState>(state: State): State => {
   const { routes } = state;
   const isPlaces = ({ name }: Route) => name === 'Places';
@@ -128,12 +157,9 @@ export const settle = <State extends NavigationState>(state: State): State => {
   const above = routes
     .slice(lastAt + 1)
     .filter((route) => route.name !== 'Menu' || route === front);
-  // Team is current under a list it opens.
-  const [next] = above;
-  const current = next !== undefined && isTeamList(next.name) ? onPlace(places, 'Team') : places;
 
-  const settled = [...beneath, current, ...above];
-  if (current === firstPlaces && settled.length === routes.length) return state;
+  const settled = [...beneath, places, ...above];
+  if (places === firstPlaces && settled.length === routes.length) return state;
   return { ...state, routes: settled, index: settled.length - 1 };
 };
 
@@ -148,17 +174,16 @@ const followedLink = ({ type, payload }: NavigationAction): Followed | undefined
   return name === undefined || path === undefined ? undefined : { name, params };
 };
 
+const asksForPlaces = ({ type, payload }: NavigationAction) =>
+  type === 'NAVIGATE' && (payload as Partial<Followed> | undefined)?.name === 'Places';
+
 /**
- * The stack with nothing between the places and a list of Team's but the list itself, if it is open, so Back from it
- * leads to Team. The pages of a sign-in stay: with no account the list gives way to them, and to what was typed there.
+ * Whether the pages that sign in to the server in use are in front. Going to the places would close them and lose what was
+ * typed, and before a first sign-in there is nothing there to see. They are left by signing in or by Back.
  */
-const clearedFor = (list: string, state: RootState): RootState => {
-  const placesAt = state.routes.findIndex(({ name }) => name === 'Places');
-  const open = state.routes.findLast(({ name }) => name === list);
-  const routes = state.routes.filter(
-    (route, at) => at <= placesAt || route === open || belongingOf(route.name).under === undefined,
-  );
-  return { ...state, routes, index: routes.length - 1 };
+const isSigningIn = ({ routes }: RootState) => {
+  const front = routes.at(-1)?.name;
+  return front === 'SignIn' || front === 'SignInCode';
 };
 
 /** Whether the screen in front already shows what a link asks for. */
@@ -172,10 +197,9 @@ export const keepPlaces = <Action extends NavigationAction>(
   original: Router<RootState, Action>,
 ): Partial<Router<RootState, Action>> => {
   const step: typeof original.getStateForAction = (state, action, options) => {
+    if (asksForPlaces(action) && isSigningIn(state)) return state;
     const link = followedLink(action);
     if (link === undefined) return original.getStateForAction(state, action, options);
-    if (isTeamList(link.name))
-      return original.getStateForAction(clearedFor(link.name, state), action, options);
     // `NAVIGATE` would give the page in front the link's parameters, and the page the person was on would be gone.
     return original.getStateForAction(
       state,
@@ -194,24 +218,24 @@ export const keepPlaces = <Action extends NavigationAction>(
   };
 };
 
-/** What a link opens: the places alone on one of them, or a screen over the place it belongs to. */
+/** What a link opens: the places alone on one of them or on a list, or a screen over the place it belongs to. */
 export const linkState = (
   state: PartialState<NavigationState> | undefined,
 ): PartialState<NavigationState> => {
   const route = state?.routes.at(-1);
-  // Every place, by a key of its own: one without a key is built again whenever this state is read, and loses what it shows.
-  const on = (place: PlaceName) => ({
+  // Every one, by a key of its own: one without a key is built again whenever this state is read, and loses what it shows.
+  const on = (current: PlaceName | ListName) => ({
     name: 'Places',
     state: {
-      index: placeNames.indexOf(place),
-      routes: placeNames.map((name) => ({ name, key: name })),
+      index: barNames.indexOf(current),
+      routes: barNames.map((name) => ({ name, key: name })),
     },
   });
   // Nothing of a link that matches no screen is kept: it can carry a sign-in token meant for another app.
   if (route === undefined) return { routes: [on(openingPlace)] };
   if (route.name === 'Places') {
-    const place = route.state?.routes.at(-1)?.name;
-    return { routes: [on(place !== undefined && isPlace(place) ? place : openingPlace)] };
+    const asked = route.state?.routes.at(-1)?.name;
+    return { routes: [on(asked !== undefined && hasBar(asked) ? asked : openingPlace)] };
   }
   const { under } = belongingOf(route.name);
   return { routes: under === undefined ? [route] : [on(under), route] };

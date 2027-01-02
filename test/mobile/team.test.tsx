@@ -1,8 +1,9 @@
 /** @module-tag integration */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { createRef } from 'react';
+import { type HostInstance, View } from 'react-native';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { resetAllMocks, setDimensions } from 'vitest-native/helpers';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
@@ -11,9 +12,9 @@ import { controlledPhone } from './controlled-phone';
 import {
   goTo,
   heading,
-  menuLine,
   openFromMenu,
   openSwitcher,
+  placeLine,
   press,
   record,
   routes,
@@ -82,7 +83,7 @@ const groups = () =>
   screen
     .queryAllByTestId(/^summary (?!row)/)
     .map(({ props }) => (props.testID as string).replace('summary ', ''));
-const teamLine = () => menuLine(/^Team/);
+const teamLine = () => placeLine(/^Team/);
 const builderRow = 'Builder, needs attention, Runtime offline, 2 tasks waiting, 12 min';
 const criticRow = 'Critic, working, ACM-412, Review the sign-in form, 8 min';
 
@@ -101,6 +102,7 @@ beforeEach(async () => {
 afterEach(async () => {
   resetAllMocks();
   await phone.reset();
+  vi.restoreAllMocks();
 });
 
 describe('the way to what needs a person, and back', () => {
@@ -126,17 +128,10 @@ describe('the way to what needs a person, and back', () => {
     await phone.restart();
     await goTo(/^Team/);
     await phone.pass(dateDelay);
-    expect(await teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
-    // Said once for the whole view: the tiles and the rows keep what they hold.
+    // Said once for the whole view: the rows keep what they hold.
+    expect(await teamLine()).toBe('Team');
     expect(screen.getAllByText(/^(Saved|Updated) |last known/)).toHaveLength(1);
     expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
-    for (const tile of [
-      'Agents, 3 agents · 1 working',
-      'Squads, No squads',
-      'Skills, No skills',
-      'Runtimes, 1 offline · 2 computers',
-    ])
-      expect(screen.getByRole('button', { name: tile })).toBeOnTheScreen();
     expect(rows()).toEqual([
       'Builder, needs attention, Runtime offline, 2 tasks waiting',
       'Critic, working, ACM-412, Review the sign-in form',
@@ -163,17 +158,17 @@ describe('a link', () => {
   const attic = `/workspace/runtimes/${encodeURIComponent('["local","attic"]')}`;
   test.each([
     ['/workspace/team', ['Places:Team']],
-    ['/workspace', ['Places:Team', 'Agents']],
+    ['/workspace', ['Places:Agents']],
     ['/workspace/agent/Builder', ['Places:Team', 'Agent']],
-    ['/workspace/runtimes', ['Places:Team', 'Runtimes']],
-    ['/workspace/skills', ['Places:Team', 'Skills']],
+    ['/workspace/runtimes', ['Places:Runtimes']],
+    ['/workspace/skills', ['Places:Skills']],
     [attic, ['Places:Team', 'Runtime']],
   ])('to %s has Team on its way back, once, then the opening place', async (path, stack) => {
     await open(path);
     expect(routes()).toEqual(stack);
-    for (let left = stack.length - 1; left > 0; left -= 1) {
+    if (path !== '/workspace/team') {
       await back();
-      expect(routes()).toEqual(stack.slice(0, left));
+      expect(routes()).toEqual(['Places:Team']);
     }
     await back();
     expect(routes()).toEqual(['Places:Chats']);
@@ -198,20 +193,16 @@ describe('a link', () => {
 });
 
 describe('the summary', () => {
-  test('names who needs a person, who works and which computer is offline, before the tiles', async () => {
+  test('names who needs a person, who works and which computer is offline, and ends there', async () => {
     await open();
     expect(groups()).toEqual(['Needs attention', 'Working', 'Computers offline']);
     const buttons = screen
       .getAllByRole('button')
       .map(({ props }) => props.accessibilityLabel as string);
-    expect(buttons.slice(-8)).toEqual([
+    expect(buttons).toEqual([
       builderRow,
       criticRow,
       expect.stringMatching(/^attic, offline, Last seen \d\d:12.*, 1 agent cannot start$/),
-      'Agents, 3 agents · 1 working',
-      'Squads, No squads',
-      'Skills, No skills',
-      'Runtimes, 1 offline · 2 computers',
       'New chat',
     ]);
     // What a row draws, not only its label.
@@ -298,31 +289,6 @@ describe('the summary', () => {
   });
 });
 
-describe('the tiles under the summary', () => {
-  test('count an agent that waits for its computer as that, never as idle', async () => {
-    answer(agents, [agent('Builder', { runtime_id: 'attic' })]);
-    await open();
-    expect(screen.getByRole('button', { name: /^Agents, / }).props.accessibilityLabel).toBe(
-      'Agents, 1 agent · 1 waiting for its computer',
-    );
-  });
-
-  test('have no heading of their own, only the name on each', async () => {
-    await open();
-    const headings = screen.getAllByRole('heading').map((heading) => heading.props.children);
-    // The renderer draws the title bar the places do without, which has no title, last.
-    expect(headings.pop()).toBe('');
-    expect(headings).toEqual(['Team', 'Needs attention', 'Working', 'Computers offline']);
-    const texts = screen.getAllByText(/^(Agents|Squads|Resources|Skills|Runtimes)$/);
-    expect(texts.map(({ props }) => props.children)).toEqual([
-      'Agents',
-      'Squads',
-      'Skills',
-      'Runtimes',
-    ]);
-  });
-});
-
 describe('the lists behind the summary', () => {
   test('say that they load, then what they hold, and never count one that did not', async () => {
     const list = phone.hold(agents);
@@ -354,7 +320,7 @@ describe('the lists behind the summary', () => {
     expect(screen.queryAllByText('Nothing needs attention')).toHaveLength(claims);
   });
 
-  test('leave the Team row its name alone while neither has loaded', async () => {
+  test('leave Team its name alone while neither has loaded', async () => {
     const lists = [phone.hold(agents), phone.hold(runtimes)];
     await phone.start('/workspace/team');
     await act(() => Promise.all(lists.map(({ asked }) => asked)));
@@ -365,13 +331,14 @@ describe('the lists behind the summary', () => {
   test.each([
     ['agents', agents, 'agent:status'],
     ['runtimes', runtimes, 'daemon:register'],
-  ])('date the row when only the %s stopped being current', async (_name, path, event) => {
+  ])('date Team when only the %s stopped being current', async (_name, path, event) => {
     await open('/');
     await phone.pass('5 minutes');
     phone.answer(path, () => json(403, {}));
     await phone.event(event);
     await phone.pass('10 seconds');
-    expect(await teamLine()).toMatch(/^Team, Updated \d\d:41[^·]*$/);
+    expect(await teamLine()).toBe('Team');
+    expect(screen.getAllByText(/^Saved \d\d:41/)).toHaveLength(1);
   });
 
   test('move the rows once, when all are in, as the team catches up', async () => {
@@ -495,28 +462,9 @@ describe('the lists behind the summary', () => {
   });
 });
 
-describe('the parts of Team', () => {
+describe('the rows of Team', () => {
   const phoneOf = (width: number, fontScale = 1) =>
     act(async () => setDimensions({ width, height: 800, scale: 2, fontScale }));
-  const direction = () => {
-    const page = screen.getByTestId('team-summary').parent?.parent;
-    return StyleSheet.flatten(page?.props.style).flexDirection ?? 'column';
-  };
-
-  test.each([
-    ['one under the other upright', 360, 1, 'column'],
-    ['side by side on its side', 800, 1, 'row'],
-    ['one under the other on its side at 200% text', 800, 2, 'column'],
-  ])(
-    'stand %s, also when the phone is turned while open',
-    async (_name, width, fontScale, expected) => {
-      await phoneOf(expected === 'row' ? 360 : 800);
-      await open();
-      await phoneOf(width, fontScale);
-      expect(direction()).toBe(expected);
-    },
-  );
-
   const limits = () =>
     within(screen.getByTestId('summary row Builder'))
       .getAllByText(/./)
@@ -542,12 +490,87 @@ describe('the parts of Team', () => {
   });
 });
 
+describe('a list opened at a group', () => {
+  type Measured = (x: number, y: number, width: number, height: number) => void;
+  type Measures = { measureLayout: (page: unknown, answer: Measured) => void };
+  /** Where each group stands in the list. The renderer lays nothing out. */
+  const tops: Readonly<Record<string, number>> = { 'group attention': 100, 'group working': 500 };
+  /** Gives every view its place from `tops`, and returns where the page was scrolled to so far. */
+  const scrolledTo = async () => {
+    const ref = createRef<HostInstance>();
+    await render(<View ref={ref} />);
+    let methods: object | null = ref.current;
+    while (methods !== null && !Object.hasOwn(methods, 'measureLayout'))
+      methods = Object.getPrototypeOf(methods);
+    await cleanup();
+    if (methods === null) throw new Error('A view has no measureLayout.');
+    vi.spyOn(methods as Measures, 'measureLayout').mockImplementation(function (
+      this: unknown,
+      _page,
+      answer,
+    ) {
+      const { testID = '' } = (this as { props: { testID?: string } }).props;
+      answer(0, tops[testID] ?? -1, 300, 20);
+    });
+    const { default: commands } = await vi.importActual<{
+      default: { scrollTo: (list: unknown, x: number, y: number, animated: boolean) => void };
+    }>('react-native/Libraries/Components/ScrollView/ScrollViewCommands');
+    const scrollTo = vi.spyOn(commands, 'scrollTo').mockImplementation(() => {});
+    return () => scrollTo.mock.calls.map(([, , y]) => y);
+  };
+  const layOut = (group: string) =>
+    fireEvent(screen.getByTestId(group), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 400 } },
+    });
+
+  test('goes to the group asked for each time, also in a list still open', async () => {
+    //* Given
+    const many = (count: number, name: string, status: string) =>
+      Array.from({ length: count }, (_, at) => agent(`${name} ${at + 1}`, { status }));
+    const working = many(5, 'Worker', 'working');
+    answer(agents, [...many(7, 'Stuck', 'blocked'), ...working]);
+    answer(
+      tasks,
+      working.map(({ id }, at) => task(at, id, 'running', 'Work', 5)),
+    );
+    const scrolls = await scrolledTo();
+    await open();
+
+    //* When
+    await press('All 5, Working');
+    await layOut('group attention');
+    await layOut('group working');
+    // Its height changes as rows come and go.
+    await layOut('group working');
+
+    //* Then
+    expect(scrolls()).toEqual([500]);
+
+    //* When
+    await back();
+    await press('All 5, Working');
+    await back();
+    await press('All 7, Needs attention');
+
+    //* Then
+    expect(scrolls()).toEqual([500, 500, 100]);
+
+    //* When
+    await back();
+    await openFromMenu(/^Agents/);
+
+    //* Then
+    expect(routes()).toEqual(['Places:Agents']);
+    expect(scrolls()).toEqual([500, 500, 100]);
+  });
+});
+
 test('Back from either list returns to Team', async () => {
   await open();
-  await press(/^Agents/);
+  await openFromMenu(/^Agents/);
   await back();
-  await press(/^Runtimes/);
-  expect(routes()).toEqual(['Places:Team', 'Runtimes']);
+  await openFromMenu(/^Runtimes/);
+  expect(routes()).toEqual(['Places:Runtimes']);
   await back();
   expect(routes()).toEqual(['Places:Team']);
 });

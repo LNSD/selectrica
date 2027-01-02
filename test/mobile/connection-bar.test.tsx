@@ -18,6 +18,7 @@ import {
   inBar,
   listLoaded,
   menuLine,
+  openFromMenu,
   openSwitcher,
   press,
   routes,
@@ -334,6 +335,7 @@ describe('a toast that stays, on a screen with the connection bar', () => {
   test('sits above the bar', async () => {
     //* Given
     await losingServer();
+    await act(() => navigation.navigate('Settings'));
     await fireEvent.layout(screen.getByTestId('connection-bar'), { width: 360, height: 96 });
     await act(() => navigation.navigate('Catalogue'));
     await press('Error toast');
@@ -395,9 +397,9 @@ describe('the connection bar with the phone offline', () => {
     await act(async () => navigation.goBack());
     await act(async () => navigation.goBack());
     expect(routes()).toEqual(['Places:Team']);
-    // Once for the view: the tiles keep their counts.
+    // Once for the view, and the rows of the menu keep their counts.
     dated();
-    expect(await menuLine(/^Team/)).toMatch(/^Team, Updated /);
+    expect(await menuLine(/^Agents/)).toMatch(/^Agents, \d+ agent/);
     await openSwitcher();
     dated();
     // The picker reads which workspaces have saved agents as it opens.
@@ -540,7 +542,7 @@ describe('a network that returns', () => {
     await repeatsPass();
 
     //* Then
-    await press(/^Agents, /);
+    await openFromMenu(/^Agents, /);
     expect(screen.getByTestId(agentRow)).toBeOnTheScreen();
   });
 

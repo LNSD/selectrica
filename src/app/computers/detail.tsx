@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
-import { StackActions, type StaticScreenProps, useNavigation } from '@react-navigation/native';
+import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option, Result } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useState } from 'react';
@@ -296,7 +296,7 @@ const Gone = ({ title }: { readonly title: string }) => {
           <Button
             kind="secondary"
             label={backToRuntimesLabel}
-            onPress={() => navigation.dispatch(StackActions.popTo('Runtimes'))}
+            onPress={() => navigation.navigate('Places', { screen: 'Runtimes' }, { pop: true })}
           />
         }
       />

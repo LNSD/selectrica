@@ -32,10 +32,15 @@ export const refreshSquads = appRuntime.fn(() =>
 
 const openedSquads = appRuntime.fn(() => Effect.flatMap(SquadList, ({ opened }) => opened));
 
-/** Reads the squads again as a screen of them opens; coming back to one still open is no opening. */
-export const useReadOnOpening = () => {
+/**
+ * Reads the squads again as a screen of them opens; coming back to one still open is no opening. The list stays as it was
+ * left while a place is current, so it opens each time it turns current.
+ */
+export const useReadOnOpening = (isCurrent = true) => {
   const read = useAtomSet(openedSquads);
-  useEffect(() => read(), [read]);
+  useEffect(() => {
+    if (isCurrent) read();
+  }, [read, isCurrent]);
 };
 
 /** The control of a page that is pulled down to load the squads again. */

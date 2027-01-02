@@ -1942,7 +1942,7 @@ describe('signing out', () => {
     expect(
       await screen.findByText('This phone could not start signing out. Nothing changed.'),
     ).toBeOnTheScreen();
-    expect(navigation.getCurrentRoute()?.name).toBe('Team');
+    expect(navigation.getCurrentRoute()?.name).toBe('Agents');
   });
 
   test('that the locked phone cannot end says so, and ends on the next start with its warning', async () => {

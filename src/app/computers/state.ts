@@ -1,6 +1,6 @@
 import { Option } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
-import { MenuTile, type TileState } from '../../design/menu-tile';
+import type { TileState } from '../../design/menu-tile';
 import type { ComputersView } from '../../services/computers';
 import { notLoadedYetText } from '../workspace/messages';
 import { offlineCount } from './counts';
@@ -8,7 +8,6 @@ import {
   launcherParts,
   loadingRuntimesText,
   noRuntimesText,
-  runtimesTitle,
   unreadableRuntimesText,
 } from './messages';
 import { useComputersOf } from './view';
@@ -19,10 +18,16 @@ import { useComputersOf } from './view';
  */
 const stateLine = ({ copy, refreshing }: Extract<ComputersView, { status: 'ready' }>) =>
   Option.match(copy, {
-    onNone: (): TileState => ({ parts: [refreshing ? loadingRuntimesText : notLoadedYetText] }),
+    onNone: (): TileState => ({
+      parts: [refreshing ? loadingRuntimesText : notLoadedYetText],
+      isToldBelow: true,
+    }),
     onSome: ({ computers, unreadable }): TileState => {
       if (computers.length === 0)
-        return { parts: [unreadable > 0 ? unreadableRuntimesText : noRuntimesText] };
+        return {
+          parts: [unreadable > 0 ? unreadableRuntimesText : noRuntimesText],
+          isToldBelow: true,
+        };
       const offline = offlineCount(computers);
       const parts = launcherParts(computers.length, offline);
       return offline > 0 ? { parts, mark: 'offline' } : { parts };
@@ -34,21 +39,3 @@ export const useRuntimesState = (workspace: WorkspaceId): TileState => {
   const { ready } = useComputersOf(workspace);
   return ready === undefined ? 'unknown' : stateLine(ready);
 };
-
-/**
- * Team home's way to the runtimes, with their state. It reads what the Runtimes screen reads and asks for nothing.
- */
-export const RuntimesButton = ({
-  workspace,
-  onPress,
-}: {
-  readonly workspace: WorkspaceId;
-  readonly onPress: () => void;
-}) => (
-  <MenuTile
-    symbol="runtimes"
-    title={runtimesTitle}
-    state={useRuntimesState(workspace)}
-    onPress={onPress}
-  />
-);

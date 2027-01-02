@@ -1,12 +1,18 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
 import { NoticeCap, NoticePill } from '../../design/connection-notice';
-import { barHeight, newChatRoom, PlacesBar } from '../../design/places-bar';
-import { space } from '../../design/space';
+import {
+  barHeight,
+  barMargin,
+  isNewChatOver,
+  newChatRoom,
+  PlacesBar,
+} from '../../design/places-bar';
+import { useTextScale } from '../../design/text';
 import { useAppearance } from '../appearance/state';
 import { autopilotsTitle } from '../autopilots/messages';
 import { useAutopilotsAttention } from '../autopilots/state';
@@ -31,6 +37,12 @@ export const useBar = (onConnection: () => void) => {
   const host = useNoticeHost(onConnection);
   const [height, setHeight] = useState(barHeight);
   const system = useSystemInsets();
+  const { width } = useWindowDimensions();
+  const { left, right } = useSafeAreaInsets();
+  const isOver = isNewChatOver(look, {
+    width: width - left - right,
+    textScale: useTextScale(),
+  });
   const floating = useFloatingEdge();
   // The keyboard of a screen over this one is not this one's.
   const away = floating.keyboardUp && inFront;
@@ -41,8 +53,8 @@ export const useBar = (onConnection: () => void) => {
     ? host.height === 0
       ? 0
       : edge + host.height
-    : edge + height + host.height + newChatRoom[look];
-  return { look, host, edgeToEdge, edge, away, top, setHeight };
+    : edge + height + host.height + (isOver ? newChatRoom : 0);
+  return { look, isOver, host, edgeToEdge, edge, away, top, setHeight };
 };
 
 type Bar = ReturnType<typeof useBar>;
@@ -50,10 +62,11 @@ type Bar = ReturnType<typeof useBar>;
 const counted = (number: number, words: (count: number) => string) =>
   number === 0 ? undefined : { number, words: words(number) };
 
-/** Draws the bar over the bottom of the screen that holds it. New chat is a control of its own beside it. The keyboard takes
+/** Draws the bar over the bottom of the screen that holds it. New chat is a control of its own beside it, or over it
+ * where the titles need its room. The keyboard takes
  * their place, and the notice stays above. */
 export const BottomBar = ({
-  bar: { look, host, edgeToEdge, edge, away, setHeight },
+  bar: { look, isOver, host, edgeToEdge, edge, away, setHeight },
   workspace,
   current,
   onPlace,
@@ -62,6 +75,7 @@ export const BottomBar = ({
 }: {
   readonly bar: Bar;
   readonly workspace: WorkspaceId;
+  /** More while the full menu, or a list it opens, is in front. */
   readonly current: PlaceName | 'More';
   readonly onPlace: (place: PlaceName) => void;
   readonly onMore: () => void;
@@ -78,7 +92,7 @@ export const BottomBar = ({
         styles.placed,
         edgeToEdge
           ? { bottom: 0, left: 0, right: 0 }
-          : { bottom: edge, left: left + space[3], right: right + space[3] },
+          : { bottom: edge, left: left + barMargin, right: right + barMargin },
       ]}
     >
       {away ? (
@@ -86,6 +100,7 @@ export const BottomBar = ({
       ) : (
         <PlacesBar
           look={look}
+          isNewChatOver={isOver}
           edges={{ bottom: edge, left, right }}
           cap={<NoticeCap {...host.shown} />}
           onHeight={setHeight}
@@ -122,7 +137,7 @@ export const BottomBar = ({
 
 const BarContext = createContext<Bar | undefined>(undefined);
 
-/** Gives every place its room over the bar, as the bottom inset, so no place measures it. */
+/** Gives every place and list its room over the bar, as the bottom inset, so no place measures it. */
 export const BarRoom = ({ children }: { readonly children: ReactNode }) => {
   const navigation = useNavigation();
   const bar = useBar(() => navigation.navigate('Connection'));
@@ -139,8 +154,7 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
   const bar = useContext(BarContext);
   const { chosen } = useChosen();
   const route = state.routes[state.index];
-  if (bar === undefined || chosen === undefined || route === undefined || !isPlace(route.name))
-    return null;
+  if (bar === undefined || chosen === undefined || route === undefined) return null;
   const onPlace = (place: PlaceName) => {
     const target = state.routes.find(({ name }) => name === place);
     if (target === undefined) return;
@@ -155,7 +169,7 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
     <BottomBar
       bar={bar}
       workspace={chosen.id}
-      current={route.name}
+      current={isPlace(route.name) ? route.name : 'More'}
       onPlace={onPlace}
       onMore={() => root.navigate('Menu')}
       onNewChat={() => root.navigate('NewChat')}

@@ -93,8 +93,8 @@ import {
   goTo,
   heading,
   inPlaces,
-  menuLine,
   openSwitcher,
+  placeLine,
   press,
   routes,
   scrollerOf,
@@ -234,10 +234,11 @@ describe('the conversations', () => {
   test('count what is unread on their place in the bar, with no request of its own', async () => {
     list(session('one', 5, { unread_count: 2 }), session('two', 9, { unread_count: 3 }));
     await start('/workspace/autopilots');
-    const asked = count(sessionsPath);
     expect(within(inPlaces('Chats, 5 unread')).getByText('5')).toBeOnTheScreen();
-    expect(await menuLine(/^Chats/)).toBe('Chats, 5 unread · 2 conversations');
+    const asked = count(sessionsPath);
+    await phone.pass('10 seconds');
     expect(count(sessionsPath)).toBe(asked);
+    expect(await placeLine(/^Chats/)).toBe('Chats, 5 unread · 2 conversations');
   });
 
   test('lose the mark of one read in the browser, with nothing tapped', async () => {

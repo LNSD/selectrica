@@ -7,7 +7,7 @@ import { agentsTitle } from '../../src/app/agents/messages';
 import { noWorkspace } from '../../src/app/workspace/messages';
 import { makeWorkspace, post } from '../bounds/server';
 import { boundsOf, keep, shell, tap, tapTile, waitForText } from './screen';
-import { openTeam, selfHosted, setupTimeout } from './self-hosted';
+import { openMenu, selfHosted, setupTimeout } from './self-hosted';
 
 const name = 'Release notes and changelog coordinator for mobile';
 const model = 'claude-opus-5-6-with-a-very-long-deployment-name-for-truncation';
@@ -59,7 +59,7 @@ describe('the layout of an agent', { tags: 'functional' }, () => {
       });
       await tap(noWorkspace.checkAgain);
       await waitForText('Acme Mobile');
-      await openTeam();
+      await openMenu();
       await tapTile(agentsTitle);
       await waitForText(name);
       keep('agent-row');

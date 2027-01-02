@@ -12,7 +12,7 @@ import { loadPolicy } from '../../src/services/load-policy';
 import workspacesReply from '../exchanges/fixtures/v0.19.2/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.19.2/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { goTo, openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
+import { goTo, openFromMenu, openSwitcher, press, pullToRefresh, routes, signOut } from './helpers';
 import { secureStore } from './secure-store.setup';
 import { signedIn, testAccount } from './signed-in';
 
@@ -472,7 +472,7 @@ describe('a workspace list the server sends after signing out of it', () => {
     await press('Sign in');
     await screen.findByTestId('workspace-heading');
     await goTo(/^Team/);
-    await press(/^Agents/);
+    await openFromMenu(/^Agents/);
     await row('Other agent');
 
     //* When
@@ -485,7 +485,7 @@ describe('a workspace list the server sends after signing out of it', () => {
     expect(screen.getByText(other.name)).toBeOnTheScreen();
     expect(screen.getByTestId('agent Other agent')).toBeOnTheScreen();
     expect(screen.queryByText(/no longer available/)).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team', 'Agents']);
+    expect(routes()).toEqual(['Places:Agents']);
     expect(
       JSON.parse((await AsyncStorage.getItem('environments')) ?? 'null').value.active.url,
     ).toBe(cloudUrl);
