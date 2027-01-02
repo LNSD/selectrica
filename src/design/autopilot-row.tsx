@@ -15,6 +15,7 @@ import {
 } from './icons';
 import { LineBox } from './line-box';
 import type { Member } from './palette';
+import { RoomFor } from './room-for';
 import { radius, space } from './space';
 import { agentStatus, messageKind } from './status';
 import { Text, useTextScale } from './text';
@@ -59,6 +60,7 @@ export const AutopilotRow = ({
   mark,
   title,
   sentence,
+  spareSentence,
   who,
   isNew,
   last,
@@ -67,6 +69,8 @@ export const AutopilotRow = ({
   readonly mark: AutopilotRowMark;
   readonly title: string;
   readonly sentence: string;
+  /** What the sentence may change to with nothing new to tell, which the row keeps room for. */
+  readonly spareSentence?: string | undefined;
   readonly who: string;
   readonly isNew: boolean;
   /** The last of its group, which no line parts from what follows. */
@@ -76,6 +80,16 @@ export const AutopilotRow = ({
   const { colors } = useTheme();
   const textScale = useTextScale();
   const { icon, color } = autopilotRowMark[mark];
+  const stateOf = (said: string) => (
+    <View style={[styles.state, { columnGap: space[1] * textScale }]}>
+      <Text variant="footnote" color="textSecondary" style={styles.part}>
+        {`${said} ·`}
+      </Text>
+      <Text variant="footnote" color="textSecondary" style={styles.part}>
+        {who}
+      </Text>
+    </View>
+  );
   return (
     <Control
       role="button"
@@ -102,14 +116,9 @@ export const AutopilotRow = ({
               </View>
             ) : null}
           </View>
-          <View style={[styles.state, { columnGap: space[1] * textScale }]}>
-            <Text variant="footnote" color="textSecondary" style={styles.part}>
-              {`${sentence} ·`}
-            </Text>
-            <Text variant="footnote" color="textSecondary" style={styles.part}>
-              {who}
-            </Text>
-          </View>
+          <RoomFor spare={spareSentence === undefined ? undefined : stateOf(spareSentence)}>
+            {stateOf(sentence)}
+          </RoomFor>
         </View>
         <LineBox variant="headline" style={styles.opens}>
           <Icon icon={ChevronRight} size={20} color="textSecondary" />

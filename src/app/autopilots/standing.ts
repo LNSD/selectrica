@@ -15,6 +15,12 @@ export interface Reading {
   readonly heldUntil: number | undefined;
 }
 
+/**
+ * The same reading with the connection lost, or with it back. Its words may be of another length, and the list keeps room
+ * for both, so its rows stay where they are when one takes the place of the other.
+ */
+export const acrossDrop = (reading: Reading): Reading => ({ ...reading, stale: !reading.stale });
+
 /** How long past its time a run may be before it is late: past that the server drops it rather than starting it. */
 export const lateAfter = 5 * 60_000;
 

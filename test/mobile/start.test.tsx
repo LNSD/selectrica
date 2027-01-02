@@ -112,8 +112,8 @@ describe('a start, signed in', () => {
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
     await phone.pass(dateDelay);
     expect(routes()).toEqual(['Places:Chats']);
-    expect(await teamLine()).toBe('Team');
-    expect(screen.getByText(/^Saved \d\d:10/)).toBeOnTheScreen();
+    expect(await teamLine()).toBe('Team, 5 agents');
+    expect(screen.getByText(/^· saved \d\d:10/)).toBeOnTheScreen();
   });
 });
 
@@ -176,7 +176,7 @@ describe('the Agents row of the menu', () => {
     await phone.disconnect();
     await phone.pass(Duration.sum(parameters.pauseDelay, Duration.millis(4_000)));
     await openFromMenu(/^Agents/);
-    const datedNow = () => screen.queryByText(/^Saved (?!copies)/) !== null;
+    const datedNow = () => screen.queryByText(/^(Saved|· saved) (?!copies)/) !== null;
     expect(datedNow()).toBe(false);
     await phone.pass('1 second');
     expect(datedNow()).toBe(true);

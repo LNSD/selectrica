@@ -2103,7 +2103,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
             <MenuTile
               symbol="runtimes"
               title="Runtimes"
-              state={{ parts: ['Updated 09:10'] }}
+              state={{ parts: ['Saved 09:10'] }}
               onPress={() => {}}
             />
           </MenuTiles>
@@ -2316,7 +2316,6 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
           title="Nothing needs attention"
           body="No agent is working · 4 computers online"
         />
-        <SummaryNote kind="saved" title="Nothing needs attention" />
         <SummaryNote kind="unsure" title="Some agents or computers could not be shown" />
       </Section>
 

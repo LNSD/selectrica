@@ -387,7 +387,7 @@ describe('the connection bar with the phone offline', () => {
     //* Then
     const dated = (copies = 1) => {
       expect(inBar('Phone offline')).toBeOnTheScreen();
-      expect(screen.getAllByText(/^Saved (?!copies)/)).toHaveLength(copies);
+      expect(screen.getAllByText(/^(Saved|· saved) (?!copies)/)).toHaveLength(copies);
       expect(tryAgainControls()).toHaveLength(1);
     };
     dated();

@@ -18,6 +18,7 @@ import {
   press,
   record,
   routes,
+  textsIn,
 } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
@@ -83,6 +84,8 @@ const groups = () =>
   screen
     .queryAllByTestId(/^summary (?!row)/)
     .map(({ props }) => (props.testID as string).replace('summary ', ''));
+/** Every time a saved copy is dated by, wherever it stands. */
+const dates = () => screen.queryAllByText(/saved (?!copies)/i);
 const teamLine = () => placeLine(/^Team/);
 const builderRow = 'Builder, needs attention, Runtime offline, 2 tasks waiting, 12 min';
 const criticRow = 'Critic, working, ACM-412, Review the sign-in form, 8 min';
@@ -128,10 +131,10 @@ describe('the way to what needs a person, and back', () => {
     await phone.restart();
     await goTo(/^Team/);
     await phone.pass(dateDelay);
-    // Said once for the whole view: the rows keep what they hold.
-    expect(await teamLine()).toBe('Team');
-    expect(screen.getAllByText(/^(Saved|Updated) |last known/)).toHaveLength(1);
-    expect(screen.getByText(/^Saved \d\d:41/)).toBeOnTheScreen();
+    // Said once for the whole view: the summary and the rows keep what they hold.
+    expect(await teamLine()).toBe('Team, 1 needs attention · 1 computer offline');
+    expect(heading()[1]).toMatch(/^· saved \d\d:41/);
+    expect(dates()).toHaveLength(1);
     expect(rows()).toEqual([
       'Builder, needs attention, Runtime offline, 2 tasks waiting',
       'Critic, working, ACM-412, Review the sign-in form',
@@ -143,6 +146,45 @@ describe('the way to what needs a person, and back', () => {
     ).toBeOnTheScreen();
     await back();
     expect(routes()).toEqual(['Places:Team']);
+  });
+
+  test('keeps its summary, rows and marks through a drop, with the time on the workspace’s line', async () => {
+    //* Given
+    await open();
+    const marks = () =>
+      screen
+        .getByTestId('team-summary')
+        .queryAll(({ props }) => props.className?.includes('lucide-'))
+        .map(({ props }) => [props.className, props.stroke]);
+    /** What is drawn under the heading, without how long each task has run or waited, which a saved copy cannot count. */
+    const drawn = () =>
+      textsIn(screen.getByTestId('team-summary')).filter((said) => !/^(\d+ min|now)$/.test(said));
+    const [online, marked] = [drawn(), marks()];
+    const [, ...titleAndState] = heading();
+    expect(marked).not.toEqual([]);
+
+    //* When
+    await phone.disconnect();
+    await phone.pass('30 seconds');
+
+    //* Then
+    expect(heading()).toEqual([
+      'Acme',
+      expect.stringMatching(/^· saved \d\d:41/),
+      ...titleAndState,
+    ]);
+    expect(dates()).toHaveLength(1);
+    expect(drawn()).toEqual(online);
+    expect(marks()).toEqual(marked);
+
+    //* When
+    phone.reconnect();
+    await phone.pass('60 seconds');
+
+    //* Then
+    expect(heading()).toEqual(['Acme', ...titleAndState]);
+    expect(drawn()).toEqual(online);
+    expect(marks()).toEqual(marked);
   });
 
   test('opens the computer that is offline, and comes back to Team', async () => {
@@ -337,8 +379,9 @@ describe('the lists behind the summary', () => {
     phone.answer(path, () => json(403, {}));
     await phone.event(event);
     await phone.pass('10 seconds');
-    expect(await teamLine()).toBe('Team');
-    expect(screen.getAllByText(/^Saved \d\d:41/)).toHaveLength(1);
+    expect(await teamLine()).toBe('Team, 1 needs attention · 1 computer offline');
+    expect(heading()[1]).toMatch(/^· saved \d\d:41/);
+    expect(dates()).toHaveLength(1);
   });
 
   test('move the rows once, when all are in, as the team catches up', async () => {
@@ -347,6 +390,7 @@ describe('the lists behind the summary', () => {
     await phone.pass('30 seconds');
     const saved = rows();
     expect(saved).toHaveLength(3);
+    const top = heading();
 
     // The agent list comes back first: alone it would put Scribe over Builder, under the finger.
     answer(agents, [scribe, critic, agent('Builder', { runtime_id: 'attic' })]);
@@ -359,7 +403,9 @@ describe('the lists behind the summary', () => {
     expect(phone.waiting()).toBe(1);
     await phone.pass('1 second');
     expect(rows()).toEqual(saved);
-    expect(screen.getAllByText(/^Saved (?!copies)/)[0]).toBeOnTheScreen();
+    // The date and the summary are of the same copies as the rows.
+    expect(heading()).toEqual(top);
+    expect(dates()).toHaveLength(1);
 
     await computers.release(() => json(200, [computer('studio'), computer('attic')]));
     await phone.pass('2 seconds');
@@ -367,7 +413,7 @@ describe('the lists behind the summary', () => {
       'Scribe, needs attention, Blocked',
       expect.stringMatching(/^Critic, working, ACM-412, Review the sign-in form, \d+ min$/),
     ]);
-    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
+    expect(dates()).toEqual([]);
 
     // Caught up: a live change of one list shows at once, though another is still being loaded.
     const later = phone.hold(runtimes);
@@ -406,9 +452,10 @@ describe('the lists behind the summary', () => {
     ];
     for (const [index, list] of held.entries()) {
       expect(names()).toEqual(['Builder', 'Critic', 'attic']);
+      expect(heading()).toEqual(['Acme', 'Team', '1 needs attention · 1 computer offline']);
       await list.release(() => json(200, replies[index]));
       await phone.pass('500 millis');
-      expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
+      expect(dates()).toEqual([]);
     }
     expect(names()).toEqual(['Scribe', 'Critic']);
   });
@@ -432,16 +479,16 @@ describe('the lists behind the summary', () => {
     phone.answer(runtimes, () => json(503, {}));
     await phone.event('daemon:register');
     await phone.pass('3 seconds');
-    expect(screen.getAllByText(/^Saved (?!copies)/)[0]).toBeOnTheScreen();
+    expect(dates()).toHaveLength(1);
     answer(runtimes, [computer('studio'), computer('attic', 'offline')]);
     await phone.pass('90 seconds');
-    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
+    expect(dates()).toEqual([]);
 
     const later = phone.hold(agents);
     await phone.event('agent:status');
     await phone.pass('2 seconds');
     expect(phone.waiting()).toBe(1);
-    expect(screen.queryByText(/^Saved (?!copies)/)).not.toBeOnTheScreen();
+    expect(dates()).toEqual([]);
     await later.release(() => json(200, [critic]));
   });
 

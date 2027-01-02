@@ -17,9 +17,7 @@ import { NothingYet } from '../launch-screen';
 import { useIsCurrentPlace } from '../places/current';
 import { unreadableItemText } from '../request-state/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { SavedDate } from '../request-state/saved-data';
 import { openPrompt } from '../session';
-import { savedText } from '../workspace/messages';
 import {
   allowanceUsedUp,
   didNotLoad,
@@ -33,6 +31,7 @@ import {
   sinceText,
 } from './messages';
 import {
+  acrossDrop,
   hasUntoldRun,
   inGroups,
   isNew,
@@ -111,7 +110,7 @@ const Loaded = ({
   readonly reading: Reading;
 }) => {
   const { autopilots, unreadable, loadedAt } = copy;
-  const { now, stale, heldUntil } = reading;
+  const { now, heldUntil } = reading;
   const navigation = useNavigation();
   const [narrowing, setNarrowing] = useState<Narrowing>('all');
   const since = useLastVisit(ready, loadedAt);
@@ -130,32 +129,22 @@ const Loaded = ({
     value,
     label: narrowingLabel(value, sets[value].length),
   });
-  // Whether it may be out of date is in `reading` already, the connection's own problem included.
-  const dated =
-    stale || news !== undefined ? (
-      <View>
-        <SavedDate
-          stale={stale}
-          loadTime={savedText(loadedAt, now)}
-          refreshing={ready.refreshing}
-        />
-        {news === undefined ? null : (
-          <Text variant="footnote" color="textSecondary">
-            {news}
-          </Text>
-        )}
-      </View>
-    ) : null;
+  const newsLine =
+    news === undefined ? null : (
+      <Text variant="footnote" color="textSecondary">
+        {news}
+      </Text>
+    );
   if (autopilots.length === 0 && unreadable === 0)
     return (
       <Section>
-        {dated}
+        {newsLine}
         <Centred title={noAutopilots.title} body={noAutopilots.body} />
       </Section>
     );
   return (
     <Section>
-      {dated}
+      {newsLine}
       {heldUntil === undefined ? null : (
         <Message
           kind="warning"
@@ -173,12 +162,15 @@ const Loaded = ({
           <SectionTitle title={groupTitle[group]} aside={items.length} />
           {items.map((autopilot, index) => {
             const isNews = isNew(autopilot, since);
+            const sentence = rowText(autopilot, reading, isNews);
+            const spare = rowText(autopilot, acrossDrop(reading), isNews);
             return (
               <AutopilotRow
                 key={autopilot.id}
                 mark={rowMarkOf(autopilot, reading, isNews)}
                 title={autopilot.title}
-                sentence={rowText(autopilot, reading, isNews)}
+                sentence={sentence}
+                spareSentence={spare === sentence ? undefined : spare}
                 who={runnerName(autopilot)}
                 isNew={isNews}
                 last={index === items.length - 1}

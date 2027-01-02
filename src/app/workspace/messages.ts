@@ -5,6 +5,9 @@ import { timeOrDayAndTime } from '../when';
 /** When a copy that may be out of date was loaded: "Saved 09:10", "Saved yesterday, 18:02" or "Saved 14 Dec, 18:02". */
 export const savedText = (loadedAt: number, now: number) =>
   `Saved ${timeOrDayAndTime(loadedAt, now)}`;
+/** The same after the workspace's name, on its line: "· saved 09:10". */
+export const savedAfterNameText = (loadedAt: number, now: number) =>
+  `· saved ${timeOrDayAndTime(loadedAt, now)}`;
 
 export const loadingWorkspacesText = 'Loading your workspaces…';
 

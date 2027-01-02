@@ -71,13 +71,13 @@ export const menuLine = async (name: RegExp): Promise<string> => {
 export const placeLine = async (name: RegExp): Promise<string> => {
   await goTo(name);
   const [, ...words] = heading();
-  return words.filter((said) => said.trim() !== '').join(', ');
+  return words.filter((said) => said.trim() !== '' && !said.startsWith('· saved ')).join(', ');
 };
 
-/** The name of the workspace, the title and the state at the top of the screen in front, as far as each is there. */
+/** The name of the workspace, when a saved copy loaded, the title and the state at the top of the screen in front, as far as each is there. */
 export const heading = () => {
   const [part] = screen.queryAllByTestId('workspace-heading').slice(-1);
-  return part === undefined ? [] : textsIn(part);
+  return part === undefined ? [] : textsIn(part, { spare: false });
 };
 
 /** Opens Account from a place, by way of Settings. */
@@ -96,6 +96,13 @@ export const aboutTexts = (version: string, build: 'test' | 'store' = 'test') =>
   ...(build === 'test' ? ['Design system catalogue (test builds)'] : []),
   'About this app',
 ];
+
+/** Whether `text` is not seen, and only keeps the room its words would take. */
+const isSpare = (text: Shown) => {
+  let view: Shown | null = text;
+  while (view !== null && view.props.testID !== 'spare-words') view = view.parent;
+  return view !== null;
+};
 
 /** Every text on the screen in front, in order. */
 export const textsInFront = () =>
@@ -138,9 +145,10 @@ export const signOut = async () => {
 type Shown = ReturnType<typeof screen.getByText>;
 
 /** Every text drawn in a part, hidden ones too, in order. */
-export const textsIn = (part: Shown) =>
+export const textsIn = (part: Shown, { spare = true }: { readonly spare?: boolean } = {}) =>
   part
     .queryAll(({ type }) => type === 'RCTText')
+    .filter((text) => spare || !isSpare(text))
     .map(({ children }) => children.filter((child) => typeof child === 'string').join(''));
 
 /** Whether the bar titled `title` shows. The renderer draws the title of a hidden one too, as the phone does not. */

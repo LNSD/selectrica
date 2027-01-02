@@ -1103,6 +1103,32 @@ describe('the bar and the full menu', () => {
     expect(heading()[0]).toBe('Acme');
     expect(screen.queryByRole('button', { name: /^Workspace: / })).toBeNull();
   });
+
+  // A name that wrapped once the time joins it would move every row under it.
+  test.each([/^Team/, /^Autopilots/])(
+    'cut a long workspace name on %s to one line, and never the time beside it',
+    async (place) => {
+      //* Given
+      const name = 'The workspace of a customer whose name is too long for one line';
+      await ready();
+      phone.answer('/api/workspaces', () => json(200, [{ id: 'a', name, slug: 'acme' }]));
+      await start();
+      await goTo(place);
+      const room = (words: string | RegExp) => {
+        const { numberOfLines, style } = screen.getByText(words).props;
+        return { lines: numberOfLines, shrinks: StyleSheet.flatten(style).flexShrink };
+      };
+      expect(room(name)).toEqual({ lines: 1, shrinks: 1 });
+
+      //* When
+      await phone.disconnect();
+      await phone.pass('30 seconds');
+
+      //* Then
+      expect(room(name)).toEqual({ lines: 1, shrinks: 1 });
+      expect(room(/^· saved /)).toEqual({ lines: undefined, shrinks: undefined });
+    },
+  );
 });
 
 describe('the connection notice', () => {

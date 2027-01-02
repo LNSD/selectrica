@@ -9,6 +9,7 @@ import { colorsOf } from '../../src/design/palette';
 import { controlledPhone } from './controlled-phone';
 import {
   goTo,
+  heading,
   inBar,
   isRefreshing,
   openFromMenu,
@@ -17,6 +18,8 @@ import {
   press,
   pullToRefresh,
   routes,
+  scrollerOf,
+  textsIn,
 } from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
@@ -541,6 +544,79 @@ describe('the Autopilots list, kept current', () => {
     });
   });
 
+  test('adds nothing over its rows when the connection drops or returns', async () => {
+    //* Given
+    await open();
+    /** Everything the page draws under its heading, in order. */
+    const drawn = () =>
+      textsIn(scrollerOf(screen.getByTestId('workspace-heading')), { spare: false }).slice(
+        heading().length,
+      );
+    const online = drawn();
+    const [name, ...titleAndState] = heading();
+
+    //* When
+    await phone.disconnect();
+    await phone.pass('30 seconds');
+
+    //* Then
+    expect(heading().map(plain)).toEqual([name, '· saved 10:42', ...titleAndState]);
+    expect(drawn()).toEqual(online);
+
+    //* When
+    phone.reconnect();
+    await phone.pass('60 seconds');
+
+    //* Then
+    expect(heading()).toEqual([name, ...titleAndState]);
+    expect(drawn()).toEqual(online);
+  });
+
+  test('keeps the room of its online and its offline words, so neither moves the rows', async () => {
+    //* Given
+    answer(
+      autopilot('Runs', { last_run_status: 'running' }),
+      // Late online, and offline its last run with "next was", which is longer.
+      { ...skipped, next_run_at: dec(24, 10, 30) },
+      triage,
+    );
+    await open();
+    /** The words each line has room for, seen or not, in one order. */
+    const room = () =>
+      [
+        screen.getByTestId('workspace-heading'),
+        ...['Runs', 'Stale PR sweep', 'Daily triage'].map((title) =>
+          screen.getByTestId(`autopilot ${title}`),
+        ),
+      ].map((part) =>
+        textsIn(part)
+          .map(plain)
+          .filter((said) => !said.startsWith('· saved '))
+          .sort(),
+      );
+    /** How the words that are not shown are laid out: unseen, and still taking up their room. */
+    const unseen = () =>
+      screen.getAllByTestId('spare-words', { includeHiddenElements: true }).map(({ props }) => {
+        const { opacity, position, display } = StyleSheet.flatten(props.style);
+        return { opacity, inLayout: position !== 'absolute' && display !== 'none' };
+      });
+    // The heading and the late one: the others say the same offline.
+    const keepsRoom = Array(2).fill({ opacity: 0, inLayout: true });
+    const online = room();
+    expect(heading()).toContain('1 late · 1 running · 1 scheduled');
+    expect(unseen()).toEqual(keepsRoom);
+
+    //* When
+    await phone.disconnect();
+    await phone.pass('30 seconds');
+
+    //* Then
+    expect(heading()).toContain('3 scheduled');
+    expect(rows()).toContain('Stale PR sweep. Skipped 08:30 · next was 10:30. Builder.');
+    expect(room()).toEqual(online);
+    expect(unseen()).toEqual(keepsRoom);
+  });
+
   test('says "next was" once the connection is gone, then late after it is back', async () => {
     const due = { ...triage, next_run_at: dec(24, 10, 50) };
     answer(due);
@@ -548,7 +624,8 @@ describe('the Autopilots list, kept current', () => {
     await phone.disconnect();
     await phone.pass('18 minutes');
     expect(rows()).toEqual(['Daily triage. Next was 10:50. Triage squad.']);
-    expect(line(/^Saved (?!copies)/)).toBe('Saved 10:42');
+    expect(line(/^· saved /)).toBe('· saved 10:42');
+    expect(line(/^Saved (?!copies)/)).toBeUndefined();
     await back();
     expect(await tile()).toBe('Autopilots, 1 scheduled');
     await goTo(/^Autopilots/);
@@ -635,7 +712,8 @@ describe('the autopilots after a restart', () => {
     expect(await tile()).toBe('Autopilots, 1 failed · 2 scheduled');
     await goTo(/^Autopilots/);
     await phone.pass('1 second');
-    expect(line(/^Saved (?!copies)/)).toBe('Saved 10:42');
+    expect(line(/^· saved /)).toBe('· saved 10:42');
+    expect(line(/^Saved (?!copies)/)).toBeUndefined();
     expect(rows()).toEqual([
       'Dependency audit. Failed 07:00 · next tomorrow 07:00. Builder.',
       'Stale PR sweep. Skipped 08:30 · next was 10:30. Builder.',
