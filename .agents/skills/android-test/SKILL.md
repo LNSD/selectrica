@@ -8,7 +8,7 @@ allowed-tools: Bash(nix develop .#android -c just test-device*) Bash(nix develop
 
 A journey is a [Maestro](https://maestro.dev) flow in `test/android/`. It drives the installed app as a user would
 and asserts what is on the screen. `home` cold-launches the app and checks that it opens on setup; `catalogue` opens
-the design system's catalogue through About and screenshots each section, in three flows that run one after another,
+the design system's catalogue through About and screenshots each section, in four flows that run one after another,
 and needs a build with the catalogue (`/android-loop --flow catalogue` makes one); `catalogue-themes`
 shows its Foundations in every theme and mode, on the same build. On this worktree's emulator, these journeys clear the app's data after verifying
 the installed APK so they start at setup. On a physical test device they preserve data and require setup to

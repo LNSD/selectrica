@@ -9,6 +9,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { connectedTime } from '../../src/design/connection-notice';
+import { colorsOf, type ThemeName } from '../../src/design/palette';
 import { barHeight, newChatRoom } from '../../src/design/places-bar';
 import { offlineDelay } from '../../src/services/connection-status';
 import { controlledPhone } from './controlled-phone';
@@ -128,6 +129,12 @@ const chooseBar = (name: 'Floating' | 'Material') =>
 /** The chosen style, as a start finds it on the phone. */
 const keptBar = (bar: 'floating' | 'material') =>
   AsyncStorage.setItem('settings/appearance', record({ mode: 'system', bar }));
+/** The Floating bar in this theme and mode, as a start finds them on the phone. */
+const keptTheme = (theme: ThemeName, mode: 'light' | 'dark') =>
+  AsyncStorage.setItem(
+    'settings/appearance',
+    record({ mode, bar: 'floating', [`${mode}Theme`]: theme }),
+  );
 const rootKeys = () => navigation.getRootState()?.routes.map(({ key }) => key);
 const back = () => act(async () => navigation.goBack());
 /** The bars in sight: that of a place, and the menu's own over it. */
@@ -690,6 +697,104 @@ describe('New chat with a floating bar', () => {
   );
 });
 
+describe('the page behind a Floating bar', () => {
+  const fades = () => screen.queryAllByTestId('bar-fade');
+
+  test('fades out below the room of the last row, and takes no touch', async () => {
+    //* Given
+    phoneInsets({ bottom: 48 });
+    await ready();
+    await start();
+    await goTo(/^Team/);
+    await phone.pass('1 second');
+
+    //* Then
+    const [fade, ...others] = fades();
+    expect(others).toEqual([]);
+    expect(fade?.props.pointerEvents).toBe('none');
+    const { bottom, height } = StyleSheet.flatten(fade?.props.style);
+    expect(bottom).toBe(0);
+    // It starts at the middle of the bar, so behind it, and the last row ends above the bar.
+    expect(height).toBe(Number(barPlace().bottom) + barHeight / 2);
+    const list = scrollerOf(screen.getByRole('button', { name: /^attic/ }));
+    const room = StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom;
+    expect(room).toBeGreaterThan(Number(barPlace().bottom) + barHeight);
+
+    //* When the menu dims the page, whose fade is under it already
+    await openMenu();
+
+    //* Then its own copy of the bar has none, which would stand out from the dimmed page
+    expect(bars()).toHaveLength(1);
+    expect(fades()).toEqual([]);
+  });
+
+  test('does not fade with a Material bar, nor while the keyboard has the bar’s place', async () => {
+    await ready();
+    await start();
+    expect(fades()).toHaveLength(1);
+    await act(() =>
+      DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }),
+    );
+    expect(fades()).toHaveLength(0);
+    await act(() => DeviceEventEmitter.emit('keyboardDidHide'));
+    expect(fades()).toHaveLength(1);
+
+    await link('/settings/appearance');
+    await chooseBar('Material');
+    await back();
+    expect(barStyle()).toBe('material');
+    expect(fades()).toHaveLength(0);
+  });
+
+  test.each([
+    ['teal', 'light', 'L'],
+    ['terracotta', 'dark', 'D'],
+  ] as const)(
+    'fades to its own background by the bar’s lower edge: %s, %s',
+    async (theme, mode, key) => {
+      //* Given
+      phoneInsets({ bottom: 48 });
+      await keptTheme(theme, mode);
+      await ready();
+
+      //* When
+      await start();
+
+      //* Then
+      const { backgroundImage, height } = StyleSheet.flatten(fades()[0]?.props.style);
+      const [, from, to, end] =
+        /^linear-gradient\(to bottom, (\S+), (\S+) ([\d.]+)%\)$/.exec(backgroundImage) ?? [];
+      const { background } = colorsOf(theme, key);
+      expect([from, to]).toEqual([`${background}00`, background]);
+      expect((Number(end) / 100) * height).toBeCloseTo(barHeight / 2);
+    },
+  );
+});
+
+describe('the look of a Floating bar', () => {
+  test('has an outline that shows on a dark page', async () => {
+    await keptTheme('terracotta', 'dark');
+    await ready();
+    await start();
+    expect(StyleSheet.flatten(bars()[0].props.style).boxShadow).toContain(
+      `0px 0px 0px 1px ${colorsOf('terracotta', 'D').controlOutline}`,
+    );
+  });
+
+  test('has only the name of the current place in bold', async () => {
+    const bold = () =>
+      within(bars()[0])
+        .getAllByText(/^(Chats|Team|Autopilots|More)$/)
+        .filter(({ props }) => StyleSheet.flatten(props.style).fontFamily === 'Inter-Bold')
+        .map(({ props }) => props.children);
+    await ready();
+    await start();
+    expect(bold()).toEqual(['Chats']);
+    await goTo(/^Team/);
+    expect(bold()).toEqual(['Team']);
+  });
+});
+
 describe('the full menu over a Material bar', () => {
   /** Drags the handle of the sheet down this far, and lifts the finger. */
   const drag = async (distance: number) => {
@@ -1168,12 +1273,55 @@ describe('the connection notice', () => {
     await notices['server problem']?.tell();
     const menu = await openMenu();
     expect(inBar('Server problem')).toBeOnTheScreen();
+
+    // The card reaches behind the notice once that has its height, so nothing of the page shows between them.
+    const card = () => StyleSheet.flatten(screen.getByTestId('full-menu').props.style);
+    const place = () =>
+      StyleSheet.flatten(screen.getByTestId('full-menu').parent?.props.style).bottom;
+    const apart = place();
+    expect(apart).toBeGreaterThan(Number(barPlace().bottom) + barHeight);
+    const [cap] = within(bars().slice(-1)[0]).getByTestId('connection-bar').children;
+    if (cap === undefined || typeof cap === 'string') throw new Error('The cap holds nothing.');
+    await fireEvent(cap, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 336, height: 48 } },
+    });
+    const noticeTop = Number(barPlace().bottom) + barHeight + 48;
+    expect(place()).toBeLessThan(noticeTop);
+    expect(place() + card().paddingBottom).toBeGreaterThanOrEqual(noticeTop);
+
     await ready();
     await press('Try again');
     await phone.pass('1 second');
     expect(inBar('Connected')).toBeOnTheScreen();
     expect(menu.getByRole('button', { name: /^Settings/ })).toBeOnTheScreen();
     expect(routes()).toEqual(['Places:Chats', 'Menu']);
+  });
+
+  test('leaves the menu’s card clear of New chat where that stands between the two', async () => {
+    //* Given
+    vi.spyOn(Dimensions, 'get').mockReturnValue({
+      width: 360,
+      height: 800,
+      scale: 2,
+      fontScale: 1.3,
+    });
+    await ready();
+    await start();
+    await notices['server problem']?.tell();
+    await openMenu();
+
+    //* When
+    const [cap] = within(bars().slice(-1)[0]).getByTestId('connection-bar').children;
+    if (cap === undefined || typeof cap === 'string') throw new Error('The cap holds nothing.');
+    await fireEvent(cap, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 336, height: 48 } },
+    });
+
+    //* Then
+    const card = screen.getByTestId('full-menu');
+    const newChatTop = Number(barPlace().bottom) + barHeight + 48 + newChatRoom;
+    expect(StyleSheet.flatten(card.parent?.props.style).bottom).toBeGreaterThan(newChatTop);
+    expect(StyleSheet.flatten(card.props.style).paddingBottom).toBe(0);
   });
 
   test('stays through a change of the bar’s style, and ends the menu’s sheet with its action', async () => {

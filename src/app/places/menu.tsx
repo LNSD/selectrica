@@ -6,7 +6,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import { NoticeCap, PillShape } from '../../design/connection-notice';
 import { MenuCard, MenuRow, MenuScrim, MenuSheet } from '../../design/menu-card';
 import { MoreCover } from '../../design/places-bar';
-import { space } from '../../design/space';
+import { radius, space } from '../../design/space';
 import type { Listed } from '../../services/workspace';
 import { agentsTitle } from '../agents/messages';
 import { useAgentsState } from '../agents/state';
@@ -107,18 +107,20 @@ const Card = ({
   const { height } = useWindowDimensions();
   const { top, left, right } = useSafeAreaInsets();
   const bar = useBar(onConnection);
+  // A notice is right under the card unless New chat stands between them. The card then reaches behind it as far as its
+  // round corners do, so that nothing of the page shows between the two.
+  const meetsNotice = bar.host.height > 0 && !bar.isOver;
+  const covered = meetsNotice ? radius.bar : 0;
+  const bottom = meetsNotice ? bar.top - covered : bar.top + space[2];
   return (
     <NoticeRoom host={bar.host} top={bar.top}>
       <View style={styles.screen}>
         <MenuScrim name={closeLabel} onPress={close} />
         <View
           pointerEvents="box-none"
-          style={[
-            styles.placed,
-            { bottom: bar.top + space[2], left: left + space[3], right: right + space[3] },
-          ]}
+          style={[styles.placed, { bottom, left: left + space[3], right: right + space[3] }]}
         >
-          <MenuCard {...content} maxHeight={height - bar.top - top - space[4]} />
+          <MenuCard {...content} covered={covered} maxHeight={height - bottom - top - space[2]} />
         </View>
         <BottomBar
           bar={bar}
