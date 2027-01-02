@@ -20,15 +20,16 @@ export const dateDelay = Duration.seconds(5);
 
 type Live = Option.Option<LiveState>;
 
+const isRunning = (live: Live) => Option.exists(live, ({ state }) => state === 'running');
+
 /** Whether a list may be out of date for now: a reload is due, or live updates do not run. */
-const isWaiting = (ready: ReadyList<unknown>, live: Live) =>
-  ready.behind || !Option.exists(live, ({ state }) => state === 'running');
+const isWaiting = (ready: ReadyList<unknown>, live: Live) => ready.behind || !isRunning(live);
 
 /**
  * Makes the hook that reads one list of a workspace: that of the workspace a screen names, none while it names none or a
  * switch to it lands, so another's never shows under its name. `savedCopy` is whether it is a saved copy rather than the current
  * list, which its date then says. A failed load, or live updates that will not come back by themselves, say so at once;
- * a drop or a reload still running only once it has lasted `dateDelay`.
+ * a drop or a reload still running only once it has lasted `dateDelay`. `isLive` is whether live updates run now.
  */
 export const makeListHook = <C, E>(
   listView: Atom.Atom<AsyncResult.AsyncResult<ListView<C>, E>>,
@@ -64,6 +65,6 @@ export const makeListHook = <C, E>(
       (Option.isSome(ready.failure) ||
         Option.exists(live, ({ state }) => state === 'stopped') ||
         late === workspace);
-    return { ready, savedCopy };
+    return { ready, savedCopy, isLive: isRunning(live) };
   };
 };

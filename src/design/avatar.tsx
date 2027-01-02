@@ -5,7 +5,7 @@ import { Icon } from './icon';
 import { Bot, UsersRound } from './icons';
 import { radius } from './space';
 import { markSize, markStroke } from './state-marks';
-import { Text } from './text';
+import { Text, useTextScale } from './text';
 import { useTheme } from './theme';
 
 /** The tile's side at every text size, which holds one Label line of the default one. */
@@ -95,12 +95,13 @@ interface CircleProps extends PictureProps {
 }
 
 /**
- * A picture in a circle, hidden from a screen reader as decoration: an emoji, else an image, else `placeholder`. An
- * image takes the placeholder's place in the same circle once it is drawn; one that cannot be drawn leaves it. The
- * circle keeps its size at every text size.
+ * A picture in a circle, or in a tile once it has a `corner`, hidden from a screen reader as decoration: an emoji, else an
+ * image, else `placeholder`. An image takes the placeholder's place in the same shape once it is drawn; one that cannot be
+ * drawn leaves it. The shape keeps the size it is given at every text size.
  */
 const Circle = ({
   side,
+  corner = side / 2,
   emojiSize,
   fill,
   emoji,
@@ -108,6 +109,7 @@ const Circle = ({
   placeholder,
 }: PictureProps & {
   readonly side: number;
+  readonly corner?: number;
   readonly emojiSize: number;
   readonly fill?: string;
   readonly placeholder: ReactNode;
@@ -120,7 +122,7 @@ const Circle = ({
       importantForAccessibility="no-hide-descendants"
       style={[
         styles.circle,
-        { width: side, height: side, borderRadius: side / 2, backgroundColor: fill },
+        { width: side, height: side, borderRadius: corner, backgroundColor: fill },
       ]}
     >
       {emoji !== undefined ? (
@@ -131,7 +133,7 @@ const Circle = ({
         <>
           {covered ? null : placeholder}
           {image === undefined ? null : (
-            <TileImage key={image} uri={image} corner={side / 2} onDrawn={() => setDrawn(image)} />
+            <TileImage key={image} uri={image} corner={corner} onDrawn={() => setDrawn(image)} />
           )}
         </>
       )}
@@ -157,8 +159,32 @@ const CircleAvatar = ({
   );
 };
 
-/** An agent's picture, a robot when it has none. */
-export const AgentAvatar = (props: CircleProps) => <CircleAvatar {...props} placeholder={Bot} />;
+/** A rounded square before a name in a line of small text, which grows with that text. */
+const AgentTile = (picture: PictureProps) => {
+  const { colors } = useTheme();
+  const scale = useTextScale();
+  return (
+    <Circle
+      {...picture}
+      side={16 * scale}
+      corner={4 * scale}
+      emojiSize={11 * scale}
+      fill={colors.pressed}
+      placeholder={<Icon icon={Bot} size={16} scale={0.75 * scale} color="textSecondary" />}
+    />
+  );
+};
+
+/** An agent's picture, a robot when it has none: in a circle, or as a `tile` in a line of text. */
+export const AgentAvatar = ({
+  size,
+  ...picture
+}: PictureProps & { readonly size: CircleProps['size'] | 'tile' }) =>
+  size === 'tile' ? (
+    <AgentTile {...picture} />
+  ) : (
+    <CircleAvatar {...picture} size={size} placeholder={Bot} />
+  );
 
 /**
  * An agent's picture as small as a state mark, before its name in a reference. The circle has no fill of its own, since

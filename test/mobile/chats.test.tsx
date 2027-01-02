@@ -1167,6 +1167,291 @@ const reply = (id: string) => json(201, { message_id: id, message_created_at: mi
 const waitingLine = new RegExp(`^You · .* · ${waitingText}$`);
 const mayNotBeSent = /^This message may not have been sent\. Check the conversation/;
 
+describe('what a conversation waits on', () => {
+  const pendingPath = '/api/chat/pending-tasks';
+  /** The agents work in these conversations. */
+  const worksIn = (...chats: ReadonlyArray<string>) =>
+    phone.answer(pendingPath, () =>
+      json(200, {
+        tasks: chats.map((chat) => ({
+          task_id: `task-${chat}`,
+          status: 'running',
+          chat_session_id: chat,
+        })),
+      }),
+    );
+  const write = async (chat: string, text: string) => {
+    await openChat(chat);
+    await type(text);
+    await back();
+  };
+  /** Sends a message that fails by `answer`, or else one whose answer is lost. */
+  const failMessage = async (chat: string, answer: Answer = transportFailure) => {
+    phone.answer(messagesOf(chat), answer);
+    await openChat(chat);
+    await type('Send the notes');
+    await press('Send');
+    await phone.pass('3 seconds');
+    await back();
+  };
+  const told = async (event: string, chat: string) => {
+    await phone.event(event, { chat_session_id: chat });
+    await phone.pass('5 seconds');
+  };
+  const rowOf = (chat: string) => chatRows().find((name) => name.startsWith(`About ${chat},`));
+
+  test('is told in words after the agent, one thing at a time: not sent, then working, then a draft', async () => {
+    worksIn('one');
+    await start();
+    expect(rowOf('one')).toMatch(/^About one, 2 unread, Scribe, Working, 11:55/);
+    expect(rowOf('two')).toMatch(/^About two, Scribe, 10:30/);
+    await write('two', 'Half a thought');
+    expect(rowOf('two')).toMatch(/^About two, Scribe, Draft, 10:30/);
+
+    worksIn('two');
+    await told('chat:message', 'two');
+    expect(rowOf('one')).toMatch(/^About one, 2 unread, Scribe, 11:55/);
+    expect(rowOf('two')).toMatch(/^About two, Scribe, Working, 10:30/);
+
+    await failMessage('two');
+    expect(rowOf('two')).toMatch(/^About two, Scribe, Not sent, 10:30/);
+  });
+
+  test('goes with the text, and is nothing for spaces alone', async () => {
+    await start();
+    await write('two', 'Half a thought');
+    expect(rowOf('two')).toContain('Draft');
+    await write('two', '  ');
+    expect(rowOf('two')).toMatch(/^About two, Scribe, 10:30/);
+  });
+
+  test.each([
+    ['was refused', () => json(400, { error: 'content is required' })],
+    ['may not have arrived', transportFailure],
+  ])('is nothing once a message that %s is erased, also after a restart', async (_, answer) => {
+    await start();
+    await failMessage('two', answer);
+    expect(rowOf('two')).toContain('Not sent');
+    await write('two', '');
+    expect(rowOf('two')).toMatch(/^About two, Scribe, 10:30/);
+    await phone.restart();
+    await phone.pass('3 seconds');
+    expect(rowOf('two')).toMatch(/^About two, Scribe, 10:30/);
+  });
+
+  test('is asked of the server once for each load of the list, however many conversations there are', async () => {
+    list(...Array.from({ length: 40 }, (_, at) => session(`n${at}`, at)));
+    await start();
+    expect(count(pendingPath)).toBe(count(sessionsPath));
+    const before = count(pendingPath);
+    await told('chat:done', 'n3');
+    expect(count(pendingPath)).toBe(before + 1);
+    expect(count(sessionsPath)).toBe(before + 1);
+  });
+
+  test.each(['chat:done', 'task:failed', 'task:cancelled'])(
+    'is no longer the agent after %s',
+    async (event) => {
+      worksIn('two');
+      await start();
+      expect(rowOf('two')).toContain('Working');
+      worksIn();
+      await told(event, 'two');
+      expect(rowOf('two')).toMatch(/^About two, Scribe, 10:30/);
+    },
+  );
+
+  test('is never the agent while nothing is connected, nor after until the server says so again', async () => {
+    //* Given
+    worksIn('one', 'two');
+    await start();
+    await write('two', 'Half a thought');
+    expect(chatRows().every((name) => name.includes('Working'))).toBe(true);
+
+    //* When
+    await phone.disconnect();
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(rowOf('one')).toMatch(/^About one, 2 unread, Scribe, 11:55/);
+    expect(rowOf('two')).toMatch(/^About two, Scribe, Draft, 10:30/);
+
+    //* When
+    const held = phone.hold(sessionsPath);
+    phone.reconnect();
+    await phone.network('wifi');
+    await phone.pass('1 minute');
+    await act(() => held.asked);
+
+    //* Then
+    expect(chatRows().some((name) => name.includes('Working'))).toBe(false);
+    await held.release(() => json(200, [session('one', 5), session('two', 90)]));
+    await phone.pass('5 seconds');
+    expect(rowOf('one')).toContain('Working');
+  });
+
+  test.each([
+    ['fails', () => phone.answer(pendingPath, () => json(503, {}))],
+    ['never comes', () => void phone.hold(pendingPath)],
+  ])('is left out when the answer %s, and the list is there', async (_, answer) => {
+    answer();
+    await start();
+    await phone.pass('5 seconds');
+    expect(chatRows()).toEqual([
+      expect.stringMatching(/^About one, 2 unread, Scribe, 11:55/),
+      expect.stringMatching(/^About two, Scribe, 10:30/),
+    ]);
+  });
+
+  test('shows the list before the server says where the agent works, and says so however late that comes', async () => {
+    //* Given
+    worksIn('two');
+    await start();
+    const held = phone.hold(pendingPath);
+
+    //* When
+    list(session('one', 5), session('two', 90), session('three', 95));
+    await phone.event('chat:done', { chat_session_id: 'one' });
+    await act(() => held.asked);
+    await phone.pass('1 second');
+
+    //* Then
+    expect(rowOf('three')).toMatch(/^About three, /);
+    expect(rowOf('two')).toContain('Working');
+    await phone.pass('4 seconds');
+    expect(rowOf('two')).not.toContain('Working');
+    const before = count(pendingPath);
+    await held.release(() => json(200, { tasks: [{ task_id: 't', chat_session_id: 'two' }] }));
+    await phone.pass('1 second');
+    expect(rowOf('two')).toContain('Working');
+    expect(count(pendingPath)).toBe(before);
+  });
+
+  test('is asked for again by itself when the server could not say, until it does, and only while connected', async () => {
+    //* Given
+    phone.answer(pendingPath, () => json(503, {}));
+    await start();
+    await phone.pass('10 seconds');
+    const lists = count(sessionsPath);
+    const first = count(pendingPath);
+
+    //* When
+    await phone.pass('30 seconds');
+    const second = count(pendingPath);
+    expect(second).toBeGreaterThan(first);
+    worksIn('two');
+    await phone.pass('1 minute');
+
+    //* Then
+    expect(rowOf('two')).toContain('Working');
+    await phone.pass('10 minutes');
+    expect(count(pendingPath)).toBe(second + 1);
+    expect(count(sessionsPath)).toBe(lists);
+
+    //* When
+    phone.answer(pendingPath, () => json(503, {}));
+    await told('chat:done', 'one');
+    const last = count(pendingPath);
+    await phone.disconnect();
+    await phone.pass('10 minutes');
+
+    //* Then
+    expect(count(pendingPath)).toBe(last);
+    expect(rowOf('two')).not.toContain('Working');
+  });
+
+  test('is not asked for again before the time the server states', async () => {
+    phone.answer(pendingPath, () => json(429, {}, { 'retry-after': '180' }));
+    await start();
+    await phone.pass('10 seconds');
+    const asked = count(pendingPath);
+    worksIn('two');
+    await phone.pass('2 minutes');
+    expect(count(pendingPath)).toBe(asked);
+    await phone.pass('2 minutes');
+    expect(rowOf('two')).toContain('Working');
+  });
+
+  test('is there after a restart, also offline, and the conversation opens with the text', async () => {
+    //* Given
+    await start();
+    await write('one', 'Half a thought');
+    await failMessage('two');
+
+    //* When
+    await phone.restart();
+    await phone.pass('3 seconds');
+    await phone.disconnect();
+    await phone.pass('10 seconds');
+
+    //* Then
+    expect(rowOf('one')).toMatch(/, Scribe, Draft, 11:55/);
+    expect(rowOf('two')).toMatch(/, Scribe, Not sent, 10:30/);
+    await openChat('two');
+    expect(field().props.defaultValue).toContain('Send the notes');
+    await back();
+    await openChat('one');
+    expect(field().props.defaultValue).toContain('Half a thought');
+  });
+
+  test('is not the agent after a reconnect until the server says so, before the list has loaded again', async () => {
+    //* Given
+    worksIn('one', 'two');
+    await start();
+    expect(rowOf('two')).toContain('Working');
+    const sessions = phone.hold(sessionsPath);
+    const pending = phone.hold(pendingPath);
+
+    //* When
+    // The reply in two ends while the live connection is down, so its event is missed.
+    await phone.dropLive();
+    await phone.pass('10 seconds');
+    await act(() => sessions.asked);
+    await act(() => pending.asked);
+
+    //* Then
+    expect(chatRows()).toHaveLength(2);
+    expect(chatRows().some((name) => name.includes('Working'))).toBe(false);
+
+    //* When
+    // The list is still on its way, so only the answer about work can change the rows.
+    await pending.release(() => json(200, { tasks: [{ task_id: 't', chat_session_id: 'one' }] }));
+    await phone.pass('1 second');
+
+    //* Then
+    expect(rowOf('one')).toContain('Working');
+    expect(rowOf('two')).not.toContain('Working');
+    await sessions.release(() => json(200, [session('one', 5), session('two', 90)]));
+    await phone.pass('1 second');
+  });
+
+  test('is never that of a conversation in another workspace', async () => {
+    //* Given
+    const inside = (id: string | undefined, answer: (isHere: boolean) => unknown) =>
+      json(200, answer(id === 'a'));
+    phone.answer(pendingPath, ({ headers }) =>
+      inside(headers['x-workspace-id'], (isHere) => ({
+        tasks: isHere ? [{ task_id: 't', chat_session_id: 'one' }] : [],
+      })),
+    );
+    await start();
+    await write('two', 'Half a thought');
+    expect(rowOf('one')).toContain('Working');
+    expect(rowOf('two')).toContain('Draft');
+
+    //* When
+    await openSwitcher();
+    await press(/^Beta/);
+    await phone.pass('3 seconds');
+
+    //* Then
+    expect(chatRows()).toEqual([
+      expect.stringMatching(/^About one, 2 unread, Scribe, 11:55/),
+      expect.stringMatching(/^About two, Scribe, 10:30/),
+    ]);
+  });
+});
+
 describe('the message field of a conversation', () => {
   test('sends once on a double tap, and shows the message, the work and one reply, each once', async () => {
     //* Given
@@ -1333,10 +1618,12 @@ describe('the message field of a conversation', () => {
     //* Given
     await start();
     await openChat('one');
-    phone.answer(messagesOf('one'), transportFailure);
+    phone.answer(messagesOf('one'), (request) => {
+      conversation('one', messages('one', 1, 5));
+      return transportFailure(request);
+    });
     await type(instruction);
     await press('Send');
-    conversation('one', messages('one', 1, 5));
     await phone.pass('3 seconds');
     expect(screen.getByText(mayNotBeSent)).toBeOnTheScreen();
     expect(numbers()).toEqual(upTo(1, 5));
@@ -3470,6 +3757,8 @@ describe('an image sent with a message', () => {
     await moveApp('active');
     await phone.pass('2 minutes');
     expect(screen.getByText(/^The image did not upload, so nothing was sent\./)).toBeOnTheScreen();
+    const rowUnder = { name: /^About one,.* Not sent,/, includeHiddenElements: true };
+    expect(screen.getAllByRole('button', rowUnder)).toHaveLength(1);
     expect(screen.getByText('plan.png')).toBeOnTheScreen();
     expect(bodies).toEqual([]);
     expect(count(uploadPath)).toBe(1);

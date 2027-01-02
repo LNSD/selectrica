@@ -135,7 +135,11 @@ interface ListSource<C, L, I> {
    * loaded. They go once no account is shown.
    */
   readonly remembers?: boolean;
-  readonly read: (workspace: WorkspaceId) => Effect.Effect<L, ClientFailure, ClientServices>;
+  /** `of` is the whole place the list is of, for what is read apart from it. */
+  readonly read: (
+    workspace: WorkspaceId,
+    of: PlaceId,
+  ) => Effect.Effect<L, ClientFailure, ClientServices>;
   /** `earlier` is the copy the list takes the place of, for what the list could not tell. */
   readonly toCopy: (list: L, loadedAt: number, earlier: Option.Option<C>) => C;
   /** The kinds of live event after which the list may differ. */
@@ -323,7 +327,7 @@ export const makeWorkspaceList = <C, L, I = never>({
     const load = (of: Place) =>
       Effect.gen(function* () {
         const askedBefore = yield* Ref.get(asked);
-        const result = yield* Effect.result(read(of.workspace).pipe(Effect.provide(client)));
+        const result = yield* Effect.result(read(of.workspace, of).pipe(Effect.provide(client)));
         if (result._tag === 'Failure') {
           const failure = result.failure.failure;
           yield* loadEnded(placeKey(of), Option.some(failure));

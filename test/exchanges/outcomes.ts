@@ -36,6 +36,7 @@ export type RouteId =
   | 'project'
   | 'squad-issues'
   | 'chats'
+  | 'chats-working'
   | 'chat-messages'
   | 'chat-read'
   | 'chat-work'
@@ -87,6 +88,7 @@ export const routes: Readonly<Record<RouteId, { readonly method: string; readonl
     project: { method: 'GET', path: '/api/projects/{id}' },
     'squad-issues': { method: 'GET', path: '/api/issues' },
     chats: { method: 'GET', path: '/api/chat/sessions' },
+    'chats-working': { method: 'GET', path: '/api/chat/pending-tasks' },
     'chat-messages': { method: 'GET', path: '/api/chat/sessions/{id}/messages/page' },
     'chat-read': { method: 'POST', path: '/api/chat/sessions/{id}/read' },
     'chat-work': { method: 'GET', path: '/api/chat/sessions/{id}/pending-task' },
@@ -1016,6 +1018,17 @@ export const outcomes: ReadonlyArray<Outcome> = [
       ['OUT-177', 'second-step', { decodes: true }],
     ] as const
   ).map(([id, route, expected]) => ({ id, route, expected, lower: noSecondStep, upper: owed })),
+  // Where agents work. OUT-178: nowhere. OUT-179: in the one conversation a message was just sent in. OUT-180: in none of a
+  // member who has no conversation, while another's has work.
+  ...['OUT-178', 'OUT-179', 'OUT-180'].map(
+    (id): Outcome => ({
+      id,
+      route: 'chats-working',
+      expected: { decodes: true },
+      lower: owed,
+      upper: owed,
+    }),
+  ),
 ];
 
 /**
@@ -1062,6 +1075,7 @@ export const comparedHeaders: ReadonlyArray<ComparedHeader> = [
       'project',
       'squad-issues',
       'chats',
+      'chats-working',
       'chat-messages',
       'chat-read',
       'chat-work',

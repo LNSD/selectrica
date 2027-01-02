@@ -56,12 +56,18 @@ export const setAnimationScales = (scale: string) => {
   for (const setting of animationScales) shell(`settings put global ${setting} ${scale}`);
 };
 
+const selfHostedChoice = 'Self-hosted, A server you or your team run';
+
 /** Open the disposable server on a fresh install and wait for its sign-in screen. */
 export const openSignIn = async (serverAddress: string) => {
   launch();
   // Android can report the activity displayed while Metro is still serving a blank screen.
   await waitForText('Connect to Multica', 90_000);
-  await tap('Self-hosted, A server you or your team run');
+  // No server can be chosen until a sign-out has ended, which a start goes on with when the app was stopped during it.
+  await expect
+    .poll(readTree, { timeout: 60_000, interval: 500 })
+    .toMatch(new RegExp(`content-desc="${selfHostedChoice}"[^>]*enabled="true"`));
+  await tap(selfHostedChoice);
   await tap('Server address');
   await typeText(serverAddress);
   await tap('Continue without encryption');

@@ -15,7 +15,7 @@ import {
   PersonMessage,
   WaitingFoot,
 } from '../../design/chat-message';
-import { ChatRow } from '../../design/chat-row';
+import { ChatRow, ChatRows } from '../../design/chat-row';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { ChoiceChip, ChoiceChips } from '../../design/choice-chips';
@@ -1089,12 +1089,11 @@ const SwipedChat = () => {
       isLeaving={isLeaving}
     >
       <ChatRow
-        avatar={<AgentAvatar size="row" />}
+        picture={<AgentAvatar size="tile" />}
         title="Swiped aside"
         who="Builder"
         when="08:12"
         unread={undefined}
-        last={false}
         onPress={() => setIsOpen(false)}
       />
     </SwipeRow>
@@ -2059,28 +2058,38 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
       </Section>
 
       <Section title="Chats">
-        <Group>
+        <ChatRows title="Pinned">
           <ChatRow
-            avatar={<AgentAvatar size="row" emoji="🦊" />}
+            picture={<AgentAvatar size="tile" emoji="🦊" />}
             title="Plan the release notes for the next version"
             who="Scribe"
+            state={{ mark: 'working', words: 'Working' }}
             when="09:41"
             unread={{ number: 2, words: '2 unread' }}
-            last={false}
             onPress={() => {}}
-            more={{ name: 'More for the release notes', onPress: () => {} }}
           />
+        </ChatRows>
+        <ChatRows title="Recent">
           <SwipedChat />
           <ChatRow
-            avatar={<AgentAvatar size="row" />}
-            title="Which tests are slow?"
+            picture={<AgentAvatar size="tile" />}
+            title="A title that goes over two lines at most and is cut short after that, however much more there is of it to read"
             who="Builder"
-            when="14 Dec"
+            state={{ mark: 'not-sent', words: 'Not sent' }}
+            when="09:12"
             unread={undefined}
-            last
             onPress={() => {}}
           />
-        </Group>
+          <ChatRow
+            picture={<AgentAvatar size="tile" />}
+            title="Which tests are slow?"
+            who="Builder"
+            state={{ mark: 'draft', words: 'Draft' }}
+            when="14 Dec"
+            unread={undefined}
+            onPress={() => {}}
+          />
+        </ChatRows>
         <View>
           <PersonMessage
             line="You · 09:40"

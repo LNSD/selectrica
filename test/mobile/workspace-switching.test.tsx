@@ -58,6 +58,8 @@ const stubClient = appClientLayer((request) => {
         status,
       })),
     );
+  if (request.url.endsWith('/api/chat/pending-tasks') && !stub.listFails)
+    return json(200, { tasks: [] });
   if (!request.url.endsWith('/api/agents'))
     return stub.listFails ? json(stub.listStatus, {}) : json(200, stub.list);
   const id = request.headers['x-workspace-id'] ?? '';

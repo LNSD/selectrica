@@ -52,8 +52,11 @@ const beta = entry('b', 'Beta');
 const gamma = entry('c', 'Gamma');
 
 const listing = (...workspaces: ReadonlyArray<unknown>) => {
-  stub.answer = ({ url }) =>
-    json(200, new URL(url).pathname === '/api/me' ? testAccount : workspaces);
+  stub.answer = ({ url }) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/api/chat/pending-tasks') return json(200, { tasks: [] });
+    return json(200, pathname === '/api/me' ? testAccount : workspaces);
+  };
 };
 const offline = () => {
   stub.answer = (request) => transportFailure(request);

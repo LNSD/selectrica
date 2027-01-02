@@ -11,7 +11,6 @@ import {
   deleteTitle,
   isArchivedText,
   messageLabel,
-  moreName,
   pinnedTitle,
   renameTitle,
   saveTitleLabel,
@@ -58,6 +57,8 @@ const drag = async (from: number, to: number, y: number, toY = y, time = 500) =>
   await sleep(800);
 };
 const shortSwipe = async (title: string) => drag(800, 500, await heightOf(title));
+/** Presses a row long enough for its menu. */
+const hold = async (title: string) => drag(540, 540, await heightOf(title), undefined, 900);
 const longSwipe = async (title: string) => drag(950, 150, await heightOf(title));
 
 afterAll(() => {
@@ -153,14 +154,14 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
       await waitForNoText(other);
 
       // Without a swipe: pin and rename from the menu, above the keyboard.
-      await tap(moreName(swiped));
+      await hold(swiped);
       await waitForText(chatActionLabel.rename);
       keep('menu');
       await tap(chatActionLabel.pin);
       await until(pinned).toEqual([swiped]);
       await waitForText(pinnedTitle);
       keep('pinned');
-      await tap(moreName(swiped));
+      await hold(swiped);
       await tap(chatActionLabel.rename);
       await waitForText(renameTitle);
       await typeText(renamed);
@@ -179,14 +180,14 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
 
       // Deleting asks first, and Back at the question deletes nothing.
       await tap(archivedTitle);
-      await tap(moreName(other));
+      await hold(other);
       await tap(chatActionLabel.delete);
       await waitForText(deleteTitle);
       keep('delete');
       shell('input keyevent KEYCODE_BACK');
       await waitForNoText(deleteTitle);
       expect(await stateOf(other)).toBe('archived');
-      await tap(moreName(other));
+      await hold(other);
       await tap(chatActionLabel.delete);
       await tap(deleteChatLabel);
       await until(() => stateOf(other)).toBe(undefined);
@@ -205,7 +206,7 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
       await waitForName(archiveOf(renamed));
       keep('swiped-dark');
       launch();
-      await tap(moreName(longTitle));
+      await hold(longTitle);
       await waitForText(chatActionLabel.rename);
       keep('menu-dark');
       shell('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
@@ -213,7 +214,7 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
       await waitForText(renamed);
       await sleep(1000);
       keep('chats-turned');
-      await tap(moreName(renamed));
+      await hold(renamed);
       await waitForText(chatActionLabel.rename);
       keep('menu-turned');
     }),

@@ -114,6 +114,8 @@ export type Ended = { readonly is: 'nothing' } | { readonly is: 'saved' } | Refu
 export interface Action<Input>
   extends Pick<ActionDefinition<Input>, 'name' | 'past' | 'isReady' | 'isSame'> {
   readonly view: (at: ActionAt) => Stream.Stream<ActionView<Input>>;
+  /** The same of everything in `place` that was entered or sent, by target; nothing while it is not available. */
+  readonly viewsIn: (place: PlaceId) => Stream.Stream<ReadonlyMap<string, ActionView<Input>>>;
   readonly now: (at: ActionAt) => Effect.Effect<ActionView<Input>>;
   /** Changes what is entered, while it is available. It is kept while the account stays, whatever screen is shown. */
   readonly write: (at: ActionAt, input: Input) => Effect.Effect<void>;
@@ -561,6 +563,22 @@ export const makeAction = <Input>(definition: ActionDefinition<Input>) =>
           Stream.map((held) => shownIn(held, at)),
           Stream.changesWith((a, b) => a.kept === b.kept && a.available === b.available),
           Stream.map(({ kept, available }) => viewOf(kept, available)),
+        ),
+      viewsIn: (place) =>
+        SubscriptionRef.changes(state).pipe(
+          Stream.tap(() => read(place)),
+          Stream.map((held) => ({ kept: held.kept, available: isAvailable(held, place) })),
+          Stream.changesWith((a, b) => a.kept === b.kept && a.available === b.available),
+          Stream.map(
+            ({ kept, available }) =>
+              new Map(
+                [...(available ? kept.values() : [])].flatMap(({ at, kept: its }) =>
+                  placeKey(at.place) === placeKey(place)
+                    ? [[at.target, viewOf(its, available)] as const]
+                    : [],
+                ),
+              ),
+          ),
         ),
       now: (at) =>
         Effect.andThen(

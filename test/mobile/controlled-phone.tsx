@@ -42,6 +42,7 @@ export const controlledPhone = (now: Date) => {
     ['/api/autopilots/usage', () => json(200, { action: 'off', reached: null, reset_at: null })],
     ['/api/squads', () => json(200, [])],
     ['/api/chat/sessions', () => json(200, [])],
+    ['/api/chat/pending-tasks', () => json(200, { tasks: [] })],
     ['/api/issues', () => json(200, { issues: [], total: 0 })],
     // A server that names no web app.
     ['/api/config', () => json(200, {})],

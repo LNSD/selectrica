@@ -54,6 +54,14 @@ export const chatActionLabel = {
 } as const;
 export const actionName = (label: string, title: string) => `${label} ${title}`;
 export const moreName = (title: string) => `More for ${title}`;
+/** What a long press on a conversation shows, as a screen reader says it. */
+export const holdLabel = 'More';
+/** What a conversation in the list waits on, beside the agent's name. */
+export const chatStateText = {
+  'not-sent': 'Not sent',
+  working: 'Working',
+  draft: 'Draft',
+} as const;
 /** While the server has not answered. */
 export const actionRunningText = {
   pin: 'Pinning',

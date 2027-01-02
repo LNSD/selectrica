@@ -9,12 +9,12 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { type AgentId, readAgentsWithArchived } from '../client/agents';
-import { canTryAgain, heldAt } from '../client/retry';
+import { canTryAgain } from '../client/retry';
 import type { ClientServices } from '../client/services';
 import type { WorkspaceId } from '../client/workspaces';
 import { AgentList, type AgentsView, type Kept, toAgents } from './agents';
 import { type ChatCopy, ChatList } from './chats';
-import { loadPolicy } from './load-policy';
+import { loadPolicy, retryDelay } from './load-policy';
 import { type ListView, type PlaceId, placeKey } from './workspace-list';
 
 /** The agents a workspace's conversations can name. */
@@ -89,12 +89,7 @@ export const layer = Layer.effect(
           onFailure: ({ failure }) =>
             Effect.gen(function* () {
               if (!canTryAgain(failure)) return;
-              const now = yield* DateTime.now;
-              const held = Option.match(heldAt(failure, now), {
-                onNone: () => Duration.zero,
-                onSome: (until) => DateTime.distance(now, until),
-              });
-              yield* Effect.sleep(Duration.max(wait, held));
+              yield* Effect.sleep(retryDelay(failure, wait, yield* DateTime.now));
               yield* load({ place }, Duration.min(Duration.times(wait, 2), loadPolicy.retry.cap));
             }),
         }),

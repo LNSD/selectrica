@@ -20,6 +20,7 @@ import {
   isUnderWay,
   type Outgoing,
   type TakingOut,
+  type UnsentState,
 } from '../../services/chat-drafts';
 import { ChatImages, type ImageNow } from '../../services/chat-images';
 import { type OpenChat, openChat } from '../../services/chat-page';
@@ -33,15 +34,21 @@ const useChatList = makeListHook(
   appRuntime.atom(Stream.unwrap(Effect.map(ChatList, ({ view }) => view))),
 );
 
+const nobodyWorks: ReadonlySet<ChatId> = new Set();
+
 /** The conversations of the workspace a screen names, and whether the server refuses them to this person. */
 export const useChatsOf = (workspace: WorkspaceId | undefined) => {
-  const { ready, savedCopy } = useChatList(workspace);
+  const { ready, savedCopy, isLive } = useChatList(workspace);
+  const copy = ready === undefined ? undefined : Option.getOrUndefined(ready.copy);
+  const isCurrent = isLive && ready?.restored === false && Option.isNone(ready.failure);
   return {
     ready,
     /** Whether the copy may be out of date, before what the connection says. */
     stale: savedCopy || ready?.restored === true,
     refused: ready !== undefined && isRefused(ready.failure),
-    copy: ready === undefined ? undefined : Option.getOrUndefined(ready.copy),
+    copy,
+    /** Those an agent works in, which the phone knows only while it is connected and the list loads. */
+    working: isCurrent && copy !== undefined ? copy.working : nobodyWorks,
   };
 };
 
@@ -65,18 +72,25 @@ export const tryChatsAgain = appRuntime.fn(() => loadAsked);
 /** The person's pull, apart from the others so that the indicator turns for it alone. */
 export const pullChats = appRuntime.fn(() => loadAsked);
 
-/** Which conversation, and where: equal by value, so a re-render reads the same one and another place never does. */
-class Of extends Data.Class<{
+interface Where {
   readonly environment: Place['owner']['environment'];
   readonly account: AccountId;
   readonly workspace: WorkspaceId;
   readonly generation: number;
-  readonly id: ChatId;
-}> {}
+}
+/** A place, equal by value, so a re-render reads the same one and another place never does. */
+class At extends Data.Class<Where> {}
+/** Which conversation, and where, equal by value too. */
+class Of extends Data.Class<Where & { readonly id: ChatId }> {}
 
-const keyOf = ({ owner: { environment, account }, workspace, generation }: PlaceId, id: ChatId) =>
-  new Of({ environment, account, workspace, generation, id });
-const placeOf = ({ environment, account, workspace, generation }: Of): PlaceId => ({
+const whereOf = ({ owner: { environment, account }, workspace, generation }: PlaceId): Where => ({
+  environment,
+  account,
+  workspace,
+  generation,
+});
+const keyOf = (place: PlaceId, id: ChatId) => new Of({ ...whereOf(place), id });
+const placeOf = ({ environment, account, workspace, generation }: Where): PlaceId => ({
   owner: { environment, account },
   workspace,
   generation,
@@ -101,6 +115,25 @@ const outgoing = Atom.family((of: Of) =>
     Stream.unwrap(Effect.map(ChatDrafts, (service) => service.outgoing(placeOf(of), of.id))),
   ),
 );
+const unsent = Atom.family((at: At) =>
+  appRuntime.atom(Stream.unwrap(Effect.map(ChatDrafts, (drafts) => drafts.unsent(placeOf(at))))),
+);
+const nothingUnsent: ReadonlyMap<ChatId, UnsentState> = new Map();
+/**
+ * What a conversation of a place waits on, the first that applies of: a message that did not go, the agent at work in it,
+ * and something written there. `working` is that of `useChatsOf`.
+ */
+export const useChatState = (place: PlaceId, working: ReadonlySet<ChatId>) => {
+  const held = AsyncResult.getOrElse(
+    useAtomValue(unsent(new At(whereOf(place)))),
+    () => nothingUnsent,
+  );
+  return (id: ChatId): UnsentState | 'working' | undefined => {
+    const its = held.get(id);
+    return its !== 'not-sent' && working.has(id) ? 'working' : its;
+  };
+};
+
 interface In {
   readonly place: PlaceId;
   readonly id: ChatId;

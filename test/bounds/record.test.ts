@@ -29,6 +29,7 @@ import {
   readChats,
   readChatWork,
   readDraftRestores,
+  readWorkingChats,
   renameChat,
   sendChatMessage,
   stopChatWork,
@@ -1608,6 +1609,8 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
             pageIn(reply)
               .messages.map(({ id, role, content }) => [id, role, content].join())
               .join(';') === [taken.message_id, 'user', recordedMessage.content].join();
+          const worksIn = (reply: Captured) =>
+            (bodyOf(reply).tasks as ReadonlyArray<Entry>).map((task) => task.chat_session_id);
           const isConflict = (reply: Captured) =>
             reply.response.status === 409 && !('code' in bodyOf(reply));
           const asked = 'the conversation with no message of OUT-090';
@@ -1618,6 +1621,13 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
               signIn,
               (reply: Captured) => reply.decoded && bodyOf(reply).task_id === undefined,
               asked,
+            ],
+            [
+              'OUT-178',
+              readWorkingChats(first),
+              signIn,
+              (reply: Captured) => reply.decoded && worksIn(reply).length === 0,
+              'before the message of OUT-100',
             ],
             [
               'OUT-100',
@@ -1636,6 +1646,20 @@ describe.each([releases.lower, releases.upper])('recording at $tag', (release) =
               signIn,
               (reply: Captured) => reply.decoded && bodyOf(reply).task_id === taken.task_id,
               'after OUT-101',
+            ],
+            [
+              'OUT-179',
+              readWorkingChats(first),
+              signIn,
+              (reply: Captured) => reply.decoded && worksIn(reply).join() === unused,
+              'after OUT-101',
+            ],
+            [
+              'OUT-180',
+              readWorkingChats(first),
+              outsider,
+              (reply: Captured) => reply.decoded && worksIn(reply).length === 0,
+              'the member of OUT-038, after OUT-101',
             ],
             ['OUT-103', messagesOf(unused), signIn, holdsOnce, 'after OUT-101'],
             ['OUT-104', sendIn(unused), outsider, refusedGuest, 'the member of OUT-038'],

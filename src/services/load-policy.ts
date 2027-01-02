@@ -1,4 +1,6 @@
-import { Clock, Duration, Effect, Queue, Stream } from 'effect';
+import { Clock, DateTime, Duration, Effect, Option, Queue, Stream } from 'effect';
+import type { Failure } from '../client/failure';
+import { heldAt } from '../client/retry';
 
 /** When the lists the phone keeps, the workspaces, the agents, their tasks and the computers, load again on their own (prd-007). */
 export const loadPolicy = {
@@ -18,6 +20,11 @@ export const loadPolicy = {
    * How often an open conversation loads while live updates do not run and its agent works or its last load failed.
    */
   unheardSpacing: Duration.seconds(10),
+  /**
+   * How long after a list of conversations arrived it still says what was known before of where the agents work, while
+   * the answer about now is awaited.
+   */
+  workingLimit: Duration.seconds(2),
   /** How long a conversation waits for what the agent had written in a stopped reply before it shows without. */
   stoppedLimit: Duration.seconds(3),
   /**
@@ -37,6 +44,13 @@ export const loadsOnArrival = ({
   readonly wasSignedIn: boolean;
   readonly isSignedIn: boolean;
 }) => isSignedIn && (changed || !wasSignedIn);
+
+/** How long to wait at `now` before asking again after `failure`: `wait`, or until the time the server states if later. */
+export const retryDelay = (failure: Failure, wait: Duration.Duration, now: DateTime.Utc) =>
+  Option.match(heldAt(failure, now), {
+    onNone: () => wait,
+    onSome: (until) => Duration.max(wait, DateTime.distance(now, until)),
+  });
 
 /** Runs `reload` for each ask, the starts at least `loadPolicy.reloadSpacing` apart. It never ends. */
 export const reloadForAsks = <R>(

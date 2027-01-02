@@ -28,7 +28,7 @@ import type { ClientServices } from '../client/services';
 import type { TaskId } from '../client/tasks';
 import { isUnreadable } from '../client/tolerant';
 import { randomUuid } from '../client/transport';
-import { type Ended, makeAction, type Standing as SendStanding } from './action';
+import { type ActionView, type Ended, makeAction, type Standing as SendStanding } from './action';
 import type { ActionAt } from './action-notices';
 import { timeOf } from './autopilots';
 import {
@@ -203,6 +203,26 @@ export interface Draft {
   readonly isAvailable: boolean;
 }
 
+const isBlank = (text: string) => text.trim() === '';
+
+/** What a conversation holds that was not sent: a message that did not go, or may not have, or one being written. */
+export type UnsentState = 'not-sent' | 'draft';
+
+const unsentState = (
+  { input, standing }: ActionView<Writing>,
+  upload: ImageUpload,
+): UnsentState | undefined => {
+  // How the last send ended outlives its text, and says nothing of a field the person has emptied.
+  if (input.image === undefined && isBlank(contentOf(input))) return undefined;
+  const didNotGo =
+    standing.is === 'refused' ||
+    standing.is === 'unknown' ||
+    // The message waits for its image, so it did not go either.
+    upload.is === 'failed' ||
+    upload.is === 'unreadable';
+  return didNotGo ? 'not-sent' : 'draft';
+};
+
 /** A message as the phone keeps it. One without quotes or an image is stored as before there were any. */
 const StoredWriting = Schema.Struct({
   text: Writing.fields.text,
@@ -277,6 +297,8 @@ export class ChatDrafts extends Context.Service<
   {
     readonly draft: (place: PlaceId, id: ChatId) => Stream.Stream<Draft>;
     readonly outgoing: (place: PlaceId, id: ChatId) => Stream.Stream<Outgoing>;
+    /** The conversations of a place that hold something not sent, read from what the phone keeps. */
+    readonly unsent: (place: PlaceId) => Stream.Stream<ReadonlyMap<ChatId, UnsentState>>;
     readonly write: (place: PlaceId, id: ChatId, text: string) => Effect.Effect<void>;
     /** Adds a passage under those there are, unless it is there already. It sends nothing and leaves the text as it is. */
     readonly quote: (place: PlaceId, id: ChatId, quote: Quote) => Effect.Effect<void>;
@@ -398,7 +420,6 @@ const personMessage = (
 /** A message as it goes back into the field. */
 type Returning = Pick<KeptMessage, 'id' | 'text' | 'files'>;
 
-const isBlank = (text: string) => text.trim() === '';
 /** Notes messages as handed back, but those that are blank or were before, and gives the rest. For `handBack` alone. */
 const noteReturned = (
   now: Written,
@@ -863,6 +884,22 @@ export const layer = Layer.effect(
                   )
                 : Option.none(),
           }),
+        ),
+      unsent: (place) =>
+        // The images are read below: their changes are here only to read them again.
+        Stream.zipLatestWith(sendMessage.viewsIn(place), imageField.changes, (views) => views).pipe(
+          Stream.mapEffect((views) =>
+            Effect.map(
+              Effect.forEach(views, ([target, view]) =>
+                Effect.map(imageField.now({ place, target }), (upload) => {
+                  const state = unsentState(view, upload);
+                  return state === undefined ? [] : [[ChatId.make(target), state] as const];
+                }),
+              ),
+              (states): ReadonlyMap<ChatId, UnsentState> => new Map(states.flat()),
+            ),
+          ),
+          Stream.changesWith((a, b) => Equal.equals(a, b)),
         ),
       write: (place, id, text) =>
         editWriting(place, id, (now) => (now.text === text ? now : { ...now, text })),

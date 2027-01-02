@@ -23,6 +23,7 @@ import {
   readChats,
   readChatWork,
   readDraftRestores,
+  readWorkingChats,
   renameChat,
   sendChatMessage,
   stopChatWork,
@@ -186,6 +187,7 @@ export const calls: RouteCalls = {
     );
   },
   chats: (exchange) => readChats(WorkspaceId.make(exchange.inputs.workspace ?? '')),
+  'chats-working': ({ inputs }) => readWorkingChats(WorkspaceId.make(inputs.workspace ?? '')),
   // The part the exchange was recorded for, by the same cursor.
   'chat-messages': ({ inputs, request }) => {
     const query = new URLSearchParams(request.query);
