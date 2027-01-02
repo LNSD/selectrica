@@ -1,9 +1,11 @@
 /** @module-tag integration */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, within } from '@testing-library/react-native';
+import { act, screen, userEvent, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { json } from '../../src/client/test-transport';
+import { colorsOf } from '../../src/design/palette';
 import { controlledPhone } from './controlled-phone';
 import {
   goTo,
@@ -91,6 +93,11 @@ const groups = () =>
       .getAllByTestId(/^autopilot /)
       .map(({ props }) => plain(props.accessibilityLabel)),
   ]);
+const expectNeedsYou = (count: number) => {
+  const group = within(screen.getByTestId('group needs-you'));
+  expect(group.getByRole('heading', { name: 'Needs you' })).toBeOnTheScreen();
+  expect(group.getByText(String(count))).toBeOnTheScreen();
+};
 const rows = () => groups().flatMap(([, ...said]) => said);
 const line = (start: RegExp) => {
   const found = screen.queryByText(start);
@@ -135,17 +142,17 @@ afterEach(() => phone.reset());
 
 describe('the line under the title of Autopilots', () => {
   test.each([
-    ['needs the person', [failed, stopped, skipped], 'Autopilots, 1 failed · 1 stopped'],
     [
-      'runs',
-      [autopilot('Daily triage', { last_run_status: 'running' })],
-      'Autopilots, Running · Daily triage',
+      'needs the person',
+      [failed, stopped, skipped],
+      'Autopilots, 1 failed · 1 stopped · 1 scheduled',
     ],
-    ['ran', [triage, resting], 'Autopilots, All ran · next 18:00'],
+    ['runs', [autopilot('Daily triage', { last_run_status: 'running' })], 'Autopilots, 1 running'],
+    ['ran', [triage, resting], 'Autopilots, 1 scheduled · 1 paused'],
     [
       'is late',
       [autopilot('x', { next_run_at: dec(24, 10, 32) }), triage],
-      'Autopilots, 1 late · next 18:00',
+      'Autopilots, 1 late · 1 scheduled',
     ],
     ['is paused', [resting, { ...resting, id: 'other' }], 'Autopilots, 2 paused'],
     ['exists', [], 'Autopilots, None yet'],
@@ -171,14 +178,14 @@ describe('the line under the title of Autopilots', () => {
       json(200, { action: 'enforce', reached: true, reset_at: new Date(2027, 0, 1).toISOString() }),
     );
     await start();
-    expect(await tile()).toBe('Autopilots, Waiting · until 1 Jan');
+    expect(await tile()).toBe('Autopilots, 1 scheduled');
     await goTo(/^Autopilots/);
     await phone.pass('1 second');
     expect(screen.getByText('Run allowance used up')).toBeOnTheScreen();
     expect(line(/^Scheduled runs wait/)).toBe(
       'Scheduled runs wait until 1 Jan. Nothing here is broken.',
     );
-    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next after 1 Jan. Triage squad.']);
+    expect(rows()).toEqual(['Daily triage. Next after 1 Jan. Triage squad.']);
   });
 
   test('asks for nothing of its own when it is drawn again', async () => {
@@ -188,7 +195,7 @@ describe('the line under the title of Autopilots', () => {
     const before = phone.sent().length;
     await openFromMenu(/^Settings/);
     await back();
-    expect(await tile()).toBe('Autopilots, 1 failed · 1 stopped');
+    expect(await tile()).toBe('Autopilots, 1 failed · 1 stopped · 1 scheduled · 1 paused');
     expect(phone.sent()).toHaveLength(before);
   });
 });
@@ -201,13 +208,13 @@ describe('the Autopilots list, a place', () => {
     expect(groups()).toEqual([
       [
         'needs-you',
-        'Dependency audit. Failed 07:00 · next tomorrow, 07:00. Builder.',
-        'Release notes. Stopped by the server: its agent has no runtime. Scribe · last ran 22 Dec, 16:00.',
+        'Dependency audit. Failed 07:00 · next tomorrow 07:00. Builder.',
+        'Release notes. Stopped by the server: its agent has no runtime. Scribe.',
       ],
       ['next-up', 'Stale PR sweep. Skipped 08:30 · next 12:30. Builder.'],
-      ['paused', 'Backlog groomer. Paused · last ran 12 Dec, 08:00. Builder.'],
+      ['paused', 'Backlog groomer. Paused · last ran 12 Dec 08:00. Builder.'],
     ]);
-    expect(screen.getByText('Needs you · 2')).toBeOnTheScreen();
+    expectNeedsYou(2);
     // Current, it says no time.
     expect(line(/^(Updated|Saved) /)).toBeUndefined();
   });
@@ -228,7 +235,103 @@ describe('the Autopilots list, a place', () => {
       ['needs-you', 1],
       ['paused', 1],
     ]);
-    expect(screen.getByText('Needs you · 1')).toBeOnTheScreen();
+    expectNeedsYou(1);
+  });
+
+  test('keeps what it is narrowed to after a visit to another place', async () => {
+    //* Given
+    await open();
+    await userEvent.press(screen.getByRole('radio', { name: 'Paused 2' }));
+
+    //* When
+    await goTo(/^Team/);
+    expect(routes()).toEqual(['Places:Team']);
+    await goTo(/^Autopilots/);
+    await phone.pass('1 second');
+
+    //* Then
+    expect(screen.getByRole('radio', { name: 'Paused 2' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'All 4' })).not.toBeChecked();
+    expect(groups().map(([group]) => group)).toEqual(['needs-you', 'paused']);
+  });
+
+  test('tells a failed one from a scheduled one and one that never ran by its symbol and colour', async () => {
+    //* Given
+    answer(
+      failed,
+      triage,
+      autopilot('Never', {
+        last_run_at: undefined,
+        last_run_status: undefined,
+        next_run_at: undefined,
+        trigger_kinds: [],
+      }),
+    );
+
+    //* When
+    await open();
+
+    //* Then
+    const colors = colorsOf('selectric', 'L');
+    const markOf = (title: string) => {
+      const [mark] = screen
+        .getByTestId(`autopilot ${title}`)
+        .queryAll(({ props }) => props.className?.includes('lucide-'));
+      return { icon: mark?.props.className.split(' '), color: mark?.props.stroke };
+    };
+    for (const [title, icon, color] of [
+      ['Dependency audit', 'lucide-circle-x', colors.failed],
+      ['Daily triage', 'lucide-clock', colors.offline],
+      ['Never', 'lucide-circle', colors.offline],
+    ] as const)
+      expect(markOf(title)).toEqual({ icon: expect.arrayContaining([icon]), color });
+    expect(rows()).toEqual([
+      'Dependency audit. Failed 07:00 · next tomorrow 07:00. Builder.',
+      'Daily triage. Today 18:00. Triage squad.',
+      'Never. Not run yet. Builder.',
+    ]);
+    expect(screen.getByText('1 failed · 1 scheduled · 1 on request')).toBeOnTheScreen();
+  });
+
+  test('draws the title of a failed one, how it stands and who runs it', async () => {
+    await open();
+
+    const row = within(screen.getByTestId('autopilot Dependency audit'));
+    expect(row.getByText('Dependency audit')).toBeOnTheScreen();
+    expect(plain(String(row.getByText(/^Failed /).props.children))).toBe(
+      'Failed 07:00 · next tomorrow 07:00 ·',
+    );
+    expect(row.getByText('Builder')).toBeOnTheScreen();
+  });
+
+  test('fills the chosen chip alone and sets its label in bold, wherever the choice goes', async () => {
+    //* Given
+    const { selected } = colorsOf('selectric', 'L');
+    /** The chips drawn with the fill, and those drawn with the bold label. */
+    const drawn = () => {
+      const chips = screen.getAllByRole('radio').map((chip) => {
+        const name: string = chip.props.accessibilityLabel;
+        const { fontFamily } = StyleSheet.flatten(within(chip).getByText(name).props.style);
+        const { backgroundColor } = StyleSheet.flatten(chip.props.style);
+        return {
+          name,
+          isFilled: backgroundColor === selected,
+          isBold: fontFamily === 'Inter-Bold',
+        };
+      });
+      return {
+        filled: chips.filter(({ isFilled }) => isFilled).map(({ name }) => name),
+        bold: chips.filter(({ isBold }) => isBold).map(({ name }) => name),
+      };
+    };
+    await open();
+    expect(drawn()).toEqual({ filled: ['All 4'], bold: ['All 4'] });
+
+    //* When
+    await userEvent.press(screen.getByRole('radio', { name: 'Paused 2' }));
+
+    //* Then
+    expect(drawn()).toEqual({ filled: ['Paused 2'], bold: ['Paused 2'] });
   });
 
   test('marks what ran since the last visit until the person leaves, then no more', async () => {
@@ -322,7 +425,7 @@ describe('the Autopilots list, a place', () => {
     );
     await open();
     expect(rows()).toEqual([
-      'Release notes. Stopped by the server. Agent name not known · last ran 22 Dec, 16:00.',
+      'Release notes. Stopped by the server. Agent name not known.',
       'Daily triage. Last run 09:00, state not known to this app · next 18:00. Squad name not known.',
     ]);
     expect(screen.getByText('This item could not be shown.')).toBeOnTheScreen();
@@ -351,7 +454,7 @@ describe('the Autopilots list, a place', () => {
     answer(triage);
     await open();
     expect(screen.queryByText('Run allowance used up')).not.toBeOnTheScreen();
-    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next 18:00. Triage squad.']);
+    expect(rows()).toEqual(['Daily triage. Today 18:00. Triage squad.']);
   });
 });
 
@@ -367,7 +470,7 @@ describe('the Autopilots list, kept current', () => {
     await pullToRefresh(screen.getByText('Next up'));
     await phone.pass('2 seconds');
     expect(screen.queryByText('Run allowance used up')).not.toBeOnTheScreen();
-    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next 18:00. Triage squad.']);
+    expect(rows()).toEqual(['Daily triage. Today 18:00. Triage squad.']);
   });
 
   test('loads again when it opens, on a pull and on a live message', async () => {
@@ -380,7 +483,7 @@ describe('the Autopilots list, kept current', () => {
     // The squads name who runs one, and keep themselves current without the list.
     expect(requests(squads)).toBe(squadsBefore);
 
-    await pullToRefresh(screen.getByText('Needs you · 2'));
+    await pullToRefresh(screen.getByText('Needs you'));
     await phone.pass('2 seconds');
     expect(requests(autopilots)).toBe(before + 2);
     expect(requests(squads)).toBe(squadsBefore + 1);
@@ -394,7 +497,7 @@ describe('the Autopilots list, kept current', () => {
 
   describe('the indicator of a pull, which Android hides for good on a screen it takes out of sight', () => {
     const turns = () =>
-      isRefreshing(screen.getByText('Needs you · 2', { includeHiddenElements: true }));
+      isRefreshing(screen.getByText('Needs you', { includeHiddenElements: true }));
     const leaveAndReturn = {
       Team: [() => goTo(/^Team/), () => goTo(/^Autopilots/)],
       'the page of an autopilot': [() => press(/^Dependency audit/), back],
@@ -405,7 +508,7 @@ describe('the Autopilots list, kept current', () => {
       async (_, [leave, comeBack]) => {
         await open();
         const held = phone.hold(autopilots);
-        await pullToRefresh(screen.getByText('Needs you · 2'));
+        await pullToRefresh(screen.getByText('Needs you'));
         expect(turns()).toBe(true);
 
         // Android draws it again only for a change, so it has to be given up while away.
@@ -428,7 +531,7 @@ describe('the Autopilots list, kept current', () => {
     ])('is gone on return when the load %s meanwhile', async (_, answer) => {
       await open();
       const held = phone.hold(autopilots);
-      await pullToRefresh(screen.getByText('Needs you · 2'));
+      await pullToRefresh(screen.getByText('Needs you'));
       await goTo(/^Team/);
       await held.release(answer);
       await phone.pass('1 second');
@@ -444,17 +547,15 @@ describe('the Autopilots list, kept current', () => {
     await open();
     await phone.disconnect();
     await phone.pass('18 minutes');
-    expect(rows()).toEqual(['Daily triage. Made an issue 09:00 · next was 10:50. Triage squad.']);
+    expect(rows()).toEqual(['Daily triage. Next was 10:50. Triage squad.']);
     expect(line(/^Saved (?!copies)/)).toBe('Saved 10:42');
     await back();
-    expect(await tile()).toBe('Autopilots, All ran');
+    expect(await tile()).toBe('Autopilots, 1 scheduled');
     await goTo(/^Autopilots/);
 
     phone.reconnect();
     await phone.pass('2 minutes');
-    expect(rows()).toEqual([
-      'Daily triage. Late: was due 10:50, has not run. Triage squad · last ran 09:00.',
-    ]);
+    expect(rows()).toEqual(['Daily triage. Late: was due 10:50. Triage squad.']);
   });
 
   test('asks once more when a run it knows of is five minutes past, and then says it is late', async () => {
@@ -531,25 +632,20 @@ describe('the autopilots after a restart', () => {
     await phone.pass('10 seconds');
 
     //* Then
-    expect(await tile()).toBe('Autopilots, 1 failed');
+    expect(await tile()).toBe('Autopilots, 1 failed · 2 scheduled');
     await goTo(/^Autopilots/);
     await phone.pass('1 second');
     expect(line(/^Saved (?!copies)/)).toBe('Saved 10:42');
     expect(rows()).toEqual([
-      'Dependency audit. Failed 07:00 · next tomorrow, 07:00. Builder.',
+      'Dependency audit. Failed 07:00 · next tomorrow 07:00. Builder.',
       'Stale PR sweep. Skipped 08:30 · next was 10:30. Builder.',
-      'Daily triage. Made an issue 09:00 · next was 10:50. Triage squad.',
+      'Daily triage. Next was 10:50. Triage squad.',
     ]);
   });
 
   test.each([
-    ['late', { next_run_at: dec(24, 10, 30) }, 'Autopilots, 1 late', 'Autopilots, All ran'],
-    [
-      'running',
-      { last_run_status: 'running' },
-      'Autopilots, Running · Daily triage',
-      'Autopilots, 1 active',
-    ],
+    ['late', { next_run_at: dec(24, 10, 30) }, 'Autopilots, 1 late', 'Autopilots, 1 scheduled'],
+    ['running', { last_run_status: 'running' }, 'Autopilots, 1 running', 'Autopilots, 1 scheduled'],
   ])(
     'never call one %s from the saved copy while the new list loads',
     async (_, over, now, saved) => {
@@ -750,7 +846,7 @@ describe('the Autopilots list without a list', () => {
     await openSwitcher();
     await act(async () => screen.getByRole('button', { name: /^Beta/ }).props.onClick());
     await phone.pass('2 seconds');
-    expect(rows()).toEqual(['Daily triage. Made an issue 10:50 · next 18:00. Triage squad.']);
+    expect(rows()).toEqual(['Daily triage. Today 18:00. Triage squad.']);
     expect(line(/^Since /)).toBeUndefined();
 
     // From then on that workspace has a last visit of its own.

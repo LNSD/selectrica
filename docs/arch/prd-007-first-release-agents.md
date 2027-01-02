@@ -122,16 +122,18 @@ It is read-only and live, and it opens offline from its own dated copy, by the r
 ### Check the autopilots
 
 An autopilot starts an agent on a schedule, on a call from outside or on request. Away from their desk a person wants to
-know whether any of that work needs them. The Auto tile on Home says the first that applies: how many failed or were
-stopped by the server, what is running, until when runs wait because the allowance is used up, how many are late, or that
-all ran and when the next one is due. It asks the server for nothing of its own.
+know whether any of that work needs them. The line under the title of Autopilots counts them by kind, what needs a person
+first: how many failed, were stopped by the server, are late, are running, have a next run, run on request or are paused.
+From a list that may be out of date it says neither what is late nor what runs. It asks the server for nothing of its own.
 
-It opens Autopilots, in four groups: those that need the person, those with a next run, those that run on request and
-those a person paused. An empty group is left out, and the list can be narrowed to the active or the paused. A row says in
-a sentence how the last run ended and what is next, then who runs it. One that the server stopped says so and why, and is
-never called paused. One whose time is more than five minutes past reads as late, only from a list loaded after that
-time. From an older one the row says when the next run was due. A state or a name the app does not know is said to be
-unknown. What ran since the list was last shown is marked and counted.
+Autopilots has four groups: those that need the person, those with a next run, those that run on request and
+those a person paused. An empty group is left out, and the list can be narrowed to the active or the paused. A row says
+how it stands, then who runs it. One with a next run gives that run alone, unless its last run needs telling: it
+failed, was skipped, is still going or came since the last visit. Any other says how the last run ended and what is
+next. One that the server stopped says so and why, and is never called paused. One whose time is more than five minutes
+past reads as late, only from a list loaded after that time. From an older one the row says when the next run was due.
+A state or a name the app does not know is said to be unknown. What ran since the list was last shown is marked and
+counted.
 
 The list loads again when it opens, on a live message about an autopilot and when the person pulls it down. The pull is
 kept because the server sends no message when it drops a run it reached too late. A guest is told that autopilots are

@@ -3,7 +3,7 @@ import { Fragment, type ReactElement, type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { Failure } from '../../client/failure';
 import { AnswerPanel } from '../../design/answer-panel';
-import { type AutopilotMark, AutopilotRow, autopilotMark } from '../../design/autopilot-row';
+import { AutopilotRow, type AutopilotRowMark, autopilotRowMark } from '../../design/autopilot-row';
 import { AgentAvatar, Avatar, SquadAvatar } from '../../design/avatar';
 import { BarCards } from '../../design/bar-cards';
 import { Waiting } from '../../design/busy';
@@ -32,6 +32,7 @@ import { ExitButton } from '../../design/exit-button';
 import { FactCard, FactRows } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { FileRow } from '../../design/file-row';
+import { FilterChips } from '../../design/filter-chips';
 import { FollowUps } from '../../design/follow-ups';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
@@ -1804,6 +1805,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<'code' | 'token'>('code');
   const [narrowing, setNarrowing] = useState<'all' | 'active' | 'paused'>('all');
+  const [filter, setFilter] = useState<'all' | 'active' | 'paused'>('all');
   const [bar, setBar] = useState<BarStyle>('floating');
   const [size, setSize] = useState(1);
   const [font, setFont] = useState<Font>('inter');
@@ -2159,31 +2161,40 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
       <ChatChoice />
 
       <Section title="Autopilots">
-        <Group title="Needs you · 1">
-          <AutopilotRow
-            mark="failed"
-            title="Weekly digest of merged pull requests for the platform team"
-            sentence="Failed 07:00 · next tomorrow, 07:00"
-            who="Builder"
-            isNew
-            last
-            onPress={() => {}}
-          />
-        </Group>
-        <Group title="Every mark">
-          {(Object.keys(autopilotMark) as ReadonlyArray<AutopilotMark>).map((mark, index, all) => (
-            <AutopilotRow
-              key={mark}
-              mark={mark}
-              title="Daily triage"
-              sentence={`The mark of “${mark}”`}
-              who="Triage squad"
-              isNew={false}
-              last={index === all.length - 1}
-              onPress={() => {}}
-            />
-          ))}
-        </Group>
+        <FilterChips
+          options={[
+            { value: 'all', label: 'All 19' },
+            { value: 'active', label: 'Active 18' },
+            { value: 'paused', label: 'Paused 1' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+        <AutopilotRow
+          mark="failed"
+          title="Weekly digest of merged pull requests for the platform team"
+          sentence="Failed 07:00 · next tomorrow 07:00"
+          who="Builder"
+          isNew
+          last
+          onPress={() => {}}
+        />
+        <View>
+          {(Object.keys(autopilotRowMark) as ReadonlyArray<AutopilotRowMark>).map(
+            (mark, index, all) => (
+              <AutopilotRow
+                key={mark}
+                mark={mark}
+                title="Daily triage"
+                sentence={`The mark of “${mark}”`}
+                who="Triage squad"
+                isNew={false}
+                last={index === all.length - 1}
+                onPress={() => {}}
+              />
+            ),
+          )}
+        </View>
         <AnswerPanel
           answers={[
             {

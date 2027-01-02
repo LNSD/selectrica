@@ -1,4 +1,4 @@
-import type { AutopilotMark } from '../../design/autopilot-row';
+import type { AutopilotMark, AutopilotRowMark } from '../../design/autopilot-row';
 import type { KeptAutopilot } from '../../services/autopilots';
 
 // How each autopilot stands, worked out from what the server sent when it is drawn: the group it is in, its mark, and
@@ -47,13 +47,20 @@ export const isPaused = ({ status }: KeptAutopilot) => status === 'paused';
 export const isStopped = (autopilot: KeptAutopilot) =>
   !isActive(autopilot) && autopilot.stopReason !== undefined;
 
+/** A next run that a row may tell of with nothing beside it. */
+export interface NextAlone {
+  readonly kind: 'due' | 'held' | 'passed';
+  readonly at: number;
+}
+
 /**
  * What comes next for an autopilot: a run at a time, one the allowance holds back, one that is late, one whose time
  * passed since the list loaded, a `call` from outside, or nothing that starts it. Undefined when the server does not
  * say.
  */
 export type Next =
-  | { readonly kind: 'due' | 'held' | 'late' | 'passed'; readonly at: number }
+  | NextAlone
+  | { readonly kind: 'late'; readonly at: number }
   | { readonly kind: 'webhook' | 'api' | 'nothing' }
   | undefined;
 
@@ -84,12 +91,37 @@ export const markOf = (autopilot: KeptAutopilot, reading: Reading): AutopilotMar
   const next = nextOf(autopilot, reading);
   if (next?.kind === 'late') return 'late';
   if (run === 'unknown' || run === 'skipped') return run;
-  return run === 'never' || run === 'untold' || next?.kind === 'nothing' ? 'waiting' : 'ran';
+  return run === 'never' ? 'waiting' : 'ran';
 };
+
+/**
+ * The next run that its row in the list tells of alone; undefined with none, or when something about the last one has to
+ * be told. One that ran since the last visit says how that went.
+ */
+export const nextAloneOf = (
+  autopilot: KeptAutopilot,
+  reading: Reading,
+  isNews: boolean,
+): NextAlone | undefined => {
+  const mark = markOf(autopilot, reading);
+  if (isNews || (mark !== 'ran' && mark !== 'waiting')) return undefined;
+  const next = nextOf(autopilot, reading);
+  return next?.kind === 'due' || next?.kind === 'held' || next?.kind === 'passed'
+    ? next
+    : undefined;
+};
+
+/** The mark of its row in the list. */
+export const rowMarkOf = (
+  autopilot: KeptAutopilot,
+  reading: Reading,
+  isNews: boolean,
+): AutopilotRowMark =>
+  nextAloneOf(autopilot, reading, isNews) === undefined ? markOf(autopilot, reading) : 'scheduled';
 
 export type Group = 'needs-you' | 'next-up' | 'on-request' | 'paused';
 
-const groupOf = (autopilot: KeptAutopilot): Group => {
+export const groupOf = (autopilot: KeptAutopilot): Group => {
   if (isStopped(autopilot) || lastRunOf(autopilot) === 'failed') return 'needs-you';
   if (isPaused(autopilot)) return 'paused';
   return autopilot.nextRunAt !== undefined || autopilot.triggers.includes('schedule')

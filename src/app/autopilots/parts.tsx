@@ -4,15 +4,15 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
 import { AutopilotRow } from '../../design/autopilot-row';
-import { Group } from '../../design/group';
+import { FilterChips } from '../../design/filter-chips';
 import { Icon } from '../../design/icon';
 import { Auto } from '../../design/icons';
 import { Message } from '../../design/message';
-import { Segmented } from '../../design/segmented';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import type { AutopilotCopy } from '../../services/autopilots';
 import type { ReadyList } from '../../services/workspace-list';
+import { SectionTitle } from '../agents/section';
 import { NothingYet } from '../launch-screen';
 import { useIsCurrentPlace } from '../places/current';
 import { unreadableItemText } from '../request-state/messages';
@@ -36,10 +36,10 @@ import {
   hasUntoldRun,
   inGroups,
   isNew,
-  markOf,
   type Narrowing,
   narrowed,
   type Reading,
+  rowMarkOf,
 } from './standing';
 import {
   reloadAutopilots,
@@ -163,26 +163,29 @@ const Loaded = ({
           body={allowanceUsedUp.body(heldUntil, now)}
         />
       )}
-      <Segmented
+      <FilterChips
         options={[option('all'), option('active'), option('paused')]}
         value={narrowing}
         onChange={setNarrowing}
       />
       {inGroups(sets[narrowing]).map(({ group, items }) => (
         <View key={group} testID={`group ${group}`}>
-          <Group title={groupTitle(group, items.length)}>
-            {items.map((autopilot, index) => (
+          <SectionTitle title={groupTitle[group]} aside={items.length} />
+          {items.map((autopilot, index) => {
+            const isNews = isNew(autopilot, since);
+            return (
               <AutopilotRow
                 key={autopilot.id}
-                mark={markOf(autopilot, reading)}
+                mark={rowMarkOf(autopilot, reading, isNews)}
                 title={autopilot.title}
-                {...rowText(autopilot, runnerName(autopilot), reading)}
-                isNew={isNew(autopilot, since)}
+                sentence={rowText(autopilot, reading, isNews)}
+                who={runnerName(autopilot)}
+                isNew={isNews}
                 last={index === items.length - 1}
                 onPress={() => navigation.navigate('Autopilot', { autopilot: autopilot.id })}
               />
-            ))}
-          </Group>
+            );
+          })}
         </View>
       ))}
       {Array.from({ length: narrowing === 'all' ? unreadable : 0 }, (_, index) => (
