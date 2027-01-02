@@ -5,6 +5,7 @@ import { Dimensions, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   actionName,
+  allArchived,
   archivedText,
   archivedTitle,
   chatActionLabel,
@@ -24,6 +25,7 @@ import {
   recentTitle,
   removeQuoteLabel,
   saveTitleLabel,
+  showMoreArchived,
   stillWorkingTitle,
   titleLabel,
   undoLabel,
@@ -32,7 +34,7 @@ import { type Answer, json, transportFailure } from '../../src/client/test-trans
 import { renameName, verbNames } from '../../src/services/chat-actions';
 import { controlledPhone } from './controlled-phone';
 import { press, routes, scrollerOf, type Touch, touchEvent } from './helpers';
-import { navigation } from './render-app';
+import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
 
 // What a person does to a conversation from the list, over the app's own services and a server that keeps what it is told.
@@ -186,13 +188,16 @@ const drag = async (
 };
 const across = (...at: ReadonlyArray<number>) =>
   at.map((dx): readonly [number, number] => [-dx, 0]);
+/** The heading of the archived ones, whatever their number. */
+const foldName = new RegExp(`^${archivedTitle}, `);
+const fold = () => screen.queryByRole('button', { name: foldName });
 const openRow = (id: string) => drag(id, across(20, 160));
 const longSwipe = (id: string) => drag(id, across(20, 280));
 const menu = async (id: string) => {
   await userEvent.longPress(row(id));
   await phone.pass('500 millis');
 };
-const choose = async (label: string) => {
+const choose = async (label: string | RegExp) => {
   await press(label);
   await phone.pass('1 second');
 };
@@ -413,7 +418,7 @@ describe('a list that changes under an action', () => {
     //* Given
     serve(chat('one', 5), chat('old', 200, { status: 'archived' }));
     await start();
-    await choose(archivedTitle);
+    await choose(foldName);
     const old = server;
     const held = phone.hold(sessionsPath);
     await phone.event('chat:done', { chat_session_id: 'one' });
@@ -430,7 +435,7 @@ describe('a list that changes under an action', () => {
     await phone.pass('100 millis');
 
     //* Then
-    expect(titles()).toEqual([]);
+    expect(titles()).toEqual(['About one']);
   });
 
   test('does not undo a new title with a load from a copy of the server that is behind, and follows a later one', async () => {
@@ -489,7 +494,7 @@ describe('a change that did not end well', () => {
       await back();
       await longSwipe('one');
       await phone.pass('1 second');
-      await choose(archivedTitle);
+      await choose(foldName);
       changes = [];
       phone.answer(pathOf('one'), refuses(answer));
 
@@ -501,7 +506,7 @@ describe('a change that did not end well', () => {
 
       //* Then
       expect(changes).toEqual(['DELETE']);
-      expect(titles()).toEqual(['About one']);
+      expect(titles()).toEqual(['About two', 'About three', 'About one']);
       expect(screen.getByText(`${verbNames.delete}: ${said}`)).toBeOnTheScreen();
       expect(screen.queryByText(deletedText)).toBeNull();
       expect(await stored()).toContain('Kept words');
@@ -616,20 +621,154 @@ describe('the archived conversations', () => {
   const archived = chat('old', 200, { status: 'archived' });
   const openArchive = async () => {
     await start();
-    await choose(archivedTitle);
+    await choose(foldName);
   };
 
-  test('are reached from Chats once there is one, and are not counted there', async () => {
+  test('are folded away at the end of Chats once there is one, and are not counted in its heading', async () => {
     await start();
-    expect(screen.queryByRole('button', { name: archivedTitle })).toBeNull();
+    expect(fold()).toBeNull();
     serve(chat('one', 5), archived);
     await phone.event('chat:session_updated', { chat_session_id: 'old' });
     await phone.pass('3 seconds');
     expect(titles()).toEqual(['About one']);
     expect(screen.getByText('1 conversation')).toBeOnTheScreen();
-    await choose(archivedTitle);
-    expect(routes()).toEqual(['Places:Chats', 'ArchivedChats']);
-    expect(row('old')).toBeOnTheScreen();
+    expect(fold()).toHaveAccessibleName(`${archivedTitle}, 1`);
+    expect(fold()).toBeCollapsed();
+
+    await choose(foldName);
+    expect(fold()).toBeExpanded();
+    expect(titles()).toEqual(['About one', 'About old']);
+    expect(routes()).toEqual(['Places:Chats']);
+    await choose(foldName);
+    expect(fold()).toBeCollapsed();
+    expect(titles()).toEqual(['About one']);
+  });
+
+  test('tell neither what is unread nor what is unsent, and show ten, then ten more at a time', async () => {
+    const many = Array.from({ length: 24 }, (_, at) =>
+      chat(`old${at + 1}`, 200 + at, { status: 'archived', unread_count: 3 }),
+    );
+    serve(chat('one', 5), ...many);
+    await openArchive();
+    expect(titles()).toHaveLength(1 + 10);
+    expect(row('old1').props.accessibilityLabel).not.toContain('unread');
+    await choose(showMoreArchived(10));
+    expect(titles()).toHaveLength(1 + 20);
+    await choose(showMoreArchived(4));
+    expect(titles().at(-1)).toBe('About old24');
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
+  test('offer unarchive and delete alone, and the active ones beside them never delete', async () => {
+    serve(chat('one', 5), archived);
+    await openArchive();
+    const swipe = async (id: string) => {
+      await openRow(id);
+      return ['Pin', 'Archive', 'Unarchive', 'Delete'].filter(
+        (label) => offered(label, id) !== null,
+      );
+    };
+    expect(await swipe('one')).toEqual(['Pin', 'Archive']);
+    expect(await swipe('old')).toEqual(['Unarchive', 'Delete']);
+    expect(offered('Archive', 'one')).toBeNull();
+    await choose(foldName);
+    await choose(foldName);
+    expect(aside('old')).toBe(0);
+
+    const said = (id: string) =>
+      row(id).props.accessibilityActions.map(({ name }: { readonly name: string }) => name);
+    expect(said('one')).toEqual(['longpress', 'pin', 'rename', 'archive']);
+    expect(said('old')).toEqual(['longpress', 'delete', 'unarchive']);
+
+    const inMenu = async (id: string) => {
+      await menu(id);
+      const labels = Object.values(chatActionLabel).filter(
+        (name) => screen.queryByRole('button', { name }) !== null,
+      );
+      await back();
+      await phone.pass('500 millis');
+      return labels;
+    };
+    expect(await inMenu('one')).toEqual(['Pin', 'Rename', 'Archive']);
+    expect(await inMenu('old')).toEqual(['Unarchive', 'Delete']);
+    expect(changes).toEqual([]);
+  });
+
+  test('get one that is archived, and give it back, with the number on the heading', async () => {
+    serve(chat('one', 5), chat('two', 90), archived);
+    await openArchive();
+    await longSwipe('two');
+    await phone.pass('1 second');
+    expect(titles()).toEqual(['About one', 'About two', 'About old']);
+    expect(fold()).toHaveAccessibleName(`${archivedTitle}, 2`);
+    expect(aside('two')).toBe(0);
+    await openRow('two');
+    expect(offered('Delete', 'two')).toBeOnTheScreen();
+    await press(actionName(chatActionLabel.unarchive, 'About two'));
+    await phone.pass('2 seconds');
+    expect(changes).toEqual([
+      'PATCH two/archive {"archived":true}',
+      'PATCH two/archive {"archived":false}',
+    ]);
+    expect(fold()).toHaveAccessibleName(`${archivedTitle}, 1`);
+    await openRow('two');
+    expect(offered('Delete', 'two')).toBeNull();
+    expect(offered('Archive', 'two')).toBeOnTheScreen();
+  });
+
+  test('delete the one swiped, whatever moved in the list before the action and before the answer', async () => {
+    //* Given
+    const put = { status: 'archived' } as const;
+    serve(chat('one', 5), chat('two', 90), chat('old', 200, put), chat('older', 300, put));
+    await openArchive();
+    await openRow('old');
+
+    //* When
+    server = [chat('older', 1, put), chat('two', 2, put), chat('old', 200, put), chat('one', 5)];
+    await phone.event('chat:session_updated', { chat_session_id: 'two' });
+    await phone.pass('3 seconds');
+    expect(titles()).toEqual(['About one', 'About older', 'About two', 'About old']);
+    await press(actionName(chatActionLabel.delete, 'About old'));
+    await phone.pass('500 millis');
+    server = [chat('old', 0, put), chat('one', 5), chat('two', 90), chat('older', 300, put)];
+    await phone.event('chat:session_updated', { chat_session_id: 'two' });
+    await phone.pass('3 seconds');
+    await choose(deleteChatLabel);
+
+    //* Then
+    expect(changes).toEqual(['DELETE old {}']);
+    expect(titles()).toEqual(['About one', 'About two', 'About older']);
+  });
+
+  test('close a row that lay open once it is of the other kind, so no action changes under a finger', async () => {
+    serve(chat('one', 5), chat('two', 90), archived);
+    await openArchive();
+    await openRow('old');
+    server = server.map((its) => (its.id === 'old' ? { ...its, status: 'active' } : its));
+    await phone.event('chat:session_updated', { chat_session_id: 'old' });
+    await phone.pass('3 seconds');
+    expect(fold()).toBeNull();
+    expect(aside('old')).toBe(0);
+    expect(offered('Delete', 'old')).toBeNull();
+  });
+
+  test('are opened by their link, each time it is followed, and folded away at a start', async () => {
+    serve(chat('one', 5), archived);
+    await start('/workspace/chats/archived');
+    expect(routes()).toEqual(['Places:Chats']);
+    expect(titles()).toEqual(['About one', 'About old']);
+
+    await choose(foldName);
+    await act(async () => navigation.navigate('Conversation', { conversation: 'one' }));
+    await act(async () => openUrl('/workspace/chats/archived'));
+    await phone.pass('1 second');
+    expect(routes()).toEqual(['Places:Chats']);
+    expect(titles()).toEqual(['About one', 'About old']);
+
+    await choose(foldName);
+    await act(async () => openUrl('/workspace/chats'));
+    await phone.pass('1 second');
+    expect(fold()).toBeCollapsed();
   });
 
   test('come back by a long swipe', async () => {
@@ -638,8 +777,8 @@ describe('the archived conversations', () => {
     await longSwipe('old');
     await phone.pass('2 seconds');
     expect(changes).toEqual(['PATCH old/archive {"archived":false}']);
-    await back();
     expect(titles()).toEqual(['About one', 'About old']);
+    expect(fold()).toBeNull();
   });
 
   test('are deleted only after a question that says it is for good, once, with the draft and the messages', async () => {
@@ -675,9 +814,13 @@ describe('the archived conversations', () => {
     expect(quotes()).toHaveLength(1);
     await back();
     expect(await stored()).toContain('Kept words');
+    expect(row('one').props.accessibilityLabel).toContain('Draft');
     await longSwipe('one');
     await phone.pass('1 second');
-    await choose(archivedTitle);
+    expect(screen.getByText(allArchived.body)).toBeOnTheScreen();
+    await choose(foldName);
+    // It waits on nobody, so its row does not tell of the draft it keeps.
+    expect(row('one').props.accessibilityLabel).not.toContain('Draft');
     changes = [];
 
     //* When
@@ -695,9 +838,10 @@ describe('the archived conversations', () => {
     //* Then
     expect(changes).toEqual(['DELETE one {}']);
     expect(titles()).toEqual(['About old']);
+    expect(fold()).toHaveAccessibleName(`${archivedTitle}, 1`);
     expect(await stored()).not.toContain('Kept words');
     expect(await stored()).not.toContain(said);
-    expect(routes()).toEqual(['Places:Chats', 'ArchivedChats']);
+    expect(routes()).toEqual(['Places:Chats']);
     await act(async () => navigation.navigate('Conversation', conversation));
     await phone.pass('1 second');
     expect(screen.queryByDisplayValue('Kept words')).toBeNull();
@@ -715,7 +859,8 @@ describe('the archived conversations', () => {
     await choose(chatActionLabel.delete);
     await choose(deleteChatLabel);
     expect(changes).toEqual(['DELETE']);
-    expect(titles()).toEqual([]);
+    expect(titles()).toEqual(['About one']);
+    expect(fold()).toBeNull();
     expect(screen.queryByText(new RegExp(verbNames.delete))).toBeNull();
   });
 });

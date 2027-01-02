@@ -8,6 +8,7 @@ import type {
   TabNavigationState,
 } from '@react-navigation/native';
 import { Equal } from 'effect';
+import type { OpenAtArchived } from '../chats/parts';
 
 // Which place each screen belongs to, where Back leads from a list, and what the root stack may look like (adr-017
 // decisions 1 and 3). Pure, so that links, the menu and every other way to a screen follow one rule.
@@ -59,7 +60,6 @@ const belongs: Readonly<
   SignInToReplacementCode: beforeAccount,
   SignInAgain: app,
   Conversation: chats,
-  ArchivedChats: chats,
   ChatMenu: chats,
   RenameChat: chats,
   ChatImage: chats,
@@ -88,14 +88,25 @@ const belongsByName: Readonly<Record<string, Belongs | undefined>> = belongs;
 const belongingOf = (screen: string) => belongsByName[screen] ?? { under: openingPlace };
 
 type Route = NavigationState['routes'][number];
+type PartialRoute = PartialState<NavigationState>['routes'][number];
+
+type State = Pick<NavigationState | PartialState<NavigationState>, 'routes'>;
+
+const currentRoute = ({ routes }: State) => {
+  const state = routes.find(({ name }) => name === 'Places')?.state;
+  return state?.routes[state.index ?? 0];
+};
 
 /** The place or the list that is current in a state of the root stack. */
-export const currentScreen = ({
-  routes,
-}: Pick<NavigationState | PartialState<NavigationState>, 'routes'>): PlaceName | ListName => {
-  const state = routes.find(({ name }) => name === 'Places')?.state;
-  const name = state?.routes[state.index ?? 0]?.name;
+export const currentScreen = (state: State): PlaceName | ListName => {
+  const name = currentRoute(state)?.name;
   return name !== undefined && hasBar(name) ? name : openingPlace;
+};
+
+/** The same, with where a link asks it to open. */
+export const askedScreen = (state: State) => {
+  const params = currentRoute(state)?.params;
+  return { screen: currentScreen(state), ...(params !== undefined && { params }) };
 };
 
 type PlacesState = TabNavigationState<ParamListBase>;
@@ -218,24 +229,37 @@ export const keepPlaces = <Action extends NavigationAction>(
   };
 };
 
+/** Whether a link asks for the archived chats, the one thing a place takes from a link. */
+const asksForArchived = ({ name, params }: PartialRoute) =>
+  name === 'Chats' && (params as { readonly at?: unknown } | undefined)?.at === 'archived';
+
 /** What a link opens: the places alone on one of them or on a list, or a screen over the place it belongs to. */
 export const linkState = (
   state: PartialState<NavigationState> | undefined,
 ): PartialState<NavigationState> => {
   const route = state?.routes.at(-1);
   // Every one, by a key of its own: one without a key is built again whenever this state is read, and loses what it shows.
-  const on = (current: PlaceName | ListName) => ({
+  const on = (current: PlaceName | ListName, params?: object) => ({
     name: 'Places',
     state: {
       index: barNames.indexOf(current),
-      routes: barNames.map((name) => ({ name, key: name })),
+      routes: barNames.map((name) => ({
+        name,
+        key: name,
+        ...(name === current && params !== undefined && { params }),
+      })),
     },
   });
   // Nothing of a link that matches no screen is kept: it can carry a sign-in token meant for another app.
   if (route === undefined) return { routes: [on(openingPlace)] };
   if (route.name === 'Places') {
-    const asked = route.state?.routes.at(-1)?.name;
-    return { routes: [on(asked !== undefined && hasBar(asked) ? asked : openingPlace)] };
+    const asked = route.state?.routes.at(-1);
+    if (asked === undefined || !hasBar(asked.name)) return { routes: [on(openingPlace)] };
+    // An object of its own each time, as a page goes where it is asked once for each.
+    const params = asksForArchived(asked)
+      ? ({ at: 'archived' } satisfies OpenAtArchived)
+      : undefined;
+    return { routes: [on(asked.name, params)] };
   }
   const { under } = belongingOf(route.name);
   return { routes: under === undefined ? [route] : [on(under), route] };

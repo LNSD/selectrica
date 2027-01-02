@@ -76,9 +76,8 @@ export const toCopy = (
   };
 };
 
-/** Those the list shows, and those it keeps out of the way. */
+/** Those the person has not put away. */
 export const activeChats = ({ chats }: ChatCopy) => chats.filter(({ isArchived }) => !isArchived);
-export const archivedChats = ({ chats }: ChatCopy) => chats.filter(({ isArchived }) => isArchived);
 
 /** Puts one that is not pinned where the server would: after the pinned ones, by when it was last active. */
 const byActivity = (chat: KeptChat, others: ReadonlyArray<KeptChat>): ReadonlyArray<KeptChat> => {

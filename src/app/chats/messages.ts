@@ -32,11 +32,8 @@ export const noChats = {
 export const pinnedTitle = 'Pinned';
 /** The others, once some are pinned. */
 export const recentTitle = 'Recent';
-export const archivedTitle = 'Archived chats';
-export const noArchived = {
-  title: 'No archived chats',
-  body: 'A chat you archive is kept here, and you can still read it.',
-} as const;
+/** The fold at the end of the list, which holds the conversations the person put away. */
+export const archivedTitle = 'Archived';
 /** In place of a list whose every conversation is archived. */
 export const allArchived = {
   title: 'No active chats',
@@ -111,6 +108,7 @@ export const unreadText = (count: number) => `${count} unread`;
 export const chatsText = (count: number) =>
   `${count} ${count === 1 ? 'conversation' : 'conversations'}`;
 export const showMoreChats = 'Show older conversations';
+export const showMoreArchived = (count: number) => `Show ${count} more`;
 
 /** When a conversation was last active: the time today, else the date. */
 export const activeText = (at: number, now: number) => timeOrDate(at, now);

@@ -10,15 +10,18 @@ import {
   deleteChatLabel,
   deleteTitle,
   isArchivedText,
+  keepChatLabel,
   messageLabel,
   pinnedTitle,
   renameTitle,
   saveTitleLabel,
 } from '../../src/app/chats/messages';
 import {
+  barTopIn,
   inFront,
   keep,
   launch,
+  openLink,
   readTree,
   shell,
   tap,
@@ -39,6 +42,9 @@ const renamed = 'Notes for the release';
 const fillers = Array.from({ length: 10 }, (_, at) => `Older chat ${at + 1}`);
 
 const archiveOf = (title: string) => actionName(chatActionLabel.archive, title);
+/** The oldest, at the end of the active ones. */
+const lastActive = 'Older chat 1';
+
 const isShown = async (name: string) => (await readTree()).includes(`content-desc="${name}"`);
 const waitForName = (name: string, shown = true) =>
   expect.poll(() => isShown(name), { timeout: 30_000, interval: 500 }).toBe(shown);
@@ -55,6 +61,30 @@ const heightOf = async (title: string) => {
 const drag = async (from: number, to: number, y: number, toY = y, time = 500) => {
   shell(`input swipe ${from} ${y} ${to} ${toY} ${time}`);
   await sleep(800);
+};
+/** Whether the row of `title` is on the screen and clear of the bar. */
+const isClear = async (title: string) => {
+  const row = new RegExp(
+    `content-desc="${title}, [^"]*"[^>]*?bounds="\\[\\d+,\\d+\\]\\[\\d+,(\\d+)\\]"`,
+  );
+  const tree = await readTree();
+  return Number(row.exec(tree)?.[1] ?? Infinity) < barTopIn(tree);
+};
+/** Scrolls up until the row of `title` is clear of the bar. */
+const reveal = async (title: string) => {
+  for (let swipes = 0; swipes < 10; swipes++) {
+    if (await isClear(title)) return;
+    await drag(540, 540, 1500, 900, 300);
+  }
+  throw new Error(`The row of "${title}" did not come clear of the bar.`);
+};
+const openFold = () => tapTile(archivedTitle);
+/** What a swipe or the menu offers now, of `title` when given. */
+const offers = async (title?: string) => {
+  const tree = await readTree();
+  return Object.values(chatActionLabel).filter((label) =>
+    tree.includes(`content-desc="${title === undefined ? label : actionName(label, title)}"`),
+  );
 };
 const shortSwipe = async (title: string) => drag(800, 500, await heightOf(title));
 /** Presses a row long enough for its menu. */
@@ -119,27 +149,73 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
       launch();
       await waitForText(other);
 
-      // Android's Back gesture from either side is Back, on a list whose rows swipe the same way.
+      // The fold opens in place, under rows that stay where they are.
       launch();
-      await tap(archivedTitle);
+      await waitForText(other);
+      await reveal(lastActive);
+      for (const _ of [1, 2, 3]) await drag(540, 540, 1500, 900, 300);
+      keep('fold-closed');
+      const still = await heightOf(lastActive);
+      await openFold();
       await waitForText(swiped);
-      keep('archived-chats');
+      expect(await heightOf(lastActive)).toBe(still);
+      await reveal(swiped);
+      keep('fold-open');
+
+      // The last active row and the first archived one touch the heading between them, and each offers its own alone.
+      await shortSwipe(lastActive);
+      await waitForName(archiveOf(lastActive));
+      expect(await offers(lastActive)).toEqual(['Pin', 'Archive']);
+      expect(await offers(swiped)).toEqual([]);
+      keep('fold-swiped-active');
+      await shortSwipe(swiped);
+      await waitForName(actionName(chatActionLabel.delete, swiped));
+      expect(await offers(swiped)).toEqual(['Unarchive', 'Delete']);
+      expect(await offers(lastActive)).toEqual([]);
+      keep('fold-swiped-archived');
+      await tap(actionName(chatActionLabel.delete, swiped));
+      await waitForText(deleteTitle);
+      await tap(keepChatLabel);
+      await waitForNoText(deleteTitle);
+      expect(await stateOf(swiped)).toBe('archived');
+      await waitForText(swiped);
+
+      await hold(lastActive);
+      await waitForText(chatActionLabel.rename);
+      expect(await offers()).toEqual(['Pin', 'Rename', 'Archive']);
+      keep('fold-menu-active');
+      shell('input keyevent KEYCODE_BACK');
+      await waitForNoText(chatActionLabel.rename);
+      await hold(swiped);
+      await waitForText(chatActionLabel.unarchive);
+      expect(await offers()).toEqual(['Unarchive', 'Delete']);
+      keep('fold-menu-archived');
+      shell('input keyevent KEYCODE_BACK');
+      await waitForNoText(chatActionLabel.unarchive);
+      expect(await archived()).toEqual([swiped]);
+
+      // Android's Back gesture from either side is Back, on rows that swipe the same way. Chats is the last screen.
       for (const [start, end] of [
         [1078, 500],
         [1, 580],
       ] as const) {
         await drag(start, end, await heightOf(swiped), undefined, 200);
-        // Back where the list was left, at its end.
-        await waitForText('Older chat 1');
+        await expect.poll(inFront, { timeout: 30_000 }).toBe(false);
         expect(await stateOf(swiped)).toBe('archived');
-        await tap(archivedTitle);
-        await waitForText(swiped);
+        launch();
+        await openFold();
+        await reveal(swiped);
       }
-      expect(inFront()).toBe(true);
+
+      // The link of the archived chats, followed from the top of the open list, goes to them.
+      launch();
+      await waitForText(other);
+      openLink('multica://workspace/chats/archived');
+      await expect.poll(() => isClear(swiped), { timeout: 30_000 }).toBe(true);
 
       // Archived, it opens with its title, and cannot be written in until it is unarchived.
       launch();
-      await tap(archivedTitle);
+      await openFold();
       await tapTile(swiped);
       await waitForText(isArchivedText);
       keep('conversation-archived');
@@ -179,7 +255,8 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
       expect((await chats()).map(({ title }) => title)).toContain(renamed);
 
       // Deleting asks first, and Back at the question deletes nothing.
-      await tap(archivedTitle);
+      await openFold();
+      await reveal(other);
       await hold(other);
       await tap(chatActionLabel.delete);
       await waitForText(deleteTitle);
@@ -209,6 +286,11 @@ describe('what can be done to a chat', { tags: 'functional' }, () => {
       await hold(longTitle);
       await waitForText(chatActionLabel.rename);
       keep('menu-dark');
+      launch();
+      await longSwipe('Older chat 10');
+      await openFold();
+      await reveal('Older chat 10');
+      keep('fold-dark');
       shell('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
       launch();
       await waitForText(renamed);
