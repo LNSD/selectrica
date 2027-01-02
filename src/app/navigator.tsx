@@ -39,19 +39,23 @@ import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
 import ChatMenu from './chats/chat-menu';
 import Conversation from './chats/conversation';
+import FilterChats from './chats/filter-chats';
 import ChatImage from './chats/image';
 import LeaveApp from './chats/leave-app';
 import {
   chatsTitle,
+  filterTitle,
   imageTitle,
   newChatTitle,
   openInBrowserLabel,
   quoteLabel,
   renameTitle,
+  searchLabel,
 } from './chats/messages';
 import NewChat from './chats/new-chat';
 import QuoteSheet from './chats/quote';
 import RenameChat from './chats/rename-chat';
+import SearchChats from './chats/search-chats';
 import RuntimeDetail from './computers/detail';
 import { runtimeTitle } from './computers/messages';
 import { ConnectionLayout } from './connection/layout';
@@ -175,6 +179,21 @@ const screens = {
       animation: 'fade' as const,
       contentStyle: { backgroundColor: 'transparent' },
     },
+  },
+  FilterChats: {
+    screen: FilterChats,
+    options: {
+      title: filterTitle,
+      headerShown: false,
+      presentation: 'transparentModal' as const,
+      animation: 'fade' as const,
+      contentStyle: { backgroundColor: 'transparent' },
+    },
+  },
+  // Over the list, which stays as it was left. Its field is in the place of a title bar. No link opens it.
+  SearchChats: {
+    screen: SearchChats,
+    options: { title: searchLabel, headerShown: false, animation: 'fade' as const },
   },
   // Over the screen whose link was tapped, before the app is left. No link opens it.
   LeaveApp: {

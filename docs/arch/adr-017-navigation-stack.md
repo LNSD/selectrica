@@ -113,8 +113,9 @@ Reason 5, with that part of reason 1, is what is shown to set the two options ap
    | Email or token, after Multica Cloud | Welcome |
    | Email or token, after a self-hosted server | The server page, with its passed check still shown |
    | Code | Email, with the address kept |
-   | A sheet: the full menu, New chat, what can be done to a chat, its new title, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
+   | A sheet: the full menu, New chat, what can be done to a chat, its new title, the filter of Chats, the workspace switcher, the sign-in prompt | Closes it. What is beneath is untouched |
    | A conversation, an agent, a runtime, a squad, a skill, an autopilot, a Settings page | The screen that opened it, as it was left |
+   | Search in Chats | Chats, as it was left |
    | A skill's file, the runs of an autopilot | The screen that opened it |
    | The lists of agents, runtimes, squads and skills | The place the person was on, then the opening place |
    | A place other than the opening one | The opening place |

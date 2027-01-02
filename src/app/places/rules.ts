@@ -62,6 +62,8 @@ const belongs: Readonly<
   Conversation: chats,
   ChatMenu: chats,
   RenameChat: chats,
+  SearchChats: chats,
+  FilterChats: chats,
   ChatImage: chats,
   NewChat: chats,
   LeaveApp: chats,

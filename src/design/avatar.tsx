@@ -190,7 +190,13 @@ export const AgentAvatar = ({
  * An agent's picture as small as a state mark, before its name in a reference. The circle has no fill of its own, since
  * the reference has one.
  */
-export const AgentMark = (picture: PictureProps) => {
+export const AgentMark = ({
+  color = 'textSecondary',
+  ...picture
+}: PictureProps & {
+  /** That of the placeholder, which an agent without a picture has. */
+  readonly color?: 'textSecondary' | 'primaryLabel';
+}) => {
   const { colors } = useTheme();
   return (
     <Circle
@@ -198,7 +204,7 @@ export const AgentMark = (picture: PictureProps) => {
       side={markSize}
       // An emoji is wider than its font size, and this one still fits the circle.
       emojiSize={11}
-      placeholder={<Bot size={markSize} color={colors.textSecondary} strokeWidth={markStroke} />}
+      placeholder={<Bot size={markSize} color={colors[color]} strokeWidth={markStroke} />}
     />
   );
 };

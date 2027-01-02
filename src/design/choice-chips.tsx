@@ -1,31 +1,38 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
-import { Icon } from './icon';
-import { Check } from './icons';
 import { minimumTarget, space } from './space';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-/** Chips of which at most one is chosen, going on to a new line where the next has no room. `label` says what they choose. */
+/**
+ * Chips of which at most one is chosen, going on to a new line where the next has no room. `label` says what they choose.
+ * `ofPills` is for `ChoicePill`, whose targets already keep the lines apart.
+ */
 export const ChoiceChips = ({
   label,
+  ofPills = false,
   children,
 }: {
   readonly label: string;
+  readonly ofPills?: boolean;
   readonly children: ReactNode;
 }) => (
-  <View style={styles.choice}>
+  <View style={ofPills ? undefined : styles.choice}>
     <Text variant="subhead" color="textSecondary">
       {label}
     </Text>
-    <View role="radiogroup" accessibilityLabel={label} style={styles.chips}>
+    <View
+      role="radiogroup"
+      accessibilityLabel={label}
+      style={[styles.chips, ofPills && styles.ofPills]}
+    >
       {children}
     </View>
   </View>
 );
 
-/** One of them. The chosen one is told by its fill and a check. A tap on it changes nothing. */
+/** One of them. The chosen one is told by its fill alone, so choosing moves nothing. A tap on it changes nothing. */
 export const ChoiceChip = ({
   label,
   chosen,
@@ -58,12 +65,9 @@ export const ChoiceChip = ({
           : { borderColor: colors.controlOutline, borderStyle: disabled ? 'dashed' : 'solid' },
       ]}
     >
-      <View style={styles.words}>
-        {chosen ? <Icon icon={Check} size={16} color="primaryLabel" /> : null}
-        <Text variant="subhead" color={chosen ? 'primaryLabel' : ink} style={styles.label}>
-          {label}
-        </Text>
-      </View>
+      <Text variant="subhead" color={chosen ? 'primaryLabel' : ink} style={styles.label}>
+        {label}
+      </Text>
     </Control>
   );
 };
@@ -71,7 +75,7 @@ export const ChoiceChip = ({
 const styles = StyleSheet.create({
   choice: { gap: space[2] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  ofPills: { rowGap: 0 },
   chip: { maxWidth: '100%', borderWidth: 1, paddingHorizontal: space[4] },
-  words: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[1] },
-  label: { flexShrink: 1 },
+  label: { textAlign: 'center' },
 });

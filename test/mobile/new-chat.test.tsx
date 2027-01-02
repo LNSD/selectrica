@@ -229,6 +229,23 @@ describe('a new chat', () => {
     expect(routes()).toEqual(['Places:Chats', 'Conversation']);
   });
 
+  test('goes to the one agent shown as chosen of many, whichever was chosen before it', async () => {
+    agents(...['Atlas', 'Juno', 'Nova', 'Sage', 'Vega'].map((name) => agent(name)));
+    await start();
+    await openSheet();
+    for (const name of ['Vega', 'Atlas', 'Nova']) await choose(name);
+
+    const chosen = screen
+      .getAllByRole('radio')
+      .filter(({ props }) => props.accessibilityState?.checked === true)
+      .map(({ props }) => props.accessibilityLabel);
+    expect(chosen).toEqual(['Nova']);
+    await typeIn(messageToLabel('Nova'), 'Run it');
+    await userEvent.press(send());
+    await phone.pass('2 seconds');
+    expect(creations).toEqual([{ agent_id: 'nova' }]);
+  });
+
   test('asks who it is with when nobody was talked to, with Send off until then', async () => {
     listed = [];
     await start();

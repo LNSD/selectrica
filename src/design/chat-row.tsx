@@ -8,7 +8,7 @@ import { LineBox } from './line-box';
 import { useNarrow } from './narrow';
 import type { Member } from './palette';
 import { radius, space } from './space';
-import { Text, useTextScale } from './text';
+import { Text, type TextStyleName, useTextScale, useTextStyles } from './text';
 import { useTheme } from './theme';
 
 /** What a conversation waits on, each with its one mark. */
@@ -21,6 +21,38 @@ const marks = {
 };
 
 export type ChatMark = keyof typeof marks;
+
+/** Where the words sought are in a text, from its first letter up to but not with its last. */
+type Match = readonly [from: number, to: number];
+
+/** Where a search found its words in a row: in the title and in the name of the agent. */
+export interface Found {
+  readonly title: Match | undefined;
+  readonly who: Match | undefined;
+}
+
+/** A text with the words sought in it set off by `strong`. */
+const Marked = ({
+  match,
+  strong,
+  children,
+}: {
+  readonly match: Match | undefined;
+  readonly strong: TextStyleName;
+  readonly children: string;
+}) => {
+  const { fontFamily, fontWeight } = useTextStyles()[strong];
+  if (match === undefined) return children;
+  return (
+    <>
+      {children.slice(0, match[0])}
+      <Text inherits style={{ fontFamily, fontWeight }}>
+        {children.slice(...match)}
+      </Text>
+      {children.slice(match[1])}
+    </>
+  );
+};
 
 /** The text scale from which the time follows the agent's name, whatever the width of the phone. */
 const largeText = 1.3;
@@ -37,6 +69,7 @@ export const ChatRow = ({
   state,
   when,
   unread,
+  found,
   onPress,
   hold,
   actions,
@@ -49,6 +82,7 @@ export const ChatRow = ({
   readonly when: string | undefined;
   /** How many replies are unread, and the same in words; undefined with none. */
   readonly unread: { readonly number: number; readonly words: string } | undefined;
+  readonly found?: Found | undefined;
 } & Pick<ControlProps, 'onPress' | 'hold' | 'actions'>) => {
   const { colors } = useTheme();
   const scale = useTextScale();
@@ -72,7 +106,9 @@ export const ChatRow = ({
           numberOfLines={2}
           style={styles.grows}
         >
-          {title}
+          <Marked match={found?.title} strong="headline">
+            {title}
+          </Marked>
         </Text>
         {when === undefined || isStacked ? null : (
           <LineBox variant="body">
@@ -86,12 +122,19 @@ export const ChatRow = ({
         <LineBox variant="footnote">{picture}</LineBox>
         {isStacked ? (
           <Text variant="footnote" color="textSecondary" style={styles.grows}>
-            {[who, state?.words, when].filter((part) => part !== undefined).join(between)}
+            <Marked match={found?.who} strong="footnoteStrong">
+              {who}
+            </Marked>
+            {[state?.words, when]
+              .map((part) => (part === undefined ? '' : between + part))
+              .join('')}
           </Text>
         ) : (
           <View style={[styles.grows, styles.words]}>
             <Text variant="footnote" color="textSecondary" numberOfLines={1} style={styles.shrinks}>
-              {who}
+              <Marked match={found?.who} strong="footnoteStrong">
+                {who}
+              </Marked>
             </Text>
             {state === undefined ? null : (
               // Apart from the name, so that a long one is cut short and not the state.

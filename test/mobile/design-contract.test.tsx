@@ -39,6 +39,22 @@ describe('the catalogue', () => {
     expect(chosen()).toEqual(['Paused 2']);
   });
 
+  test('moves a choice of agents to the pill pressed, and not to one that is off', async () => {
+    await renderCatalogue();
+    const chosen = () =>
+      ['Atlas', 'Juno', 'Release notes writer', 'Vega'].filter(
+        (name) => screen.getByRole('radio', { name }).props.accessibilityState?.checked === true,
+      );
+    expect(chosen()).toEqual(['Atlas']);
+
+    await userEvent.press(screen.getByRole('radio', { name: 'Juno' }));
+    expect(chosen()).toEqual(['Juno']);
+
+    expect(screen.getByRole('radio', { name: 'Vega' })).toBeDisabled();
+    await userEvent.press(screen.getByRole('radio', { name: 'Vega' }));
+    expect(chosen()).toEqual(['Juno']);
+  });
+
   test('checks one mode card at a time, the one pressed', async () => {
     //* Given
     await renderCatalogue();

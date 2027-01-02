@@ -40,6 +40,36 @@ export const allArchived = {
   body: 'All your chats are archived.',
 } as const;
 
+export const searchLabel = 'Search chats';
+/** Said before a search and after one that found nothing, as messages are what a person would expect it to find too. */
+export const searchScopeText =
+  'Search looks at titles and agent names, not at what was written in a chat.';
+const chatsCount = (count: number) => `${count} ${count === 1 ? 'chat' : 'chats'}`;
+export const resultsText = (count: number) => `${chatsCount(count)} · titles and agent names`;
+export const noneFoundTitle = (typed: string) => `No chats match “${typed}”`;
+export const clearSearchLabel = 'Clear search';
+
+export const filterTitle = 'Filter chats';
+export const filterShowLabel = 'Show';
+export const allChatsLabel = 'All chats';
+export const unreadLabel = 'Unread';
+export const filterAgentLabel = 'Agent';
+export const anyAgentLabel = 'Any agent';
+export const clearFiltersLabel = 'Clear filters';
+export const removeFilterName = (filter: string) => `Remove filter ${filter}`;
+/** What the filter leaves, on the button that shows it. The archived ones are named only when there is nothing else. */
+export const showFilteredLabel = (active: number, archived: number) =>
+  active === 0 && archived > 0 ? `Show ${archived} archived` : `Show ${chatsCount(active)}`;
+/** In the heading of a narrowed list, in place of how many there are. */
+export const narrowedText = (left: number, total: number) => `${left} of ${chatsText(total)}`;
+/** In place of the rows when a filter leaves none, in the words it was asked in. */
+export const noneLeftTitle = (onlyUnread: boolean, agent: string | undefined) =>
+  `No ${onlyUnread ? 'unread' : 'active'} chats${agent === undefined ? '' : ` with ${agent}`}`;
+export const hiddenText = (count: number) =>
+  count === 1
+    ? '1 other chat is hidden by the filter.'
+    : `${count} other chats are hidden by the filter.`;
+
 /** What can be done to a conversation. The name says which, as two rows can hold the same words. */
 export const chatActionLabel = {
   pin: 'Pin',

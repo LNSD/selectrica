@@ -19,6 +19,7 @@ import { ChatRow, ChatRows } from '../../design/chat-row';
 import { Chip, Chips } from '../../design/chip';
 import { ChoiceCard } from '../../design/choice-card';
 import { ChoiceChip, ChoiceChips } from '../../design/choice-chips';
+import { ChoicePill, RemovablePill } from '../../design/choice-pill';
 import { CodeField } from '../../design/code-field';
 import { ComputerCard, StateLabel } from '../../design/computer-card';
 import { ComputerStatus } from '../../design/computer-status';
@@ -37,7 +38,7 @@ import { FoldHeading, FoldMore } from '../../design/fold';
 import { FollowUps } from '../../design/follow-ups';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
-import { BackButton, RefreshButton } from '../../design/icon-button';
+import { BackButton, FilterButton, RefreshButton, SearchButton } from '../../design/icon-button';
 import { Archive, Info, Pin, Server, Trash } from '../../design/icons';
 import { imageBox } from '../../design/image-box';
 import { ImageCard } from '../../design/image-card';
@@ -71,6 +72,7 @@ import { Reference } from '../../design/reference';
 import { ReferenceField } from '../../design/reference-field';
 import { DetailRow, NavigationRow, SelectableRow } from '../../design/rows';
 import { RuntimeMark } from '../../design/runtime-mark';
+import { SearchField } from '../../design/search-field';
 import { Segmented } from '../../design/segmented';
 import { LowSheet, Sheet } from '../../design/sheet';
 import { SheetRow } from '../../design/sheet-row';
@@ -938,6 +940,73 @@ const MessageFields = () => {
   );
 };
 
+/** Agents as a choice names them: with an emoji, with a picture and with neither, one of them not to be had now. */
+const choiceAgents = [
+  { label: 'Atlas', agent: { emoji: '🧭' } },
+  { label: 'Juno', agent: { image: samplePicture } },
+  { label: 'Release notes writer', agent: {} },
+  { label: 'Vega', agent: {} },
+];
+
+// What a list is narrowed to, as it is chosen and as the list then shows it, and the field that searches one.
+const Narrowing = () => {
+  const [onlyUnread, setOnlyUnread] = useState(true);
+  const [agent, setAgent] = useState('Any agent');
+  const [typed, setTyped] = useState('');
+  return (
+    <Section title="Search and filter">
+      <View style={{ flexDirection: 'row' }}>
+        <SearchButton onPress={() => {}} />
+        <FilterButton isOn={false} onPress={() => {}} />
+        <FilterButton isOn onPress={() => {}} />
+      </View>
+      <SearchField
+        label="Search the list"
+        clearLabel="Clear the search"
+        autoFocus={false}
+        onChangeText={setTyped}
+        onClear={typed === '' ? undefined : () => setTyped('')}
+      />
+      <ChoiceChips label="Show">
+        <ChoiceChip label="Everything" chosen={!onlyUnread} onChoose={() => setOnlyUnread(false)} />
+        <ChoiceChip label="Unread" chosen={onlyUnread} onChoose={() => setOnlyUnread(true)} />
+        <ChoiceChip label="Not now" chosen={false} disabled onChoose={() => {}} />
+      </ChoiceChips>
+      <ChoiceChips label="Who" ofPills>
+        {['Any agent', 'Nova', 'Coverage Reviewer for the whole app and its tests'].map((name) => (
+          <ChoicePill
+            key={name}
+            label={name}
+            agent={name === 'Any agent' ? undefined : {}}
+            chosen={name === agent}
+            onChoose={() => setAgent(name)}
+          />
+        ))}
+      </ChoiceChips>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[2] }}>
+        <RemovablePill label="Unread" name="Remove filter Unread" onRemove={() => {}} />
+        <RemovablePill
+          label="Juno"
+          name="Remove filter Juno"
+          agent={{ image: samplePicture }}
+          onRemove={() => {}}
+        />
+      </View>
+      <ChatRows title="Found">
+        <ChatRow
+          picture={<AgentAvatar size="tile" />}
+          title="Release notes wording"
+          who="Relay"
+          when="14 Dec"
+          unread={undefined}
+          found={{ title: [0, 3], who: [0, 3] }}
+          onPress={() => {}}
+        />
+      </ChatRows>
+    </Section>
+  );
+};
+
 // Who a new conversation is with, and the sheet that asks. The names are of different lengths, so they take several lines.
 const ChatChoice = () => {
   const [agent, setAgent] = useState('Atlas');
@@ -946,14 +1015,15 @@ const ChatChoice = () => {
       <View style={{ height: 320 }}>
         <Sheet title="New chat" edges={{ left: 0, right: 0 }} onClose={() => {}}>
           <View style={{ padding: space[4] }}>
-            <ChoiceChips label="Chat with">
-              {['Atlas', 'Juno', 'Release notes writer', 'Vega'].map((name) => (
-                <ChoiceChip
-                  key={name}
-                  label={name}
-                  chosen={name === agent}
-                  disabled={name === 'Vega'}
-                  onChoose={() => setAgent(name)}
+            <ChoiceChips label="Chat with" ofPills>
+              {choiceAgents.map(({ label, agent: its }) => (
+                <ChoicePill
+                  key={label}
+                  label={label}
+                  agent={its}
+                  chosen={label === agent}
+                  disabled={label === 'Vega'}
+                  onChoose={() => setAgent(label)}
                 />
               ))}
             </ChoiceChips>
@@ -2190,6 +2260,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
       </Section>
       <MessageItems />
       <MessageFields />
+      <Narrowing />
       <ChatChoice />
 
       <Section title="Autopilots">
