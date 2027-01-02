@@ -52,6 +52,8 @@ export interface ControlProps {
   /** How far the touch area reaches beyond a visible box smaller than 48 (adr-016 decision 5). */
   readonly hitSlop?: number | Insets;
   readonly style?: StyleProp<ViewStyle>;
+  /** The box the person sees, for a control whose target is larger than it. Its pressed look keeps to that box. */
+  readonly face?: StyleProp<ViewStyle>;
   readonly testID?: string;
   /** The control itself, for a screen that returns a screen reader's focus to it. */
   readonly ref?: Ref<ComponentRef<typeof Pressable>>;
@@ -77,6 +79,7 @@ export const Control = ({
   radius,
   hitSlop,
   style,
+  face,
   testID,
   ref,
   children,
@@ -116,25 +119,32 @@ export const Control = ({
       })}
       style={[styles.target, { borderRadius: radius }, style]}
     >
-      {({ pressed }) => (
-        <>
-          {(pressed || heldPressed) && !busy ? (
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: colors[pressedFill],
-                  borderColor: colors[pressedOutline],
-                  borderWidth: pressedOutlineWidth,
-                  borderRadius: radius,
-                },
-              ]}
-            />
-          ) : null}
-          {children}
-        </>
-      )}
+      {({ pressed }) => {
+        const drawn = (
+          <>
+            {(pressed || heldPressed) && !busy ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: colors[pressedFill],
+                    borderColor: colors[pressedOutline],
+                    borderWidth: pressedOutlineWidth,
+                    borderRadius: radius,
+                  },
+                ]}
+              />
+            ) : null}
+            {children}
+          </>
+        );
+        return face === undefined ? (
+          drawn
+        ) : (
+          <View style={[{ borderRadius: radius }, face]}>{drawn}</View>
+        );
+      }}
     </Pressable>
   );
 };

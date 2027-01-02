@@ -284,3 +284,11 @@ const styles = StyleSheet.create({
   ruler: { position: 'absolute', width: 10_000, opacity: 0 },
   measured: { alignSelf: 'flex-start' },
 });
+
+/** What the pill of a reference is drawn with, for a control that looks like one. */
+export const pillLook = {
+  box: (hasMark: boolean) => [styles.pill, { paddingLeft: hasMark ? besideMark : besideEdge }],
+  line: styles.line,
+  mark: styles.mark,
+  name: [styles.shrinks, styles.unclipped],
+};

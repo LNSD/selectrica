@@ -11,7 +11,9 @@ import {
   Ellipsis,
   ImagePlus,
   ListEnd,
+  ListFilter,
   RefreshCw,
+  Search,
   X,
   ZoomIn,
   ZoomOut,
@@ -27,29 +29,41 @@ const IconButton = ({
   onPress,
   busy = false,
   disabled = false,
+  filled = false,
 }: {
   readonly icon: LucideIcon;
   readonly name: string;
   readonly onPress: () => void;
   readonly busy?: boolean;
   readonly disabled?: boolean;
-}) => (
-  <Control
-    role="button"
-    name={name}
-    onPress={onPress}
-    busy={busy}
-    disabled={disabled}
-    radius={minimumTarget / 2}
-    style={styles.box}
-  >
-    {busy ? (
-      <BusyIndicator size={24} color="textPrimary" />
-    ) : (
-      <Icon icon={icon} size={24} color={disabled ? 'textDisabled' : 'textPrimary'} />
-    )}
-  </Control>
-);
+  /** On the primary fill, for one whose effect lasts. */
+  readonly filled?: boolean;
+}) => {
+  const { colors } = useTheme();
+  return (
+    <Control
+      role="button"
+      name={name}
+      onPress={onPress}
+      busy={busy}
+      disabled={disabled}
+      pressedFill={filled ? 'primaryPressed' : undefined}
+      pressedOutline={filled ? 'primaryLabel' : undefined}
+      radius={minimumTarget / 2}
+      style={[styles.box, filled && { backgroundColor: colors.primaryFill }]}
+    >
+      {busy ? (
+        <BusyIndicator size={24} color="textPrimary" />
+      ) : (
+        <Icon
+          icon={icon}
+          size={24}
+          color={disabled ? 'textDisabled' : filled ? 'primaryLabel' : 'textPrimary'}
+        />
+      )}
+    </Control>
+  );
+};
 
 /** "Dismiss", the trailing `x` of a dismissable message (adr-016 decision 14). */
 export const DismissButton = ({ onPress }: { readonly onPress: () => void }) => (
@@ -110,6 +124,27 @@ export const MoreButton = ({
   readonly name: string;
   readonly onPress: () => void;
 }) => <IconButton icon={Ellipsis} name={name} onPress={onPress} />;
+
+/** "Search", beside the title of a list. */
+export const SearchButton = ({ onPress }: { readonly onPress: () => void }) => (
+  <IconButton icon={Search} name="Search" onPress={onPress} />
+);
+
+/** "Filter", beside the title of a list. It is filled while the list is narrowed, which its name says too. */
+export const FilterButton = ({
+  isOn,
+  onPress,
+}: {
+  readonly isOn: boolean;
+  readonly onPress: () => void;
+}) => (
+  <IconButton
+    icon={ListFilter}
+    name={isOn ? 'Filter, on' : 'Filter'}
+    filled={isOn}
+    onPress={onPress}
+  />
+);
 
 /** "Add image", at the start of the bar of a message field. */
 export const AddImageButton = ({

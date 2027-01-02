@@ -1,11 +1,12 @@
 import { useAtomSet } from '@effect/atom-react';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ChatId } from '../../client/chats';
 import type { WorkspaceId } from '../../client/workspaces';
 import { Button } from '../../design/button';
-import { ChatRow, ChatRows } from '../../design/chat-row';
+import { ChatRow, ChatRows, type Found } from '../../design/chat-row';
+import { RemovablePill } from '../../design/choice-pill';
 import { FoldHeading, FoldMore } from '../../design/fold';
 import { Icon } from '../../design/icon';
 import { Chat } from '../../design/icons';
@@ -15,6 +16,7 @@ import { Text } from '../../design/text';
 import type { ChatVerb } from '../../services/chat-actions';
 import type { ChatCopy, KeptChat } from '../../services/chats';
 import type { ReadyList } from '../../services/workspace-list';
+import { useAgentPicture } from '../agents/avatar';
 import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
 import { useIsCurrentPlace } from '../places/current';
@@ -25,6 +27,7 @@ import { savedText } from '../workspace/messages';
 import { PagePart } from '../workspace/page';
 import { ChatAvatar } from './avatar';
 import { useDo } from './do';
+import { useChatFilter, useSetChatFilter } from './filter-state';
 import {
   actionName,
   actionRunningText,
@@ -33,19 +36,25 @@ import {
   archivedTitle,
   chatActionLabel,
   chatStateText,
+  clearFiltersLabel,
+  hiddenText,
   holdLabel,
   loadingChatsText,
   noChats,
+  noneLeftTitle,
   notAvailable,
   notLoadedText,
   pinnedTitle,
   recentTitle,
+  removeFilterName,
   showMoreArchived,
   showMoreChats,
   unnamedAgent,
+  unreadLabel,
   unreadText,
   untitled,
 } from './messages';
+import { isOn, passes } from './narrowing';
 import { verbIcon } from './verb-icon';
 import { reloadChats, tryChatsAgain, useAgentOf, useChatState, useChatsOf } from './view';
 
@@ -129,21 +138,32 @@ export const ChatsSection = ({
   );
 };
 
-/** In place of a list: a title and what it means, with the conversations' own symbol. */
-const Centred = ({ title, body }: { readonly title: string; readonly body: string }) => (
+/** In place of a list: a title and what it means, with the conversations' own symbol, and what to do about it. */
+export const Centred = ({
+  title,
+  body,
+  children,
+}: {
+  readonly title: string;
+  readonly body: string | undefined;
+  readonly children?: ReactNode;
+}) => (
   <View style={styles.centred}>
     <Icon icon={Chat} size={24} color="textSecondary" />
     <Text variant="headline" style={styles.centredText}>
       {title}
     </Text>
-    <Text variant="subhead" color="textSecondary" style={styles.centredText}>
-      {body}
-    </Text>
+    {body === undefined ? null : (
+      <Text variant="subhead" color="textSecondary" style={styles.centredText}>
+        {body}
+      </Text>
+    )}
+    {children === undefined ? null : <View style={styles.under}>{children}</View>}
   </View>
 );
 
 /** How many rows are drawn at first, and how many more each time: the server lists every conversation at once. */
-const rowsAtOnce = 50;
+export const rowsAtOnce = 50;
 /** The same of the archived ones. */
 const archivedAtOnce = 10;
 
@@ -186,6 +206,47 @@ const useRowActions = (place: ReadyList<ChatCopy>, openRow: OpenRow) => {
   return { leaving, asked, act };
 };
 
+/**
+ * What draws rows of the list, here and in a search of it: the two kinds of conversation apart, by what was done to each
+ * as well as by what the list says, and what every group of rows takes.
+ */
+export const useListRows = ({
+  ready,
+  copy,
+  working,
+  openRow,
+}: {
+  readonly ready: ReadyList<ChatCopy>;
+  readonly copy: ChatCopy;
+  readonly working: ReadonlySet<ChatId>;
+  readonly openRow: OpenRow;
+}) => {
+  const now = useClock();
+  const actions = useRowActions(ready, openRow);
+  const stateOf = useChatState(ready, working);
+  return {
+    now,
+    isLeaving: (id: ChatId) => actions.leaving.has(id),
+    those: (which: Which) =>
+      copy.chats.filter(
+        ({ id, isArchived }) =>
+          (actions.leaving.get(id) ?? (isArchived ? 'archived' : 'active')) === which,
+      ),
+    rowsOf: (shown: { readonly [W in Which]: ReadonlyArray<KeptChat> }) => {
+      const { row } = openRow;
+      // One that left its part of the list lies open no more, so the next tap on a row opens its conversation.
+      const isShown = row !== undefined && shown[row.which].some(({ id }) => id === row.id);
+      return {
+        workspace: ready.workspace,
+        now,
+        openRow: isShown ? openRow : { ...openRow, row: undefined },
+        actions,
+        stateOf,
+      };
+    },
+  };
+};
+
 const Loaded = ({
   ready,
   copy,
@@ -201,40 +262,31 @@ const Loaded = ({
   readonly openRow: OpenRow;
   readonly fold: Fold;
 }) => {
-  const now = useClock();
   const [most, setMost] = useState(rowsAtOnce);
   const [mostArchived, setMostArchived] = useState(archivedAtOnce);
-  const actions = useRowActions(ready, openRow);
-  const stateOf = useChatState(ready, working);
-  const { unreadable, loadedAt } = copy;
-  const those = (which: Which) =>
-    copy.chats.filter(
-      ({ id, isArchived }) =>
-        (actions.leaving.get(id) ?? (isArchived ? 'archived' : 'active')) === which,
-    );
-  const chats = those('active');
-  const archived = those('archived');
+  const { now, isLeaving, those, rowsOf } = useListRows({ ready, copy, working, openRow });
+  const { loadedAt } = copy;
+  const filter = useChatFilter(ready);
+  const isNarrowed = isOn(filter);
+  // One sent away by a swipe stays until it is out of sight.
+  const isLeft = (chat: KeptChat) => isLeaving(chat.id) || passes(filter)(chat);
+  const allActive = those('active');
+  const chats = allActive.filter(isLeft);
+  const archived = those('archived').filter(isLeft);
+  // What cannot be read cannot be told to pass either, so it is hidden with the others.
+  const unreadable = isNarrowed ? 0 : copy.unreadable;
+  const hidden = isNarrowed ? allActive.length + copy.unreadable - chats.length : 0;
   const shown = chats.slice(0, most);
   const shownArchived = fold.isOpen ? archived.slice(0, mostArchived) : [];
-  // One that left its part of the list lies open no more, so the next tap on a row opens its conversation.
-  const drawn = openRow.row?.which === 'archived' ? shownArchived : shown;
-  const open = drawn.some(({ id }) => id === openRow.row?.id)
-    ? openRow
-    : { ...openRow, row: undefined };
   const pinned = shown.filter(({ isPinned }) => isPinned);
   const recent = shown.filter(({ isPinned }) => !isPinned);
   const none = archived.length > 0 ? allArchived : noChats;
-  const rows = {
-    workspace: ready.workspace,
-    now,
-    openRow: open,
-    actions,
-    stateOf,
-  };
+  const rows = rowsOf({ active: shown, archived: shownArchived });
   return (
     <View style={styles.section}>
       <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={ready.refreshing} />
-      {chats.length === 0 && unreadable === 0 ? (
+      {isNarrowed ? <Filters place={ready} /> : null}
+      {chats.length === 0 && unreadable === 0 && !isNarrowed ? (
         <Centred title={none.title} body={none.body} />
       ) : null}
       {pinned.length === 0 ? null : (
@@ -259,6 +311,9 @@ const Loaded = ({
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
         <Text key={index}>{unreadableItemText}</Text>
       ))}
+      {isNarrowed && (hidden > 0 || chats.length === 0) ? (
+        <Hidden place={ready} count={hidden} isAll={chats.length === 0} />
+      ) : null}
       {archived.length === 0 ? null : (
         <View>
           {/* Here only while the fold is open, so that the page goes to it once the rows under it have their place. */}
@@ -291,6 +346,65 @@ const Loaded = ({
   );
 };
 
+/** What the list is narrowed to, each of which a tap takes away. */
+const Filters = ({ place }: { readonly place: ReadyList<ChatCopy> }) => {
+  const filter = useChatFilter(place);
+  const { filterBy } = useSetChatFilter();
+  const agent = useAgentOf(place.workspace)(filter.agent);
+  const pictureOf = useAgentPicture();
+  const name = agent?.name ?? unnamedAgent;
+  return (
+    <View style={styles.filters}>
+      {filter.onlyUnread ? (
+        <RemovablePill
+          label={unreadLabel}
+          name={removeFilterName(unreadLabel)}
+          onRemove={() => filterBy(place, { ...filter, onlyUnread: false })}
+        />
+      ) : null}
+      {filter.agent === undefined ? null : (
+        <RemovablePill
+          label={name}
+          name={removeFilterName(name)}
+          agent={pictureOf(agent)}
+          onRemove={() => filterBy(place, { ...filter, agent: undefined })}
+        />
+      )}
+    </View>
+  );
+};
+
+/** Under what a filter leaves: how many others it hides, or that it hides `isAll`, and the way back to them. */
+const Hidden = ({
+  place,
+  count,
+  isAll,
+}: {
+  readonly place: ReadyList<ChatCopy>;
+  readonly count: number;
+  readonly isAll: boolean;
+}) => {
+  const { onlyUnread, agent } = useChatFilter(place);
+  const { clear } = useSetChatFilter();
+  const agentOf = useAgentOf(place.workspace);
+  const who = agent === undefined ? undefined : (agentOf(agent)?.name ?? unnamedAgent);
+  const body = count === 0 ? undefined : hiddenText(count);
+  const back = <Button kind="secondary" label={clearFiltersLabel} onPress={clear} />;
+  return isAll ? (
+    <Centred title={noneLeftTitle(onlyUnread, who)} body={body}>
+      {back}
+    </Centred>
+  ) : (
+    <View style={styles.hidden}>
+      <Text variant="subhead" color="textSecondary" style={styles.centredText}>
+        {body}
+      </Text>
+      {/* As wide as its words, as a button is as wide as what holds it. */}
+      <View>{back}</View>
+    </View>
+  );
+};
+
 /** What a swipe offers on each kind of row, the one a long swipe does last. */
 const swipes = {
   active: (chat: KeptChat) => [chat.isPinned ? 'unpin' : 'pin', 'archive'] as const,
@@ -304,7 +418,7 @@ const verbTone: { readonly [V in ChatVerb]: SwipeAction['tone'] } = {
   delete: 'danger',
 };
 
-const Rows = ({
+export const Rows = ({
   which,
   title: groupTitle,
   chats,
@@ -313,6 +427,7 @@ const Rows = ({
   openRow,
   actions: { leaving, asked, act },
   stateOf,
+  found,
 }: {
   readonly which: Which;
   readonly title: string | undefined;
@@ -322,6 +437,8 @@ const Rows = ({
   readonly openRow: OpenRow;
   readonly actions: ReturnType<typeof useRowActions>;
   readonly stateOf: ReturnType<typeof useChatState>;
+  /** Where a search found its words in each. */
+  readonly found?: ReadonlyMap<ChatId, Found>;
 }) => {
   const navigation = useNavigation();
   const agentOf = useAgentOf(workspace);
@@ -370,6 +487,7 @@ const Rows = ({
               unread={
                 isActive && unread > 0 ? { number: unread, words: unreadText(unread) } : undefined
               }
+              found={found?.get(id)}
               onPress={unlessOpen(() => navigation.navigate('Conversation', { conversation: id }))}
               hold={{
                 label: holdLabel,
@@ -400,4 +518,13 @@ const styles = StyleSheet.create({
   section: { gap: space[4] },
   centred: { marginTop: space[12], alignItems: 'center', gap: space[1] },
   centredText: { textAlign: 'center' },
+  under: { marginTop: space[3] },
+  hidden: { alignItems: 'center', gap: space[3] },
+  // The targets of the pills keep their lines apart, and bring space of their own.
+  filters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space[2],
+    marginVertical: -space[2],
+  },
 });

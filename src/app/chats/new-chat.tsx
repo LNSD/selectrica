@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AgentId } from '../../client/agents';
-import { ChoiceChip, ChoiceChips } from '../../design/choice-chips';
+import { ChoiceChips } from '../../design/choice-chips';
+import { ChoicePill } from '../../design/choice-pill';
 import { MenuScrim } from '../../design/menu-card';
 import { Message } from '../../design/message';
 import { Sheet } from '../../design/sheet';
@@ -16,6 +17,7 @@ import { startName, startTarget, type Unstarted } from '../../services/new-chat'
 import type { ReadyList } from '../../services/workspace-list';
 import { sendAgainLabel } from '../actions/messages';
 import { useAttending } from '../actions/view';
+import { useAgentPicture } from '../agents/avatar';
 import { loadingAgentsText, noAgents, notLoadedText } from '../agents/messages';
 import { refreshAgents, useAgentsOf } from '../agents/view';
 import { cannotRun } from '../agents/word';
@@ -205,6 +207,7 @@ const ChooseAgent = ({
   readonly onChoose: (agent: AgentId) => void;
 }) => {
   const agents = Option.getOrUndefined(list.copy)?.agents;
+  const pictureOf = useAgentPicture();
   if (agents === undefined)
     return (
       <ListNotLoaded
@@ -218,14 +221,15 @@ const ChooseAgent = ({
     return <Message kind="notice" title={noAgents.title} body={noAgents.body} />;
   return (
     <>
-      <ChoiceChips label={chatWithLabel}>
-        {agents.map(({ id, name }) => (
-          <ChoiceChip
-            key={id}
-            label={name}
-            chosen={id === chosen?.id}
+      <ChoiceChips label={chatWithLabel} ofPills>
+        {agents.map((agent) => (
+          <ChoicePill
+            key={agent.id}
+            label={agent.name}
+            agent={pictureOf(agent)}
+            chosen={agent.id === chosen?.id}
             disabled={disabled}
-            onChoose={() => onChoose(id)}
+            onChoose={() => onChoose(agent.id)}
           />
         ))}
       </ChoiceChips>

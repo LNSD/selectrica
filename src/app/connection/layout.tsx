@@ -24,6 +24,7 @@ const hasPillByName: Readonly<Record<string, boolean | undefined>> = {
   // Sheets over a list that shows it.
   ChatMenu: false,
   RenameChat: false,
+  FilterChats: false,
   LeaveApp: false,
   Quote: false,
   Menu: false,
