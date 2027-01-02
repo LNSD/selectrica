@@ -11,7 +11,7 @@ export interface ListNow {
 
 /** What `settle` reads of a view: whose it is, whether it may be out of date, and every list it is made of. */
 interface Shown {
-  readonly workspace: string;
+  readonly workspace: string | undefined;
   readonly stale: boolean;
   readonly lists: Readonly<Record<string, ListNow>>;
 }

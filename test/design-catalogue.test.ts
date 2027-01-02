@@ -14,6 +14,8 @@ const exempt: { readonly [file: string]: string } = {
   'line-box': 'holds the symbol beside a line of text in the rows and messages that are shown',
   'quotable-text':
     'draws nothing itself; it adds an action to the menu Android shows over a selection',
+  'room-for':
+    'draws nothing itself; it keeps the height of words that may change in a row that is shown',
   icon: 'drawn only inside the buttons, rows and statuses that are shown',
 };
 

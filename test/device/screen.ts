@@ -108,7 +108,7 @@ export const waitForNoText = (text: string, timeoutMs = 60_000) =>
   });
 
 /** Whether the screen dates a list, as it does only while the list is not current. */
-export const showsDate = async () => /text="(Updated|Saved (?!copies))/.test(await readTree());
+export const showsDate = async () => /text="(Saved (?!copies)|· saved )/.test(await readTree());
 
 /** Waits until the screen dates a list, or no longer does. */
 export const waitForDate = (shown: boolean, timeoutMs = 60_000) =>

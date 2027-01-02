@@ -17,12 +17,10 @@ import { useClock } from '../clock';
 import { type AgentsShown, heldBackLine } from '../computers/card';
 import { seenLineText } from '../computers/messages';
 import { HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
-import { SavedDate } from '../request-state/saved-data';
 import { openPrompt } from '../session';
-import { savedText } from '../workspace/messages';
 import { allText, computersOfflineTitle, rowName } from './messages';
 import { groupsOf, limits, nothingOf } from './summary';
-import { type TeamView, useSettled } from './view';
+import type { TeamView } from './view';
 
 /** An agent that needs a person or is at work, in the words of its row on the Agents list. */
 const AgentItem = ({
@@ -35,14 +33,15 @@ const AgentItem = ({
   readonly last: boolean;
 }) => {
   const navigation = useNavigation();
-  const { agent, standing, saved } = shown;
+  const { agent, standing } = shown;
   const line = lineOf(shown, now);
   return (
     <SummaryRow
       name={rowName(agent.name, groupTitle[standing.group], line)}
       title={agent.name}
       lead={<AgentAvatar agent={agent} size="row" />}
-      line={line && { ...line, kind: saved ? 'saved' : line.kind }}
+      // The page says once that it is a saved copy, so the mark stays what it was.
+      line={line && { ...line, kind: standing.group === 'attention' ? 'warning' : 'working' }}
       last={last}
       onPress={() => navigation.navigate('Agent', { agent: agent.id })}
     />
@@ -103,15 +102,22 @@ const LimitedGroup = <A,>({
 };
 
 /** What is going on in the team: who needs a person, who is at work and which computers are offline, or that nothing is. */
-export const Summary = ({ view, now }: { readonly view: TeamView; readonly now: number }) => {
+export const Summary = ({
+  view: { agents },
+  shown: { team, agents: agentsShown },
+  now,
+}: {
+  /** The lists as they are now, for how their loads go. */
+  readonly view: TeamView;
+  /** The view the page shows, whose rows hold still while the lists catch up. */
+  readonly shown: TeamView;
+  readonly now: number;
+}) => {
   const navigation = useNavigation();
   const clock = useClock();
   const load = useAtomSet(refreshAgents);
   const lastTry = useAtomValue(refreshAgents);
   const prompt = useAtomSet(openPrompt);
-  // The rows and their date hold still while the lists catch up; how the loads themselves go is told as it is now.
-  const { team, stale, loadedAt, agents: agentsShown } = useSettled(view);
-  const { agents, refreshing } = view;
   const { attention, working, offline } = groupsOf(team);
   const nothing = nothingOf(team);
 
@@ -120,9 +126,6 @@ export const Summary = ({ view, now }: { readonly view: TeamView; readonly now: 
   );
   return (
     <View testID="team-summary" style={styles.summary}>
-      {loadedAt === undefined ? null : (
-        <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={refreshing} />
-      )}
       {team.agents !== undefined || agents === undefined ? null : (
         <>
           <NotLoaded
@@ -139,7 +142,7 @@ export const Summary = ({ view, now }: { readonly view: TeamView; readonly now: 
       )}
       {nothing === undefined ? null : (
         <SummaryNote
-          kind={nothing.unsure ? 'unsure' : stale ? 'saved' : 'clear'}
+          kind={nothing.unsure ? 'unsure' : 'clear'}
           title={nothing.title}
           body={nothing.body}
         />

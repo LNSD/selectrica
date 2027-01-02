@@ -12,14 +12,14 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import { type ScrollView, useWindowDimensions, View } from 'react-native';
+import { type ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '../../design/space';
 import { Text } from '../../design/text';
 import { type Listed, sharedNames, type WorkspaceView } from '../../services/workspace';
 import { NothingYet } from '../launch-screen';
 import { ScreenScroll } from '../screen-scroll';
-import { fullName } from './messages';
+import { fullName, savedAfterNameText } from './messages';
 import { LostNotice } from './parts';
 import { workspaceView } from './view';
 
@@ -95,6 +95,19 @@ export const useChosen = () => {
   return { view, chosen, lost, name };
 };
 
+/** When what the page shows was loaded, for its `saved`. It adds no line, so nothing under it moves as it comes and goes. */
+export const SavedAfterName = ({
+  loadedAt,
+  now,
+}: {
+  readonly loadedAt: number;
+  readonly now: number;
+}) => (
+  <Text variant="subhead" color="textSecondary">
+    {savedAfterNameText(loadedAt, now)}
+  </Text>
+);
+
 /**
  * A screen about the chosen workspace (prd-007, "Choose a workspace and read its agents"), under its name. The session's
  * `notice` and a lost workspace are told above it. With no workspace to show, `without` takes the place of it all.
@@ -103,6 +116,7 @@ export const WorkspacePage = ({
   notice,
   without,
   heading,
+  saved,
   refreshControl,
   onScrollBeginDrag,
   children,
@@ -111,6 +125,8 @@ export const WorkspacePage = ({
   readonly without: (view: NoneChosen, lost: ReactNode) => ReactNode;
   /** What stands under the workspace's name, at the top of a screen that has no title bar. */
   readonly heading?: (workspace: Listed) => ReactNode;
+  /** A `SavedAfterName` while what the page shows may be out of date. A long name is cut, never the time. */
+  readonly saved?: (workspace: Listed) => ReactNode;
   /** For a page the person can pull down to load again. */
   readonly refreshControl?: ComponentProps<typeof ScreenScroll>['refreshControl'];
   /** A finger begins to scroll the page. */
@@ -154,12 +170,20 @@ export const WorkspacePage = ({
       {notice}
       {lost}
       <View testID="workspace-heading">
-        <Text variant="subhead" color="textSecondary">
-          {name}
-        </Text>
+        <View style={styles.nameLine}>
+          <Text variant="subhead" color="textSecondary" numberOfLines={1} style={styles.name}>
+            {name}
+          </Text>
+          {saved?.(chosen)}
+        </View>
         {heading?.(chosen)}
       </View>
       <OpenAtContext value={openAt}>{children(chosen)}</OpenAtContext>
     </ScreenScroll>
   );
 };
+
+const styles = StyleSheet.create({
+  nameLine: { flexDirection: 'row', gap: space[1] },
+  name: { flexShrink: 1 },
+});

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Control } from './control';
 import { Icon } from './icon';
-import { ChevronRight, CircleCheck, Clock, Info, Monitor } from './icons';
+import { ChevronRight, CircleCheck, Info, Monitor } from './icons';
 import { LineBox } from './line-box';
 import { type NoteKind, noteForm } from './note-line';
 import { Panel } from './panel';
@@ -149,8 +149,6 @@ export const ComputerMark = () => {
 
 const noteIcon = {
   clear: { icon: CircleCheck, color: 'idle' },
-  /** The same from a copy that may be out of date. */
-  saved: { icon: Clock, color: 'textSecondary' },
   unsure: { icon: Info, color: 'textSecondary' },
 } as const;
 

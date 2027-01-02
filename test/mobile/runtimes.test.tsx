@@ -398,7 +398,7 @@ describe('the line on the Runtimes row of the menu', () => {
     expect(requests(runtimes)).toBeGreaterThan(before);
     expect(await line()).toBe('Runtimes, 1 offline · 2 computers');
     // Team says it once, for all it shows.
-    expect(screen.getAllByText(/^Saved \d\d:41/)).toHaveLength(1);
+    expect(screen.getAllByText(/^(Saved|· saved) \d\d:41/)).toHaveLength(1);
   });
 
   test('says that a first list loads, then that none is loaded, never a number', async () => {

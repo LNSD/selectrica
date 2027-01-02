@@ -30,7 +30,7 @@ const listNow = (
  * `stale` is whether one of the lists behind it is a saved copy rather than the current list, and `loadedAt` when the
  * oldest of them loaded, undefined while the phone has none.
  */
-export const useTeam = (workspace: WorkspaceId) => {
+export const useTeam = (workspace: WorkspaceId | undefined) => {
   const agents = useAgentsOf(workspace);
   const computers = useComputersOf(workspace);
   const work = useWork(workspace);
@@ -65,16 +65,18 @@ export const useTeam = (workspace: WorkspaceId) => {
     team,
     stale,
     lists,
-    refreshing: held.some(({ refreshing }) => refreshing),
     loadedAt:
       held.length === 0 ? undefined : Math.min(...held.flatMap(({ loadedAt }) => loadedAt ?? [])),
   };
 };
 export type TeamView = ReturnType<typeof useTeam>;
 
-/** The view as the summary shows it: its rows stay while the lists catch up with a gap, and move once (`settle`). */
+/**
+ * The view as the page shows it: it stays while the lists catch up with a gap, and changes once (`settle`). It begins when
+ * the phone's own copies have been read, so a view from before that is never held.
+ */
 export const useSettled = (view: TeamView): TeamView => {
-  const last = useRef<Settled<TeamView>>(undefined);
-  last.current = settle(last.current, view);
-  return last.current.shown;
+  const last = useRef<Settled<TeamView> | undefined>(undefined);
+  last.current = view.isRead ? settle(last.current, view) : undefined;
+  return last.current?.shown ?? view;
 };
