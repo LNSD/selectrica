@@ -6,7 +6,7 @@ import { shortDelay } from '../../src/design/delay';
 import workspacesReply from '../exchanges/fixtures/v0.19.2/OUT-002.json' with { type: 'json' };
 import agentsReply from '../exchanges/fixtures/v0.19.2/OUT-035.json' with { type: 'json' };
 import { controlledPhone } from './controlled-phone';
-import { inBar, press, routes } from './helpers';
+import { inBar, openFromMenu, press, routes } from './helpers';
 import { signedIn } from './signed-in';
 
 // A press here reaches the control it names, wherever that is drawn. That the second of two taps on one spot of the
@@ -29,7 +29,7 @@ describe.each([
   {
     name: 'the workspace list',
     failing: workspaces,
-    openAgents: () => press(/^Agents/),
+    openAgents: () => openFromMenu(/^Agents/),
   },
   { name: 'the agents', failing: agents, openAgents: async () => {} },
 ])('$name, never loaded and tried again', ({ failing, openAgents }) => {
@@ -63,6 +63,6 @@ describe.each([
       await screen.findByTestId(`agent ${agentsReply.response.body[0].name}`),
     ).toBeOnTheScreen();
     expect(phone.sent().filter((path) => path === failing.path)).toHaveLength(before + 1);
-    expect(routes()).toEqual(['Places:Team', 'Agents']);
+    expect(routes()).toEqual(['Places:Agents']);
   });
 });

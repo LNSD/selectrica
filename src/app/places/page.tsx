@@ -8,8 +8,8 @@ import { NothingYet } from '../launch-screen';
 import { SignedIn, type SignedInShown } from '../signed-in';
 import { WorkspacePage } from '../workspace/page';
 
-/** A place's title and, once it is known, its state in one line. The line keeps its room meanwhile, and none
- * without a state to tell. */
+/** A place's title and, once it is known, its state in one line. The line keeps its room meanwhile, also
+ * while what is under it says why there is nothing to count, and none without a state to tell. */
 export const PlaceHeading = ({
   title,
   state,
@@ -21,14 +21,14 @@ export const PlaceHeading = ({
     <Text variant="title">{title}</Text>
     {state === undefined ? null : (
       <Text variant="subhead" color="textSecondary">
-        {state === 'unknown' ? ' ' : state.parts.join(' · ')}
+        {state === 'unknown' || state.isToldBelow ? ' ' : state.parts.join(' · ')}
       </Text>
     )}
   </>
 );
 
 /**
- * One of the app's places (adr-017 decision 1): the chosen workspace's name, the place's own heading, then what it holds.
+ * One of the app's places, or a list the full menu opens (adr-017 decision 1): the chosen workspace's name, the place's own heading, then what it holds.
  * It has no title bar. The gate around the places has an account and a workspace to show, or it draws none of them.
  */
 export const PlacePage = ({

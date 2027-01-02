@@ -1,10 +1,5 @@
 import { useAtomSet } from '@effect/atom-react';
-import {
-  StackActions,
-  type StaticScreenProps,
-  useIsFocused,
-  useNavigation,
-} from '@react-navigation/native';
+import { type StaticScreenProps, useIsFocused, useNavigation } from '@react-navigation/native';
 import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { WorkspaceId } from '../../client/workspaces';
@@ -82,7 +77,7 @@ const Chosen = (shown: Shown) => {
   const focused = useIsFocused();
   const left = workspace !== openedIn;
   useEffect(() => {
-    if (left && focused) navigation.dispatch(StackActions.popTo('Squads'));
+    if (left && focused) navigation.navigate('Places', { screen: 'Squads' }, { pop: true });
   }, [left, focused, navigation]);
   return left ? null : <Page {...shown} />;
 };
@@ -262,7 +257,7 @@ const Gone = ({ unreadable }: { readonly unreadable: boolean }) => {
           <Button
             kind="secondary"
             label={backToSquadsLabel}
-            onPress={() => navigation.dispatch(StackActions.popTo('Squads'))}
+            onPress={() => navigation.navigate('Places', { screen: 'Squads' }, { pop: true })}
           />
         }
       />

@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
-import { StackActions, type StaticScreenProps, useNavigation } from '@react-navigation/native';
+import { type StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useState } from 'react';
@@ -299,7 +299,7 @@ const Gone = ({ unreadable }: { readonly unreadable: boolean }) => {
           <Button
             kind="secondary"
             label={backToAgentsLabel}
-            onPress={() => navigation.dispatch(StackActions.popTo('Agents'))}
+            onPress={() => navigation.navigate('Places', { screen: 'Agents' }, { pop: true })}
           />
         }
       />

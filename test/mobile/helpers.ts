@@ -67,6 +67,13 @@ export const menuLine = async (name: RegExp): Promise<string> => {
   return accessibilityLabel;
 };
 
+/** What a place says of itself under its title, by its name and state. The person is on it then. */
+export const placeLine = async (name: RegExp): Promise<string> => {
+  await goTo(name);
+  const [, ...words] = heading();
+  return words.filter((said) => said.trim() !== '').join(', ');
+};
+
 /** The name of the workspace, the title and the state at the top of the screen in front, as far as each is there. */
 export const heading = () => {
   const [part] = screen.queryAllByTestId('workspace-heading').slice(-1);

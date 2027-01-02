@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { notSentYet } from '../../src/app/request-state/messages';
 import { json, transportFailure } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openSwitcher, press } from './helpers';
+import { openFromMenu, openSwitcher, press } from './helpers';
 import { signedIn } from './signed-in';
 
 const workspaces = '/api/workspaces';
@@ -94,7 +94,7 @@ test.each([
     workspaces,
     refusedWorkspaces,
     () => json(200, [acme]),
-    () => press(/^Agents/),
+    () => openFromMenu(/^Agents/),
   ],
   ['the agents', agents, refusedAgents, () => json(200, [builder]), async () => {}],
 ])(

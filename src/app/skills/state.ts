@@ -1,15 +1,9 @@
 import { Option } from 'effect';
 import type { WorkspaceId } from '../../client/workspaces';
-import { MenuTile, type TileState } from '../../design/menu-tile';
+import type { TileState } from '../../design/menu-tile';
 import type { SkillsView } from '../../services/skills';
 import { notLoadedYetText } from '../workspace/messages';
-import {
-  loadingSkillsText,
-  noSkillsText,
-  skillsText,
-  skillsTitle,
-  unreadableSkillsText,
-} from './messages';
+import { loadingSkillsText, noSkillsText, skillsText, unreadableSkillsText } from './messages';
 import { useSkillsOf } from './view';
 
 /**
@@ -18,10 +12,13 @@ import { useSkillsOf } from './view';
  */
 const stateLine = ({ copy, refreshing }: Extract<SkillsView, { status: 'ready' }>): TileState =>
   Option.match(copy, {
-    onNone: () => ({ parts: [refreshing ? loadingSkillsText : notLoadedYetText] }),
+    onNone: () => ({
+      parts: [refreshing ? loadingSkillsText : notLoadedYetText],
+      isToldBelow: true,
+    }),
     onSome: ({ skills, unreadable }) => {
       if (skills.length > 0) return { parts: [skillsText(skills.length)] };
-      return { parts: [unreadable > 0 ? unreadableSkillsText : noSkillsText] };
+      return { parts: [unreadable > 0 ? unreadableSkillsText : noSkillsText], isToldBelow: true };
     },
   });
 
@@ -30,21 +27,3 @@ export const useSkillsState = (workspace: WorkspaceId): TileState => {
   const { ready } = useSkillsOf(workspace);
   return ready === undefined ? 'unknown' : stateLine(ready);
 };
-
-/**
- * Team home's way to the skills, with their state. It reads what the Skills screen reads and asks for nothing.
- */
-export const SkillsButton = ({
-  workspace,
-  onPress,
-}: {
-  readonly workspace: WorkspaceId;
-  readonly onPress: () => void;
-}) => (
-  <MenuTile
-    symbol="skills"
-    title={skillsTitle}
-    state={useSkillsState(workspace)}
-    onPress={onPress}
-  />
-);

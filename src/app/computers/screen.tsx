@@ -1,32 +1,19 @@
 import { useAtomSet } from '@effect/atom-react';
 import type { StaticScreenProps } from '@react-navigation/native';
+import type { WorkspaceId } from '../../client/workspaces';
+import { PlaceHeading, PlacePage } from '../places/page';
 import { openPrompt } from '../session';
-import { SignedIn, type SignedInShown } from '../signed-in';
-import { WorkspaceScreen } from '../workspace/screen';
 import { tryWorkspacesAgain } from '../workspace/view';
-import { ComputersSection } from './parts';
+import { runtimesTitle } from './messages';
+import { ComputersSection, type OpenAtOffline } from './parts';
+import { useRuntimesState } from './state';
 import { refreshComputers } from './view';
 
 /**
- * The computers that run the chosen workspace's agents, opened from Team home (prd-007, "See which computers are up").
+ * The computers that run the chosen workspace's agents, a list with the bar (prd-007, "See which computers are up").
  * It only reads: nothing here changes a runtime. With `at`, the list opens at the first computer that is offline.
  */
-export default function Runtimes({
-  route,
-}: StaticScreenProps<{ readonly at?: 'offline' } | undefined>) {
-  return (
-    <SignedIn>
-      {(shown) => <ChosenRuntimes {...shown} atOffline={route.params?.at === 'offline'} />}
-    </SignedIn>
-  );
-}
-
-const ChosenRuntimes = ({
-  account,
-  notice,
-  now,
-  atOffline,
-}: SignedInShown & { readonly atOffline: boolean }) => {
+export default function Runtimes({ route }: StaticScreenProps<OpenAtOffline | undefined>) {
   const refreshList = useAtomSet(tryWorkspacesAgain);
   const reloadComputers = useAtomSet(refreshComputers);
   const prompt = useAtomSet(openPrompt);
@@ -36,17 +23,21 @@ const ChosenRuntimes = ({
     reloadComputers();
   };
   return (
-    <WorkspaceScreen notice={notice}>
-      {({ id }) => (
+    <PlacePage heading={({ id }) => <Heading workspace={id} />}>
+      {({ id }, { account, now }) => (
         <ComputersSection
           workspace={id}
           account={account.id}
           now={now}
-          atOffline={atOffline}
+          openAt={route.params}
           onTryAgain={onTryAgain}
           onSignInAgain={() => prompt()}
         />
       )}
-    </WorkspaceScreen>
+    </PlacePage>
   );
-};
+}
+
+const Heading = ({ workspace }: { readonly workspace: WorkspaceId }) => (
+  <PlaceHeading title={runtimesTitle} state={useRuntimesState(workspace)} />
+);

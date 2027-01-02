@@ -30,7 +30,6 @@ import Account from './account/screen';
 import { ActionNoticeHost } from './actions/notice';
 import AgentDetail from './agents/detail';
 import { agentsTitle } from './agents/messages';
-import Agents from './agents/screen';
 import { appearanceTitle } from './appearance/messages';
 import { AppearanceProvider } from './appearance/provider';
 import Appearance from './appearance/screen';
@@ -56,8 +55,7 @@ import NewChat from './chats/new-chat';
 import QuoteSheet from './chats/quote';
 import RenameChat from './chats/rename-chat';
 import RuntimeDetail from './computers/detail';
-import { runtimesTitle, runtimeTitle } from './computers/messages';
-import Runtimes from './computers/screen';
+import { runtimeTitle } from './computers/messages';
 import { ConnectionLayout } from './connection/layout';
 import Connection from './connection/screen';
 import { KeepSystemInsets } from './covered-height';
@@ -69,7 +67,7 @@ import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import FullMenu from './places/menu';
 import { moreTitle } from './places/messages';
 import { Places } from './places/navigator';
-import { currentPlace, isTeamList, keepPlaces, linkState } from './places/rules';
+import { currentScreen, keepPlaces, linkState } from './places/rules';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { settingsTitle } from './settings/messages';
@@ -84,11 +82,9 @@ import SignInToReplacement, { SignInToReplacementCode } from './sign-in/replacem
 import SignIn, { SignInCode } from './sign-in/screen';
 import SkillDetail from './skills/detail';
 import SkillFile from './skills/file';
-import { skillFileTitle, skillsTitle, skillTitle } from './skills/messages';
-import Skills from './skills/screen';
+import { skillFileTitle, skillTitle } from './skills/messages';
 import SquadDetail from './squads/detail';
 import { squadsTitle } from './squads/messages';
-import Squads from './squads/screen';
 import { StartupGate } from './startup-gate';
 import { ScreenEdgesReport, Toasts } from './toasts';
 import SwitchWorkspace, { CloseButton } from './workspace/switcher';
@@ -228,14 +224,12 @@ const screens = {
     options: { title: promptTitle, presentation: 'modal' as const },
     linking: 'sign-in-again',
   },
-  Agents: { screen: Agents, options: { title: agentsTitle }, linking: 'workspace' },
   // Its title is the list it belongs to; the agent's own name heads the screen.
   Agent: {
     screen: AgentDetail,
     options: { title: agentsTitle },
     linking: 'workspace/agent/:agent',
   },
-  Runtimes: { screen: Runtimes, options: { title: runtimesTitle }, linking: 'workspace/runtimes' },
   Runtime: {
     screen: RuntimeDetail,
     options: { title: runtimeTitle },
@@ -265,13 +259,11 @@ const screens = {
   },
   // Over the conversation it is in. No link opens it.
   ChatImage: { screen: ChatImage, options: { title: imageTitle } },
-  Skills: { screen: Skills, options: { title: skillsTitle }, linking: 'workspace/skills' },
   Skill: {
     screen: SkillDetail,
     options: { title: skillTitle },
     linking: 'workspace/skills/:skill',
   },
-  Squads: { screen: Squads, options: { title: squadsTitle }, linking: 'workspace/squads' },
   // As an agent's: its title is the list it belongs to.
   Squad: {
     screen: SquadDetail,
@@ -367,16 +359,14 @@ export const linking = {
   enabled: true,
   prefixes: ['multica://'],
   getStateFromPath: (path, options) => linkState(getStateFromPath(path, options)),
-  // With the app open, a link to a place returns to the one under the current screen rather than adding a second. Of any
+  // With the app open, a link to a place or a list returns to the one under the current screen rather than adding a second. Of any
   // other only its own screen counts, and its path tells the stack's router that a link asks for it (`keepPlaces`). With
   // no account, the places hand over to the screen already open (`Replace`).
   getActionFromState: (state, options) => {
     const route = state.routes.at(-1);
     if (route === undefined) return undefined;
     if (route.name === 'Places')
-      return CommonActions.navigate('Places', { screen: currentPlace(state) }, { pop: true });
-    if (isTeamList(route.name))
-      return CommonActions.navigate({ name: route.name, path: route.path, pop: true });
+      return CommonActions.navigate('Places', { screen: currentScreen(state) }, { pop: true });
     return getActionFromState({ routes: [route] }, options);
   },
 } satisfies Omit<LinkingOptions<RootParamListOf>, 'config'>;

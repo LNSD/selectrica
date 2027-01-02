@@ -7,6 +7,7 @@ import {
   type ComponentRef,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -37,21 +38,33 @@ export type NoneChosen = Extract<WorkspaceView, { status: 'ready' }>;
 
 type Part = ComponentRef<typeof View>;
 
-const OpenAtContext = createContext<(part: Part) => void>(() => {});
+const OpenAtContext = createContext<(part: Part, asked: object) => void>(() => {});
 
-/** A part of the page that it opens at while `opensHere` says so. The page moves there once only. */
+/**
+ * A part of the page that it opens at when `opensHere` asks for it. The page moves there once for each object that asks, also
+ * when it is already drawn, as a list the person returns to is.
+ */
 export const PagePart = ({
   opensHere,
   ...view
-}: { readonly opensHere: boolean } & Omit<ComponentProps<typeof View>, 'ref' | 'onLayout'>) => {
+}: { readonly opensHere: object | undefined } & Omit<
+  ComponentProps<typeof View>,
+  'ref' | 'onLayout'
+>) => {
   const part = useRef<Part>(null);
+  const isLaidOut = useRef(false);
   const openAt = useContext(OpenAtContext);
+  useEffect(() => {
+    if (opensHere !== undefined && isLaidOut.current && part.current !== null)
+      openAt(part.current, opensHere);
+  }, [openAt, opensHere]);
   return (
     <View
       {...view}
       ref={part}
       onLayout={() => {
-        if (opensHere && part.current !== null) openAt(part.current);
+        isLaidOut.current = true;
+        if (opensHere !== undefined && part.current !== null) openAt(part.current, opensHere);
       }}
     />
   );
@@ -107,7 +120,7 @@ export const WorkspacePage = ({
   const { view, chosen, lost, name } = useChosen();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const content = useRef<Part>(null);
-  const opened = useRef(false);
+  const openedFor = useRef<object>(undefined);
   // A tap on the current place in the bar goes back to its top.
   useScrollToTop(scroll);
 
@@ -120,13 +133,13 @@ export const WorkspacePage = ({
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [shownId]);
 
-  const openAt = (part: Part) => {
-    if (opened.current || content.current === null) return;
-    opened.current = true;
+  const openAt = useCallback((part: Part, asked: object) => {
+    if (openedFor.current === asked || content.current === null) return;
+    openedFor.current = asked;
     part.measureLayout(content.current, (_x, y) =>
       scroll.current?.scrollTo({ y, animated: false }),
     );
-  };
+  }, []);
 
   if (view === undefined) return <NothingYet />;
   if (chosen === undefined) return without(view, lost);

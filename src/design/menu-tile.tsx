@@ -43,6 +43,11 @@ export type TileState =
   | {
       readonly parts: readonly [string, ...ReadonlyArray<string>];
       readonly mark?: keyof typeof marks | undefined;
+      /**
+       * The view it opens says the same under its heading, with the reason, so the heading leaves it out. Every list sets it
+       * when it has nothing to count. Chats and Autopilots do not: their headings keep these words.
+       */
+      readonly isToldBelow?: true;
     }
   | 'unknown';
 

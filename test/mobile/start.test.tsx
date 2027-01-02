@@ -2,13 +2,22 @@
 import { act, screen, within } from '@testing-library/react-native';
 import { Duration } from 'effect';
 import { StyleSheet } from 'react-native';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { resetAllMocks, setDimensions } from 'vitest-native/helpers';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { dateDelay } from '../../src/app/request-state/list-view';
 import { parameters } from '../../src/client/parameters';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { heading, inPlaces, menuLine, press, routes, scrollerOf, titleBarShows } from './helpers';
+import {
+  heading,
+  inPlaces,
+  menuLine,
+  openFromMenu,
+  openMenu,
+  placeLine,
+  routes,
+  scrollerOf,
+  titleBarShows,
+} from './helpers';
 import { phoneInsets } from './phone-insets';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
@@ -42,9 +51,8 @@ const spaceAbove = (inside: ReturnType<typeof screen.getByText>) => {
   return total;
 };
 
-const agentsButton = () => screen.findByRole('button', { name: /^Agents/ });
-const line = async () => (await agentsButton()).props.accessibilityLabel;
-const teamLine = () => menuLine(/^Team/);
+const line = () => menuLine(/^Agents/);
+const teamLine = () => placeLine(/^Team/);
 
 beforeEach(async () => {
   await signedIn();
@@ -103,8 +111,9 @@ describe('a start, signed in', () => {
     await phone.restart();
     expect(await screen.findByText('Acme')).toBeOnTheScreen();
     await phone.pass(dateDelay);
-    expect(await teamLine()).toMatch(/^Team, Updated \d\d:10/);
     expect(routes()).toEqual(['Places:Chats']);
+    expect(await teamLine()).toBe('Team');
+    expect(screen.getByText(/^Saved \d\d:10/)).toBeOnTheScreen();
   });
 });
 
@@ -125,27 +134,26 @@ describe('a place, with no title bar', () => {
     //* Given
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    await press(/^Agents/);
-    const onAgents = titleBarShows('Agents');
+    await openFromMenu(/^Settings/);
+    const onSettings = titleBarShows('Settings');
 
     //* When
     await act(async () => navigation.goBack());
 
     //* Then
-    expect(onAgents).toBe(true);
+    expect(onSettings).toBe(true);
     expect(titleBarShows('')).toBe(false);
   });
 });
 
-describe('the Agents button', () => {
+describe('the Agents row of the menu', () => {
   test('opens the agents, and Back returns to the same Team', async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
     const home = navigation.getRootState()?.routes.map(({ key }) => key);
-    await press(/^Agents/);
+    await openFromMenu(/^Agents/);
     expect(await screen.findByTestId('agent Triage')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /^Runtimes/ })).not.toBeOnTheScreen();
-    expect(routes()).toEqual(['Places:Team', 'Agents']);
+    expect(routes()).toEqual(['Places:Agents']);
     await act(async () => navigation.goBack());
     expect(navigation.getRootState()?.routes.map(({ key }) => key)).toEqual(home);
     expect(await line()).toBe('Agents, 5 agents · 2 working');
@@ -167,13 +175,13 @@ describe('the Agents button', () => {
     await phone.pass('1 second');
     await phone.disconnect();
     await phone.pass(Duration.sum(parameters.pauseDelay, Duration.millis(4_000)));
-    await press(/^Agents/);
+    await openFromMenu(/^Agents/);
     const datedNow = () => screen.queryByText(/^Saved (?!copies)/) !== null;
     expect(datedNow()).toBe(false);
     await phone.pass('1 second');
     expect(datedNow()).toBe(true);
     await act(async () => navigation.goBack());
-    // Team says so once, and its tile keeps the count.
+    // Team says so once, and the row keeps the count.
     expect(datedNow()).toBe(true);
     expect(await line()).toBe('Agents, 5 agents · 2 working');
   });
@@ -203,123 +211,9 @@ describe('the Agents button', () => {
   test('is one control, with its line drawn inside it', async () => {
     await phone.start('/workspace/team');
     await phone.pass('1 second');
-    const button = await agentsButton();
+    const button = (await openMenu()).getByRole('button', { name: /^Agents/ });
     expect(within(button).getByText('5 agents ·')).toBeOnTheScreen();
     expect(within(button).getByText('2 working')).toBeOnTheScreen();
     expect(within(button).queryAllByRole('button')).toHaveLength(0);
-  });
-});
-
-describe('the tiles of Team', () => {
-  const tiles = async () => {
-    await agentsButton();
-    return ['Agents', 'Skills', 'Runtimes'].map((name) =>
-      screen.getByRole('button', { name: new RegExp(`^${name}`) }),
-    );
-  };
-  const styles = async () => (await tiles()).map(({ props }) => StyleSheet.flatten(props.style));
-  /** Whether each tile has a row to itself or shares one, and has its icon beside its words or above them. */
-  const icons = async () =>
-    (await styles()).map(
-      ({ width, padding }) =>
-        `${width === '100%' ? 'row' : 'half'}, ${padding === 16 ? 'beside' : 'above'}`,
-    );
-  /** The room kept for the state of the agents, as lines of text. */
-  const lines = async () => {
-    const [first] = within(await agentsButton())
-      .getAllByText(/./)
-      .slice(1);
-    const state = first?.parent?.parent;
-    return StyleSheet.flatten(state?.props.style).minHeight / 20;
-  };
-  /** Gives the phone's window this width, also while the app is open. */
-  const phoneOf = (width: number, fontScale = 1) =>
-    act(async () => setDimensions({ width, height: 800, scale: 2, fontScale }));
-  afterEach(() => resetAllMocks());
-
-  test.each([
-    ['pair Skills and Runtimes at the default text size', 360, 1, 'row, beside', 'half, above'],
-    ['pair Skills and Runtimes with text at 115%', 360, 1.15, 'row, beside', 'half, above'],
-    ['take a row each with text at 130%', 360, 1.3, 'row, above', 'row, above'],
-    ['take a row each with text at 200%', 360, 2, 'row, above', 'row, above'],
-    [
-      'pair Skills and Runtimes next to the summary on a phone on its side',
-      800,
-      1,
-      'row, beside',
-      'half, above',
-    ],
-  ])('%s', async (_name, width, fontScale, alone, resource) => {
-    await phoneOf(width, fontScale);
-    await phone.start('/workspace/team');
-    await phone.pass('1 second');
-    expect(await icons()).toEqual([alone, resource, resource]);
-  });
-
-  test.each(['left', 'right'])('count what the camera takes at the %s', async (side) => {
-    // Wide enough for an icon beside its words, but for the camera.
-    await phoneOf(320);
-    phoneInsets({ [side]: 24 });
-    await phone.start('/workspace/team');
-    await phone.pass('1 second');
-    expect(await icons()).toEqual(['row, above', 'row, above', 'row, above']);
-  });
-
-  test('keep room for one line of state, from before the first list to a longer state', async () => {
-    await phoneOf(360);
-    const list = phone.hold(agents);
-    await phone.start('/workspace/team');
-    await act(() => list.asked);
-    expect(await line()).toBe('Agents, Loading agents…');
-    expect(await lines()).toBe(1);
-    await list.release(() => json(200, five));
-    await phone.pass('1 second');
-    expect(await line()).toBe('Agents, 5 agents · 2 working');
-    expect(await lines()).toBe(1);
-  });
-
-  test.each([
-    ['yesterday', '1 day', 'yesterday'],
-    ['an older day', '7 days', '(21 Dec|Dec 21)'],
-  ] as const)(
-    'keep their counts on a copy saved %s, with its day and time said once on each view',
-    async (_name, later, day) => {
-      //* Given
-      phone.answer('/api/runtimes', () => json(200, []));
-      await phone.start();
-      await phone.pass('1 second');
-      await phone.stop();
-      await phone.disconnect();
-      await phone.pass(later);
-
-      //* When
-      await phone.start('/workspace/team');
-      await phone.pass(dateDelay);
-
-      //* Then
-      expect(await teamLine()).toMatch(new RegExp(`^Team, Updated ${day}$`));
-      const saved = new RegExp(`^Saved ${day}, \\d\\d:10`);
-      for (const name of ['Agents, 5 agents · 2 working', 'Runtimes, No runtimes']) {
-        expect(await screen.findByRole('button', { name })).toBeOnTheScreen();
-        expect(screen.getByText(/^(Saved|Updated) /)).toHaveTextContent(saved);
-        await press(name);
-        expect(screen.getByText(/^(Saved|Updated) /)).toHaveTextContent(saved);
-        await act(async () => navigation.goBack());
-      }
-    },
-  );
-
-  test('never limit their words to a number of lines', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 11, 21, 23, 50));
-    await phoneOf(360);
-    await phone.start('/workspace/team');
-    await phone.pass('1 second');
-    await phone.disconnect();
-    await phone.pass('20 minutes');
-    expect(await line()).toBe('Agents, 5 agents · 2 working');
-    for (const tile of await tiles())
-      for (const words of within(tile).getAllByText(/./))
-        expect(words.props.numberOfLines).toBeUndefined();
   });
 });

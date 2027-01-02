@@ -43,7 +43,7 @@ const onConnection = async () => {
       : json(401, { error: replyWords }),
   );
   await phone.start('/workspace/team');
-  await screen.findByRole('button', { name: /^Agents, / });
+  await screen.findAllByTestId('places-bar');
   await openFromMenu(/^Settings/);
   await press(/^Connection, /);
   await screen.findByTestId('connection-status');

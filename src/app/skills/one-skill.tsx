@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react';
-import { StackActions, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { Option } from 'effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { type ReactNode, useState } from 'react';
@@ -122,7 +122,7 @@ export const SkillGone = ({
             <Button
               kind="secondary"
               label={backToSkillsLabel}
-              onPress={() => navigation.dispatch(StackActions.popTo('Skills'))}
+              onPress={() => navigation.navigate('Places', { screen: 'Skills' }, { pop: true })}
             />
           }
         />

@@ -134,8 +134,8 @@ describe('the name of the workspace', () => {
     await settle();
     expect(routes()).toEqual(['Places:Team']);
     expect(heading()[0]).toBe('Beta');
-    await press(/^Agents/);
-    expect(heading()).toEqual(['Beta']);
+    await openFromMenu(/^Agents/);
+    expect(heading()).toEqual(['Beta', 'Agents', '1 agent · 1 idle']);
   });
 
   test('has its slug beside it when another workspace has the same one', async () => {

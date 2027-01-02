@@ -22,7 +22,12 @@ import { refreshAgents, useAgentsOf } from './view';
 import { groupTitle } from './work-messages';
 import { useWork, type WorkView } from './work-view';
 
-/** The stack this section's screen is in: only a native stack says when its transition has ended. */
+/** Where a list is asked to open. Each time it is asked is an object of its own. */
+export type OpenAtGroup = {
+  readonly group?: Group;
+};
+
+/** The stack the places are in: only a native stack says when its transition has ended. */
 type Navigation = NativeStackNavigationProp<Pick<ReactNavigation.RootParamList, 'Agent'>>;
 type Row = ComponentRef<typeof View>;
 
@@ -31,18 +36,19 @@ type Row = ComponentRef<typeof View>;
  * returned.
  */
 const useOpenAgent = () => {
-  const navigation = useNavigation<Navigation>();
+  const navigation = useNavigation();
+  const stack = navigation.getParent<Navigation>();
   const rows = useRef(new Map<AgentId, Row>());
   const opened = useRef<AgentId>(undefined);
   useEffect(
     () =>
-      navigation.addListener('transitionEnd', ({ data }) => {
+      stack?.addListener('transitionEnd', ({ data }) => {
         if (data.closing || opened.current === undefined) return;
         const row = rows.current.get(opened.current);
         opened.current = undefined;
         if (row !== undefined) AccessibilityInfo.sendAccessibilityEvent(row, 'focus');
       }),
-    [navigation],
+    [stack],
   );
   return {
     open: (id: AgentId) => {
@@ -72,8 +78,8 @@ export const AgentsSection = ({
   /** The workspace the screen names; another's agents are never shown under it, not even while a switch lands. */
   readonly workspace: WorkspaceId;
   readonly now: number;
-  /** The group the list opens at; the top when undefined. */
-  readonly openAt?: Group | undefined;
+  /** The group the list opens at; where it is when undefined. */
+  readonly openAt: OpenAtGroup | undefined;
   /** The next step of a first load that failed. */
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
@@ -137,13 +143,13 @@ const Groups = ({
 }: {
   readonly agents: ReadonlyArray<Kept>;
   readonly view: WorkView;
-  readonly openAt: Group | undefined;
+  readonly openAt: OpenAtGroup | undefined;
 } & ReturnType<typeof useOpenAgent>) => {
   const now = useClock();
   return inGroups(agents.map(view.of)).map(({ group, items }, place) => (
     <PagePart
       key={group}
-      opensHere={group === openAt}
+      opensHere={group === openAt?.group ? openAt : undefined}
       testID={`group ${group}`}
       style={place === 0 ? undefined : styles.group}
     >

@@ -21,6 +21,11 @@ import { agentsFailedText, loadingRuntimesText, noRuntimes, notLoadedText } from
 import { ComputersDate } from './saved-date';
 import { refreshComputers, useComputersOf, useWorkspaceAgents } from './view';
 
+/** Where the list is asked to open. Each time it is asked is an object of its own. */
+export type OpenAtOffline = {
+  readonly at?: 'offline';
+};
+
 /**
  * The chosen workspace's computers: how many are online and offline, then a card for each. The saved copy shows at once,
  * then the list as live updates keep it, a change arriving in its card with nothing else moving.
@@ -29,7 +34,7 @@ export const ComputersSection = ({
   workspace,
   account,
   now,
-  atOffline,
+  openAt,
   onTryAgain,
   onSignInAgain,
 }: {
@@ -37,8 +42,8 @@ export const ComputersSection = ({
   readonly workspace: WorkspaceId;
   readonly account: AccountId;
   readonly now: number;
-  /** Whether the list opens at the first computer that is offline, rather than at the top. */
-  readonly atOffline: boolean;
+  /** Whether the list opens at the first computer that is offline; it stays where it is when undefined. */
+  readonly openAt: OpenAtOffline | undefined;
   /** The next step of a first load that failed. */
   readonly onTryAgain: () => void;
   readonly onSignInAgain: () => void;
@@ -92,7 +97,10 @@ export const ComputersSection = ({
             </View>
           ) : null}
           {computers.map((computer) => (
-            <PagePart key={computer.key} opensHere={atOffline && computer === firstOffline}>
+            <PagePart
+              key={computer.key}
+              opensHere={openAt?.at === 'offline' && computer === firstOffline ? openAt : undefined}
+            >
               <ComputerCard
                 {...cardOf(computer, {
                   agents,

@@ -150,7 +150,7 @@ const useWay = () => {
       case 'agent':
         return navigation.navigate('Agent', { agent: way.id });
       case 'runtimes':
-        return navigation.navigate('Runtimes');
+        return navigation.navigate('Places', { screen: 'Runtimes' }, { pop: true });
       case 'issue':
         return openInBrowser(way.address);
     }

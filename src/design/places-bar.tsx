@@ -23,14 +23,35 @@ export const barHeight = 64;
 /** The mark around the symbol of a Material bar's item. */
 const pillHeight = 32;
 
-/** New chat over a Material bar: its size, and the gap under it. */
+/** New chat over the bar: its size, and the gap under it. */
 const overBar = { size: 56, gap: space[3] } as const;
 
-/** How high New chat reaches over the bar in each style, with the gap between them; a floating bar has it beside it. */
-export const newChatRoom = {
-  floating: 0,
-  material: overBar.size + overBar.gap,
-} as const satisfies Record<BarStyle, number>;
+/** How high New chat reaches over a bar that has it above, with the gap between them. */
+export const newChatRoom = overBar.size + overBar.gap;
+
+/** How far a floating bar stands from the sides of the screen. */
+export const barMargin = space[3];
+/** Between New chat and a floating bar beside it. */
+const besideGap = space[2];
+/** Between the items, and around them. */
+const itemGap = space[1];
+
+/** The least width of an item, for the longest title in either font at the default text size. */
+const leastItem = 60;
+
+/**
+ * Whether New chat stands over the bar. A Material bar always has it there. A floating one has it beside it while every
+ * title fits its item in what is left of `width`, which the screen has clear of its edges, and else takes the full width itself.
+ */
+export const isNewChatOver = (
+  look: BarStyle,
+  { width, textScale }: { readonly width: number; readonly textScale: number },
+) => {
+  const count = Object.keys(symbols).length;
+  const bar = width - 2 * barMargin - barHeight - besideGap;
+  const item = (bar - (count + 1) * itemGap) / count;
+  return look === 'material' || item < leastItem * textScale;
+};
 
 export interface BarItem {
   readonly symbol: keyof typeof symbols;
@@ -103,21 +124,23 @@ interface Edges {
 }
 const noEdges: Edges = { bottom: 0, left: 0, right: 0 };
 
-/** New chat, a primary button drawn as one symbol: round beside a floating bar, a square with round corners over a Material one. */
+/** New chat, a primary button drawn as one symbol: round with a floating bar, a square with round corners with a Material one. */
 const NewChatButton = ({
   name,
   onPress,
   material,
+  isOver,
   edge,
 }: {
   readonly name: string;
   readonly onPress: () => void;
   readonly material: boolean;
+  readonly isOver: boolean;
   /** How far the phone's own bars and camera reach over its side. */
   readonly edge: number;
 }) => {
   const { colors } = useTheme();
-  const corners = material ? radius.sheet : barHeight / 2;
+  const corners = material ? radius.sheet : (isOver ? overBar.size : barHeight) / 2;
   return (
     <Control
       role="button"
@@ -130,7 +153,8 @@ const NewChatButton = ({
         styles.newChat,
         useFloating(),
         { backgroundColor: colors.primaryFill },
-        material ? [styles.over, { marginRight: edge + space[4] }] : styles.beside,
+        isOver ? styles.over : styles.beside,
+        material ? { marginRight: edge + space[4] } : undefined,
       ]}
     >
       <Icon icon={SquarePen} size={24} color="primaryLabel" />
@@ -148,6 +172,7 @@ export const PlacesBar = ({
   cap,
   edges = noEdges,
   newChat,
+  isNewChatOver: isOver,
   onHeight,
 }: {
   readonly look: BarStyle;
@@ -157,6 +182,8 @@ export const PlacesBar = ({
   readonly edges?: Edges;
   /** Starts a conversation, whatever place is current. */
   readonly newChat: { readonly name: string; readonly onPress: () => void };
+  /** Whether New chat stands over the bar and not beside it, as `isNewChatOver` works out. */
+  readonly isNewChatOver: boolean;
   /** The height of the items, without the cap and the edges. */
   readonly onHeight?: (height: number) => void;
 }) => {
@@ -176,11 +203,11 @@ export const PlacesBar = ({
     paddingRight: edges.right,
   };
   return (
-    <View pointerEvents="box-none" style={material ? styles.stacked : styles.row}>
+    <View pointerEvents="box-none" style={isOver ? styles.stacked : styles.row}>
       <View
         testID="places-bar"
         pointerEvents="box-none"
-        style={material ? undefined : [styles.bar, floating]}
+        style={material ? undefined : [styles.bar, isOver ? undefined : styles.shared, floating]}
       >
         <View style={material ? tab : undefined}>{cap}</View>
         <View style={material ? surface : undefined}>
@@ -195,7 +222,7 @@ export const PlacesBar = ({
           </View>
         </View>
       </View>
-      <NewChatButton {...newChat} material={material} edge={edges.right} />
+      <NewChatButton {...newChat} material={material} isOver={isOver} edge={edges.right} />
     </View>
   );
 };
@@ -225,8 +252,9 @@ const styles = StyleSheet.create({
   // More is the last item.
   cover: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'flex-end' },
   // Clips the cap to its corners.
-  bar: { flex: 1, borderRadius: radius.bar, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
+  bar: { borderRadius: radius.bar, overflow: 'hidden' },
+  shared: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: besideGap },
   stacked: { flexDirection: 'column-reverse' },
   newChat: { alignItems: 'center' },
   beside: { width: barHeight, height: barHeight },
@@ -245,8 +273,8 @@ const styles = StyleSheet.create({
     minHeight: barHeight,
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: space[1],
-    padding: space[1],
+    gap: itemGap,
+    padding: itemGap,
   },
   item: { flex: 1 },
   content: { alignItems: 'center' },

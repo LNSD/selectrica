@@ -38,7 +38,6 @@ import {
 } from '../../src/app/chats/messages';
 import { welcomeQuestion } from '../../src/app/setup/messages';
 import { confirmSignOutTitle, signOutLabel } from '../../src/app/sign-in/messages';
-import { squadsTitle } from '../../src/app/squads/messages';
 import { teamTitle } from '../../src/app/team/messages';
 import { makeToken, makeWorkspace, signInAccount } from '../bounds/server';
 import {
@@ -831,7 +830,7 @@ describe('the conversations', { tags: 'functional' }, () => {
         launch();
         await waitForText(chatsTitle);
         await tapTile(teamTitle);
-        await waitForText(squadsTitle);
+        await waitForPlace(teamTitle);
         keep('new-chat-entry-team');
 
         // From Team, with a double tap over the keyboard that opened with the sheet.

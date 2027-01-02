@@ -9,7 +9,15 @@ import { unreadableItemText } from '../../src/app/request-state/messages';
 import { imageReply } from '../../src/client/test-images';
 import { json } from '../../src/client/test-transport';
 import { controlledPhone } from './controlled-phone';
-import { openSwitcher, press, pullToRefresh, routes, scrollerOf } from './helpers';
+import {
+  menuLine,
+  openFromMenu,
+  openSwitcher,
+  press,
+  pullToRefresh,
+  routes,
+  scrollerOf,
+} from './helpers';
 import { navigation, openUrl } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -90,7 +98,7 @@ const symbols = (part: Drawn) =>
   part
     .queryAll(({ props }) => ['d', 'r', 'points', 'x1'].some((key) => props[key] !== undefined))
     .map(({ props: { d, r, points, x1 } }) => ({ d, r, points, x1 }));
-const tile = () => screen.getByRole('button', { name: /^Squads/ }).props.accessibilityLabel;
+const tile = () => menuLine(/^Squads/);
 const squadRequests = () => phone.sent().filter((path) => path.startsWith('/api/squads'));
 const phoneOf = (width: number, fontScale = 1) =>
   act(async () => setDimensions({ width, height: 800, scale: 2, fontScale }));
@@ -145,7 +153,7 @@ afterEach(async () => {
   await phone.reset();
 });
 
-describe('the Squads tile on Team', () => {
+describe('the Squads row of the menu', () => {
   test.each([
     [
       'a squad needs attention',
@@ -174,13 +182,13 @@ describe('the Squads tile on Team', () => {
 
     await open();
 
-    expect(tile()).toBe(line);
+    expect(await tile()).toBe(line);
   });
 
   test('says that there are none', async () => {
     answer('/api/squads', []);
     await open();
-    expect(tile()).toBe('Squads, No squads');
+    expect(await tile()).toBe('Squads, No squads');
   });
 
   test('keeps its counts on a copy that may be out of date', async () => {
@@ -188,14 +196,14 @@ describe('the Squads tile on Team', () => {
     await phone.disconnect();
     await phone.restart({ at: '/workspace/team' });
     await phone.pass(dateDelay);
-    expect(tile()).toBe('Squads, 2 squads · 1 needs attention');
+    expect(await tile()).toBe('Squads, 2 squads · 1 needs attention');
   });
 });
 
 describe('the list of squads', () => {
   test('has one row each in the server’s order, with a state only where there is one', async () => {
     await open();
-    await press(/^Squads/);
+    await openFromMenu(/^Squads/);
 
     expect(squadRows()).toEqual([
       'Dev team. Led by Lead, 5 members. 1 needs attention, 1 working. What Dev does.',
@@ -304,7 +312,7 @@ describe('a squad’s page', () => {
     //* Given
     await open('/workspace/squads');
     await press(/^Dev team/);
-    expect(routes()).toEqual(['Places:Team', 'Squads', 'Squad']);
+    expect(routes()).toEqual(['Places:Squads', 'Squad']);
     answer('/api/squads', [squad('Other')]);
     answer(rosterPath('Other'), [inSquad('Lead', 'leader')]);
 
@@ -314,7 +322,7 @@ describe('a squad’s page', () => {
     await phone.pass('3 seconds');
 
     //* Then
-    expect(routes()).toEqual(['Places:Team', 'Squads']);
+    expect(routes()).toEqual(['Places:Squads']);
     expect(squadRow('Other')).toBeOnTheScreen();
   });
 
@@ -322,7 +330,7 @@ describe('a squad’s page', () => {
     await open('/workspace/squads');
     await press(/^Dev team/);
 
-    expect(routes()).toEqual(['Places:Team', 'Squads', 'Squad']);
+    expect(routes()).toEqual(['Places:Squads', 'Squad']);
     const headings = screen.getAllByRole('heading').map(({ props }) => props.children);
     expect(headings.slice(-5).flat()).toEqual(
       expect.arrayContaining(['Members', 'How work moves', 'Instructions', 'Squads']),
@@ -406,7 +414,7 @@ describe('a squad’s page', () => {
 
     //* When
     await press(/^Busy, /);
-    expect(routes()).toEqual(['Places:Team', 'Squads', 'Squad', 'Agent']);
+    expect(routes()).toEqual(['Places:Squads', 'Squad', 'Agent']);
     await phone.pass('2 seconds');
     await back();
 
@@ -474,7 +482,7 @@ describe('a squad’s page', () => {
 
     expect(screen.getByText('This squad is no longer in the workspace.')).toBeOnTheScreen();
     await press('Back to squads');
-    expect(routes()).toEqual(['Places:Team', 'Squads']);
+    expect(routes()).toEqual(['Places:Squads']);
     expect(squadRows()).toHaveLength(1);
   });
 
@@ -788,7 +796,7 @@ describe('the squads offline', () => {
     await phone.pass(dateDelay);
 
     //* When
-    await press(/^Squads/);
+    await openFromMenu(/^Squads/);
 
     //* Then
     expect(squadRows()).toHaveLength(2);
@@ -855,7 +863,7 @@ describe('the requests for squads', () => {
   test('are sent once as the list or a squad opens, and as the list is pulled down', async () => {
     await open();
     for (const act of [
-      () => press(/^Squads/),
+      () => openFromMenu(/^Squads/),
       () => press(/^Dev team/),
       () => pullToRefresh(screen.getByTestId('squad-page')),
     ]) {
@@ -886,7 +894,7 @@ describe('the requests for squads', () => {
 
 describe('a link', () => {
   test.each([
-    ['/workspace/squads', ['Places:Team', 'Squads']],
+    ['/workspace/squads', ['Places:Squads']],
     ['/workspace/squads/Dev', ['Places:Team', 'Squad']],
   ])('to %s has Team on its way back, once', async (path, stack) => {
     await open(path);

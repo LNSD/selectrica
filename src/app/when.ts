@@ -27,12 +27,6 @@ export const timeOrDayAndTime = (at: number, now: number) => {
   return day === 'today' ? time : `${day}, ${time}`;
 };
 
-/** The time alone when it was today, else its day alone: "09:10", "yesterday" or "14 Dec". */
-export const timeOrDay = (at: number, now: number) => {
-  const { day, time } = dayAndTime(at, now);
-  return day === 'today' ? time : day;
-};
-
 /** The date `at` falls on, with its year when that is another than now: "14 Dec" or "14 Dec 2025". */
 const dateWithOtherYear = (at: number, now: number) => {
   const then = new Date(at);

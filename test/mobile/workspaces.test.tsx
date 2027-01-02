@@ -13,7 +13,16 @@ import {
   transportFailure,
 } from '../../src/client/test-transport';
 import recorded from '../exchanges/fixtures/v0.19.2/OUT-002.json' with { type: 'json' };
-import { goTo, inBar, openAccount, openSwitcher, press, routes, signOut } from './helpers';
+import {
+  goTo,
+  inBar,
+  openAccount,
+  openFromMenu,
+  openSwitcher,
+  press,
+  routes,
+  signOut,
+} from './helpers';
 import { closeApp, navigation, renderApp } from './render-app';
 import { signedIn, testAccount } from './signed-in';
 
@@ -329,7 +338,7 @@ describe('a switch', () => {
         : json(200, [acme, beta]);
     await start();
     await goTo(/^Team/);
-    await press(/^Agents/);
+    await openFromMenu(/^Agents/);
     await switchTo('Beta');
     await screen.findByTestId('agent Critic');
     await switchTo('Acme');

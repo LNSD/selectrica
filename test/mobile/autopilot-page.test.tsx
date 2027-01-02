@@ -431,7 +431,7 @@ describe('what a run came to', () => {
     expect(screen.queryByText(/^That is all/)).not.toBeOnTheScreen();
   });
 
-  test('skipped leads to Runtimes, and Back from a computer there goes the same way', async () => {
+  test('skipped leads to Runtimes, and Back from there to Autopilots', async () => {
     phone.answer('/api/runtimes', () =>
       json(200, [
         {
@@ -455,14 +455,15 @@ describe('what a run came to', () => {
     expect(answered('Last run')).toContain('Builder’s runtime was offline, so nothing ran.');
     await press('Open Runtimes');
     await phone.pass('1 second');
-    const opened = ['Places:Autopilots', 'Autopilot', 'Runtimes'];
-    expect(routes()).toEqual(opened);
+    expect(routes()).toEqual(['Places:Runtimes']);
 
     await press(/Alpha/);
     await phone.pass('1 second');
-    expect(routes()).toEqual([...opened, 'Runtime']);
+    expect(routes()).toEqual(['Places:Runtimes', 'Runtime']);
     await back();
-    expect(routes()).toEqual(opened);
+    expect(routes()).toEqual(['Places:Runtimes']);
+    await back();
+    expect(routes()).toEqual(['Places:Autopilots']);
   });
 });
 

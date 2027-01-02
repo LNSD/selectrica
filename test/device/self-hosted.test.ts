@@ -20,7 +20,7 @@ import releases from '../../multica-releases.json' with { type: 'json' };
 import { noAgents } from '../../src/app/agents/messages';
 import { autopilotsTitle } from '../../src/app/autopilots/messages';
 import { chatsTitle, noChats } from '../../src/app/chats/messages';
-import { runtimesTitle } from '../../src/app/computers/messages';
+import { moreTitle } from '../../src/app/places/messages';
 
 import { tryAgainLabel } from '../../src/app/request-state/messages';
 import { groupTitles, settingsTitle } from '../../src/app/settings/messages';
@@ -78,6 +78,7 @@ import {
   setupTimeout,
   signInWithToken,
   stepTimeout,
+  waitForCurrent,
   workspaceName,
 } from './self-hosted';
 
@@ -255,20 +256,35 @@ describe('the app against a self-hosted server', { tags: 'functional' }, () => {
   );
 
   it(
-    'back: returns from a list to its place by Back and to the opening place by a link, and from another place, and leaves the app by Back from it',
+    'back: returns from a list to the place it was opened on, and from a place tapped on a list to the opening one, also after a time in the background',
     step({ needs: 'workspace' }, async () => {
       const back = () => shell('input keyevent KEYCODE_BACK');
       launch();
       await waitForText(noChats.title);
+      await openTeam();
       await openAgents();
+      await waitForCurrent(moreTitle);
+      keep('agents-over-team');
       back();
-      await waitForText(runtimesTitle);
-      keep('team-by-back');
-      await tap(autopilotsTitle);
-      await waitForNoText(runtimesTitle);
-      keep('autopilots');
-      back();
-      await waitForText(noChats.title);
+      await waitForCurrent(teamTitle);
+      for (const isAway of [false, true]) {
+        await openAgents();
+        if (isAway) {
+          shell('input keyevent KEYCODE_HOME');
+          await expect.poll(inFront, { timeout: 20_000 }).toBe(false);
+          shell(`monkey -p ${appId} -c android.intent.category.LAUNCHER 1`);
+          await waitForText(noAgents.body);
+          await waitForCurrent(moreTitle);
+        }
+        await tapTile(autopilotsTitle);
+        await waitForCurrent(autopilotsTitle);
+        keep(isAway ? 'autopilots-after-background' : 'autopilots');
+        await openAgents();
+        back();
+        await waitForCurrent(autopilotsTitle);
+        back();
+        await waitForText(noChats.title);
+      }
       await openAgents();
       openLink('multica://');
       await waitForText(noChats.title);

@@ -9,12 +9,12 @@ import { Text } from '../../design/text';
 import type { SquadCopy } from '../../services/squads';
 import { SavedCopyLine } from '../agents/saved-copy';
 import { NothingYet } from '../launch-screen';
+import { useIsCurrentPlace } from '../places/current';
+import { PlaceHeading, PlacePage } from '../places/page';
 import { unreadableItemText } from '../request-state/messages';
 import { FailureNotice, HeldNotice, heldTap, NotLoaded } from '../request-state/request-view';
 import { openPrompt } from '../session';
-import { SignedIn } from '../signed-in';
 import { staleListTitle } from '../workspace/messages';
-import { WorkspaceScreen } from '../workspace/screen';
 import { tryWorkspacesAgain } from '../workspace/view';
 import { SquadAvatar } from './avatar';
 import {
@@ -23,9 +23,11 @@ import {
   noSquads,
   notLoadedText,
   squadRowName,
+  squadsTitle,
   stateLine,
 } from './messages';
 import { sizeOf, tallyOf } from './now';
+import { useSquadsState } from './state';
 import {
   refreshSquads,
   type SquadsShown,
@@ -35,22 +37,22 @@ import {
 } from './view';
 
 /**
- * The squads of the chosen workspace, opened from Team home (prd-007, "See which squad needs you"),
+ * The squads of the chosen workspace, a list with the bar (prd-007, "See which squad needs you"),
  * in the server's order. It only reads: nothing here changes a squad or gives it work.
  */
 export default function Squads() {
   const refreshControl = usePullToRefresh();
-  useReadOnOpening();
+  useReadOnOpening(useIsCurrentPlace());
   return (
-    <SignedIn>
-      {({ notice, now }) => (
-        <WorkspaceScreen notice={notice} refreshControl={refreshControl}>
-          {({ id }) => <Section workspace={id} now={now} />}
-        </WorkspaceScreen>
-      )}
-    </SignedIn>
+    <PlacePage heading={({ id }) => <Heading workspace={id} />} refreshControl={refreshControl}>
+      {({ id }, { now }) => <Section workspace={id} now={now} />}
+    </PlacePage>
   );
 }
+
+const Heading = ({ workspace }: { readonly workspace: WorkspaceId }) => (
+  <PlaceHeading title={squadsTitle} state={useSquadsState(workspace)} />
+);
 
 const Section = ({ workspace, now }: { readonly workspace: WorkspaceId; readonly now: number }) => {
   const shown = useSquads(workspace);

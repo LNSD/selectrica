@@ -7,7 +7,15 @@ import { dateDelay } from '../../src/app/request-state/list-view';
 import { json } from '../../src/client/test-transport';
 import { defaultAppearance } from '../../src/services/appearance';
 import { controlledPhone } from './controlled-phone';
-import { press, record, routes, scrollerOf, scrollsSideways, textsInFront } from './helpers';
+import {
+  openFromMenu,
+  press,
+  record,
+  routes,
+  scrollerOf,
+  scrollsSideways,
+  textsInFront,
+} from './helpers';
 import { navigation } from './render-app';
 import { signedIn } from './signed-in';
 
@@ -63,7 +71,7 @@ const notSaved =
 const openList = async () => {
   await phone.start('/workspace/team');
   await phone.pass('1 second');
-  await press(/^Skills/);
+  await openFromMenu(/^Skills/);
 };
 const opened = async () => {
   await openList();
@@ -217,7 +225,7 @@ describe('a file of a skill', () => {
     expect(heading(`${guide.path}, In commit`)).toBeOnTheScreen();
     expect(heading('The guide')).toBeOnTheScreen();
     await back();
-    expect(routes()).toEqual(['Places:Team', 'Skills', 'Skill']);
+    expect(routes()).toEqual(['Places:Skills', 'Skill']);
 
     await press(script.path);
     const code = screen.getByText('#!/bin/sh\n    echo "**not bold**"');
@@ -297,7 +305,7 @@ describe('a file of a skill', () => {
     await phone.pass('1 second');
     expect(screen.getByText('This file is no longer in the skill.')).toBeOnTheScreen();
     await press('Back to the skill');
-    expect(routes()).toEqual(['Places:Team', 'Skills', 'Skill']);
+    expect(routes()).toEqual(['Places:Skills', 'Skill']);
     expect(heading('commit, Skill, 1 agent, 1 file')).toBeOnTheScreen();
   });
 
