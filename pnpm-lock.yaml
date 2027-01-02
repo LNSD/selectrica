@@ -192,7 +192,7 @@ importers:
     dependencies:
       '@effect/atom-react':
         specifier: ^4.2.1
-        version: 4.2.1(effect@4.2.1)(react@19.3.0)(scheduler@0.28.0)
+        version: 4.2.3(effect@4.2.3)(react@19.3.0)(scheduler@0.28.0)
       '@react-native-async-storage/async-storage':
         specifier: 2.2.0
         version: 2.2.0(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))
@@ -210,7 +210,7 @@ importers:
         version: 7.22.0(@react-navigation/native@7.5.5(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-safe-area-context@5.11.1(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-screens@4.31.0(patch_hash=caf83323b687910582af613e6002044758deb3b637a3493269837cf75a399732)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       effect:
         specifier: ^4.2.1
-        version: 4.2.1
+        version: 4.2.3
       expo:
         specifier: ~58.1.5
         version: 58.1.5(@babel/core@7.29.21(supports-color@8.1.1))(@typescript/typescript6@6.0.2)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)
@@ -286,7 +286,7 @@ importers:
         version: 0.36.5
       '@effect/vitest':
         specifier: ^4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1)))
+        version: 4.2.1(effect@4.2.3)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1)))
       '@expo/fingerprint':
         specifier: 0.22.0
         version: 0.22.0(supports-color@8.1.1)
@@ -977,10 +977,10 @@ packages:
     resolution: {integrity: sha512-5eV7ldegYWfCsRp0N0Bb0UnK2N8hTZsxb9KfidjIGPHb1Q6boPAV2IIHtytHPltB3DFlmCJ/LtYT6iesjSiaGg==}
     engines: {node: '>= 20.12.0'}
 
-  '@effect/atom-react@4.2.1':
-    resolution: {integrity: sha512-xM80ymZEG6ZfH3xyGnYZS+haJ2gL6ywkcF7o2bUhXb8/Buh5mGthNM8UDsH07R7L2RFixJu+rWDQtCt1QKGZjQ==}
+  '@effect/atom-react@4.2.3':
+    resolution: {integrity: sha512-7P0q2egEX5eZsGC89dHIXpHt72e6OHPYVUOVyKYxSj65mn+ISTo2mJkIbIIVMbpuzaSLHZUvdCzP+IrZr0Pg+A==}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.3
       react: '>=19.0.0 <20.0.0'
       scheduler: '>=0.25.0 <0.29.0'
 
@@ -2897,6 +2897,9 @@ packages:
   effect@4.2.1:
     resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
+  effect@4.2.3:
+    resolution: {integrity: sha512-2PnV/2Esh4NoB315HaDO9XCQDoSOkIXjfcUXbdLfM+or8GG0qfKZD34Kk15t10nbotUvYfj1dbz2RgvWFs/XiA==}
+
   electron-to-chromium@1.5.513:
     resolution: {integrity: sha512-JVZ/CPo464h3W7kSoNzxEa4ddkBcHN+7g7Fb0TggXL/pWBDrAVqs01AH3eYrvUIsRxARl05Y2C42QYVVqFgYvA==}
 
@@ -3109,6 +3112,7 @@ packages:
     engines: {node: ^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0}
     hasBin: true
     peerDependencies:
+      '@expo/dom-webview': '*'
       '@expo/metro-runtime': '*'
       react: '*'
       react-dom: '*'
@@ -3116,6 +3120,8 @@ packages:
       react-native-web: '*'
       react-native-webview: '*'
     peerDependenciesMeta:
+      '@expo/dom-webview':
+        optional: true
       '@expo/metro-runtime':
         optional: true
       react-dom:
@@ -5604,9 +5610,9 @@ snapshots:
       fast-wrap-ansi: 0.2.4
       sisteransi: 2.0.1
 
-  '@effect/atom-react@4.2.1(effect@4.2.1)(react@19.3.0)(scheduler@0.28.0)':
+  '@effect/atom-react@4.2.3(effect@4.2.3)(react@19.3.0)(scheduler@0.28.0)':
     dependencies:
-      effect: 4.2.1
+      effect: 4.2.3
       react: 19.3.0
       scheduler: 0.28.0
 
@@ -5641,9 +5647,9 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.36.5
       '@effect/tsgo-win32-x64': 0.36.5
 
-  '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1)))':
+  '@effect/vitest@4.2.1(effect@4.2.3)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1)))':
     dependencies:
-      effect: 4.2.1
+      effect: 4.2.3
       vitest: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1))
 
   '@emnapi/core@2.0.0-beta.3':
@@ -7562,6 +7568,8 @@ snapshots:
   ee-first@1.1.1: {}
 
   effect@4.2.1: {}
+
+  effect@4.2.3: {}
 
   electron-to-chromium@1.5.513: {}
 
