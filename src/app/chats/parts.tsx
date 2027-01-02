@@ -6,15 +6,14 @@ import type { ChatId } from '../../client/chats';
 import type { WorkspaceId } from '../../client/workspaces';
 import { Button } from '../../design/button';
 import { ChatRow, ChatRows } from '../../design/chat-row';
-import { Group } from '../../design/group';
+import { FoldHeading, FoldMore } from '../../design/fold';
 import { Icon } from '../../design/icon';
-import { Archive, Chat } from '../../design/icons';
-import { NavigationRow } from '../../design/rows';
+import { Chat } from '../../design/icons';
 import { space } from '../../design/space';
 import { rowLeaveTime, type SwipeAction, SwipeRow } from '../../design/swipe-row';
 import { Text } from '../../design/text';
 import type { ChatVerb } from '../../services/chat-actions';
-import { archivedChats, type ChatCopy, type KeptChat } from '../../services/chats';
+import type { ChatCopy, KeptChat } from '../../services/chats';
 import type { ReadyList } from '../../services/workspace-list';
 import { useClock } from '../clock';
 import { NothingYet } from '../launch-screen';
@@ -23,6 +22,7 @@ import { ListNotLoaded } from '../request-state/list-not-loaded';
 import { unreadableItemText } from '../request-state/messages';
 import { SavedDate } from '../request-state/saved-data';
 import { savedText } from '../workspace/messages';
+import { PagePart } from '../workspace/page';
 import { ChatAvatar } from './avatar';
 import { useDo } from './do';
 import {
@@ -35,12 +35,12 @@ import {
   chatStateText,
   holdLabel,
   loadingChatsText,
-  noArchived,
   noChats,
   notAvailable,
   notLoadedText,
   pinnedTitle,
   recentTitle,
+  showMoreArchived,
   showMoreChats,
   unnamedAgent,
   unreadText,
@@ -49,49 +49,61 @@ import {
 import { verbIcon } from './verb-icon';
 import { reloadChats, tryChatsAgain, useAgentOf, useChatState, useChatsOf } from './view';
 
-/** Which row lies open, one at most, held by who scrolls the list, as a scroll closes it. */
+/** The two kinds of row, which offer different things: an active conversation is never deleted from the list. */
+type Which = 'active' | 'archived';
+
+interface RowAt {
+  readonly id: ChatId;
+  readonly which: Which;
+}
+/**
+ * Which row lies open, one at most, held by who scrolls the list, as a scroll closes it. One that became the other kind
+ * since lies open no more, as it would show other actions under the finger.
+ */
 export interface OpenRow {
-  readonly id: ChatId | undefined;
-  readonly set: (id: ChatId | undefined) => void;
+  readonly row: RowAt | undefined;
+  readonly set: (row: RowAt | undefined) => void;
 }
 export const useOpenRow = (): OpenRow => {
-  const [id, set] = useState<ChatId>();
-  return { id, set };
+  const [row, set] = useState<RowAt>();
+  return { row, set };
 };
 
-type Which = 'active' | 'archived';
+/** Where the list is asked to open. Each time it is asked is an object of its own. */
+export type OpenAtArchived = {
+  readonly at?: 'archived';
+};
+
+/** Whether the archived conversations show, and what asked for them last. They are folded away each time the app starts. */
+export interface Fold {
+  readonly isOpen: boolean;
+  readonly toggle: () => void;
+  readonly opensHere: object | undefined;
+}
+export const useFold = (openAt: OpenAtArchived | undefined): Fold => {
+  const asked = openAt?.at === 'archived' ? openAt : undefined;
+  const [isOpen, setIsOpen] = useState(asked !== undefined);
+  useEffect(() => {
+    if (asked !== undefined) setIsOpen(true);
+  }, [asked]);
+  return { isOpen, toggle: () => setIsOpen((was) => !was), opensHere: asked };
+};
 
 /** The conversations of the chosen workspace. The list held shows at once and loads again as the place opens. */
 export const ChatsSection = ({
   workspace,
   openRow,
+  fold,
 }: {
   readonly workspace: WorkspaceId;
   readonly openRow: OpenRow;
+  readonly fold: Fold;
 }) => {
   const reload = useAtomSet(reloadChats);
   const isCurrent = useIsCurrentPlace();
   useEffect(() => {
     if (isCurrent) reload();
   }, [isCurrent, reload]);
-  return <Chats which="active" workspace={workspace} openRow={openRow} />;
-};
-
-/** Those of them that are archived. */
-export const ArchivedSection = (props: {
-  readonly workspace: WorkspaceId;
-  readonly openRow: OpenRow;
-}) => <Chats which="archived" {...props} />;
-
-const Chats = ({
-  which,
-  workspace,
-  openRow,
-}: {
-  readonly which: Which;
-  readonly workspace: WorkspaceId;
-  readonly openRow: OpenRow;
-}) => {
   const { ready, stale, refused, copy, working } = useChatsOf(workspace);
   if (ready === undefined) return <NothingYet />;
   if (refused) return <Centred title={notAvailable.title} body={notAvailable.body} />;
@@ -107,12 +119,12 @@ const Chats = ({
   return (
     <Loaded
       key={workspace}
-      which={which}
       ready={ready}
       copy={copy}
       stale={stale}
       working={working}
       openRow={openRow}
+      fold={fold}
     />
   );
 };
@@ -132,25 +144,28 @@ const Centred = ({ title, body }: { readonly title: string; readonly body: strin
 
 /** How many rows are drawn at first, and how many more each time: the server lists every conversation at once. */
 const rowsAtOnce = 50;
+/** The same of the archived ones. */
+const archivedAtOnce = 10;
 
 /**
  * What is done to the rows of the list, whichever group each is in. `leaving` are those a swipe sent away, which stay
- * drawn until they are out of sight, whatever the list says meanwhile, and `asked` what was asked of one that stays, until
- * the server answers.
+ * drawn as the kind they were until they are out of sight, whatever the list says meanwhile, and `asked` what was asked
+ * of one that stays, until the server answers.
  */
 const useRowActions = (place: ReadyList<ChatCopy>, openRow: OpenRow) => {
   const navigation = useNavigation();
-  const [leaving, setLeaving] = useState<ReadonlySet<ChatId>>(new Set());
+  const [leaving, setLeaving] = useState<ReadonlyMap<ChatId, Which>>(new Map());
   const run = useDo(place);
   const [asked, setAsked] = useState<ReadonlyMap<ChatId, string>>(new Map());
 
   const leave = async (verb: 'archive' | 'unarchive', id: ChatId) => {
-    setLeaving((now) => new Set(now).add(id));
+    const from = verb === 'archive' ? 'active' : 'archived';
+    setLeaving((now) => new Map(now).set(id, from));
     const [ended] = await Promise.all([
       run(verb, id),
       new Promise((done) => setTimeout(done, rowLeaveTime)),
     ]);
-    setLeaving((now) => new Set([...now].filter((its) => its !== id)));
+    setLeaving((now) => new Map([...now].filter(([its]) => its !== id)));
     if (ended === 'working')
       navigation.navigate('ChatMenu', { conversation: id, opensAt: 'working' });
   };
@@ -172,39 +187,44 @@ const useRowActions = (place: ReadyList<ChatCopy>, openRow: OpenRow) => {
 };
 
 const Loaded = ({
-  which,
   ready,
   copy,
   stale,
   working,
   openRow,
+  fold,
 }: {
-  readonly which: Which;
   readonly ready: ReadyList<ChatCopy>;
   readonly copy: ChatCopy;
   readonly stale: boolean;
   readonly working: ReadonlySet<ChatId>;
   readonly openRow: OpenRow;
+  readonly fold: Fold;
 }) => {
-  const navigation = useNavigation();
   const now = useClock();
   const [most, setMost] = useState(rowsAtOnce);
+  const [mostArchived, setMostArchived] = useState(archivedAtOnce);
   const actions = useRowActions(ready, openRow);
   const stateOf = useChatState(ready, working);
   const { unreadable, loadedAt } = copy;
-  const isArchive = which === 'archived';
-  const chats = copy.chats.filter(
-    ({ id, isArchived }) => isArchived === isArchive || actions.leaving.has(id),
-  );
+  const those = (which: Which) =>
+    copy.chats.filter(
+      ({ id, isArchived }) =>
+        (actions.leaving.get(id) ?? (isArchived ? 'archived' : 'active')) === which,
+    );
+  const chats = those('active');
+  const archived = those('archived');
   const shown = chats.slice(0, most);
-  // One that left the list lies open no more, so the next tap on a row opens its conversation.
-  const open = shown.some(({ id }) => id === openRow.id) ? openRow : { ...openRow, id: undefined };
+  const shownArchived = fold.isOpen ? archived.slice(0, mostArchived) : [];
+  // One that left its part of the list lies open no more, so the next tap on a row opens its conversation.
+  const drawn = openRow.row?.which === 'archived' ? shownArchived : shown;
+  const open = drawn.some(({ id }) => id === openRow.row?.id)
+    ? openRow
+    : { ...openRow, row: undefined };
   const pinned = shown.filter(({ isPinned }) => isPinned);
   const recent = shown.filter(({ isPinned }) => !isPinned);
-  const hasArchived = !isArchive && archivedChats(copy).length > 0;
-  const none = isArchive ? noArchived : hasArchived ? allArchived : noChats;
+  const none = archived.length > 0 ? allArchived : noChats;
   const rows = {
-    which,
     workspace: ready.workspace,
     now,
     openRow: open,
@@ -214,12 +234,19 @@ const Loaded = ({
   return (
     <View style={styles.section}>
       <SavedDate stale={stale} loadTime={savedText(loadedAt, now)} refreshing={ready.refreshing} />
-      {chats.length === 0 && (isArchive || unreadable === 0) ? (
+      {chats.length === 0 && unreadable === 0 ? (
         <Centred title={none.title} body={none.body} />
       ) : null}
-      {pinned.length === 0 ? null : <Rows {...rows} title={pinnedTitle} chats={pinned} />}
+      {pinned.length === 0 ? null : (
+        <Rows {...rows} which="active" title={pinnedTitle} chats={pinned} />
+      )}
       {recent.length === 0 ? null : (
-        <Rows {...rows} title={pinned.length === 0 ? undefined : recentTitle} chats={recent} />
+        <Rows
+          {...rows}
+          which="active"
+          title={pinned.length === 0 ? undefined : recentTitle}
+          chats={recent}
+        />
       )}
       {shown.length < chats.length ? (
         <Button
@@ -228,26 +255,43 @@ const Loaded = ({
           onPress={() => setMost((count) => count + rowsAtOnce)}
         />
       ) : null}
-      {isArchive
-        ? null
-        : Array.from({ length: unreadable }, (_, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
-            <Text key={index}>{unreadableItemText}</Text>
-          ))}
-      {hasArchived ? (
-        <Group>
-          <NavigationRow
-            lead={{ icon: Archive }}
+      {Array.from({ length: unreadable }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else to tell them apart
+        <Text key={index}>{unreadableItemText}</Text>
+      ))}
+      {archived.length === 0 ? null : (
+        <View>
+          {/* Here only while the fold is open, so that the page goes to it once the rows under it have their place. */}
+          {fold.isOpen ? <PagePart opensHere={fold.opensHere} /> : null}
+          <FoldHeading
             title={archivedTitle}
-            onPress={() => navigation.navigate('ArchivedChats')}
+            count={archived.length}
+            isOpen={fold.isOpen}
+            onPress={() => {
+              openRow.set(undefined);
+              fold.toggle();
+            }}
           />
-        </Group>
-      ) : null}
+          {fold.isOpen ? (
+            <>
+              <Rows {...rows} which="archived" title={undefined} chats={shownArchived} />
+              {shownArchived.length < archived.length ? (
+                <FoldMore
+                  label={showMoreArchived(
+                    Math.min(archivedAtOnce, archived.length - shownArchived.length),
+                  )}
+                  onPress={() => setMostArchived((count) => count + archivedAtOnce)}
+                />
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 };
 
-/** What a swipe offers in each list, the one a long swipe does last. */
+/** What a swipe offers on each kind of row, the one a long swipe does last. */
 const swipes = {
   active: (chat: KeptChat) => [chat.isPinned ? 'unpin' : 'pin', 'archive'] as const,
   archived: () => ['delete', 'unarchive'] as const,
@@ -305,13 +349,13 @@ const Rows = ({
         const state = isActive ? stateOf(id) : undefined;
         /** With a row open, a tap on any only closes it. */
         const unlessOpen = (then: () => void) => () =>
-          openRow.id === undefined ? then() : openRow.set(undefined);
+          openRow.row === undefined ? then() : openRow.set(undefined);
         return (
           <SwipeRow
             key={id}
             actions={[action(aside), action(edge)]}
-            isOpen={openRow.id === id}
-            onOpen={() => openRow.set(id)}
+            isOpen={openRow.row?.id === id}
+            onOpen={() => openRow.set({ id, which })}
             onClose={() => openRow.set(undefined)}
             isLeaving={leaving.has(id)}
           >

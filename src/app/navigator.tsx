@@ -37,13 +37,11 @@ import AllRuns from './autopilots/all-runs';
 import AutopilotDetail from './autopilots/detail';
 import { autopilotsTitle } from './autopilots/messages';
 import { runsTitle } from './autopilots/page-messages';
-import ArchivedChats from './chats/archived';
 import ChatMenu from './chats/chat-menu';
 import Conversation from './chats/conversation';
 import ChatImage from './chats/image';
 import LeaveApp from './chats/leave-app';
 import {
-  archivedTitle,
   chatsTitle,
   imageTitle,
   newChatTitle,
@@ -67,7 +65,7 @@ import { LaunchScreen, NothingYet, useCovered } from './launch-screen';
 import FullMenu from './places/menu';
 import { moreTitle } from './places/messages';
 import { Places } from './places/navigator';
-import { currentScreen, keepPlaces, linkState } from './places/rules';
+import { askedScreen, keepPlaces, linkState } from './places/rules';
 import { ScreenBoundary } from './screen-boundary';
 import { closePrompt, promptOpen } from './session';
 import { settingsTitle } from './settings/messages';
@@ -252,11 +250,6 @@ const screens = {
     options: { title: chatsTitle },
     linking: 'workspace/chats/:conversation',
   },
-  ArchivedChats: {
-    screen: ArchivedChats,
-    options: { title: archivedTitle },
-    linking: 'workspace/chats/archived',
-  },
   // Over the conversation it is in. No link opens it.
   ChatImage: { screen: ChatImage, options: { title: imageTitle } },
   Skill: {
@@ -366,7 +359,7 @@ export const linking = {
     const route = state.routes.at(-1);
     if (route === undefined) return undefined;
     if (route.name === 'Places')
-      return CommonActions.navigate('Places', { screen: currentScreen(state) }, { pop: true });
+      return CommonActions.navigate('Places', askedScreen(state), { pop: true });
     return getActionFromState({ routes: [route] }, options);
   },
 } satisfies Omit<LinkingOptions<RootParamListOf>, 'config'>;

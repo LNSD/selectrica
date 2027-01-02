@@ -33,6 +33,7 @@ import { FactCard, FactRows } from '../../design/fact-card';
 import { CountTile, FactTile, FactTiles } from '../../design/fact-tile';
 import { FileRow } from '../../design/file-row';
 import { FilterChips } from '../../design/filter-chips';
+import { FoldHeading, FoldMore } from '../../design/fold';
 import { FollowUps } from '../../design/follow-ups';
 import { Group } from '../../design/group';
 import { History, type HistoryEntry, HistoryLoading } from '../../design/history';
@@ -1107,6 +1108,36 @@ const SwipedChat = () => {
   );
 };
 
+/** What is folded away at the end of the list, which a tap opens in place. */
+const FoldedChats = () => {
+  const [isOpen, setIsOpen] = useState(true);
+  return (
+    <View>
+      <FoldHeading
+        title="Archived"
+        count={14}
+        isOpen={isOpen}
+        onPress={() => setIsOpen((was) => !was)}
+      />
+      {isOpen ? (
+        <>
+          <ChatRows>
+            <ChatRow
+              picture={<AgentAvatar size="tile" />}
+              title="Put away"
+              who="Builder"
+              when="2 Dec"
+              unread={undefined}
+              onPress={() => {}}
+            />
+          </ChatRows>
+          <FoldMore label="Show 10 more" onPress={() => {}} />
+        </>
+      ) : null}
+    </View>
+  );
+};
+
 // The code field in each state it can be put in. A tap on one shows it being edited, a double tap on its digits shows
 // them all selected.
 const CodeFields = () => {
@@ -2112,6 +2143,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
             onPress={() => {}}
           />
         </ChatRows>
+        <FoldedChats />
         <View>
           <PersonMessage
             line="You · 09:40"

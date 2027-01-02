@@ -17,6 +17,16 @@ describe('the catalogue', () => {
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 
+  test('says whether a fold is open, and opens and closes it in place', async () => {
+    await renderCatalogue();
+    const heading = () => screen.getByRole('button', { name: 'Archived, 14' });
+    expect(heading()).toBeExpanded();
+
+    await userEvent.press(heading());
+    expect(heading()).toBeCollapsed();
+    expect(screen.queryByRole('button', { name: 'Show 10 more' })).toBeNull();
+  });
+
   test('moves a choice of three to the one pressed, and leaves the others unchecked', async () => {
     await renderCatalogue();
     const chosen = () =>

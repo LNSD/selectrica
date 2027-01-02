@@ -434,6 +434,7 @@ describe('a link', () => {
   const links = [
     ['/', 'Places:Chats', undefined],
     ['/workspace/chats', 'Places:Chats', undefined],
+    ['/workspace/chats/archived', 'Places:Chats', undefined],
     ['/workspace/chats/c1', 'Places:Chats', 'Conversation'],
     ['/workspace/team', 'Places:Team', undefined],
     ['/workspace/autopilots', 'Places:Autopilots', undefined],
