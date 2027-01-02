@@ -3,8 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { AutopilotId } from '../../client/autopilots';
 import type { KeptAutopilot } from '../../services/autopilots';
 import { rowText, sinceText } from './messages';
-import { hasUntoldRun, inGroups, markOf, narrowed, type Reading } from './standing';
-import { tileLine } from './tile';
+import { hasUntoldRun, inGroups, narrowed, type Reading, rowMarkOf } from './standing';
+import { summaryLine } from './tile';
 
 /** A time in December 2026, on the phone's own clock. */
 const dec = (day: number, hour: number, minute = 0) =>
@@ -37,14 +37,12 @@ const onRequest = { without: ['nextRunAt'], triggers: ['webhook'] };
 const paused = { status: 'paused', without: ['nextRunAt'] };
 
 /** What a row says, with every time written as on a 24-hour clock whatever the locale of the test. */
-const said = (kept: KeptAutopilot, reading = fresh) => {
-  const { sentence, who } = rowText(kept, 'Builder', reading);
+const said = (kept: KeptAutopilot, reading = fresh, isNews = false) => {
   const [group] = inGroups([kept]);
   return {
-    mark: markOf(kept, reading),
+    mark: rowMarkOf(kept, reading, isNews),
     group: group?.group,
-    sentence: plain(sentence),
-    who: plain(who),
+    sentence: plain(rowText(kept, reading, isNews)),
   };
 };
 const plain = (text: string) =>
@@ -54,7 +52,6 @@ const plain = (text: string) =>
       return `${String(inDay).padStart(2, '0')}:${minute}`;
     })
     .replace(/\b(Jan|Nov|Dec) (\d+)/g, '$2 $1');
-const who = 'Builder';
 
 describe('a row', () => {
   test.each<[string, KeptAutopilot, Reading, ReturnType<typeof said>]>([
@@ -62,25 +59,25 @@ describe('a row', () => {
       'failed',
       autopilot({ lastRun: 'failed', lastRunAt: dec(24, 7), nextRunAt: dec(25, 7) }),
       fresh,
-      { mark: 'failed', group: 'needs-you', sentence: 'Failed 07:00 · next tomorrow, 07:00', who },
+      { mark: 'failed', group: 'needs-you', sentence: 'Failed 07:00 · next tomorrow 07:00' },
     ],
     [
       'failed before the server noted a time',
       autopilot({ lastRun: 'failed', without: ['lastRunAt'] }),
       fresh,
-      { mark: 'failed', group: 'needs-you', sentence: 'Failed · next 18:00', who },
+      { mark: 'failed', group: 'needs-you', sentence: 'Failed · next 18:00' },
     ],
     [
       'failed, with the next run late too',
       autopilot({ lastRun: 'failed', lastRunAt: dec(24, 7), nextRunAt: dec(24, 8, 30) }),
       fresh,
-      { mark: 'failed', group: 'needs-you', sentence: 'Failed 07:00 · was due 08:30', who },
+      { mark: 'failed', group: 'needs-you', sentence: 'Failed 07:00 · was due 08:30' },
     ],
     [
       'failed, then paused',
       autopilot({ ...paused, lastRun: 'failed' }),
       fresh,
-      { mark: 'failed', group: 'needs-you', sentence: 'Failed 09:00 · paused', who },
+      { mark: 'failed', group: 'needs-you', sentence: 'Failed 09:00 · paused' },
     ],
     [
       'stopped with no runtime',
@@ -90,7 +87,6 @@ describe('a row', () => {
         mark: 'stopped',
         group: 'needs-you',
         sentence: 'Stopped by the server: its agent has no runtime',
-        who: 'Builder · last ran 22 Dec, 16:00',
       },
     ],
     [
@@ -105,7 +101,6 @@ describe('a row', () => {
         mark: 'stopped',
         group: 'needs-you',
         sentence: 'Stopped by the server: its project is archived',
-        who,
       },
     ],
     [
@@ -116,7 +111,6 @@ describe('a row', () => {
         mark: 'stopped',
         group: 'needs-you',
         sentence: 'Stopped by the server: the member it runs for was removed',
-        who: 'Builder · last ran 09:00',
       },
     ],
     [
@@ -127,43 +121,41 @@ describe('a row', () => {
         mark: 'stopped',
         group: 'needs-you',
         sentence: 'Stopped by the server',
-        who: 'Builder · last ran 09:00',
       },
     ],
     [
       'running',
       autopilot({ lastRun: 'running' }),
       fresh,
-      { mark: 'running', group: 'next-up', sentence: 'Running since 09:00 · next 18:00', who },
+      { mark: 'running', group: 'next-up', sentence: 'Running since 09:00 · next 18:00' },
     ],
     [
       'about to run',
       autopilot({ lastRun: 'pending' }),
       fresh,
-      { mark: 'running', group: 'next-up', sentence: 'Running since 09:00 · next 18:00', who },
+      { mark: 'running', group: 'next-up', sentence: 'Running since 09:00 · next 18:00' },
     ],
     [
       'made an issue',
       autopilot(),
       fresh,
-      { mark: 'ran', group: 'next-up', sentence: 'Made an issue 09:00 · next 18:00', who },
+      { mark: 'scheduled', group: 'next-up', sentence: 'Today 18:00' },
     ],
     [
       'finished',
       autopilot({ lastRun: 'completed', lastRunAt: dec(21, 9), nextRunAt: dec(28, 9) }),
       fresh,
       {
-        mark: 'ran',
+        mark: 'scheduled',
         group: 'next-up',
-        sentence: 'Ran 21 Dec, 09:00 · next 28 Dec, 09:00',
-        who,
+        sentence: '28 Dec 09:00',
       },
     ],
     [
       'skipped',
       autopilot({ lastRun: 'skipped' }),
       fresh,
-      { mark: 'skipped', group: 'next-up', sentence: 'Skipped 09:00 · next 18:00', who },
+      { mark: 'skipped', group: 'next-up', sentence: 'Skipped 09:00 · next 18:00' },
     ],
     [
       'late',
@@ -172,44 +164,54 @@ describe('a row', () => {
       {
         mark: 'late',
         group: 'next-up',
-        sentence: 'Late: was due 08:30, has not run',
-        who: 'Builder · last ran yesterday, 20:30',
+        sentence: 'Late: was due 08:30',
       },
     ],
     [
       'due five minutes ago, which is not late yet',
       autopilot({ nextRunAt: dec(24, 10, 37) }),
       fresh,
-      { mark: 'ran', group: 'next-up', sentence: 'Made an issue 09:00 · next 10:37', who },
+      { mark: 'scheduled', group: 'next-up', sentence: 'Today 10:37' },
     ],
     [
       'overdue in a saved copy, never late',
       autopilot({ lastRunAt: dec(23, 18), nextRunAt: dec(24, 9) }),
       saved,
       {
-        mark: 'ran',
+        mark: 'scheduled',
         group: 'next-up',
-        sentence: 'Made an issue yesterday, 18:00 · next was 09:00',
-        who,
+        sentence: 'Next was 09:00',
       },
     ],
     [
       'overdue since the list loaded, which does not say what became of it',
       autopilot({ nextRunAt: dec(24, 10, 30) }),
       { ...fresh, loadedAt: dec(24, 10, 20) },
-      { mark: 'ran', group: 'next-up', sentence: 'Made an issue 09:00 · next was 10:30', who },
+      { mark: 'scheduled', group: 'next-up', sentence: 'Next was 10:30' },
     ],
     [
       'overdue while the allowance is used up, which explains it',
       autopilot({ nextRunAt: dec(24, 8) }),
       held,
-      { mark: 'ran', group: 'next-up', sentence: 'Made an issue 09:00 · next after 1 Jan', who },
+      { mark: 'scheduled', group: 'next-up', sentence: 'Next after 1 Jan' },
     ],
     [
       'never ran',
       autopilot({ without: ['lastRun', 'lastRunAt'], nextRunAt: dec(28, 9, 30) }),
       fresh,
-      { mark: 'waiting', group: 'next-up', sentence: 'Has not run yet · next 28 Dec, 09:30', who },
+      { mark: 'scheduled', group: 'next-up', sentence: '28 Dec 09:30' },
+    ],
+    [
+      'never ran, with nothing to start it',
+      autopilot({ triggers: [], without: ['lastRun', 'lastRunAt', 'nextRunAt'] }),
+      fresh,
+      { mark: 'waiting', group: 'on-request', sentence: 'Not run yet' },
+    ],
+    [
+      'never ran, started by a webhook',
+      autopilot({ triggers: ['webhook'], without: ['lastRun', 'lastRunAt', 'nextRunAt'] }),
+      fresh,
+      { mark: 'waiting', group: 'on-request', sentence: 'Not run yet · runs on a webhook' },
     ],
     [
       'started by a webhook',
@@ -218,38 +220,36 @@ describe('a row', () => {
       {
         mark: 'ran',
         group: 'on-request',
-        sentence: 'Ran yesterday, 16:20 · runs on a webhook',
-        who,
+        sentence: 'Ran yesterday 16:20 · runs on a webhook',
       },
     ],
     [
       'started by an API call',
       autopilot({ ...onRequest, triggers: ['api'], lastRun: 'completed' }),
       fresh,
-      { mark: 'ran', group: 'on-request', sentence: 'Ran 09:00 · runs on an API call', who },
+      { mark: 'ran', group: 'on-request', sentence: 'Ran 09:00 · runs on an API call' },
     ],
     [
       'active with nothing to start it',
       autopilot({ ...onRequest, triggers: [], lastRun: 'completed', lastRunAt: dec(3, 12) }),
       fresh,
       {
-        mark: 'waiting',
+        mark: 'ran',
         group: 'on-request',
-        sentence: 'Ran 3 Dec, 12:00 · nothing starts it',
-        who,
+        sentence: 'Ran 3 Dec 12:00 · nothing starts it',
       },
     ],
     [
       'paused by a person',
       autopilot({ ...paused, lastRunAt: new Date(2026, 10, 12, 8).getTime() }),
       fresh,
-      { mark: 'paused', group: 'paused', sentence: 'Paused · last ran 12 Nov, 08:00', who },
+      { mark: 'paused', group: 'paused', sentence: 'Paused · last ran 12 Nov 08:00' },
     ],
     [
       'paused before it ever ran',
       autopilot({ ...paused, without: ['nextRunAt', 'lastRun', 'lastRunAt'] }),
       fresh,
-      { mark: 'paused', group: 'paused', sentence: 'Paused · has not run yet', who },
+      { mark: 'paused', group: 'paused', sentence: 'Paused · not run yet' },
     ],
     [
       'in a last-run state it does not know',
@@ -259,14 +259,13 @@ describe('a row', () => {
         mark: 'unknown',
         group: 'next-up',
         sentence: 'Last run 09:00, state not known to this app · next 18:00',
-        who,
       },
     ],
     [
       'from a server that says neither how it ran nor what is next',
       autopilot({ without: ['lastRun', 'nextRunAt'], triggers: [] }),
       fresh,
-      { mark: 'waiting', group: 'on-request', sentence: 'Last ran 09:00', who },
+      { mark: 'ran', group: 'on-request', sentence: 'Last ran 09:00' },
     ],
     [
       'in a state of its own it does not know',
@@ -276,11 +275,18 @@ describe('a row', () => {
         mark: 'unknown',
         group: 'next-up',
         sentence: 'Made an issue 09:00 · state not known to this app',
-        who,
       },
     ],
   ])('%s', (_, kept, reading, expected) => {
     expect(said(kept, reading)).toEqual(expected);
+  });
+
+  test('says how the last run went while that is news, before its next run', () => {
+    expect(said(autopilot(), fresh, true)).toEqual({
+      mark: 'ran',
+      group: 'next-up',
+      sentence: 'Made an issue 09:00 · next 18:00',
+    });
   });
 });
 
@@ -333,78 +339,42 @@ describe('the line of what ran since the last visit', () => {
   });
 });
 
-describe('the line of the Auto tile', () => {
-  const failed = autopilot({ lastRun: 'failed' });
-  const stopped = autopilot({ ...paused, stopReason: 'x' });
-  const running = autopilot({ lastRun: 'running', title: 'Stale PR sweep' });
-  const late = autopilot({ nextRunAt: dec(24, 8, 30) });
-  const called = autopilot({ ...onRequest, lastRunAt: dec(24, 9, 10) });
-  const all = [failed, stopped, running, late, called];
-  const next = 'next 18:00';
-
-  test.each<[string, ReadonlyArray<KeptAutopilot>, Reading, ReadonlyArray<string>, string?]>([
-    ['what needs a person', all, fresh, ['1 failed', '1 stopped'], 'failed'],
-    ['one that failed, with none stopped', [failed, running], fresh, ['1 failed'], 'failed'],
-    ['one the server stopped', [stopped, running], fresh, ['1 stopped'], 'stopped'],
-    ['what runs', [running, late], fresh, ['Running', 'Stale PR sweep'], 'running'],
-    ['several that run', [running, running], fresh, ['2 running'], 'running'],
-    ['the allowance', [autopilot(), late], held, ['Waiting', 'until 1 Jan'], 'held'],
+describe('the line under the title of the list', () => {
+  const kinds = [
+    autopilot({ lastRun: 'failed' }),
+    autopilot({ ...paused, stopReason: 'x' }),
+    autopilot({ nextRunAt: dec(24, 8, 30) }),
+    autopilot({ lastRun: 'running' }),
+    autopilot(),
+    autopilot({ without: ['lastRun', 'lastRunAt'] }),
+    autopilot(onRequest),
+    autopilot(paused),
+  ];
+  test.each<[string, Parameters<typeof summaryLine>[0], Reading, ReadonlyArray<string>]>([
     [
-      'the allowance, with one on request',
-      [autopilot(), called],
-      held,
-      ['Waiting', 'until 1 Jan'],
-      'held',
-    ],
-    ['what is late', [late, autopilot()], fresh, ['1 late', next], 'late'],
-    ['that all ran', [autopilot(), autopilot(paused)], fresh, ['All ran', next], 'ran'],
-    [
-      'that all ran, one on request to its end',
-      [autopilot(), { ...called, lastRun: 'completed' }],
+      'each once, what needs a person first',
+      { autopilots: kinds, unreadable: 1 },
       fresh,
-      ['All ran', next],
-      'ran',
+      [
+        '1 failed',
+        '1 stopped',
+        '1 late',
+        '1 running',
+        '2 scheduled',
+        '1 on request',
+        '1 paused',
+        '1 not shown',
+      ],
     ],
     [
-      'a skip, which did not run',
-      [autopilot({ lastRun: 'skipped' })],
-      fresh,
-      ['1 active', next],
-      'ran',
+      'nothing of now from a saved copy',
+      { autopilots: kinds, unreadable: 0 },
+      saved,
+      ['1 failed', '1 stopped', '4 scheduled', '1 on request', '1 paused'],
     ],
-    ['only on request', [called, called, called], fresh, ['3 active', 'last ran 09:10'], 'ran'],
-    ['on request, whatever the allowance', [called], held, ['1 active', 'last ran 09:10'], 'ran'],
-    ['all paused', [autopilot(paused), autopilot(paused)], fresh, ['2 paused'], 'paused'],
-    ['none', [], fresh, ['None yet']],
-    [
-      'a state it does not know',
-      [autopilot({ lastRun: 'x' }), autopilot()],
-      fresh,
-      ['2 autopilots'],
-    ],
-    ['a server that does not say', [autopilot({ without: ['lastRun'] })], fresh, ['1 autopilot']],
-    [
-      'a run whose time passed since the list loaded',
-      [autopilot({ nextRunAt: dec(24, 10, 30) }), autopilot()],
-      { ...fresh, loadedAt: dec(24, 10, 20) },
-      ['2 active', next],
-      'ran',
-    ],
-    ['a saved copy, with no next run', [autopilot()], saved, ['All ran'], 'ran'],
-    ['a saved copy, never late', [late], saved, ['All ran'], 'ran'],
-    ['a saved copy, never running', [running, autopilot()], saved, ['2 active'], 'ran'],
-    ['a saved copy that needs a person', all, saved, ['1 failed', '1 stopped'], 'failed'],
-  ])('says %s', (_, autopilots, reading, parts, mark) => {
-    const line = tileLine({ autopilots, unreadable: 0 }, reading);
-    if (line === 'unknown') throw new Error('the line says nothing');
-    expect({ parts: line.parts.map(plain), mark: line.mark }).toEqual({ parts, mark });
-  });
-
-  test('claims nothing of an entry it could not read', () => {
-    expect(tileLine({ autopilots: [autopilot()], unreadable: 1 }, fresh)).toEqual({
-      parts: ['2 autopilots'],
-    });
-    expect(tileLine({ autopilots: [], unreadable: 1 }, fresh)).toEqual({ parts: ['1 autopilot'] });
+    ['that there are none', { autopilots: [], unreadable: 0 }, fresh, ['None yet']],
+  ])('counts %s', (_, list, reading, parts) => {
+    expect(summaryLine(list, reading)).toEqual({ parts });
   });
 });
 

@@ -9,7 +9,7 @@ import {
 import type { TextColor } from './palette';
 import { useTheme } from './theme';
 
-// Eleven named styles (adr-016 decision 5): ten in Inter or in the phone's own font, as the person prefers, and one in the
+// Twelve named styles (adr-016 decision 5): eleven in Inter or in the phone's own font, as the person prefers, and one in the
 // phone's own monospaced face, for code and paths. The files of Inter are bundled at build time by the expo-font plugin,
 // so no screen is ever drawn in another face first.
 
@@ -45,6 +45,7 @@ const design = {
   labelLarge: { weight: 'bold', fontSize: 19, lineHeight: 24 },
   label: { weight: 'semibold', fontSize: 17, lineHeight: 24 },
   subhead: { weight: 'medium', fontSize: 15, lineHeight: 20 },
+  subheadStrong: { weight: 'bold', fontSize: 15, lineHeight: 20 },
   footnote: { weight: 'regular', fontSize: 13, lineHeight: 18 },
   footnoteStrong: { weight: 'bold', fontSize: 13, lineHeight: 18 },
   caption: { weight: 'medium', fontSize: 12, lineHeight: 16 },

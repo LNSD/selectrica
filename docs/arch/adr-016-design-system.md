@@ -61,10 +61,11 @@ component, and an in-app catalogue. None of them enforces its contrast pairs wit
 
 4. **The accent beside the failure red.** Each theme has one accent. The brand red is Selectric's, and the brand
    mark's. Another theme uses its own colour for the same jobs, at the same contrast targets. An accent never marks a
-   failure, a status, a step or a message. Failure is told apart from the accent by its word, and by the octagon symbol
-   that only failure uses. The accent member appears only on the check of a selected row and in the small pictures of a
-   mode or a theme on the Appearance page. The colours that tell a state are Selectric's in every theme, except a
-   value that would miss its target there, and each looks different from the others and from a tinted theme's accent.
+   failure, a status, a step or a message. Failure is told apart from the accent by its word, and by a symbol that
+   only failure uses: the octagon, or a crossed circle in the list of autopilots. The accent member appears only on
+   the check of a selected row and in the small pictures of a mode or a theme on the Appearance page. The colours
+   that tell a state are Selectric's in every theme, except a value that would miss its target there, and each looks
+   different from the others and from a tinted theme's accent.
    The logo is artwork drawn as an asset, outside the palette; no rule measures it. Inside the app it appears on the
    welcome page only.
    The states are working, idle, failed, warning, offline and merged. Merged, a purple, marks a merged pull request and

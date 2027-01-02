@@ -2,7 +2,7 @@ import type { WorkspaceId } from '../../client/workspaces';
 import type { TileState } from '../../design/menu-tile';
 import { notAvailable } from './messages';
 import { inGroups } from './standing';
-import { tileLine } from './tile';
+import { summaryLine } from './tile';
 import { useAutopilotsOf } from './view';
 
 /**
@@ -12,7 +12,7 @@ import { useAutopilotsOf } from './view';
 export const useAutopilotsState = (workspace: WorkspaceId): TileState => {
   const { refused, copy, readingOf } = useAutopilotsOf(workspace);
   if (refused) return { parts: [notAvailable.tile] };
-  return copy === undefined ? 'unknown' : tileLine(copy, readingOf(copy));
+  return copy === undefined ? 'unknown' : summaryLine(copy, readingOf(copy));
 };
 
 /** How many autopilots need a person, by the list the phone holds: those its first group shows. */

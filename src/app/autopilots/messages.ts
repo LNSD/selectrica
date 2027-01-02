@@ -11,6 +11,8 @@ import {
   markOf,
   type Narrowing,
   type Next,
+  type NextAlone,
+  nextAloneOf,
   nextOf,
   type Reading,
 } from './standing';
@@ -54,13 +56,12 @@ export const notAvailable = {
   tile: 'Not available to this account',
 } as const;
 
-export const groupTitle = (group: Group, count: number) =>
-  ({
-    'needs-you': `Needs you · ${count}`,
-    'next-up': 'Next up',
-    'on-request': 'On request',
-    paused: 'Paused',
-  })[group];
+export const groupTitle: { readonly [G in Group]: string } = {
+  'needs-you': 'Needs you',
+  'next-up': 'Next up',
+  'on-request': 'On request',
+  paused: 'Paused',
+};
 
 export const narrowingLabel = (narrowing: Narrowing, count: number) =>
   `${{ all: 'All', active: 'Active', paused: 'Paused' }[narrowing]} ${count}`;
@@ -88,6 +89,18 @@ const stoppedText = ({ stopReason }: KeptAutopilot) => {
   return reason === undefined ? 'Stopped by the server' : `Stopped by the server: ${reason}`;
 };
 
+/** A time in a row: "09:10" when it is today, else "tomorrow 09:10" or "14 Dec 09:10". */
+const rowTime = (at: number, now: number) => {
+  const { day, time } = dayAndTime(at, now);
+  return day === 'today' ? time : `${day} ${time}`;
+};
+
+/** A time a row starts with, which always names its day: "Today 18:00", "Tomorrow 09:00". */
+const leadingTime = (at: number, now: number) => {
+  const { day, time } = dayAndTime(at, now);
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${time}`;
+};
+
 /** How the last run went and when; the time is left out when the server gave none. */
 const lastRunText = (run: LastRun, at: string | undefined) => {
   const after = at === undefined ? '' : ` ${at}`;
@@ -103,7 +116,7 @@ const lastRunText = (run: LastRun, at: string | undefined) => {
     case 'skipped':
       return `Skipped${after}`;
     case 'never':
-      return 'Has not run yet';
+      return 'Not run yet';
     case 'untold':
       return `Last ran${after}`;
     case 'unknown':
@@ -116,13 +129,13 @@ const nextText = (next: Next, now: number) => {
     case undefined:
       return undefined;
     case 'due':
-      return `next ${timeOrDayAndTime(next.at, now)}`;
+      return `next ${rowTime(next.at, now)}`;
     case 'held':
       return `next after ${resetText(next.at, now)}`;
     case 'late':
-      return `was due ${timeOrDayAndTime(next.at, now)}`;
+      return `was due ${rowTime(next.at, now)}`;
     case 'passed':
-      return `next was ${timeOrDayAndTime(next.at, now)}`;
+      return `next was ${rowTime(next.at, now)}`;
     case 'webhook':
       return 'runs on a webhook';
     case 'api':
@@ -132,35 +145,41 @@ const nextText = (next: Next, now: number) => {
   }
 };
 
-const lastRanText = ({ lastRunAt }: KeptAutopilot, now: number) =>
-  lastRunAt === undefined ? undefined : `last ran ${timeOrDayAndTime(lastRunAt, now)}`;
+/** What a row that tells of its next run alone says. */
+const scheduledText = (next: NextAlone, now: number) => {
+  switch (next.kind) {
+    case 'due':
+      return leadingTime(next.at, now);
+    case 'held':
+      return `Next after ${resetText(next.at, now)}`;
+    case 'passed':
+      return `Next was ${rowTime(next.at, now)}`;
+  }
+};
 
 const joined = (...parts: ReadonlyArray<string | undefined>) =>
   parts.filter((part) => part !== undefined).join(' · ');
 
-/** What an autopilot's row says: how it stands and what is next, then who runs it. */
-export const rowText = (autopilot: KeptAutopilot, runner: string, reading: Reading) => {
+/** How an autopilot stands, in the one line its row has for it. `isNews` says that it ran since the last visit. */
+export const rowText = (autopilot: KeptAutopilot, reading: Reading, isNews: boolean) => {
   const { now } = reading;
   const { lastRunAt } = autopilot;
-  const lastRan = lastRanText(autopilot, now);
+  const alone = nextAloneOf(autopilot, reading, isNews);
+  if (alone !== undefined) return scheduledText(alone, now);
   const mark = markOf(autopilot, reading);
   const next = nextOf(autopilot, reading);
-  if (mark === 'stopped') return { sentence: stoppedText(autopilot), who: joined(runner, lastRan) };
+  const ranAt = lastRunAt === undefined ? undefined : rowTime(lastRunAt, now);
+  if (mark === 'stopped') return stoppedText(autopilot);
   if (mark === 'paused')
-    return { sentence: joined('Paused', lastRan ?? 'has not run yet'), who: runner };
+    return joined('Paused', ranAt === undefined ? 'not run yet' : `last ran ${ranAt}`);
   // That its next run did not come matters more than how the last one went.
-  if (mark === 'late' && next?.kind === 'late')
-    return {
-      sentence: `Late: was due ${timeOrDayAndTime(next.at, now)}, has not run`,
-      who: joined(runner, lastRan),
-    };
-  const ran = lastRunText(
-    lastRunOf(autopilot),
-    lastRunAt === undefined ? undefined : timeOrDayAndTime(lastRunAt, now),
-  );
-  if (isActive(autopilot)) return { sentence: joined(ran, nextText(next, now)), who: runner };
-  const state = autopilot.status === 'paused' ? 'paused' : 'state not known to this app';
-  return { sentence: joined(ran, state), who: runner };
+  if (mark === 'late' && next?.kind === 'late') return `Late: was due ${rowTime(next.at, now)}`;
+  const run = lastRunOf(autopilot);
+  const ran = lastRunText(run, ranAt);
+  // One that never ran and that nothing starts has said enough.
+  if (run === 'never' && next?.kind === 'nothing') return ran;
+  if (isActive(autopilot)) return joined(ran, nextText(next, now));
+  return joined(ran, autopilot.status === 'paused' ? 'paused' : 'state not known to this app');
 };
 
 /** Who runs an autopilot, when the phone has no name for them. */
@@ -193,20 +212,15 @@ export const sinceText = (
   return `Since ${timeOrDayAndTime(since, now)}: ${counts.join(', ')}`;
 };
 
-/** The parts of the tile's line. */
-export const tileText = {
+/** The parts of the line under the list's title. */
+export const summaryText = {
   none: 'None yet',
-  allRan: 'All ran',
   failed: (count: number) => `${count} failed`,
   stopped: (count: number) => `${count} stopped`,
-  running: 'Running',
-  runningCount: (count: number) => `${count} running`,
   late: (count: number) => `${count} late`,
-  active: (count: number) => `${count} active`,
+  running: (count: number) => `${count} running`,
+  scheduled: (count: number) => `${count} scheduled`,
+  onRequest: (count: number) => `${count} on request`,
   paused: (count: number) => `${count} paused`,
-  total: (count: number) => `${count} ${count === 1 ? 'autopilot' : 'autopilots'}`,
-  waiting: 'Waiting',
-  until: (at: number, now: number) => `until ${resetText(at, now)}`,
-  next: (at: number, now: number) => `next ${timeOrDayAndTime(at, now)}`,
-  lastRan: (at: number, now: number) => `last ran ${timeOrDayAndTime(at, now)}`,
+  notShown: (count: number) => `${count} not shown`,
 } as const;
