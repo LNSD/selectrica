@@ -1,4 +1,4 @@
-const CATALOGUE_FLOWS = ['catalogue', 'catalogue-work', 'catalogue-connection'];
+const CATALOGUE_FLOWS = ['catalogue', 'catalogue-lists', 'catalogue-work', 'catalogue-connection'];
 
 /**
  * The Maestro flows in test/android/ a journey is made of, in order. Each gets the journey's time limit for itself,

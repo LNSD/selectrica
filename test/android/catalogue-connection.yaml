@@ -1,5 +1,5 @@
-# The third flow of the catalogue journey, from the messages to the end. It starts where catalogue-work.yaml ends. The last
-# section ends the page, so it is scrolled to without centring.
+# The fourth flow of the catalogue journey, from the messages to the end. It starts where catalogue-work.yaml ends. The
+# last section ends the page, so it is scrolled to without centring.
 appId: ${APP_ID}
 ---
 - assertVisible: "Catalogue"

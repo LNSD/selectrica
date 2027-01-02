@@ -1,4 +1,5 @@
-# The second flow of the catalogue journey, from the computers to the histories. It starts where catalogue.yaml ends.
+# The third flow of the catalogue journey, from the computers to the histories. It starts where catalogue-lists.yaml
+# ends.
 appId: ${APP_ID}
 ---
 - assertVisible: "Catalogue"

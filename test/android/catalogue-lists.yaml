@@ -1,0 +1,37 @@
+# The second flow of the catalogue journey, from the message field to the squads. It starts where catalogue.yaml ends.
+# These sections hold marks that never stop turning, so the page never settles. Each scroll waits for that a second at most:
+# the wait Maestro has by itself left it about four swipes in the limit.
+appId: ${APP_ID}
+---
+- assertVisible: "Catalogue"
+- scrollUntilVisible:
+    element: "Message field"
+    centerElement: true
+    timeout: 120000
+    waitToSettleTimeoutMs: 1000
+- takeScreenshot: ${PASS}-5-message-field
+- scrollUntilVisible:
+    element: "Autopilots"
+    timeout: 120000
+    waitToSettleTimeoutMs: 1000
+- scrollUntilVisible:
+    element: "Summary of a group"
+    centerElement: true
+    timeout: 120000
+    waitToSettleTimeoutMs: 1000
+- scrollUntilVisible:
+    element: "Squads list"
+    centerElement: true
+    timeout: 120000
+    waitToSettleTimeoutMs: 1000
+- scrollUntilVisible:
+    element: "Squad latest issues"
+    centerElement: true
+    timeout: 120000
+    waitToSettleTimeoutMs: 1000
+- scrollUntilVisible:
+    element: "Squad members"
+    centerElement: true
+    timeout: 120000
+    waitToSettleTimeoutMs: 1000
+- takeScreenshot: ${PASS}-6-squad-members

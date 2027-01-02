@@ -1,9 +1,9 @@
-# The first of the three flows of the catalogue journey, which opens the design system's catalogue from setup, through
-# About, and screenshots each section in turn: catalogue, catalogue-work and catalogue-connection. Whatever runs the
-# journey runs the three in that order, as packages/android-runner/src/journey-flows.ts lists them, each with a time limit
-# of its own. The later two go on from where the one before left the catalogue, since a scroll past what was already shown
-# would take minutes. The journey needs the build android-loop makes with EXPO_PUBLIC_CATALOGUE=1; android-loop --flow
-# catalogue runs it once per appearance (light, dark) and passes that name as PASS.
+# The first of the four flows of the catalogue journey, which opens the design system's catalogue from setup, through
+# About, and screenshots each section in turn: catalogue, catalogue-lists, catalogue-work and catalogue-connection.
+# Whatever runs the journey runs the four in that order, as packages/android-runner/src/journey-flows.ts lists them, each
+# with a time limit of its own. The later three go on from where the one before left the catalogue, since a scroll past
+# what was already shown would take minutes. The journey needs the build android-loop makes with EXPO_PUBLIC_CATALOGUE=1;
+# android-loop --flow catalogue runs it once per appearance (light, dark) and passes that name as PASS.
 # The stops with no screenshot split what lies between two that have one, so no scroll is long on a slow host.
 appId: ${APP_ID}
 ---
@@ -63,33 +63,20 @@ appId: ${APP_ID}
     element: "Menu tiles"
     centerElement: true
     timeout: 120000
+# scrollUntilVisible swipes from the middle of the screen, and the image that can be zoomed keeps a swipe that starts on it.
+# These start in the page's margin, beside the image, until the scroll has only to centre the section.
+- repeat:
+    times: 15
+    while:
+      notVisible: "Message items"
+    commands:
+      - swipe:
+          start: "2%,80%"
+          end: "2%,40%"
+          duration: 400
+          waitToSettleTimeoutMs: 1000
 - scrollUntilVisible:
     element: "Message items"
     centerElement: true
     timeout: 120000
 - takeScreenshot: ${PASS}-5-message-items
-- scrollUntilVisible:
-    element: "Message field"
-    centerElement: true
-    timeout: 120000
-- takeScreenshot: ${PASS}-5-message-field
-- scrollUntilVisible:
-    element: "Autopilots"
-    timeout: 120000
-- scrollUntilVisible:
-    element: "Summary of a group"
-    centerElement: true
-    timeout: 120000
-- scrollUntilVisible:
-    element: "Squads list"
-    centerElement: true
-    timeout: 120000
-- scrollUntilVisible:
-    element: "Squad latest issues"
-    centerElement: true
-    timeout: 120000
-- scrollUntilVisible:
-    element: "Squad members"
-    centerElement: true
-    timeout: 120000
-- takeScreenshot: ${PASS}-6-squad-members

@@ -56,7 +56,13 @@ import { shownOn } from '../../design/palette';
 import { Panel } from '../../design/panel';
 import { PersonAvatar, PersonHeading } from '../../design/person';
 import { PlaceholderBar } from '../../design/placeholder-bar';
-import { type BarItem, type BarStyle, PlacesBar } from '../../design/places-bar';
+import {
+  BarFade,
+  type BarItem,
+  type BarStyle,
+  barHeight,
+  PlacesBar,
+} from '../../design/places-bar';
 import { PullRequestMark } from '../../design/pull-request-mark';
 import { QuoteCard } from '../../design/quote';
 import { Reference } from '../../design/reference';
@@ -1490,6 +1496,20 @@ const Navigation = () => {
       <PillShape>
         <NoticeLine notice={{ form: 'connected' }} />
       </PillShape>
+      <View>
+        {[1, 2, 3, 4, 5].map((line) => (
+          <Text key={line}>A page that goes on behind the bar</Text>
+        ))}
+        <BarFade height={barHeight} edge={space[4]} />
+        <View style={styles.overPage}>
+          <PlacesBar
+            look="floating"
+            isNewChatOver={false}
+            items={barItems('Team')}
+            newChat={sampleNewChat}
+          />
+        </View>
+      </View>
       {(['floating', 'material'] as const).map((look) => (
         <Fragment key={look}>
           <PlacesBar
@@ -2494,6 +2514,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => {
 export default Catalogue;
 
 const styles = StyleSheet.create({
+  overPage: { position: 'absolute', bottom: space[4], left: 0, right: 0 },
   page: { padding: space[4], gap: space[8] },
   section: { gap: space[3] },
   row: { flexDirection: 'row', gap: space[2] },

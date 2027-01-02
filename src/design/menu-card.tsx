@@ -77,9 +77,24 @@ const MenuContent = ({
   );
 };
 
-/** The full menu as a card, which floats over a floating bar. It scrolls when it is too tall. */
-export const MenuCard = ({ maxHeight, ...content }: MenuProps) => (
-  <View testID="full-menu" style={[styles.card, useFloating(), { maxHeight }]}>
+/**
+ * The full menu as a card, which floats over a floating bar. It scrolls when it is too tall. `covered` is how much of its
+ * lower end lies behind the notice on that bar; what it holds keeps clear of that.
+ */
+export const MenuCard = ({
+  maxHeight,
+  covered = 0,
+  ...content
+}: MenuProps & { readonly covered?: number }) => (
+  <View
+    testID="full-menu"
+    style={[
+      styles.card,
+      useFloating(),
+      { maxHeight, paddingBottom: covered },
+      covered === 0 ? undefined : styles.joined,
+    ]}
+  >
     <MenuContent {...content} />
   </View>
 );
@@ -157,6 +172,8 @@ export const MenuRow = ({
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.menu, overflow: 'hidden' },
+  // A round corner here would let the page show beside the notice's own. The right one is over New chat, clear of both.
+  joined: { borderBottomLeftRadius: 0 },
   sheet: {
     borderTopLeftRadius: radius.menu,
     borderTopRightRadius: radius.menu,

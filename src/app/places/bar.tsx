@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkspaceId } from '../../client/workspaces';
 import { NoticeCap, NoticePill } from '../../design/connection-notice';
 import {
+  BarFade,
   barHeight,
   barMargin,
   isNewChatOver,
@@ -54,7 +55,7 @@ export const useBar = (onConnection: () => void) => {
       ? 0
       : edge + host.height
     : edge + height + host.height + (isOver ? newChatRoom : 0);
-  return { look, isOver, host, edgeToEdge, edge, away, top, setHeight };
+  return { look, isOver, host, edgeToEdge, edge, away, top, height, setHeight };
 };
 
 type Bar = ReturnType<typeof useBar>;
@@ -166,14 +167,20 @@ export const TabBar = ({ state, navigation }: BottomTabBarProps) => {
     if (target !== route && !defaultPrevented) navigation.navigate(place);
   };
   return (
-    <BottomBar
-      bar={bar}
-      workspace={chosen.id}
-      current={isPlace(route.name) ? route.name : 'More'}
-      onPlace={onPlace}
-      onMore={() => root.navigate('Menu')}
-      onNewChat={() => root.navigate('NewChat')}
-    />
+    <>
+      {/* Not under the menu's copy of the bar, where it would stand out from the dimmed page. */}
+      {bar.look === 'floating' && !bar.away ? (
+        <BarFade height={bar.height} edge={bar.edge} />
+      ) : null}
+      <BottomBar
+        bar={bar}
+        workspace={chosen.id}
+        current={isPlace(route.name) ? route.name : 'More'}
+        onPlace={onPlace}
+        onMore={() => root.navigate('Menu')}
+        onNewChat={() => root.navigate('NewChat')}
+      />
+    </>
   );
 };
 

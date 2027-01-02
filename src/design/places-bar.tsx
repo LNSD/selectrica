@@ -95,7 +95,12 @@ const Item = ({
             )}
           </View>
         </View>
-        <Text variant={material && current ? 'footnoteStrong' : 'caption'} numberOfLines={1}>
+        {/* The bold name is the widest, and shrinks where a floating bar leaves it too little room. */}
+        <Text
+          variant={current ? 'footnoteStrong' : 'caption'}
+          numberOfLines={1}
+          adjustsFontSizeToFit={current && !material}
+        >
           {title}
         </Text>
       </View>
@@ -108,12 +113,43 @@ const useMaterialHeight = () =>
   Math.max(barHeight, pillHeight + useLineHeight()('footnoteStrong') + 2 * space[1]);
 
 /** What floats over a screen stands out by its outline and its shadow. */
-export const useFloating = () => {
+export const useFloating = (outline: 'separator' | 'controlOutline' = 'separator') => {
   const { colors } = useTheme();
   return {
     backgroundColor: colors.raised,
-    boxShadow: `0px 0px 0px 1px ${colors.separator}, 0px 2px 12px ${colors.scrim}`,
+    boxShadow: `0px 0px 0px 1px ${colors[outline]}, 0px 2px 12px ${colors.scrim}`,
   };
+};
+
+/**
+ * Hides the page behind a floating bar, over the whole width of what it is placed in: from nothing at the middle of the
+ * bar's items to the page's own background at their lower edge, and that from there down. It takes no touch.
+ */
+export const BarFade = ({
+  height,
+  edge,
+}: {
+  /** The height of the bar's items. */
+  readonly height: number;
+  /** How far the bar's lower edge is above the bottom. */
+  readonly edge: number;
+}) => {
+  const { background } = useTheme().colors;
+  const faded = height / 2;
+  return (
+    <View
+      testID="bar-fade"
+      pointerEvents="none"
+      style={[
+        styles.fade,
+        {
+          height: faded + edge,
+          // From the background with no opacity: from `transparent`, which is black, it would pass through grey.
+          backgroundImage: `linear-gradient(to bottom, ${background}00, ${background} ${(100 * faded) / (faded + edge)}%)`,
+        },
+      ]}
+    />
+  );
 };
 
 /** How far the phone's own bars and camera reach over the edges a Material bar runs to. */
@@ -187,8 +223,9 @@ export const PlacesBar = ({
   /** The height of the items, without the cap and the edges. */
   readonly onHeight?: (height: number) => void;
 }) => {
-  const { colors } = useTheme();
-  const floating = useFloating();
+  const { colors, mode } = useTheme();
+  // A shadow does not show on a dark page, so the outline alone is the bar's edge there.
+  const floating = useFloating(mode === 'D' ? 'controlOutline' : 'separator');
   const material = look === 'material';
   const materialHeight = useMaterialHeight();
   const tab = [
@@ -251,6 +288,7 @@ export const MoreCover = ({ edges }: { readonly edges: Edges }) => {
 const styles = StyleSheet.create({
   // More is the last item.
   cover: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'flex-end' },
+  fade: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   // Clips the cap to its corners.
   bar: { borderRadius: radius.bar, overflow: 'hidden' },
   shared: { flex: 1 },
